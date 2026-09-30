@@ -79,3 +79,71 @@ export async function snapshotPage(page) {
     };
   });
 }
+
+
+function settlementKey(snapshot) {
+  return [
+    snapshot?.url || '',
+    snapshot?.textHash || '',
+    snapshot?.state || '',
+    snapshot?.interactiveCount || 0,
+    snapshot?.formCount || 0,
+    snapshot?.documentLanguage || '',
+    snapshot?.documentDirection || '',
+    snapshot?.documentOverflow?.scrollWidth || 0,
+    snapshot?.documentOverflow?.clientWidth || 0
+  ].join('|');
+}
+
+/**
+ * Wait for a bounded period until the observable page state is stable across
+ * consecutive snapshots. This intentionally avoids fixed sleeps as the
+ * decision mechanism and does not use MutationObserver.
+ */
+export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, stableSamples = 2 } = {}) {
+  const startedAt = Date.now();
+  let attempts = 0;
+  let stableCount = 1;
+  let previous = await snapshotPage(page);
+
+  while (Date.now() - startedAt < maxWaitMs) {
+    await page.waitForTimeout(intervalMs);
+    const current = await snapshotPage(page);
+    attempts += 1;
+
+    if (settlementKey(current) === settlementKey(previous)) {
+      stableCount += 1;
+    } else {
+      stableCount = 1;
+      previous = current;
+    }
+
+    if (stableCount >= stableSamples) {
+      return {
+        snapshot: current,
+        settlement: {
+          schema: 'witness-page-settlement.v1',
+          stable: true,
+          attempts,
+          stableSamples,
+          intervalMs,
+          elapsedMs: Date.now() - startedAt
+        }
+      };
+    }
+
+    previous = current;
+  }
+
+  return {
+    snapshot: previous,
+    settlement: {
+      schema: 'witness-page-settlement.v1',
+      stable: false,
+      attempts,
+      stableSamples,
+      intervalMs,
+      elapsedMs: Date.now() - startedAt
+    }
+  };
+}
