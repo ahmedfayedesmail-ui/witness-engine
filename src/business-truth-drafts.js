@@ -87,7 +87,7 @@ function sourceApiCandidates(repository = {}) {
 function routeCandidates(repository = {}, result = {}, apiPath) {
   const routes = unique([
     ...asArray(repository.routes).map(cleanPath),
-    ...asArray(result.pages).map(page => cleanPath(page.url))
+    ...asArray(result?.pages).map(page => cleanPath(page.url))
   ]);
   const apiTokens = tokensFor(apiPath);
   const scored = routes.map(route => {
