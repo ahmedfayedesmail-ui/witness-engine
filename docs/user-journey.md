@@ -46,3 +46,16 @@ It does not invent accounts. It does not use fake authentication. It does not pu
 ## Why the product is not “just another AI tester”
 
 AI may help WITNESS plan exploration later, but the proof layer is deterministic. The product is designed so that a model is never the authority that turns a guess into a defect. Recorded browser behavior, network/runtime observations, state changes, replay steps and signed evidence remain the basis of a finding.
+
+
+## Multi-Persona Collision
+
+After a scan, WITNESS can compare observed behavior across personas on shared routes and action signatures.
+
+Use:
+
+`witness collisions --input <result.json> [--output <collisions.json>]`
+
+The analyzer records only deterministic **collision candidates**. A candidate can represent cross-persona route/state divergence or different outcomes/statuses for the same route/action signature. Differences are not treated as defects automatically; promotion requires an explicit behavioral expectation or human review.
+
+Collision evidence is advisory-only, does not authorize new browser actions, and does not replace the state model, behavioral contracts, authorization gates, or business-truth checks.
