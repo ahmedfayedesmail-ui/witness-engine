@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added deterministic Business Truth contract draft generation from existing repository understanding and optional runtime evidence.
+- Added a human-review gate that promotes only reviewed drafts into validated `witness-business-truth.v1` contracts.
+- Added `witness truth-drafts init` and `witness truth-drafts promote`; AI remains advisory and cannot promote or mutate approved semantics.
+
+
 ## 0.9.1 — Focused Scan Reliability
 
 - Preserved the exact start URL during focused route seeding so focus filters cannot remove the application entry point before exploration begins.
