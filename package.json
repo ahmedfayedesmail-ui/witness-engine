@@ -1,6 +1,6 @@
 {
   "name": "@witness-engine/cli",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Local-first application truth, behavior memory, safe persona simulation and release governance engine.",
   "type": "module",
   "bin": {
