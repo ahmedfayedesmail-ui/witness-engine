@@ -161,7 +161,7 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
         assertions: assertionResults,
         observation: {
           mode: observationConfig.mode,
-          allowedOrigin: observationConfig.allowedOrigins.includes(new URL(api?.url || check.api.path, browser?.url || 'http://localhost').origin),
+          allowedOrigin: Boolean(api?.url) && (new URL(api.url).origin === new URL(browser?.url || 'http://localhost').origin || observationConfig.allowedOrigins.includes(new URL(api.url).origin)),
           headerNames: Object.keys(observationConfig.headersFromEnv)
         }
       },
@@ -181,7 +181,7 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
       jsonValid: Boolean(api?.jsonValid),
       observation: {
         mode: observationConfig.mode,
-        allowedOrigin: Boolean(api?.url) && observationConfig.allowedOrigins.includes(new URL(api.url).origin),
+        allowedOrigin: Boolean(api?.url) && (new URL(api.url).origin === new URL(browser?.url || 'http://localhost').origin || observationConfig.allowedOrigins.includes(new URL(api.url).origin)),
         headerNames: Object.keys(observationConfig.headersFromEnv)
       }
     },
@@ -191,7 +191,7 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
 
 
 function resolveQueryTemplates(endpoint, currentUrl) {
-  return String(endpoint || '').replace(/\\{\\{query:([A-Za-z0-9_.-]+)\\}\\}/g, (_match, name) => {
+  return String(endpoint || '').replace(/\{\{query:([A-Za-z0-9_.-]+)\}\}/g, (_match, name) => {
     const value = new URL(currentUrl).searchParams.get(name);
     if (value === null) throw new Error('Business-truth endpoint query template requires browser query parameter ' + name + '.');
     return encodeURIComponent(value);
