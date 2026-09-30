@@ -220,3 +220,23 @@ test('cross-origin runtime observation uses environment-backed headers and omits
   assert.equal(out.observations[0].api.observation.mode,'cross-origin');
   assert.deepEqual(out.observations[0].api.observation.headerNames,['Authorization']);
 });
+
+
+test('business truth endpoint templates can bind a browser return query value without exposing it as contract text', () => {
+  assert.equal(
+    resolveReadOnlyApiUrl(
+      'https://app.example/checkout?velora_order_id=order-42',
+      'https://data.example/rest/v1/orders?id=eq.{{query:velora_order_id}}&select=id',
+      {allowedOrigins:['https://data.example']}
+    ),
+    'https://data.example/rest/v1/orders?id=eq.order-42&select=id'
+  );
+  assert.throws(
+    () => resolveReadOnlyApiUrl(
+      'https://app.example/checkout',
+      'https://data.example/rest/v1/orders?id=eq.{{query:velora_order_id}}',
+      {allowedOrigins:['https://data.example']}
+    ),
+    /requires browser query parameter/
+  );
+});
