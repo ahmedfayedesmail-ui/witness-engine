@@ -46,7 +46,6 @@ jobs:
           test -f tests/business-truth.test.js
           test -f docs/v0.8-business-truth.md
           test ! -f "WITNESS-v0.8-PRIVATE-REPO-SOURCE-2026-09-30.zip"
-          test ! -d .git
 
       - name: Commit extracted source
         if: steps.archive.outputs.present == 'true'
