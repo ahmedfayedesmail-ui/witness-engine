@@ -1,0 +1,32 @@
+name: WITNESS Truth Draft Generation (temporary)
+
+on:
+  push:
+    branches:
+      - "ops/truth-drafts-run-2026-09-30"
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact main-derived commit
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Generate Business Truth drafts
+        run: |
+          node bin/witness.js truth-drafts init \
+            --repo . \
+            --output witness-business-truth-drafts.json
+          echo "=== GENERATED SUMMARY ==="
+          cat witness-business-truth-drafts.json
+      - name: Upload generated draft
+        uses: actions/upload-artifact@v4
+        with:
+          name: witness-business-truth-drafts
+          path: witness-business-truth-drafts.json
