@@ -1,0 +1,40 @@
+name: WITNESS Truth Drafts Against Velora (temporary)
+
+on:
+  push:
+    branches:
+      - "ops/velora-truth-drafts-2026-09-30"
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout WITNESS
+        uses: actions/checkout@v4
+        with:
+          path: witness
+      - name: Checkout Velora source
+        uses: actions/checkout@v4
+        with:
+          repository: ahmedfayedesmail-ui/velora-marketplace
+          ref: witness/focused-reentry-0-9-1-2026-09-30
+          path: velora
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run truth-drafts init against Velora
+        run: |
+          node witness/bin/witness.js truth-drafts init \
+            --repo velora \
+            --output witness-business-truth-drafts.json
+          echo "=== GENERATED SUMMARY ==="
+          cat witness-business-truth-drafts.json
+      - name: Upload generated draft
+        uses: actions/upload-artifact@v4
+        with:
+          name: velora-business-truth-drafts
+          path: witness-business-truth-drafts.json
