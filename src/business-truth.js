@@ -274,11 +274,11 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
 
   for (const check of checks) {
     if (!checkApplies(check, { page:{...(browserSnapshot||{}), persona}, after, action })) continue;
-    const observation = observationPolicy(check);
+    const observationConfig = observationPolicy(check);
     const apiUrl = resolveReadOnlyApiUrl(
       browserSnapshot?.url || after?.url || page.url(),
       check.api.path,
-      { allowedOrigins: observation.allowedOrigins }
+      { allowedOrigins: observationConfig.allowedOrigins }
     );
     const policy = verificationPolicy(check);
     const attempts = [];
@@ -288,7 +288,7 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
 
     for (let attempt = 1; attempt <= policy.pollAttempts; attempt += 1) {
       try {
-        const raw = await readOnlyApiFromPage(page, apiUrl, check.api.method || 'GET', observation);
+        const raw = await readOnlyApiFromPage(page, apiUrl, check.api.method || 'GET', observationConfig);
         finalRaw = raw;
         const jsonValid = /json/i.test(raw.contentType || '') || raw.body.trim().startsWith('{') || raw.body.trim().startsWith('[');
         let json = null;
