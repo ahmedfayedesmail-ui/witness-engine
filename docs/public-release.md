@@ -2,6 +2,16 @@
 
 This document defines the first public-release path for the local-first WITNESS core.
 
+## License and ownership
+
+WITNESS is distributed under the repository's **WITNESS Proprietary Source-Available License 1.0**.
+
+Copyright (c) 2026 Ahmed Fayed Abdel Mohsen Ismail (أحمد فايد عبد المحسن إسماعيل).
+
+The source may be publicly visible and the npm package may be publicly installable, but public visibility does **not** grant permission to resell, sublicense, redistribute, or commercialize WITNESS. Commercial use or redistribution requires separate written permission from the copyright holder.
+
+npm supports custom licenses through `"license": "SEE LICENSE IN LICENSE"` when a package does not use a standard SPDX license. urlnpm package.json license documentationhttps://docs.npmjs.com/cli/v11/configuring-npm/package-json/
+
 ## Release contract
 
 A public package release is allowed only when all of the following are true:
