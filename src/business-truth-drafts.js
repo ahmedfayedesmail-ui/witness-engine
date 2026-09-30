@@ -227,9 +227,16 @@ export function generateBusinessTruthDrafts({ repository = {}, result = null, co
   const apiPaths = sourceApiCandidates(repository);
   const runtime = runtimeNetwork(result);
   const runtimeOnlyPaths = unique(runtime.map(item => cleanPath(item.path)).filter(Boolean));
+  const runtimeReadPaths = unique(runtime.filter(item => ['GET', 'HEAD'].includes(item.method)).map(item => cleanPath(item.path)).filter(Boolean));
+  const runtimeWriteOnlyPaths = new Set(runtimeOnlyPaths.filter(pathValue => {
+    const matches = runtimeMatches(runtime, pathValue);
+    return matches.length > 0 && !matches.some(item => ['GET', 'HEAD'].includes(item.method));
+  }));
+
   const candidatePaths = unique([
-    ...apiPaths.filter(pathValue => tokensFor(pathValue).length > 0),
-    ...runtimeOnlyPaths.filter(pathValue => tokensFor(pathValue).length > 0 && pathValue.startsWith('/'))
+    ...apiPaths.filter(pathValue => tokensFor(pathValue).length > 0 && !runtimeWriteOnlyPaths.has(pathValue)),
+    ...runtimeReadPaths.filter(pathValue => tokensFor(pathValue).length > 0 && pathValue.startsWith('/')),
+    ...runtimeOnlyPaths.filter(pathValue => tokensFor(pathValue).length > 0 && pathValue.startsWith('/') && !runtimeWriteOnlyPaths.has(pathValue))
   ]).slice(0, 50);
 
   const drafts = candidatePaths.map(apiPath => buildDraft({
