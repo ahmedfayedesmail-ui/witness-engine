@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.9.1 — Focused Scan Reliability
+
+- Preserved the exact start URL during focused route seeding so focus filters cannot remove the application entry point before exploration begins.
+- Added a regression test covering focused route seeding with seller/admin-style focus values.
+
 - Added bounded page-state settling after safe browser actions to reduce timing-related false positives without fixed-sleep decisions or MutationObserver.
 - Added bounded read-only Business Truth polling with per-attempt status/body-hash/verdict evidence for transient eventual-consistency states.
 
