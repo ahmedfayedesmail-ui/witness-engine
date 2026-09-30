@@ -80,7 +80,7 @@ function runtimeNetwork(result) {
 
 function sourceApiCandidates(repository = {}) {
   return unique(asArray(repository.api).map(cleanPath))
-    .filter(endpoint => endpoint && !/^\\/\\//.test(endpoint))
+    .filter(Boolean)
     .slice(0, 250);
 }
 
