@@ -36,13 +36,49 @@ function redact(value) {
   return value;
 }
 
+function originOf(value='') {
+  const parsed = new URL(String(value));
+  if (!['http:','https:'].includes(parsed.protocol)) throw new Error('Business-truth origin must use http or https.');
+  if (parsed.username || parsed.password) throw new Error('Business-truth origin must not embed credentials.');
+  if (parsed.pathname !== '/' || parsed.search || parsed.hash) throw new Error('Business-truth allowedOrigins must contain origins only.');
+  return parsed.origin;
+}
+
+function envHeadersOf(observation={}) {
+  const raw = observation.headersFromEnv ?? {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Business-truth headersFromEnv must be an object.');
+  return Object.fromEntries(Object.entries(raw).map(([header, envName]) => {
+    if (!/^[!#$%&'*+.^_|~0-9A-Za-z-]+$/.test(String(header))) throw new Error('Business-truth header name is invalid.');
+    if (!/^[A-Z_][A-Z0-9_]*$/i.test(String(envName || ''))) throw new Error('Business-truth header ' + header + ' must reference a valid environment variable name.');
+    return [header, String(envName)];
+  }));
+}
+
+function observationPolicy(check) {
+  const source = check?.api?.observation || {};
+  const mode = String(source.mode || 'same-origin').toLowerCase();
+  if (!['same-origin', 'cross-origin'].includes(mode)) throw new Error('Unsupported business-truth observation mode: ' + mode + '.');
+  const allowedOrigins = Array.from(new Set(asArray(source.allowedOrigins).map(originOf)));
+  if (mode === 'cross-origin' && !allowedOrigins.length) {
+    throw new Error('Business-truth check ' + (check?.id || 'unknown') + ' must explicitly allow at least one cross-origin origin.');
+  }
+  const headersFromEnv = envHeadersOf(source);
+  return {
+    mode,
+    allowedOrigins,
+    headersFromEnv,
+    credentials: mode === 'cross-origin' ? 'omit' : String(source.credentials || 'include')
+  };
+}
+
 export function loadBusinessTruthContractsObject(doc) {
   if (!doc || doc.schema !== 'witness-business-truth.v1') throw new Error('Unsupported WITNESS business-truth schema.');
   if (!Array.isArray(doc.checks)) throw new Error('Business-truth file must contain a checks array.');
   for (const check of doc.checks) {
     if (!check?.id || !check?.api?.path) throw new Error('Each business-truth check requires id and api.path.');
     const method = String(check.api.method || 'GET').toUpperCase();
-    if (!SAFE_METHODS.has(method)) throw new Error(`Business-truth check ${check.id} uses a non-read-only method: ${method}.`);
+    if (!SAFE_METHODS.has(method)) throw new Error('Business-truth check ' + check.id + ' uses a non-read-only method: ' + method + '.');
+    observationPolicy(check);
   }
   return doc.checks;
 }
@@ -65,6 +101,7 @@ export function checkApplies(check, { page=null, after=null, action=null } = {})
 }
 
 export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
+  const observationConfig = observationPolicy(check);
   const visibleText = String(browser?.text || '');
   const mustContain = asArray(check.browser?.mustContain);
   const mustNotContain = asArray(check.browser?.mustNotContain);
@@ -121,7 +158,12 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
         bodyHash: api?.bodyHash || null,
         jsonValid: Boolean(api?.jsonValid),
         expectedStatus: expectedStatus ?? null,
-        assertions: assertionResults
+        assertions: assertionResults,
+        observation: {
+          mode: observationConfig.mode,
+          allowedOrigin: Boolean(api?.url) && (new URL(api.url).origin === new URL(browser?.url || 'http://localhost').origin || observationConfig.allowedOrigins.includes(new URL(api.url).origin)),
+          headerNames: Object.keys(observationConfig.headersFromEnv)
+        }
       },
       interpretation: 'browser_claim_conflicts_with_read_only_api_or_state_assertions'
     }
@@ -132,35 +174,89 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
     checkId: check.id,
     verdict,
     browser: { url: browser?.url || null, state: browser?.state || null, visibleClaim: browserClaimedSuccess },
-    api: { url: api?.url || null, status: api?.status ?? null, bodyHash: api?.bodyHash || null, jsonValid: Boolean(api?.jsonValid) },
+    api: {
+      url: api?.url || null,
+      status: api?.status ?? null,
+      bodyHash: api?.bodyHash || null,
+      jsonValid: Boolean(api?.jsonValid),
+      observation: {
+        mode: observationConfig.mode,
+        allowedOrigin: Boolean(api?.url) && (new URL(api.url).origin === new URL(browser?.url || 'http://localhost').origin || observationConfig.allowedOrigins.includes(new URL(api.url).origin)),
+        headerNames: Object.keys(observationConfig.headersFromEnv)
+      }
+    },
     state: { assertions: assertionResults, consistent: apiOk }
   }};
 }
 
-export function resolveReadOnlyApiUrl(currentUrl, endpoint) {
-  const resolved = new URL(String(endpoint || ''), currentUrl);
+
+function resolveQueryTemplates(endpoint, currentUrl) {
+  return String(endpoint || '').replace(/\{\{query:([A-Za-z0-9_.-]+)\}\}/g, (_match, name) => {
+    const value = new URL(currentUrl).searchParams.get(name);
+    if (value === null) throw new Error('Business-truth endpoint query template requires browser query parameter ' + name + '.');
+    return encodeURIComponent(value);
+  });
+}
+
+export function resolveReadOnlyApiUrl(currentUrl, endpoint, { allowedOrigins = [] } = {}) {
+  const resolved = new URL(resolveQueryTemplates(endpoint, currentUrl), currentUrl);
+  const browserOrigin = new URL(currentUrl).origin;
   if (!['http:','https:'].includes(resolved.protocol)) throw new Error('Business-truth API endpoint must use http or https.');
-  if (resolved.origin !== new URL(currentUrl).origin) throw new Error('Business-truth API endpoint must remain same-origin with the browser target.');
+  if (resolved.origin !== browserOrigin) {
+    const approvedOrigins = new Set(asArray(allowedOrigins).map(originOf));
+    if (!approvedOrigins.has(resolved.origin)) {
+      throw new Error('Business-truth API endpoint must remain same-origin with the browser target unless its exact origin is explicitly approved.');
+    }
+  }
   if (resolved.username || resolved.password) throw new Error('Business-truth API endpoint must not embed credentials in its URL.');
   for (const [key] of resolved.searchParams) if (SENSITIVE_KEY.test(key)) throw new Error('Business-truth API endpoint must not place secrets in query parameters.');
   resolved.hash = '';
   return resolved.href;
 }
 
-async function readOnlyApiFromPage(page, url, method='GET') {
+async function readOnlyApiFromPage(page, url, method='GET', observation={}) {
   const safeMethod = String(method || 'GET').toUpperCase();
-  if (!SAFE_METHODS.has(safeMethod)) throw new Error(`Business-truth API method ${safeMethod} is not read-only.`);
-  return await page.evaluate(async ({ target, requestMethod, maxBytes }) => {
+  if (!SAFE_METHODS.has(safeMethod)) throw new Error('Business-truth API method ' + safeMethod + ' is not read-only.');
+  const observationMode = String(observation.mode || 'same-origin').toLowerCase();
+  const requestHeaders = {};
+  for (const [header, envName] of Object.entries(envHeadersOf(observation))) {
+    const value = process.env[envName];
+    if (!value) throw new Error('Business-truth observation requires environment variable ' + envName + ' for header ' + header + '.');
+    requestHeaders[header] = value;
+  }
+  const pageUrl = new URL(await page.url());
+  const targetUrl = new URL(url);
+  if (targetUrl.origin !== pageUrl.origin && observationMode !== 'cross-origin') {
+    throw new Error('Cross-origin business-truth observation requires explicit observation.mode=cross-origin.');
+  }
+  if (targetUrl.origin !== pageUrl.origin && observationMode === 'cross-origin' && observation.credentials !== 'omit') {
+    throw new Error('Cross-origin business-truth observation must omit browser credentials.');
+  }
+  return await page.evaluate(async ({ target, requestMethod, maxBytes, headers, mode, credentials }) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     try {
-      const response = await fetch(target, { method: requestMethod, credentials: 'include', cache: 'no-store', redirect: 'manual' });
+      const response = await fetch(target, {
+        method: requestMethod,
+        credentials,
+        mode,
+        headers,
+        cache: 'no-store',
+        redirect: 'manual'
+      });
       const contentType = response.headers.get('content-type') || null;
       const raw = await response.text();
       const truncated = raw.length > maxBytes;
       return { status: response.status, url: response.url || target, contentType, body: raw.slice(0, maxBytes), truncated };
     } finally { clearTimeout(timer); }
-  }, { target:url, requestMethod:safeMethod, maxBytes:MAX_RESPONSE_BYTES });
+  }, {
+    target:url,
+    requestMethod:safeMethod,
+    maxBytes:MAX_RESPONSE_BYTES,
+    headers:requestHeaders,
+    mode:targetUrl.origin === pageUrl.origin ? 'same-origin' : 'cors',
+    credentials:targetUrl.origin === pageUrl.origin ? (observation.credentials || 'include') : 'omit'
+  });
 }
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -178,7 +274,12 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
 
   for (const check of checks) {
     if (!checkApplies(check, { page:{...(browserSnapshot||{}), persona}, after, action })) continue;
-    const apiUrl = resolveReadOnlyApiUrl(browserSnapshot?.url || after?.url || page.url(), check.api.path);
+    const observationConfig = observationPolicy(check);
+    const apiUrl = resolveReadOnlyApiUrl(
+      browserSnapshot?.url || after?.url || page.url(),
+      check.api.path,
+      { allowedOrigins: observationConfig.allowedOrigins }
+    );
     const policy = verificationPolicy(check);
     const attempts = [];
     let evaluated = null;
@@ -187,7 +288,7 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
 
     for (let attempt = 1; attempt <= policy.pollAttempts; attempt += 1) {
       try {
-        const raw = await readOnlyApiFromPage(page, apiUrl, check.api.method || 'GET');
+        const raw = await readOnlyApiFromPage(page, apiUrl, check.api.method || 'GET', observationConfig);
         finalRaw = raw;
         const jsonValid = /json/i.test(raw.contentType || '') || raw.body.trim().startsWith('{') || raw.body.trim().startsWith('[');
         let json = null;
