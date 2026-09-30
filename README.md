@@ -151,6 +151,32 @@ node ./bin/witness.js scan \
 No default telemetry or source upload exists in the core.
 
 
+## Unreleased: Business Truth Contract Draft Generation
+
+WITNESS can now generate a deterministic, non-authoritative draft pack from existing repository understanding and optional runtime evidence.
+
+The draft layer deliberately does **not** invent business semantics. Candidate API paths, correlated routes, runtime requests, state vocabulary, and source files are recorded as provenance. Business-state assertions and UI success claims remain unapproved until a human reviewer fills and approves a `witness-business-truth.v1` contract.
+
+Generate drafts:
+
+```bash
+witness truth-drafts init \
+  --repo . \
+  --result ./witness-run/result.json \
+  --contracts ./witness-contracts.json \
+  --output ./witness-business-truth-drafts.json
+```
+
+Review the JSON and explicitly populate `reviewer.status=approved`, reviewer identity/time, and `reviewer.approvedContract`. Only then can the deterministic contract be promoted:
+
+```bash
+witness truth-drafts promote \
+  --input ./witness-business-truth-drafts.json \
+  --output ./witness-business-truth.json
+```
+
+Promotion re-validates the resulting contract through the existing Business Truth loader. The draft artifact is advisory; the promoted `witness-business-truth.v1` file is the enforceable contract input.
+
 ## v0.8: Business Truth Evidence
 
 WITNESS can now join a safe browser observation to a configured, read-only, same-origin API/state observation. A business-truth check declares the browser claim, the API endpoint, and the state assertions that must agree.
