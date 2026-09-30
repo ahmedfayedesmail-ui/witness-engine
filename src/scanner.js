@@ -59,6 +59,11 @@ function seedRoutes({url,repository,changedFiles,mode,focus}){
   return uniqueBy(candidates,v=>v);
 }
 
+export function buildSeededRoutes({url,repository,changedFiles=[],mode='full',focus=null,discoveredRoutes=[]}={}){
+  const routes=[...seedRoutes({url,repository,changedFiles,mode,focus}),...(discoveredRoutes||[])];
+  return uniqueBy(routes.filter(v=>v===url || focusMatch(v,focus)),v=>v);
+}
+
 export async function scanApplication({
   url, output, repo=null, maxPages=30, focus=null, headed=false, mode='full', personas=['guest'],
   allowSafeActions=false, maxActionsPerPage=6, changeBase='HEAD~1', personaProfiles={}, baseline=null, authorization=null, allowPrivate=false, discoveryOnly=false, memoryFile=null, contracts=null, businessTruth=null
@@ -116,7 +121,7 @@ export async function scanApplication({
 
   const pages=[], findings=[], observations=[];
   const blocked=[];
-  const seededRoutes=uniqueBy([...seedRoutes({url,repository,changedFiles,mode,focus}),...(webDiscovery.routes||[])].filter(v=>focusMatch(v,focus)),v=>v).slice(0,maxPages*3);
+  const seededRoutes=buildSeededRoutes({url,repository,changedFiles,mode,focus,discoveredRoutes:webDiscovery.routes}).slice(0,maxPages*3);
   await evidence.append('discovery.seeded',{count:seededRoutes.length,urls:seededRoutes.slice(0,100)});
 
   for(const persona of personaMatrix){
