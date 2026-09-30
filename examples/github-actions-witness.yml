@@ -1,0 +1,29 @@
+name: WITNESS Behavioral Gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  witness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      # Provide the staging URL and authorization grant through repository/environment secrets.
+      # The grant must be origin-scoped and time-limited; never commit it to the repository.
+      - run: node ./bin/witness.js scan --url "$WITNESS_URL" --grant "$WITNESS_GRANT_FILE" --repo . --mode change --base "${{ github.event.pull_request.base.sha || 'HEAD~1' }}" --explore --output ./witness-run --memory ./witness-memory.json --gate
+        env:
+          WITNESS_URL: ${{ secrets.WITNESS_URL }}
+          WITNESS_GRANT_FILE: ./witness-grant.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: witness-evidence
+          path: witness-run/

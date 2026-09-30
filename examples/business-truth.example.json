@@ -1,0 +1,20 @@
+{
+  "schema": "witness-business-truth.v1",
+  "checks": [
+    {
+      "id": "payment-order-state",
+      "title": "Payment UI must match the persisted order state",
+      "severity": "high",
+      "when": { "pathPattern": "/checkout", "actionTextPattern": "continue|pay|payment|complete" },
+      "personas": ["customer"],
+      "browser": { "successPattern": "payment successful|payment completed" },
+      "api": { "method": "GET", "path": "/api/order/42", "expectStatus": 200 },
+      "state": {
+        "assertions": [
+          { "path": "payment_status", "equals": "paid" },
+          { "path": "status", "equals": "paid" }
+        ]
+      }
+    }
+  ]
+}

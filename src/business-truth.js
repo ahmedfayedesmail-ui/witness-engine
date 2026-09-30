@@ -1,0 +1,189 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const SAFE_METHODS = new Set(['GET','HEAD']);
+const MAX_RESPONSE_BYTES = 128 * 1024;
+const SENSITIVE_KEY = /(authorization|cookie|set-cookie|x-api-key|token|access_token|refresh_token|password|secret)/i;
+
+function pathOf(url='') { try { return new URL(url).pathname; } catch { return String(url || ''); } }
+function matches(value, pattern) {
+  if (!pattern) return true;
+  try { return new RegExp(pattern, 'i').test(String(value || '')); } catch { return String(value || '').toLowerCase().includes(String(pattern).toLowerCase()); }
+}
+function canonical(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+  return '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
+}
+function sha256(value) { return crypto.createHash('sha256').update(String(value)).digest('hex'); }
+function asArray(value) { return value == null ? [] : Array.isArray(value) ? value : [value]; }
+function getPath(value, expression='') {
+  const parts = String(expression).replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
+  let cur = value;
+  for (const part of parts) {
+    if (cur == null || !(part in Object(cur))) return { found:false, value:undefined };
+    cur = cur[part];
+  }
+  return { found:true, value:cur };
+}
+function sameValue(actual, expected) { return canonical(actual) === canonical(expected); }
+function redact(value) {
+  if (Array.isArray(value)) return value.map(redact);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k,v]) => [k, SENSITIVE_KEY.test(k) ? '[REDACTED]' : redact(v)]));
+  }
+  return value;
+}
+
+export function loadBusinessTruthContractsObject(doc) {
+  if (!doc || doc.schema !== 'witness-business-truth.v1') throw new Error('Unsupported WITNESS business-truth schema.');
+  if (!Array.isArray(doc.checks)) throw new Error('Business-truth file must contain a checks array.');
+  for (const check of doc.checks) {
+    if (!check?.id || !check?.api?.path) throw new Error('Each business-truth check requires id and api.path.');
+    const method = String(check.api.method || 'GET').toUpperCase();
+    if (!SAFE_METHODS.has(method)) throw new Error(`Business-truth check ${check.id} uses a non-read-only method: ${method}.`);
+  }
+  return doc.checks;
+}
+
+export async function loadBusinessTruthContracts(file) {
+  return loadBusinessTruthContractsObject(JSON.parse(await fs.readFile(path.resolve(file), 'utf8')));
+}
+
+export function checkApplies(check, { page=null, after=null, action=null } = {}) {
+  const target = after || page || {};
+  const url = String(target.url || page?.url || '');
+  if (!url) return false;
+  if (!matches(pathOf(url), check.when?.pathPattern)) return false;
+  if (check.when?.actionTextPattern) {
+    const label = String(action?.text || action?.aria || action?.label || '');
+    if (!matches(label, check.when.actionTextPattern)) return false;
+  }
+  if (check.personas && !asArray(check.personas).includes(page?.persona)) return false;
+  return true;
+}
+
+export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
+  const visibleText = String(browser?.text || '');
+  const mustContain = asArray(check.browser?.mustContain);
+  const mustNotContain = asArray(check.browser?.mustNotContain);
+  const visibleContains = mustContain.filter(v => visibleText.toLowerCase().includes(String(v).toLowerCase()));
+  const visibleMissing = mustContain.filter(v => !visibleText.toLowerCase().includes(String(v).toLowerCase()));
+  const visibleForbidden = mustNotContain.filter(v => visibleText.toLowerCase().includes(String(v).toLowerCase()));
+  const browserClaimedSuccess = check.browser?.successPattern ? matches(visibleText, check.browser.successPattern) : Boolean(visibleContains.length && !visibleMissing.length);
+
+  const apiAssertions = asArray(check.state?.assertions || check.api?.assertions);
+  const assertionResults = apiAssertions.map(assertion => {
+    const observed = getPath(api?.json, assertion.path);
+    const ok = observed.found && (assertion.equals === undefined ? true : sameValue(observed.value, assertion.equals)) &&
+      (assertion.oneOf ? assertion.oneOf.some(v => sameValue(observed.value, v)) : true) &&
+      (assertion.notEquals === undefined ? true : !sameValue(observed.value, assertion.notEquals));
+    return {
+      path: assertion.path,
+      expected: assertion.equals !== undefined ? { equals: assertion.equals } : assertion.oneOf ? { oneOf: assertion.oneOf } : assertion.notEquals !== undefined ? { notEquals: assertion.notEquals } : {},
+      found: observed.found,
+      observed: observed.found ? redact(observed.value) : null,
+      ok
+    };
+  });
+  const expectedStatus = check.api.expectStatus ?? check.api.status;
+  const statusOk = expectedStatus == null ? Number(api?.status) < 400 : Number(api?.status) === Number(expectedStatus);
+  const apiOk = statusOk && assertionResults.every(r => r.ok);
+
+  const findingRequested = Boolean(check.browser?.successPattern || mustContain.length);
+  const contradiction = browserClaimedSuccess && !apiOk;
+  const consistent = findingRequested ? (browserClaimedSuccess && apiOk) : apiOk && visibleForbidden.length === 0;
+  const verdict = contradiction ? 'CONTRADICTION' : consistent ? 'CONSISTENT' : 'INCONCLUSIVE';
+
+  const finding = contradiction ? {
+    code: 'BUSINESS-TRUTH-001',
+    severity: check.severity || 'high',
+    title: check.title || 'User-visible business result conflicts with read-only application truth',
+    confidence: 'confirmed',
+    page: browser?.url || null,
+    persona: browser?.persona || null,
+    evidence: {
+      checkId: check.id,
+      browser: {
+        url: browser?.url || null,
+        state: browser?.state || null,
+        visibleClaim: browserClaimedSuccess,
+        textExcerpt: visibleText.slice(0, 1600),
+        mustContain: mustContain.map(String),
+        visibleContains: visibleContains.map(String)
+      },
+      api: {
+        method: String(check.api.method || 'GET').toUpperCase(),
+        url: api?.url || null,
+        status: api?.status ?? null,
+        contentType: api?.contentType || null,
+        bodyHash: api?.bodyHash || null,
+        jsonValid: Boolean(api?.jsonValid),
+        expectedStatus: expectedStatus ?? null,
+        assertions: assertionResults
+      },
+      interpretation: 'browser_claim_conflicts_with_read_only_api_or_state_assertions'
+    }
+  } : null;
+
+  return { verdict, statusOk, apiOk, browserClaimedSuccess, assertionResults, finding, observation: {
+    schema: 'witness-business-truth-observation.v1',
+    checkId: check.id,
+    verdict,
+    browser: { url: browser?.url || null, state: browser?.state || null, visibleClaim: browserClaimedSuccess },
+    api: { url: api?.url || null, status: api?.status ?? null, bodyHash: api?.bodyHash || null, jsonValid: Boolean(api?.jsonValid) },
+    state: { assertions: assertionResults, consistent: apiOk }
+  }};
+}
+
+export function resolveReadOnlyApiUrl(currentUrl, endpoint) {
+  const resolved = new URL(String(endpoint || ''), currentUrl);
+  if (!['http:','https:'].includes(resolved.protocol)) throw new Error('Business-truth API endpoint must use http or https.');
+  if (resolved.origin !== new URL(currentUrl).origin) throw new Error('Business-truth API endpoint must remain same-origin with the browser target.');
+  if (resolved.username || resolved.password) throw new Error('Business-truth API endpoint must not embed credentials in its URL.');
+  for (const [key] of resolved.searchParams) if (SENSITIVE_KEY.test(key)) throw new Error('Business-truth API endpoint must not place secrets in query parameters.');
+  resolved.hash = '';
+  return resolved.href;
+}
+
+async function readOnlyApiFromPage(page, url, method='GET') {
+  const safeMethod = String(method || 'GET').toUpperCase();
+  if (!SAFE_METHODS.has(safeMethod)) throw new Error(`Business-truth API method ${safeMethod} is not read-only.`);
+  return await page.evaluate(async ({ target, requestMethod, maxBytes }) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(target, { method: requestMethod, credentials: 'include', cache: 'no-store', redirect: 'manual' });
+      const contentType = response.headers.get('content-type') || null;
+      const raw = await response.text();
+      const truncated = raw.length > maxBytes;
+      return { status: response.status, url: response.url || target, contentType, body: raw.slice(0, maxBytes), truncated };
+    } finally { clearTimeout(timer); }
+  }, { target:url, requestMethod:safeMethod, maxBytes:MAX_RESPONSE_BYTES });
+}
+
+export async function runBusinessTruthChecks({ page, browserSnapshot, after=null, action=null, persona=null, checks=[] } = {}) {
+  const observations = [];
+  const findings = [];
+  for (const check of checks) {
+    if (!checkApplies(check, { page:{...(browserSnapshot||{}), persona}, after, action })) continue;
+    const apiUrl = resolveReadOnlyApiUrl(browserSnapshot?.url || after?.url || page.url(), check.api.path);
+    let raw;
+    try {
+      raw = await readOnlyApiFromPage(page, apiUrl, check.api.method || 'GET');
+    } catch (error) {
+      const observation = { schema:'witness-business-truth-observation.v1', checkId:check.id, verdict:'INCONCLUSIVE', error:String(error?.message || error), browser:{url:browserSnapshot?.url || page.url(),state:after?.state || browserSnapshot?.state || null}, api:{url:apiUrl,status:null,bodyHash:null,jsonValid:false}, state:{assertions:[],consistent:false} };
+      observations.push(observation);
+      continue;
+    }
+    const jsonValid = /json/i.test(raw.contentType || '') || raw.body.trim().startsWith('{') || raw.body.trim().startsWith('[');
+    let json = null;
+    if (jsonValid) { try { json = JSON.parse(raw.body); } catch {} }
+    const api = { url:apiUrl, status:raw.status, contentType:raw.contentType, bodyHash:sha256(raw.body), jsonValid:Boolean(jsonValid && json !== null), json };
+    const evaluated = evaluateBusinessTruthObservation(check,{browser:{...(browserSnapshot||{}), ...(after||{}), persona},api});
+    observations.push({ ...evaluated.observation, api:{...evaluated.observation.api, truncated:Boolean(raw.truncated)} });
+    if (evaluated.finding) findings.push(evaluated.finding);
+  }
+  return { observations, findings };
+}

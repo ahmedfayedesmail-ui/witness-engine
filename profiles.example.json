@@ -1,0 +1,7 @@
+{
+  "guest": null,
+  "customer": "./profiles/customer.storage.json",
+  "seller": "./profiles/seller.storage.json",
+  "admin": "./profiles/admin.storage.json",
+  "owner": "./profiles/owner.storage.json"
+}

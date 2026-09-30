@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+import { scanApplication } from '../src/scanner.js';
+import { buildReport } from '../src/report.js';
+import { verifyEvidenceBundle } from '../src/evidence.js';
+import { listPersonas } from '../src/personas.js';
+import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, writeAuthorization, readAuthorization, createLocalAuthorization } from '../src/authorization.js';
+import { startDashboard } from '../src/dashboard.js';
+import { probeTarget } from '../src/target-probe.js';
+import { doctor } from '../src/doctor.js';
+import { evaluateReleaseGate } from '../src/release-gate.js';
+import { inferContractCandidates, writeContractCandidates, loadContracts } from '../src/contracts.js';
+import fs from 'node:fs/promises';
+
+function help(){console.log(`
+WITNESS Engine v0.8 — Application Truth & Business Evidence Control Plane
+
+Usage:
+  witness target challenge --url <url> [--method https-file|dns-txt] [--output <json>]
+  witness target verify --url <url> (--challenge <challenge.json> | --token <token>) [--method https-file|dns-txt] [--output <grant.json>]
+  witness target authorize-local --url <url> --repo <path> [--output <grant.json>]
+  witness target probe --url <url> [--allow-private-origin]
+  witness auth --url <url> --persona <name> --grant <grant.json> --output <storage.json>
+  witness scan --url <url> --grant <grant.json> [options]
+  witness verify --bundle <dir>
+  witness contracts init --repo <path> --output <contracts.json>
+  witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>]
+  witness doctor
+  witness personas
+  witness serve [--host 127.0.0.1] [--port 4317]
+
+Scan options:
+  --url <url>                  Starting application URL
+  --grant <file>               Explicit WITNESS authorization grant (required for deep scans)
+  --repo <path>                Optional local repository to inspect
+  --output <dir>               Evidence output directory (default: ./witness-run)
+  --mode <full|focus|change>   Scan planning mode (default: full)
+  --focus <area>               Route/area keyword for Focus Scan
+  --base <ref>                 Git base ref for Change Scan (default: HEAD~1)
+  --personas <csv>             Personas, e.g. auto,guest,customer,seller,admin,rtl
+  --profiles <file>            JSON map of persona -> Playwright storageState path
+  --baseline <result.json>     Compare this run with a previous WITNESS result
+  --max-pages <n>              Same-origin page limit (default: 30)
+  --max-actions <n>            Safe actions per page (default: 6)
+  --explore                   Explore safe non-destructive actions automatically
+  --headed                     Show the browser
+  --memory <file>              Persistent application behavior memory file
+  --contracts <file>            JSON behavioral contract file
+  --truth <file>                JSON read-only Browser → API/State truth contract file
+  --sarif <file>               Copy SARIF findings to a chosen path
+  --allow-private-origin       Explicitly allow local/private dev targets; still requires a local grant
+
+Security:
+  URLs are not treated as permission. Deep scans require an origin-scoped, time-limited authorization grant.
+  WITNESS never fabricates authentication and never asks for passwords. Destructive actions remain denied by default.
+`);}
+function arg(name,fallback=undefined){const i=process.argv.indexOf(name);return i>=0?process.argv[i+1]:fallback;}
+async function main(){
+  const command=process.argv[2];
+  if(!command||command==='--help'||command==='-h'){help();return 0;}
+  if(command==='personas'){console.log(JSON.stringify(listPersonas(),null,2));return 0;}
+  if(command==='doctor'){console.log(JSON.stringify(await doctor(),null,2));return 0;}
+  if(command==='serve'){
+    const host=arg('--host','127.0.0.1'); const port=Number(arg('--port','4317')); const s=await startDashboard({host,port}); console.log(`WITNESS Control Plane: ${s.url}`); await new Promise(()=>{});
+  }
+  if(command==='target'){
+    const action=process.argv[3];
+    if(action==='challenge'){
+      const url=arg('--url'); if(!url)throw new Error('Missing --url');
+      const method=arg('--method','https-file'); const challenge=generateChallenge(url,{method,ttlHours:1});
+      const output=arg('--output',null); if(output)await fs.writeFile(output,JSON.stringify(challenge,null,2),{mode:0o600});
+      console.log(JSON.stringify(challenge,null,2)); return 0;
+    }
+    if(action==='verify'){
+      const url=arg('--url'); const token=arg('--token',null); const challengeFile=arg('--challenge',null); if(!url||(!token&&!challengeFile))throw new Error('Missing --url and either --token or --challenge');
+      const method=arg('--method','https-file'); const challenge=challengeFile?JSON.parse(await fs.readFile(challengeFile,'utf8')):null; const verification=await verifyTargetOwnership(url,{method,token,challenge,allowPrivate:process.argv.includes('--allow-private-origin')});
+      const grant=await issueRemoteAuthorization({url,verification,ttlHours:Number(arg('--ttl-hours','24'))});
+      const output=arg('--output',null); if(output)await writeAuthorization(output,grant);
+      console.log(JSON.stringify(grant,null,2)); return 0;
+    }
+    if(action==='probe') {
+      const url=arg('--url'); if(!url)throw new Error('Missing --url');
+      const result=await probeTarget(url,{allowPrivate:process.argv.includes('--allow-private-origin')});
+      console.log(JSON.stringify(result,null,2)); return result.ok?0:10;
+    }
+    if(action==='authorize-local'){
+      const url=arg('--url'); const repo=arg('--repo'); if(!url||!repo)throw new Error('Missing --url or --repo');
+      const grant=await createLocalAuthorization({url,repo,ttlHours:Number(arg('--ttl-hours','24'))});
+      const output=arg('--output',null); if(output)await writeAuthorization(output,grant);
+      console.log(JSON.stringify(grant,null,2)); return 0;
+    }
+    help(); return 2;
+  }
+  if(command==='auth'){
+    const url=arg('--url'); const persona=arg('--persona','customer'); const grantFile=arg('--grant'); const output=arg('--output');
+    if(!url||!grantFile||!output)throw new Error('auth requires --url --grant --output');
+    const grant=await readAuthorization(grantFile);
+    const { validateAuthorization }=await import('../src/authorization.js'); validateAuthorization(grant,{url,requiredScopes:['read','safe-exploration']});
+    let playwright; try{playwright=await import('playwright');}catch{throw new Error('Playwright is not installed. Install it, then run this command again.');}
+    const browser=await playwright.chromium.launch({headless:false});
+    const context=await browser.newContext({viewport:{width:390,height:844}}); const page=await context.newPage();
+    await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
+    console.log(`WITNESS manual-auth: Log in as persona "${persona}" in the opened browser. When finished, return here and press Enter.`);
+    process.stdin.resume(); await new Promise(resolve=>process.stdin.once('data',resolve));
+    await context.storageState({path:output}); await browser.close(); await fs.chmod(output,0o600); console.log(JSON.stringify({saved:output,persona,credentials:'kept-local'})); return 0;
+  }
+  if(command==='scan'){
+    const url=arg('--url'); if(!url)throw new Error('Missing --url');
+    const output=arg('--output','./witness-run'); const maxPages=Number(arg('--max-pages','30')); const maxActionsPerPage=Number(arg('--max-actions','6'));
+    const focus=arg('--focus',null), repo=arg('--repo',null), mode=arg('--mode','full'), changeBase=arg('--base','HEAD~1'), baseline=arg('--baseline',null), memoryFile=arg('--memory',null);
+    const grantFile=arg('--grant',null); const allowPrivate=process.argv.includes('--allow-private-origin');
+    const profileFile=arg('--profiles',null); const personaArg=arg('--personas','auto'); const personas=personaArg.split(',').map(v=>v.trim()).filter(Boolean);
+    const headed=process.argv.includes('--headed'); const allowSafeActions=process.argv.includes('--explore');
+    let personaProfiles={}; if(profileFile) personaProfiles=JSON.parse(await fs.readFile(profileFile,'utf8'));
+    const grant=grantFile?await readAuthorization(grantFile):null;
+    const contractsFile=arg('--contracts',null); const activeContracts=contractsFile?await loadContracts(contractsFile):null;
+    const truthFile=arg('--truth',null);
+    const businessTruth=truthFile ? JSON.parse(await fs.readFile(truthFile,'utf8')) : null;
+    const result=await scanApplication({url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth});
+    await buildReport(result,output);
+    const sarifTarget=arg('--sarif',null); if(sarifTarget)await fs.copyFile(`${output}/results.sarif`,sarifTarget);
+    console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));
+    if(result.summary.blocked?.length) return 12; if(process.argv.includes('--gate')) { const gate=result.sentinel?.gate || evaluateReleaseGate(result); if(gate.status==='PASS') return 0; if(gate.status==='REVIEW') return 9; if(gate.status==='BLOCKED') return 12; return 10; } if(result.summary.confirmedFindings>0)return 10; return 0;
+  }
+  if(command==='verify'){
+    const bundle=arg('--bundle'); if(!bundle)throw new Error('Missing --bundle'); const result=await verifyEvidenceBundle(bundle); console.log(JSON.stringify(result,null,2)); return result.valid?0:11;
+  }
+  if(command==='contracts'){
+    const action=process.argv[3];
+    if(action==='init'){ const repo=arg('--repo'); const output=arg('--output','./witness-contracts.json'); if(!repo) throw new Error('contracts init requires --repo'); const { inspectRepository }=await import('../src/repository.js'); const repository=await inspectRepository(repo); const candidates=inferContractCandidates({repository}); await writeContractCandidates(output,candidates.contracts); console.log(JSON.stringify({output,generated:candidates.contracts.map(c=>c.id)},null,2)); return 0; }
+    help(); return 2;
+  }
+  if(command==='gate'){
+    const resultFile=arg('--result'); if(!resultFile)throw new Error('Missing --result');
+    const result=JSON.parse(await fs.readFile(resultFile,'utf8'));
+    const minRaw=arg('--min-route-coverage',null); const minRouteCoverage=minRaw===null?null:Number(minRaw);
+    const gate=evaluateReleaseGate(result,{mode:'explicit',failOnMedium:process.argv.includes('--fail-on-medium'),minRouteCoverage:Number.isFinite(minRouteCoverage)?minRouteCoverage:null});
+    console.log(JSON.stringify(gate,null,2));
+    return gate.status==='PASS'?0:gate.status==='REVIEW'?9:gate.status==='BLOCKED'?12:10;
+  }
+  help(); return 2;
+}
+main().then(code=>process.exit(code)).catch(error=>{console.error(`WITNESS ERROR: ${error.message}`);process.exit(2);});

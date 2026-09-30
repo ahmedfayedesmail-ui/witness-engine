@@ -1,0 +1,9 @@
+{
+  "startUrl": "http://127.0.0.1:8787",
+  "mode": "full",
+  "personas": ["guest", "customer", "seller", "admin", "owner", "unauthorized", "rtl"],
+  "maxPages": 50,
+  "maxActionsPerPage": 8,
+  "allowSafeActions": false,
+  "repo": "."
+}

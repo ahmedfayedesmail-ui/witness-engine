@@ -1,0 +1,28 @@
+{
+  "schema": "witness-contracts.v1",
+  "contracts": [
+    {
+      "id": "admin-route-protection",
+      "title": "Guests must not receive admin content",
+      "severity": "high",
+      "type": "route-access",
+      "when": {"pathPattern": "/admin"},
+      "personas": ["guest", "unauthorized", "customer"],
+      "expectStates": ["auth-required", "forbidden"]
+    },
+    {
+      "id": "arabic-document-contract",
+      "title": "RTL personas must render the Arabic document contract",
+      "severity": "medium",
+      "type": "document-locale",
+      "personas": ["rtl"]
+    },
+    {
+      "id": "checkout-no-success-after-error",
+      "title": "Checkout must not show success after failed network activity",
+      "severity": "high",
+      "type": "no-success-on-network-error",
+      "when": {"pathPattern": "/checkout|/payment"}
+    }
+  ]
+}

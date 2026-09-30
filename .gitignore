@@ -1,0 +1,7 @@
+node_modules/
+witness-run/
+runs/
+.env
+*.log
+playwright-report/
+test-results/

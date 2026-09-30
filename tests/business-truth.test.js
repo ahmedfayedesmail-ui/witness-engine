@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkApplies, evaluateBusinessTruthObservation, loadBusinessTruthContractsObject, resolveReadOnlyApiUrl } from '../src/business-truth.js';
+
+test('business truth schema only permits read-only API methods', () => {
+  assert.throws(() => loadBusinessTruthContractsObject({schema:'witness-business-truth.v1',checks:[{id:'x',api:{method:'POST',path:'/api/order'}}]}), /non-read-only method/);
+  const checks=loadBusinessTruthContractsObject({schema:'witness-business-truth.v1',checks:[{id:'x',api:{method:'GET',path:'/api/order'}}]});
+  assert.equal(checks.length,1);
+});
+
+test('same-origin API endpoint resolution blocks cross-origin reads', () => {
+  assert.equal(resolveReadOnlyApiUrl('https://app.example/checkout','/api/orders/1'),'https://app.example/api/orders/1');
+  assert.throws(() => resolveReadOnlyApiUrl('https://app.example/checkout','https://evil.example/api/state'), /same-origin/);
+});
+
+test('business truth confirms consistent browser/API state', () => {
+  const check={id:'payment-truth',title:'Payment state',browser:{successPattern:'payment successful'},api:{path:'/api/order/42',expectStatus:200},state:{assertions:[{path:'payment_status',equals:'paid'},{path:'status',equals:'paid'}]}};
+  const out=evaluateBusinessTruthObservation(check,{browser:{url:'https://app.test/checkout',text:'Payment successful',state:'success',persona:'customer'},api:{url:'https://app.test/api/order/42',status:200,contentType:'application/json',bodyHash:'x',jsonValid:true,json:{payment_status:'paid',status:'paid'}}});
+  assert.equal(out.verdict,'CONSISTENT');
+  assert.equal(out.finding,null);
+});
+
+test('business truth emits a confirmed contradiction when UI success conflicts with API/state', () => {
+  const check={id:'payment-truth',title:'Payment state',severity:'high',browser:{successPattern:'payment successful'},api:{path:'/api/order/42',expectStatus:200},state:{assertions:[{path:'payment_status',equals:'paid'},{path:'status',equals:'paid'}]}};
+  const out=evaluateBusinessTruthObservation(check,{browser:{url:'https://app.test/checkout',text:'Payment successful',state:'success',persona:'customer'},api:{url:'https://app.test/api/order/42',status:200,contentType:'application/json',bodyHash:'x',jsonValid:true,json:{payment_status:'unpaid',status:'pending'}}});
+  assert.equal(out.verdict,'CONTRADICTION');
+  assert.equal(out.finding.code,'BUSINESS-TRUTH-001');
+  assert.equal(out.finding.confidence,'confirmed');
+  assert.equal(out.finding.evidence.api.assertions[0].observed,'unpaid');
+});
+
+test('business truth trigger can be constrained by persona and action text', () => {
+  const check={id:'x',api:{path:'/api/state'},personas:['customer'],when:{pathPattern:'checkout',actionTextPattern:'pay'}};
+  assert.equal(checkApplies(check,{page:{url:'https://app.test/checkout',persona:'customer'},after:{url:'https://app.test/checkout'},action:{text:'Pay now'}}),true);
+  assert.equal(checkApplies(check,{page:{url:'https://app.test/checkout',persona:'seller'},after:{url:'https://app.test/checkout'},action:{text:'Pay now'}}),false);
+  assert.equal(checkApplies(check,{page:{url:'https://app.test/checkout',persona:'customer'},after:{url:'https://app.test/checkout'},action:{text:'Continue'}}),false);
+});
+
+
+test('business truth runtime performs a read-only same-origin API read through the active browser session', async () => {
+  const { runBusinessTruthChecks } = await import('../src/business-truth.js');
+  let seen = null;
+  const page = {
+    url: () => 'https://app.test/checkout',
+    evaluate: async (_fn, args) => {
+      seen = args;
+      return {
+        status: 200,
+        url: args.target,
+        contentType: 'application/json',
+        body: JSON.stringify({payment_status:'paid', status:'paid'}),
+        truncated: false
+      };
+    }
+  };
+  const out = await runBusinessTruthChecks({
+    page,
+    browserSnapshot:{url:'https://app.test/checkout',text:'Payment successful',state:'success',persona:'customer'},
+    after:{url:'https://app.test/checkout',text:'Payment successful',state:'success'},
+    action:{text:'Continue'},
+    persona:'customer',
+    checks:[{id:'payment-state',browser:{successPattern:'payment successful'},api:{method:'GET',path:'/api/order/42',expectStatus:200},state:{assertions:[{path:'payment_status',equals:'paid'},{path:'status',equals:'paid'}]}}]
+  });
+  assert.equal(out.findings.length,0);
+  assert.equal(out.observations[0].verdict,'CONSISTENT');
+  assert.equal(seen.requestMethod,'GET');
+  assert.equal(seen.target,'https://app.test/api/order/42');
+});
+
+
+test('release gate treats business truth contradictions as logic failures', async () => {
+  const { evaluateReleaseGate } = await import('../src/release-gate.js');
+  const gate = evaluateReleaseGate({findings:[{code:'BUSINESS-TRUTH-001',severity:'medium',confidence:'confirmed'}],summary:{blocked:[]},coverage:{routeCoverage:1}});
+  assert.equal(gate.status,'FAIL');
+  assert.equal(gate.metrics.logicConfirmed,1);
+});

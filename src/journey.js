@@ -1,0 +1,118 @@
+import { selectSafeActions, snapshotPage, collectActionInventory } from './exploration.js';
+import { prioritizeActions } from './planner.js';
+
+function keyOf(snapshot){ return `${snapshot?.url || ''}|${snapshot?.textHash || ''}`; }
+function safeError(e){ return String(e?.message || e || 'unknown error').slice(0,1200); }
+
+/**
+ * Bounded user-like journey exploration. Unlike a route crawler, this keeps the
+ * same browser session while trying safe interactions, then performs a
+ * re-entry probe for navigation actions. It never submits or executes
+ * destructive actions.
+ */
+export async function exploreJourneys({ page, startUrl, persona, maxTransitions=8, evidenceAppend=async()=>{}, output=null, saveScreenshot=async()=>null, writeReplay=async()=>null, onStep=async()=>{} } = {}) {
+  const journeys = [];
+  const findings = [];
+  const visitedStates = new Set();
+  let currentUrl = startUrl;
+
+  for(let step=0; step<maxTransitions; step++){
+    const before = await snapshotPage(page);
+    const beforeKey = keyOf(before);
+    visitedStates.add(beforeKey);
+    const inventory = await collectActionInventory(page);
+    const actions = prioritizeActions(selectSafeActions(inventory, 12));
+    if(!actions.length) break;
+
+    let progressed = false;
+    for(const action of actions){
+      const actionBefore = await snapshotPage(page);
+      const actionUrl = page.url();
+      let status = 'observed';
+      let error = null;
+      try {
+        const locator = page.locator('a[href],button,[role="button"]').nth(action.locatorIndex);
+        await locator.click({ timeout: 5000 });
+        await page.waitForTimeout(350);
+      } catch(e){ status='click-failed'; error=safeError(e); }
+      const after = await snapshotPage(page);
+      const transition = { persona, from: actionUrl, action, status, error, before: actionBefore, after };
+      journeys.push(transition);
+      await evidenceAppend('journey.step', transition);
+      await onStep({ transition, before: actionBefore, after, action, status, actionUrl });
+
+      // Re-entry probe: navigate back to the exact pre-action route and repeat the
+      // same safe action. This catches state/re-entry defects that one-shot crawlers miss.
+      if(status === 'observed' && action.kind === 'link-navigation' && beforeUrlDifferent(actionUrl, after.url)){
+        const destination = after.url;
+        let reentryStatus = 'observed';
+        let reentryError = null;
+        let reentryAfter = null;
+        try {
+          await page.goBack({ waitUntil:'domcontentloaded', timeout: 15000 });
+          await page.waitForTimeout(200);
+          const origin = page.url();
+          if(origin === actionUrl){
+            const refreshedInventory = await collectActionInventory(page);
+            const candidate = refreshedInventory.find(x => x.locatorIndex === action.locatorIndex) ||
+              refreshedInventory.find(x => (x.href && action.href && x.href===action.href) || (x.text && action.text && x.text===action.text));
+            if(!candidate){
+              reentryStatus='target-missing';
+              reentryError='Original safe navigation target was not found after returning to the origin.';
+            } else {
+              await page.locator('a[href],button,[role="button"]').nth(candidate.locatorIndex).click({ timeout: 5000 });
+              await page.waitForTimeout(350);
+              reentryAfter = await snapshotPage(page);
+              if(reentryAfter.state === 'error' || reentryAfter.state === 'forbidden' || reentryAfter.state === 'not-found') reentryStatus='degraded';
+            }
+          } else {
+            reentryStatus='origin-mismatch';
+            reentryError=`Expected ${actionUrl} after back navigation, got ${origin}`;
+          }
+        } catch(e){ reentryStatus='reentry-failed'; reentryError=safeError(e); }
+
+        const reentry = { persona, origin: actionUrl, destination, action, status: reentryStatus, error: reentryError, after: reentryAfter };
+        journeys.push({ type:'reentry-probe', ...reentry });
+        await evidenceAppend('journey.reentry', reentry);
+
+        if(['target-missing','degraded','origin-mismatch','reentry-failed'].includes(reentryStatus)){
+          const finding = {
+            code:'JOURNEY-001',
+            severity: reentryStatus==='degraded' ? 'high' : 'medium',
+            title:'Safe navigation does not cleanly support user re-entry',
+            page:actionUrl,
+            persona,
+            confidence:'confirmed',
+            evidence:{ action, destination, reentryStatus, reentryError, origin:actionUrl, after:reentryAfter },
+          };
+          findings.push(finding);
+          try {
+            const screenshot = output ? await saveScreenshot(page, output, `${persona}-journey-001-${step+1}`) : null;
+            if(screenshot) finding.evidence.screenshot = screenshot;
+            const replay = output ? await writeReplay(output, finding) : null;
+            if(replay) finding.evidence.replayScript = replay;
+          } catch {}
+          await evidenceAppend('finding.confirmed', finding);
+        }
+      }
+
+      // Prefer one meaningful progression per step. This keeps the same browser
+      // session and avoids clicking a large set of controls without state memory.
+      if(status === 'observed'){
+        currentUrl = after.url;
+        const afterKey = keyOf(after);
+        if(!visitedStates.has(afterKey) || after.url !== actionUrl){
+          progressed = true;
+          break;
+        }
+      }
+      try { await page.goto(actionUrl, { waitUntil:'domcontentloaded', timeout:15000 }); await page.waitForTimeout(150); } catch {}
+    }
+
+    if(!progressed) break;
+  }
+
+  return { journeys, findings, visitedStates:[...visitedStates] };
+}
+
+function beforeUrlDifferent(a,b){ return String(a||'') !== String(b||''); }

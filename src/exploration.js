@@ -1,0 +1,81 @@
+import { BLOCKED_ACTION_TERMS, SAFE_ACTION_TERMS } from './personas.js';
+
+function normalize(value='') { return String(value).trim().replace(/\s+/g,' ').slice(0,160); }
+function escCss(value='') { return String(value).replaceAll('\\','\\\\').replaceAll('"','\\"'); }
+
+export function classifyAction(label, tag='button') {
+  const value=normalize(label);
+  if(!value) return 'unknown';
+  if(BLOCKED_ACTION_TERMS.test(value)) return 'blocked-destructive';
+  if(SAFE_ACTION_TERMS.test(value)) return 'safe-candidate';
+  if(tag==='a') return 'link-navigation';
+  return 'review-required';
+}
+
+export function selectorForAction(item) {
+  if(item?.href && item.tag==='a') return `a[href="${escCss(item.href)}"]`;
+  if(item?.id) return `#${escCss(item.id)}`;
+  if(item?.testId) return `[data-testid="${escCss(item.testId)}"]`;
+  if(Number.isInteger(item?.locatorIndex)) return `a[href],button,[role="button"] >> nth=${item.locatorIndex}`;
+  return null;
+}
+
+export async function collectActionInventory(page) {
+  return page.locator('a[href],button,[role="button"]').evaluateAll(nodes => nodes.map((node,index)=>({
+    index,
+    locatorIndex:index,
+    tag:node.tagName.toLowerCase(),
+    id:node.id || '',
+    testId:node.getAttribute('data-testid') || '',
+    text:(node.textContent || '').trim().replace(/\s+/g,' ').slice(0,160),
+    aria:node.getAttribute('aria-label') || '',
+    href:node.getAttribute('href') || '',
+    type:node.getAttribute('type') || '',
+    disabled:Boolean(node.disabled || node.getAttribute('aria-disabled') === 'true')
+  })));
+}
+
+export function selectSafeActions(inventory, limit=12) {
+  const scored=[];
+  for(const item of inventory){
+    if(item.disabled) continue;
+    const label=normalize(item.aria || item.text);
+    const kind=classifyAction(label,item.tag);
+    if(kind==='safe-candidate' || kind==='link-navigation'){
+      scored.push({ ...item, kind, selector:selectorForAction(item) });
+    }
+  }
+  return scored.slice(0,limit);
+}
+
+export async function snapshotPage(page) {
+  return page.evaluate(() => {
+    const text=(document.body?.innerText || '').replace(/\s+/g,' ').trim();
+    let hash=0; for(let i=0;i<text.length;i+=1) hash=((hash<<5)-hash+text.charCodeAt(i))|0;
+    const visibleButtons=[...document.querySelectorAll('a[href],button,[role="button"]')].filter(el=>{const r=el.getBoundingClientRect(); return r.width>0 && r.height>0;});
+    const formCount=document.querySelectorAll('form').length;
+    const active=document.activeElement;
+    const storageKeys=[]; try{storageKeys.push(...Object.keys(localStorage||{}).slice(0,60));}catch{}
+    let state='neutral';
+    if(/forbidden|access denied|permission denied|403/i.test(text)) state='forbidden';
+    else if(/sign in|log in|login|authentication required|session expired/i.test(text)) state='auth-required';
+    else if(/page not found|404|not found/i.test(text)) state='not-found';
+    else if(/error|failed|failure|invalid|something went wrong/i.test(text)) state='error';
+    else if(/success|successful|saved|completed|created|updated|welcome|thank you/i.test(text)) state='success';
+    return {
+      url:location.href,
+      title:document.title,
+      text:text.slice(0,5000),
+      textHash:String(hash>>>0),
+      state,
+      viewport:{width:innerWidth,height:innerHeight},
+      interactiveCount:visibleButtons.length,
+      formCount,
+      focusedElement:active?.tagName ? { tag:active.tagName.toLowerCase(), id:active.id || '', aria:active.getAttribute?.('aria-label') || '' } : null,
+      localStorageKeys:[...new Set(storageKeys)].sort(),
+      documentLanguage:String(document.documentElement?.getAttribute('lang') || document.documentElement?.lang || ''),
+      documentDirection:String(document.documentElement?.getAttribute('dir') || document.documentElement?.dir || getComputedStyle(document.documentElement || document.body).direction || ''),
+      documentOverflow:{scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,overflowX:document.documentElement.scrollWidth-document.documentElement.clientWidth}
+    };
+  });
+}

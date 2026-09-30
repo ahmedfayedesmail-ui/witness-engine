@@ -1,0 +1,47 @@
+# WITNESS Target Control Plane
+
+WITNESS must never treat a pasted URL as permission to deeply test an application.
+
+## Why this exists
+
+A URL tells us where an application is. It does **not** tell us who is authorized to test it.
+
+Deep browser exploration, authenticated sessions, safe mutation testing and later destructive testing therefore require an authorization grant.
+
+## Ownership verification
+
+### HTTPS file
+WITNESS generates a one-time token. The operator publishes it at:
+
+`https://<domain>/.well-known/witness-verification.txt`
+
+The verifier fetches the exact origin with redirects disabled and accepts the token only when it is present in the required file.
+
+### DNS TXT
+WITNESS generates a one-time token that must be published at:
+
+`_witness-verification.<domain> TXT witness-site=<token>`
+
+DNS verification is useful before a deployment exists or when the operator controls DNS but not the current web stack.
+
+## Local development
+
+For localhost/private staging, a local-repository authorization may be created only when a real Git repository is supplied. This is explicit local operator consent, not a claim that the network target is publicly owned.
+
+## Browser credentials
+
+WITNESS never asks for passwords. An operator logs in manually in a headed browser and stores a Playwright `storageState` file locally. The scan receives the path to that file. Credentials and cookies are not included in evidence output.
+
+## Grant lifecycle
+
+Every grant is:
+
+- scoped to one origin;
+- scoped to explicit capabilities;
+- time-limited;
+- recorded in the evidence bundle;
+- rejected when expired or used against another origin.
+
+## Preflight probe
+
+Before authorization, WITNESS can perform a minimal read-only target probe (`witness target probe`). It checks reachability and basic response metadata only. It does not crawl the application, explore controls, load authenticated sessions, or execute actions.
