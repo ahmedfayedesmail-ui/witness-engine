@@ -163,27 +163,97 @@ async function readOnlyApiFromPage(page, url, method='GET') {
   }, { target:url, requestMethod:safeMethod, maxBytes:MAX_RESPONSE_BYTES });
 }
 
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+function verificationPolicy(check) {
+  const source = check?.verification || {};
+  const pollAttempts = Math.min(5, Math.max(1, Number(source.pollAttempts ?? source.attempts ?? 3) || 3));
+  const intervalMs = Math.min(1000, Math.max(50, Number(source.pollIntervalMs ?? source.intervalMs ?? 300) || 300));
+  return { pollAttempts, intervalMs };
+}
+
 export async function runBusinessTruthChecks({ page, browserSnapshot, after=null, action=null, persona=null, checks=[] } = {}) {
   const observations = [];
   const findings = [];
+
   for (const check of checks) {
     if (!checkApplies(check, { page:{...(browserSnapshot||{}), persona}, after, action })) continue;
     const apiUrl = resolveReadOnlyApiUrl(browserSnapshot?.url || after?.url || page.url(), check.api.path);
-    let raw;
-    try {
-      raw = await readOnlyApiFromPage(page, apiUrl, check.api.method || 'GET');
-    } catch (error) {
-      const observation = { schema:'witness-business-truth-observation.v1', checkId:check.id, verdict:'INCONCLUSIVE', error:String(error?.message || error), browser:{url:browserSnapshot?.url || page.url(),state:after?.state || browserSnapshot?.state || null}, api:{url:apiUrl,status:null,bodyHash:null,jsonValid:false}, state:{assertions:[],consistent:false} };
-      observations.push(observation);
+    const policy = verificationPolicy(check);
+    const attempts = [];
+    let evaluated = null;
+    let finalRaw = null;
+    let lastError = null;
+
+    for (let attempt = 1; attempt <= policy.pollAttempts; attempt += 1) {
+      try {
+        const raw = await readOnlyApiFromPage(page, apiUrl, check.api.method || 'GET');
+        finalRaw = raw;
+        const jsonValid = /json/i.test(raw.contentType || '') || raw.body.trim().startsWith('{') || raw.body.trim().startsWith('[');
+        let json = null;
+        if (jsonValid) { try { json = JSON.parse(raw.body); } catch {} }
+        const api = {
+          url:apiUrl,
+          status:raw.status,
+          contentType:raw.contentType,
+          bodyHash:sha256(raw.body),
+          jsonValid:Boolean(jsonValid && json !== null),
+          json
+        };
+        evaluated = evaluateBusinessTruthObservation(check,{browser:{...(browserSnapshot||{}), ...(after||{}), persona},api});
+        attempts.push({
+          attempt,
+          status:raw.status,
+          bodyHash:api.bodyHash,
+          jsonValid:api.jsonValid,
+          verdict:evaluated.verdict,
+          apiOk:evaluated.apiOk
+        });
+        lastError = null;
+
+        if (evaluated.verdict === 'CONSISTENT') break;
+        if (attempt < policy.pollAttempts) await sleep(policy.intervalMs);
+      } catch (error) {
+        finalRaw = null;
+        evaluated = null;
+        lastError = String(error?.message || error);
+        attempts.push({ attempt, status:null, bodyHash:null, jsonValid:false, verdict:'INCONCLUSIVE', apiOk:false });
+        if (attempt < policy.pollAttempts) await sleep(policy.intervalMs);
+      }
+    }
+
+    if (!evaluated) {
+      observations.push({
+        schema:'witness-business-truth-observation.v1',
+        checkId:check.id,
+        verdict:'INCONCLUSIVE',
+        error:lastError || 'No usable read-only API observation was produced.',
+        browser:{url:browserSnapshot?.url || page.url(),state:after?.state || browserSnapshot?.state || null},
+        api:{url:apiUrl,status:null,bodyHash:null,jsonValid:false},
+        state:{assertions:[],consistent:false},
+        verification:{pollAttempts:attempts.length,configuredAttempts:policy.pollAttempts,intervalMs:policy.intervalMs,attempts}
+      });
       continue;
     }
-    const jsonValid = /json/i.test(raw.contentType || '') || raw.body.trim().startsWith('{') || raw.body.trim().startsWith('[');
-    let json = null;
-    if (jsonValid) { try { json = JSON.parse(raw.body); } catch {} }
-    const api = { url:apiUrl, status:raw.status, contentType:raw.contentType, bodyHash:sha256(raw.body), jsonValid:Boolean(jsonValid && json !== null), json };
-    const evaluated = evaluateBusinessTruthObservation(check,{browser:{...(browserSnapshot||{}), ...(after||{}), persona},api});
-    observations.push({ ...evaluated.observation, api:{...evaluated.observation.api, truncated:Boolean(raw.truncated)} });
-    if (evaluated.finding) findings.push(evaluated.finding);
+
+    const verification = {
+      pollAttempts:attempts.length,
+      configuredAttempts:policy.pollAttempts,
+      intervalMs:policy.intervalMs,
+      attempts
+    };
+    const observation = {
+      ...evaluated.observation,
+      api:{...evaluated.observation.api, truncated:Boolean(finalRaw?.truncated)},
+      verification
+    };
+    observations.push(observation);
+
+    if (evaluated.finding) {
+      evaluated.finding.evidence.verification = verification;
+      findings.push(evaluated.finding);
+    }
   }
+
   return { observations, findings };
 }
