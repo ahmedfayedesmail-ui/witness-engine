@@ -61,6 +61,32 @@ test('runtime evidence increases draft confidence without inventing response ass
   assert.equal(draft.advisory.generated, false);
 });
 
+
+test('runtime write-only endpoints are not misclassified as read-only truth sources', () => {
+  const out = generateBusinessTruthDrafts({
+    repository,
+    result: {
+      schema: 'witness-scan.v5',
+      runId: 'run-post-only',
+      pages: [{
+        url: 'https://app.test/checkout',
+        persona: 'customer',
+        transitions: [{
+          action: { text: 'Submit' },
+          network: [{
+            url: 'https://app.test/api/submit-order',
+            method: 'POST',
+            status: 200,
+            resourceType: 'fetch'
+          }]
+        }]
+      }]
+    }
+  });
+
+  assert.equal(out.drafts.some(draft => draft.candidate.api.path === '/api/submit-order'), false);
+});
+
 test('promotion is a hard human gate', () => {
   const generated = generateBusinessTruthDrafts({ repository: {
     ...repository,
