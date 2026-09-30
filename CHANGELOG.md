@@ -1,3 +1,15 @@
+# Changelog
+
+## 0.8.1 — Easy Install & Browser Runtime
+
+- Added `witness setup` for deterministic browser provisioning and runtime selection.
+- Added best-effort Chromium provisioning during `npm install`, with `WITNESS_SKIP_BROWSER_SETUP=1` opt-out.
+- Added native system-Chromium/CDP fallback when Playwright Chromium is unavailable.
+- Added browser setup status to `witness doctor`.
+- Scan startup now attempts to provision Playwright Chromium automatically when needed, then falls back to native Chromium.
+- Added one-command `bash ./scripts/install.sh` bootstrap path.
+- Added browser setup regression tests.
+
 # v0.8.0 — Business Truth Evidence
 
 - Added read-only Browser → API/State business-truth contracts.

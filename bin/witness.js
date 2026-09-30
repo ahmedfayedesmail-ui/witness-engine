@@ -7,6 +7,7 @@ import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, wri
 import { startDashboard } from '../src/dashboard.js';
 import { probeTarget } from '../src/target-probe.js';
 import { doctor } from '../src/doctor.js';
+import { setupBrowser } from '../src/browser-setup.js';
 import { evaluateReleaseGate } from '../src/release-gate.js';
 import { inferContractCandidates, writeContractCandidates, loadContracts } from '../src/contracts.js';
 import fs from 'node:fs/promises';
@@ -25,6 +26,7 @@ Usage:
   witness contracts init --repo <path> --output <contracts.json>
   witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>]
   witness doctor
+  witness setup [--no-browser-install]
   witness personas
   witness serve [--host 127.0.0.1] [--port 4317]
 
@@ -59,6 +61,11 @@ async function main(){
   if(!command||command==='--help'||command==='-h'){help();return 0;}
   if(command==='personas'){console.log(JSON.stringify(listPersonas(),null,2));return 0;}
   if(command==='doctor'){console.log(JSON.stringify(await doctor(),null,2));return 0;}
+  if(command==='setup'){
+    const result=await setupBrowser({install:!process.argv.includes('--no-browser-install')});
+    console.log(JSON.stringify(result,null,2));
+    return result.selectedRuntime==='unavailable'?12:0;
+  }
   if(command==='serve'){
     const host=arg('--host','127.0.0.1'); const port=Number(arg('--port','4317')); const s=await startDashboard({host,port}); console.log(`WITNESS Control Plane: ${s.url}`); await new Promise(()=>{});
   }

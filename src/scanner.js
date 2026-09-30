@@ -23,6 +23,7 @@ import { buildApplicationSentinel } from './sentinel.js';
 import { updateBehaviorMemory } from './memory.js';
 import { defaultContracts, evaluateContracts } from './contracts.js';
 import { loadBusinessTruthContractsObject, runBusinessTruthChecks } from './business-truth.js';
+import { ensurePlaywrightChromium } from './browser-setup.js';
 
 function absUrl(base, href){try{return new URL(href,base).href.split('#')[0];}catch{return null;}}
 function sameOrigin(a,b){try{return new URL(a).origin===new URL(b).origin;}catch{return false;}}
@@ -32,10 +33,13 @@ function isHttp(value){try{return ['http:','https:'].includes(new URL(value).pro
 function safeError(e){return String(e?.message||e||'unknown error').slice(0,1200);}
 
 async function loadPlaywright(){
-  try { return await import('playwright'); } catch {}
   try {
-    const { NativeChromiumRuntime } = await import('./browser-native.js');
-    const { systemChromiumAvailable } = await import('./browser-native.js');
+    const playwright = await import('playwright');
+    const setup = await ensurePlaywrightChromium({playwright, quiet:true, install:true});
+    if (setup.browserReady) return playwright;
+  } catch {}
+  try {
+    const { NativeChromiumRuntime, systemChromiumAvailable } = await import('./browser-native.js');
     if ((await systemChromiumAvailable()).available) return { chromium: { launch: async ({headless=true}={}) => new NativeChromiumRuntime({headless}).launch() }, __witnessNativeCdp: true };
   } catch {}
   return null;

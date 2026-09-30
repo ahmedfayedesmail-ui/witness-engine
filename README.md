@@ -1,4 +1,4 @@
-# WITNESS Engine — v0.7
+# WITNESS Engine — v0.8
 
 > **Application Truth Engine** — give it an application URL and, optionally, the source repository. WITNESS builds a behavioral map, explores safe user paths, compares visible behavior with machine behavior, and preserves evidence that can be replayed and verified.
 
@@ -78,28 +78,53 @@ Every scan now emits `coverage.json` with repository-route coverage and per-pers
 
 ## CLI
 
+### Fastest setup
+
+From a checked-out WITNESS repository:
+
 ```bash
 npm install
-npm test
 ```
 
-Browser mode:
+`npm install` automatically attempts to provision the Playwright Chromium browser. It is safe to skip the download with `WITNESS_SKIP_BROWSER_SETUP=1`. If Playwright Chromium is unavailable but a system Chromium exists, WITNESS uses its native CDP fallback.
 
-The preferred runtime is Playwright + Chromium. In local environments where the Node Playwright package is unavailable, WITNESS can fall back to a system Chromium through the Chrome DevTools Protocol for bounded browser scans. `witness doctor` reports which runtime is active. The fallback supports screenshots, network/console evidence, safe exploration, re-entry probes, viewport/locale controls, and compatible Playwright `storageState` cookies/localStorage. Manual interactive authentication still requires Playwright.
+Check the runtime:
 
 ```bash
-npm install
-npx playwright install chromium
-node ./bin/witness.js scan \
+npx witness doctor
+```
+
+Or explicitly repair/provision the browser layer:
+
+```bash
+npx witness setup
+```
+
+For a fresh checkout where you want install + browser setup in one command:
+
+```bash
+bash ./scripts/install.sh
+```
+
+Then a scan is a single command:
+
+```bash
+npx witness scan \
   --url https://your-staging-app.example \
   --repo /path/to/repo \
   --mode full \
   --personas auto \
   --explore \
   --output ./witness-run
-
-node ./bin/witness.js verify --bundle ./witness-run
 ```
+
+Verify the resulting evidence bundle with:
+
+```bash
+npx witness verify --bundle ./witness-run
+```
+
+Manual interactive authentication still requires Playwright because the user must complete the sign-in flow in a visible browser.
 
 Authenticated sessions can be supplied without printing their contents:
 

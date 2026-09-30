@@ -1,6 +1,6 @@
 {
   "name": "@witness-engine/cli",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "Local-first application truth, behavior memory, safe persona simulation and release governance engine.",
   "type": "module",
@@ -11,7 +11,11 @@
     "test": "node --test",
     "start": "node ./bin/witness.js serve",
     "scan:fixture": "node ./bin/witness.js scan --url http://127.0.0.1:8787 --max-pages 12 --output ./runs/fixture",
-    "demo:reentry": "node ./fixtures/reentry-app/server.mjs"
+    "demo:reentry": "node ./fixtures/reentry-app/server.mjs",
+    "setup": "node ./bin/witness.js setup",
+    "doctor": "node ./bin/witness.js doctor",
+    "postinstall": "node ./scripts/postinstall.js",
+    "quickstart": "bash ./scripts/install.sh"
   },
   "engines": {
     "node": ">=20"
