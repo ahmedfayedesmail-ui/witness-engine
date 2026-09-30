@@ -1,0 +1,1 @@
+Temporary bootstrap trigger for importing the committed WITNESS v0.8 source archive. This file is safe to remove after the import workflow completes.
