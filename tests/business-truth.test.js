@@ -119,3 +119,104 @@ test('business truth polling clears a transient stale state before contradiction
   assert.equal(out.observations[0].verification.attempts[0].verdict,'CONTRADICTION');
   assert.equal(out.observations[0].verification.attempts[1].verdict,'CONSISTENT');
 });
+
+
+test('cross-origin API endpoints require an explicit exact origin allowlist', () => {
+  assert.throws(
+    () => loadBusinessTruthContractsObject({
+      schema:'witness-business-truth.v1',
+      checks:[{id:'x',api:{method:'GET',path:'https://data.example/api/state',observation:{mode:'cross-origin'}}}]
+    }),
+    /explicitly allow at least one cross-origin origin/
+  );
+  assert.throws(
+    () => loadBusinessTruthContractsObject({
+      schema:'witness-business-truth.v1',
+      checks:[{id:'x',api:{method:'GET',path:'https://data.example/api/state',observation:{mode:'cross-origin',allowedOrigins:['https://data.example/app']}}}]
+    }),
+    /origins only/
+  );
+  const checks=loadBusinessTruthContractsObject({
+    schema:'witness-business-truth.v1',
+    checks:[{
+      id:'x',
+      api:{
+        method:'GET',
+        path:'https://data.example/api/state',
+        observation:{mode:'cross-origin',allowedOrigins:['https://data.example'],headersFromEnv:{Authorization:'WITNESS_TEST_AUTH'}}
+      }
+    }]
+  });
+  assert.equal(checks[0].api.observation.mode,'cross-origin');
+});
+
+test('explicitly approved cross-origin URL resolves while unapproved origins remain blocked', () => {
+  assert.equal(
+    resolveReadOnlyApiUrl(
+      'https://app.example/checkout',
+      'https://data.example/api/state',
+      {allowedOrigins:['https://data.example']}
+    ),
+    'https://data.example/api/state'
+  );
+  assert.throws(
+    () => resolveReadOnlyApiUrl(
+      'https://app.example/checkout',
+      'https://other.example/api/state',
+      {allowedOrigins:['https://data.example']}
+    ),
+    /exact origin is explicitly approved/
+  );
+});
+
+test('cross-origin runtime observation uses environment-backed headers and omits browser credentials', async () => {
+  const { runBusinessTruthChecks } = await import('../src/business-truth.js');
+  process.env.WITNESS_TEST_AUTH='Bearer test-token';
+  let seen=null;
+  const page={
+    url:()=> 'https://app.example/checkout',
+    evaluate:async (_fn,args)=>{
+      seen=args;
+      return {
+        status:200,
+        url:args.target,
+        contentType:'application/json',
+        body:JSON.stringify({payment_status:'paid',status:'confirmed'}),
+        truncated:false
+      };
+    }
+  };
+  const out=await runBusinessTruthChecks({
+    page,
+    browserSnapshot:{url:'https://app.example/checkout',text:'Payment successful',state:'success',persona:'customer'},
+    after:{url:'https://app.example/checkout',text:'Payment successful',state:'success'},
+    persona:'customer',
+    checks:[{
+      id:'payment-state-cross-origin',
+      browser:{successPattern:'Payment successful'},
+      api:{
+        method:'GET',
+        path:'https://data.example/rest/v1/orders?select=payment_status,status&limit=1',
+        expectStatus:200,
+        observation:{
+          mode:'cross-origin',
+          allowedOrigins:['https://data.example'],
+          headersFromEnv:{Authorization:'WITNESS_TEST_AUTH'}
+        }
+      },
+      state:{assertions:[
+        {path:'payment_status',equals:'paid'},
+        {path:'status',equals:'confirmed'}
+      ]}
+    }]
+  });
+  delete process.env.WITNESS_TEST_AUTH;
+  assert.equal(out.findings.length,0);
+  assert.equal(out.observations[0].verdict,'CONSISTENT');
+  assert.equal(seen.mode,'cors');
+  assert.equal(seen.credentials,'omit');
+  assert.deepEqual(Object.keys(seen.headers),['Authorization']);
+  assert.equal(seen.headers.Authorization,'Bearer test-token');
+  assert.equal(out.observations[0].api.observation.mode,'cross-origin');
+  assert.deepEqual(out.observations[0].api.observation.headerNames,['Authorization']);
+});
