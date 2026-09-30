@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added bounded page-state settling after safe browser actions to reduce timing-related false positives without fixed-sleep decisions or MutationObserver.
+- Added bounded read-only Business Truth polling with per-attempt status/body-hash/verdict evidence for transient eventual-consistency states.
+
 ## 0.9.0 — Public Release Foundation
 
 - Converted the CLI package to public-release configuration with an explicit npm files allowlist.
