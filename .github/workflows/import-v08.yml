@@ -9,21 +9,44 @@ permissions:
 
 jobs:
   import-source:
-    if: ${{ hashFiles('WITNESS-v0.8-PRIVATE-REPO-SOURCE-2026-09-30.zip') != '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check for v0.8 source archive
+        id: archive
+        shell: bash
+        run: |
+          if [[ -f "WITNESS-v0.8-PRIVATE-REPO-SOURCE-2026-09-30.zip" ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Extract WITNESS source
+        if: steps.archive.outputs.present == 'true'
         run: |
           rm -rf /tmp/witness-source
           mkdir -p /tmp/witness-source
           unzip -q "WITNESS-v0.8-PRIVATE-REPO-SOURCE-2026-09-30.zip" -d /tmp/witness-source
           cp -a /tmp/witness-source/. .
           rm -f "WITNESS-v0.8-PRIVATE-REPO-SOURCE-2026-09-30.zip"
+          rm -f ".github/workflows/import-v08.yml"
+
+      - name: Verify WITNESS source
+        if: steps.archive.outputs.present == 'true'
+        run: |
+          test -f package.json
+          test -f README.md
+          test -f src/business-truth.js
+          test -f tests/business-truth.test.js
+          test -f docs/v0.8-business-truth.md
+          test ! -f "WITNESS-v0.8-PRIVATE-REPO-SOURCE-2026-09-30.zip"
+          test ! -d .git
 
       - name: Commit extracted source
+        if: steps.archive.outputs.present == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
