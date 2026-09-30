@@ -1,4 +1,4 @@
-# WITNESS Engine — v0.8
+# WITNESS Engine — v0.9.0
 
 > **Application Truth Engine** — give it an application URL and, optionally, the source repository. WITNESS builds a behavioral map, explores safe user paths, compares visible behavior with machine behavior, and preserves evidence that can be replayed and verified.
 
@@ -77,6 +77,18 @@ Every scan now emits `coverage.json` with repository-route coverage and per-pers
 **Change Scan** — start from the repository diff and use it to guide investigation.
 
 ## CLI
+
+### Published-package path
+
+After the public npm package is published, the CLI can be invoked without checking out the repository:
+
+```bash
+npx --yes @witness-engine/cli doctor
+npx --yes @witness-engine/cli setup
+npx --yes @witness-engine/cli --help
+```
+
+The repository remains the source-of-truth development path.
 
 ### Fastest setup
 
@@ -274,3 +286,8 @@ Run `npm start` and open the printed local URL. The dashboard can generate chall
 - Private network addresses are blocked unless local authorization/explicit flags are used.
 - Browser passwords are never requested or uploaded.
 - Destructive/commercial actions remain denied by default.
+
+
+## Public release
+
+The public-release contract is documented in `docs/public-release.md`. A release must pass unit tests, package-safety validation, runtime doctor, and the repository CI workflow before publication.

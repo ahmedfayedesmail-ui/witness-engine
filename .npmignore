@@ -1,0 +1,12 @@
+fixtures/
+tests/
+runs/
+.github/
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+*.log
+playwright-report/
+test-results/

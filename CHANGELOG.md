@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 — Public Release Foundation
+
+- Converted the CLI package to public-release configuration with an explicit npm files allowlist.
+- Added `publishConfig.access=public` and package metadata for repository, homepage, issues, and discoverability.
+- Added `npm run pack:check` to prove that the publish tarball excludes fixtures, tests, run artifacts, environment files, and private-key formats.
+- Added `npm run release:check` for the complete local release preflight.
+- Added GitHub CI for unit tests, package safety, runtime doctor, and an authorized browser re-entry smoke.
+- Added the public-release procedure and published-package consumer quickstart.
+
 ## 0.8.1 — Easy Install & Browser Runtime
 
 - Added `witness setup` for deterministic browser provisioning and runtime selection.
@@ -14,7 +23,7 @@
 
 - Added read-only Browser → API/State business-truth contracts.
 - Added same-origin and GET/HEAD-only API state reads using the active browser session.
-- Added `BUSINESS-TRUTH-001` contradiction proof when visible success conflicts with observed API/application state.
+- Added `BUSINESS-TRUTH-001` contradiction proof when visible success conflicts with observed API/state.
 - Added per-check evidence, state assertions, API body hashes, and replay/screenshots through the existing evidence chain.
 - Added `--truth <file>` scan support and a reference business-truth contract.
 
@@ -26,8 +35,6 @@
 - Added reviewed business-truth contract files and deterministic evaluation.
 - Added document language/direction capture to browser evidence.
 - Added `witness contracts init` and `scan --contracts`.
-- Added contract evidence to scan artifacts and findings.
-
 
 ## v0.6.0 — Application Sentinel
 

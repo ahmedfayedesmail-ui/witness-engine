@@ -1,7 +1,6 @@
 {
   "name": "@witness-engine/cli",
-  "version": "0.8.1",
-  "private": true,
+  "version": "0.9.0",
   "description": "Local-first application truth, behavior memory, safe persona simulation and release governance engine.",
   "type": "module",
   "bin": {
@@ -15,7 +14,9 @@
     "setup": "node ./bin/witness.js setup",
     "doctor": "node ./bin/witness.js doctor",
     "postinstall": "node ./scripts/postinstall.js",
-    "quickstart": "bash ./scripts/install.sh"
+    "quickstart": "bash ./scripts/install.sh",
+    "pack:check": "node ./scripts/verify-package.mjs",
+    "release:check": "npm test && npm run pack:check && node ./bin/witness.js doctor"
   },
   "engines": {
     "node": ">=20"
@@ -23,5 +24,39 @@
   "optionalDependencies": {
     "playwright": "^1.57.0"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ahmedfayedesmail-ui/witness-engine.git"
+  },
+  "homepage": "https://github.com/ahmedfayedesmail-ui/witness-engine#readme",
+  "bugs": {
+    "url": "https://github.com/ahmedfayedesmail-ui/witness-engine/issues"
+  },
+  "keywords": [
+    "application-testing",
+    "browser-testing",
+    "behavior-observation",
+    "evidence",
+    "release-gate",
+    "sarif",
+    "playwright",
+    "ci",
+    "application-truth"
+  ],
+  "files": [
+    "bin/",
+    "src/",
+    "scripts/",
+    "docs/",
+    "examples/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "witness.config.example.json",
+    "profiles.example.json"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }
