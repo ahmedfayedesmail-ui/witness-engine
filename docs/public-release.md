@@ -29,7 +29,17 @@ npm publish --access public
 
 Before the first publication, the maintainer must have an npm account with permission to publish the `@witness-engine` scope. The repository cannot create that account or grant the scope itself.
 
-For CI publishing, configure npm trusted publishing for this repository and keep publishing credentials out of the repository. Do not add registry tokens to source files, grants, profiles, fixtures, or evidence bundles.
+The first publication is the bootstrap step. npm trusted publishing is configured on an already-existing package, so the repository cannot use OIDC to create this first package from an empty npm registry entry.
+
+After the package exists on npm, configure a GitHub Actions trusted publisher for:
+
+- GitHub account/organization: `ahmedfayedesmail-ui`
+- Repository: `witness-engine`
+- Workflow filename: `publish.yml`
+
+The checked-in `.github/workflows/publish.yml` workflow uses Node 24, requests the OIDC `id-token: write` permission, verifies that the pushed tag exactly matches the package version, reruns the unit/package-safety checks, and then runs `npm publish --access public`.
+
+Future releases are therefore performed by pushing a matching version tag such as `v0.9.1`; no long-lived npm publish token is stored in the repository.
 
 ## Consumer quickstart after publication
 
