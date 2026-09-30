@@ -1,0 +1,33 @@
+name: Import WITNESS v0.8 source
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  import-source:
+    if: ${{ hashFiles('WITNESS-v0.8-PRIVATE-REPO-SOURCE-2026-09-30.zip') != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract WITNESS source
+        run: |
+          rm -rf /tmp/witness-source
+          mkdir -p /tmp/witness-source
+          unzip -q "WITNESS-v0.8-PRIVATE-REPO-SOURCE-2026-09-30.zip" -d /tmp/witness-source
+          cp -a /tmp/witness-source/. .
+          rm -f "WITNESS-v0.8-PRIVATE-REPO-SOURCE-2026-09-30.zip"
+
+      - name: Commit extracted source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -m "Import WITNESS v0.8 Business Truth Evidence"
+          git push
