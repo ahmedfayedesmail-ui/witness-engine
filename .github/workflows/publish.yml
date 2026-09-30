@@ -4,6 +4,11 @@ on:
   push:
     tags:
       - "v*"
+  workflow_run:
+    workflows:
+      - "WITNESS v0.9.1 Release Bootstrap"
+    types:
+      - completed
 
 permissions:
   id-token: write
@@ -11,6 +16,7 @@ permissions:
 
 jobs:
   publish:
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -23,12 +29,18 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
 
-      - name: Verify tag matches package version
+      - name: Verify release tag and package version
         shell: bash
         run: |
           set -euo pipefail
           version="$(node -p "require('./package.json').version")"
-          test "v$version" = "$GITHUB_REF_NAME"
+          test "$version" = "0.9.1"
+
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            test "v$version" = "$GITHUB_REF_NAME"
+          else
+            git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null
+          fi
 
       - name: Install dependencies
         run: npm install --ignore-scripts
