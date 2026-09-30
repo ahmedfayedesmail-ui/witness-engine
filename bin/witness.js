@@ -10,6 +10,7 @@ import { doctor } from '../src/doctor.js';
 import { setupBrowser } from '../src/browser-setup.js';
 import { evaluateReleaseGate } from '../src/release-gate.js';
 import { inferContractCandidates, writeContractCandidates, loadContracts } from '../src/contracts.js';
+import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessTruthDrafts } from '../src/business-truth-drafts.js';
 import fs from 'node:fs/promises';
 
 function help(){console.log(`
@@ -134,6 +135,31 @@ async function main(){
   if(command==='contracts'){
     const action=process.argv[3];
     if(action==='init'){ const repo=arg('--repo'); const output=arg('--output','./witness-contracts.json'); if(!repo) throw new Error('contracts init requires --repo'); const { inspectRepository }=await import('../src/repository.js'); const repository=await inspectRepository(repo); const candidates=inferContractCandidates({repository}); await writeContractCandidates(output,candidates.contracts); console.log(JSON.stringify({output,generated:candidates.contracts.map(c=>c.id)},null,2)); return 0; }
+    help(); return 2;
+  }
+  if(command==='truth-drafts'){
+    const action=process.argv[3];
+    if(action==='init'){
+      const repo=arg('--repo'); const output=arg('--output','./witness-business-truth-drafts.json');
+      const resultFile=arg('--result',null); const contractsFile=arg('--contracts',null);
+      if(!repo) throw new Error('truth-drafts init requires --repo');
+      const { inspectRepository }=await import('../src/repository.js');
+      const repository=await inspectRepository(repo);
+      const result=resultFile?JSON.parse(await fs.readFile(resultFile,'utf8')):null;
+      const contracts=contractsFile?await loadContracts(contractsFile):[];
+      const drafts=generateBusinessTruthDrafts({repository,result,contracts});
+      await writeBusinessTruthDrafts(output,drafts);
+      console.log(JSON.stringify({output,schema:drafts.schema,summary:drafts.summary},null,2));
+      return 0;
+    }
+    if(action==='promote'){
+      const input=arg('--input'); const output=arg('--output','./witness-business-truth.json');
+      const rawIds=arg('--ids',null); const ids=rawIds?rawIds.split(',').map(v=>v.trim()).filter(Boolean):null;
+      if(!input) throw new Error('truth-drafts promote requires --input');
+      const promoted=await promoteBusinessTruthDrafts(input,output,{ids});
+      console.log(JSON.stringify({output,schema:promoted.schema,checks:promoted.checks.length,sourceDraftIds:promoted.promotion.sourceDraftIds},null,2));
+      return 0;
+    }
     help(); return 2;
   }
   if(command==='gate'){
