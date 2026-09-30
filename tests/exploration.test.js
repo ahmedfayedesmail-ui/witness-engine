@@ -6,7 +6,7 @@ function fakePage(snapshots) {
   let index = 0;
   return {
     evaluate: async () => snapshots[Math.min(index++, snapshots.length - 1)],
-    waitForTimeout: async () => {}
+    waitForTimeout: async (ms) => new Promise(resolve => setTimeout(resolve, ms))
   };
 }
 
@@ -31,13 +31,12 @@ test('settlePage returns once observable state is stable', async () => {
 });
 
 test('settlePage records bounded uncertainty when state never stabilizes', async () => {
-  const page = fakePage([
-    {...base,textHash:'a'},
-    {...base,textHash:'b'},
-    {...base,textHash:'c'},
-    {...base,textHash:'d'}
-  ]);
-  const out = await settlePage(page,{maxWaitMs:2,intervalMs:1,stableSamples:2});
+  let tick = 0;
+  const page = {
+    evaluate: async () => ({...base,textHash:String.fromCharCode(97 + tick++)}),
+    waitForTimeout: async (ms) => new Promise(resolve => setTimeout(resolve, ms))
+  };
+  const out = await settlePage(page,{maxWaitMs:5,intervalMs:2,stableSamples:2});
   assert.equal(out.settlement.stable,false);
   assert.equal(out.settlement.schema,'witness-page-settlement.v1');
 });
