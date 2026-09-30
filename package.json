@@ -24,7 +24,7 @@
   "optionalDependencies": {
     "playwright": "^1.57.0"
   },
-  "license": "Apache-2.0",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ahmedfayedesmail-ui/witness-engine.git"
@@ -58,5 +58,6 @@
   ],
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "author": "Ahmed Fayed Abdel Mohsen Ismail"
 }

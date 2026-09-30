@@ -8,6 +8,7 @@
 - Added `npm run release:check` for the complete local release preflight.
 - Added GitHub CI for unit tests, package safety, runtime doctor, and an authorized browser re-entry smoke.
 - Added the public-release procedure and published-package consumer quickstart.
+- Replaced the permissive Apache-2.0 license with the WITNESS Proprietary Source-Available License 1.0; commercial resale, redistribution, and hosted commercialization require written permission.
 
 ## 0.8.1 — Easy Install & Browser Runtime
 
