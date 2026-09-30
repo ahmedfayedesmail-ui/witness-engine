@@ -1,0 +1,37 @@
+name: WITNESS v0.9.1 Release Bootstrap
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Create v0.9.1 tag and release when missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./package.json').version")" = "0.9.1"
+
+          target_sha="fb8d95ce52f75183dd7f6bda5db11eb0b2d368cc"
+
+          if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v0.9.1" >/dev/null 2>&1; then
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs"               -f ref='refs/tags/v0.9.1'               -f sha="$target_sha"
+          fi
+
+          if ! gh release view v0.9.1 >/dev/null 2>&1; then
+            gh release create v0.9.1               --target "$target_sha"               --title "WITNESS v0.9.1"               --notes "Focused Scan Reliability release."
+          fi
+
+          echo "WITNESS_V0_9_1_RELEASE_READY"
