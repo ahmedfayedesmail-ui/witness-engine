@@ -74,3 +74,48 @@ test('release gate treats business truth contradictions as logic failures', asyn
   assert.equal(gate.status,'FAIL');
   assert.equal(gate.metrics.logicConfirmed,1);
 });
+
+
+test('business truth polling clears a transient stale state before contradiction', async () => {
+  const { runBusinessTruthChecks } = await import('../src/business-truth.js');
+  let reads = 0;
+  const page = {
+    url: () => 'https://app.test/checkout',
+    evaluate: async (_fn, args) => {
+      reads += 1;
+      const json = reads === 1
+        ? {payment_status:'unpaid', status:'pending'}
+        : {payment_status:'paid', status:'paid'};
+      return {
+        status: 200,
+        url: args.target,
+        contentType: 'application/json',
+        body: JSON.stringify(json),
+        truncated: false
+      };
+    }
+  };
+  const out = await runBusinessTruthChecks({
+    page,
+    browserSnapshot:{url:'https://app.test/checkout',text:'Payment successful',state:'success',persona:'customer'},
+    after:{url:'https://app.test/checkout',text:'Payment successful',state:'success'},
+    action:{text:'Continue'},
+    persona:'customer',
+    checks:[{
+      id:'payment-state',
+      browser:{successPattern:'payment successful'},
+      api:{method:'GET',path:'/api/order/42',expectStatus:200},
+      state:{assertions:[
+        {path:'payment_status',equals:'paid'},
+        {path:'status',equals:'paid'}
+      ]},
+      verification:{pollAttempts:3,pollIntervalMs:50}
+    }]
+  });
+  assert.equal(reads,2);
+  assert.equal(out.findings.length,0);
+  assert.equal(out.observations[0].verdict,'CONSISTENT');
+  assert.equal(out.observations[0].verification.attempts.length,2);
+  assert.equal(out.observations[0].verification.attempts[0].verdict,'CONTRADICTION');
+  assert.equal(out.observations[0].verification.attempts[1].verdict,'CONSISTENT');
+});
