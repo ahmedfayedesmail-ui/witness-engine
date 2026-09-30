@@ -3,6 +3,8 @@ name: Import WITNESS v0.8 source
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: write
