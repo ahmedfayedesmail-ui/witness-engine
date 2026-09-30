@@ -1,0 +1,41 @@
+name: One-time WITNESS v0.9.1 Release Bootstrap
+
+on:
+  push:
+    branches:
+      - ops/publish-v0-9-1-2026-09-30
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Create exact v0.9.1 tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          expected_sha="fb8d95ce52f75183dd7f6bda5db11eb0b2d368cc"
+          version="$(node -p "require('./package.json').version")"
+
+          test "$version" = "0.9.1"
+          git cat-file -e "${expected_sha}^{commit}"
+
+          if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v0.9.1" >/dev/null 2>&1; then
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs"               -f ref='refs/tags/v0.9.1'               -f sha="$expected_sha"
+          fi
+
+          if ! gh release view v0.9.1 >/dev/null 2>&1; then
+            gh release create v0.9.1               --target "$expected_sha"               --title "WITNESS v0.9.1"               --notes "Focused Scan Reliability: preserve the exact start URL during focused route seeding."
+          fi
+
+          echo "WITNESS_V0_9_1_RELEASE_READY"
