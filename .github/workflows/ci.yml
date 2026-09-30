@@ -1,0 +1,77 @@
+name: WITNESS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Package safety check
+        run: npm run pack:check
+
+      - name: Runtime doctor
+        run: node ./bin/witness.js doctor
+
+  browser-smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start fixture
+        run: |
+          node ./fixtures/reentry-app/server.mjs > /tmp/witness-fixture.log 2>&1 &
+          echo $! > /tmp/witness-fixture.pid
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8787/ >/dev/null && break; sleep 1; done
+
+      - name: Run authorized browser smoke
+        shell: bash
+        run: |
+          set +e
+          node ./bin/witness.js target authorize-local --url http://127.0.0.1:8787 --repo . --output /tmp/witness-grant.json
+          node ./bin/witness.js scan             --url http://127.0.0.1:8787             --grant /tmp/witness-grant.json             --allow-private-origin             --personas guest             --explore             --max-pages 3             --max-actions 3             --output ./runs/ci-smoke
+          code=$?
+          set -e
+          test "$code" -eq 10
+          node ./bin/witness.js verify --bundle ./runs/ci-smoke
+          node -e "const r=require('fs').readFileSync('./runs/ci-smoke/result.json','utf8'); const x=JSON.parse(r); if(!x.findings.some(f=>f.code==='JOURNEY-001')) process.exit(1); console.log(JSON.stringify({smoke:'PASS',findings:x.findings.filter(f=>f.code==='JOURNEY-001').length,summary:x.summary},null,2))"
+
+      - name: Stop fixture
+        if: always()
+        run: |
+          if [ -f /tmp/witness-fixture.pid ]; then kill "$(cat /tmp/witness-fixture.pid)" || true; fi
+          cat /tmp/witness-fixture.log || true
