@@ -1,4 +1,4 @@
-import { selectSafeActions, snapshotPage, collectActionInventory } from './exploration.js';
+import { selectSafeActions, snapshotPage, collectActionInventory, settlePage } from './exploration.js';
 import { prioritizeActions } from './planner.js';
 
 function keyOf(snapshot){ return `${snapshot?.url || ''}|${snapshot?.textHash || ''}`; }
@@ -30,13 +30,17 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
       const actionUrl = page.url();
       let status = 'observed';
       let error = null;
+      let settlement = null;
+      let settledAfter = null;
       try {
         const locator = page.locator('a[href],button,[role="button"]').nth(action.locatorIndex);
         await locator.click({ timeout: 5000 });
-        await page.waitForTimeout(350);
+        const settled = await settlePage(page);
+        settlement = settled.settlement;
+        settledAfter = settled.snapshot;
       } catch(e){ status='click-failed'; error=safeError(e); }
-      const after = await snapshotPage(page);
-      const transition = { persona, from: actionUrl, action, status, error, before: actionBefore, after };
+      const after = settledAfter || await snapshotPage(page);
+      const transition = { persona, from: actionUrl, action, status, error, before: actionBefore, after, settlement };
       journeys.push(transition);
       await evidenceAppend('journey.step', transition);
       await onStep({ transition, before: actionBefore, after, action, status, actionUrl });
@@ -61,8 +65,8 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
               reentryError='Original safe navigation target was not found after returning to the origin.';
             } else {
               await page.locator('a[href],button,[role="button"]').nth(candidate.locatorIndex).click({ timeout: 5000 });
-              await page.waitForTimeout(350);
-              reentryAfter = await snapshotPage(page);
+              const reentrySettled = await settlePage(page);
+              reentryAfter = reentrySettled.snapshot;
               if(reentryAfter.state === 'error' || reentryAfter.state === 'forbidden' || reentryAfter.state === 'not-found') reentryStatus='degraded';
             }
           } else {
