@@ -190,8 +190,16 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
 }
 
 
+function resolveQueryTemplates(endpoint, currentUrl) {
+  return String(endpoint || '').replace(/\\{\\{query:([A-Za-z0-9_.-]+)\\}\\}/g, (_match, name) => {
+    const value = new URL(currentUrl).searchParams.get(name);
+    if (value === null) throw new Error('Business-truth endpoint query template requires browser query parameter ' + name + '.');
+    return encodeURIComponent(value);
+  });
+}
+
 export function resolveReadOnlyApiUrl(currentUrl, endpoint, { allowedOrigins = [] } = {}) {
-  const resolved = new URL(String(endpoint || ''), currentUrl);
+  const resolved = new URL(resolveQueryTemplates(endpoint, currentUrl), currentUrl);
   const browserOrigin = new URL(currentUrl).origin;
   if (!['http:','https:'].includes(resolved.protocol)) throw new Error('Business-truth API endpoint must use http or https.');
   if (resolved.origin !== browserOrigin) {
