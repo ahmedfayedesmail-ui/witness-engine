@@ -4,7 +4,8 @@
   "description": "Local-first application truth, behavior memory, safe persona simulation and release governance engine.",
   "type": "module",
   "bin": {
-    "witness": "./bin/witness.js"
+    "witness": "./bin/witness.js",
+    "witness-auth": "./bin/witness-auth.js"
   },
   "scripts": {
     "test": "node --test",
@@ -54,7 +55,8 @@
     "CHANGELOG.md",
     "LICENSE",
     "witness.config.example.json",
-    "profiles.example.json"
+    "profiles.example.json",
+    "services/"
   ],
   "publishConfig": {
     "access": "public"
