@@ -1,7 +1,7 @@
 import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, WitnessLicenseError } from './license.js';
 import { COMMERCIAL_PLANS, PLAN_FEATURES } from './commercial-config.js';
 
-export { COMMERCIAL_PLANS };
+export { COMMERCIAL_PLANS, PLAN_FEATURES };
 export const FEATURE_NAMES = Object.freeze(Object.values(PLAN_FEATURES).flat().filter((value, index, all) => all.indexOf(value) === index));
 
 function unique(values) {
