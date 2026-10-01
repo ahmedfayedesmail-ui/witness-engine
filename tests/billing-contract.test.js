@@ -71,9 +71,12 @@ test('billing event verification fails closed on tampering, missing signature an
     (error) => error.code === 'BILLING_SIGNATURE_MISSING'
   );
 
+  const untrustedRaw = {...raw, provider: 'unknown'};
+  const untrustedEnvelope = createBillingEventEnvelope(untrustedRaw, {signature: 'x'});
   assert.throws(
-    () => assertVerifiedBillingEvent({...envelope, event: {...raw, provider: 'unknown'}}, {
-      verifySignature: () => true
+    () => assertVerifiedBillingEvent(untrustedEnvelope, {
+      verifySignature: () => true,
+      trustedProviders: ['stripe']
     }),
     (error) => error.code === 'BILLING_PROVIDER_UNTRUSTED'
   );
