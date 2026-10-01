@@ -1,0 +1,87 @@
+
+export const COMMERCIAL_CONFIG_SCHEMA = 'witness-commercial-config.v1';
+export const COMMERCIAL_CURRENCY = 'USD';
+export const COMMERCIAL_BILLING_INTERVAL = 'monthly';
+export const MANUAL_OVERRIDE_BILLING_STATUS = 'MANUAL_OVERRIDE';
+export const PERPETUAL_LICENSE_EXPIRES_AT = '9999-12-31T23:59:59.999Z';
+
+export const COMMERCIAL_PLANS = Object.freeze({
+  free: Object.freeze({
+    plan: 'free',
+    displayName: 'Free',
+    priceUsd: 0,
+    priceEgpApprox: 0,
+    unit: 'repository',
+    billingInterval: null,
+    features: Object.freeze(['full-scan', 'auto-generation']),
+    policy: Object.freeze({
+      requiresSignedLicense: true,
+      repositoryVisibility: 'public',
+      maxRepositories: 1,
+      maxScans: 1,
+      maxDrafts: 1,
+      collision: false,
+      evidenceDashboard: false
+    })
+  }),
+  pro: Object.freeze({
+    plan: 'pro',
+    displayName: 'Pro',
+    priceUsd: 299,
+    priceEgpApprox: 15550,
+    unit: 'repository',
+    billingInterval: COMMERCIAL_BILLING_INTERVAL,
+    features: Object.freeze(['full-scan', 'auto-generation']),
+    policy: Object.freeze({
+      requiresSignedLicense: true,
+      repositoryVisibility: 'any',
+      collision: false,
+      evidenceDashboard: false
+    })
+  }),
+  'enterprise-shield': Object.freeze({
+    plan: 'enterprise-shield',
+    displayName: 'Enterprise Shield',
+    priceUsd: 999,
+    priceEgpApprox: 52000,
+    unit: 'repository',
+    billingInterval: COMMERCIAL_BILLING_INTERVAL,
+    features: Object.freeze([
+      'full-scan',
+      'auto-generation',
+      'multi-persona-collision',
+      'evidence-dashboard',
+      'cross-origin-observation'
+    ]),
+    policy: Object.freeze({
+      requiresSignedLicense: true,
+      repositoryVisibility: 'any',
+      collision: true,
+      evidenceDashboard: true,
+      crossOriginObservation: true
+    })
+  })
+});
+
+export const PLAN_FEATURES = Object.freeze(
+  Object.fromEntries(
+    Object.entries(COMMERCIAL_PLANS).map(([plan, config]) => [plan, config.features])
+  )
+);
+
+export function getCommercialPlan(plan) {
+  const config = COMMERCIAL_PLANS[plan];
+  if (!config) throw new Error('Unsupported commercial plan: ' + String(plan));
+  return config;
+}
+
+export function assertCommercialConfig() {
+  for (const [plan, config] of Object.entries(COMMERCIAL_PLANS)) {
+    if (config.plan !== plan) throw new Error('Commercial plan key mismatch: ' + plan);
+    if (!Number.isFinite(config.priceUsd) || config.priceUsd < 0) throw new Error('Invalid USD price for plan: ' + plan);
+    if (!Number.isFinite(config.priceEgpApprox) || config.priceEgpApprox < 0) throw new Error('Invalid EGP display price for plan: ' + plan);
+    if (!Array.isArray(config.features) || !config.features.length) throw new Error('Plan features are required: ' + plan);
+  }
+  return true;
+}
+assertCommercialConfig();
