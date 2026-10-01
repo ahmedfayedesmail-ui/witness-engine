@@ -389,7 +389,8 @@ export function createStripeBillingAdapter({
   authority,
   webhookSecrets,
   toleranceSeconds = STRIPE_DEFAULT_TOLERANCE_SECONDS,
-  clock = () => new Date()
+  clock = () => new Date(),
+  leaseOrchestrator = null
 } = {}) {
   if (!authority || typeof authority.getLicense !== 'function' || typeof authority.applyEvent !== 'function') {
     throw new LicenseAuthorityError('STRIPE_AUTHORITY_INVALID', 'Stripe adapter requires an Authority instance with getLicense() and applyEvent().');
@@ -399,6 +400,9 @@ export function createStripeBillingAdapter({
   }
   if (typeof clock !== 'function') {
     throw new LicenseAuthorityError('STRIPE_CLOCK_INVALID', 'Stripe adapter clock must be a function.');
+  }
+  if (leaseOrchestrator !== null && (!leaseOrchestrator || typeof leaseOrchestrator.apply !== 'function')) {
+    throw new LicenseAuthorityError('STRIPE_LEASE_ORCHESTRATOR_INVALID', 'Stripe lease orchestration must provide apply().');
   }
 
   const verifySignature = createStripeWebhookVerifier({
@@ -436,9 +440,18 @@ export function createStripeBillingAdapter({
         idempotencyStore,
         authority,
         trustedProviders: [STRIPE_PROVIDER],
+        applyAuthorityEvent: leaseOrchestrator
+          ? (licenseId, authorityEvent, {metadata}) =>
+            leaseOrchestrator.apply({
+              licenseId,
+              authorityEvent,
+              operationKey: metadata.idempotencyKey,
+              metadata
+            })
+          : null,
         // Stripe signs timestamp.rawBody, not WITNESS canonical event bytes.
         verifyProviderSignature: ({signature}) =>
-          signature === signatureHeader && verifySignature({rawBody: body, signatureHeader: signature})
+          signature === signatureHeader && verifySignature({rawBody: body, signatureHeader})
       });
 
       return billingAdapter.accept(envelope);
