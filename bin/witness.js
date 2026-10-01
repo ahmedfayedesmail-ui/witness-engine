@@ -11,6 +11,7 @@ import { setupBrowser } from '../src/browser-setup.js';
 import { evaluateReleaseGate } from '../src/release-gate.js';
 import { inferContractCandidates, writeContractCandidates, loadContracts } from '../src/contracts.js';
 import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessTruthDrafts } from '../src/business-truth-drafts.js';
+import { analyzePersonaCollisions } from '../src/persona-collision.js';
 import fs from 'node:fs/promises';
 
 function help(){console.log(`
@@ -26,6 +27,7 @@ Usage:
   witness verify --bundle <dir>
   witness contracts init --repo <path> --output <contracts.json>
   witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>]
+  witness collisions --input <result.json> [--output <collisions.json>]
   witness doctor
   witness setup [--no-browser-install]
   witness personas
@@ -161,6 +163,17 @@ async function main(){
       return 0;
     }
     help(); return 2;
+  }
+  if(command==='collisions'){
+    const action=process.argv[3];
+    if(action && action!=='analyze') throw new Error('collisions supports only analyze.');
+    const input=arg('--input'); const output=arg('--output','./persona-collisions.json');
+    if(!input) throw new Error('collisions requires --input <result.json>');
+    const source=JSON.parse(await fs.readFile(input,'utf8'));
+    const collisionSet=analyzePersonaCollisions({pages:source.pages||[],stateModel:source.stateModel||source});
+    await fs.writeFile(output,JSON.stringify(collisionSet,null,2));
+    console.log(JSON.stringify({output,schema:collisionSet.schema,summary:collisionSet.summary},null,2));
+    return 0;
   }
   if(command==='gate'){
     const resultFile=arg('--result'); if(!resultFile)throw new Error('Missing --result');

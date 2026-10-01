@@ -24,6 +24,7 @@ import { updateBehaviorMemory } from './memory.js';
 import { defaultContracts, evaluateContracts } from './contracts.js';
 import { loadBusinessTruthContractsObject, runBusinessTruthChecks } from './business-truth.js';
 import { ensurePlaywrightChromium } from './browser-setup.js';
+import { analyzePersonaCollisions } from './persona-collision.js';
 
 function absUrl(base, href){try{return new URL(href,base).href.split('#')[0];}catch{return null;}}
 function sameOrigin(a,b){try{return new URL(a).origin===new URL(b).origin;}catch{return false;}}
@@ -269,6 +270,7 @@ export async function scanApplication({
   const routeNodes=uniqueNodes.filter(n=>n.kind==='route');
   const coverage=buildCoverage({repository,pages,personas:personaMatrix,mode,focus,changedFiles,startUrl:url});
   const stateModel=buildStateModel({pages,repository,changedFiles});
+  const personaCollisions=analyzePersonaCollisions({pages,stateModel});
   const observedStateCount=stateModel.summary?.states || 0;
   let baselineJson=null, stateDiff=null;
   if(baseline){
@@ -276,14 +278,16 @@ export async function scanApplication({
     catch {}
   }
   const businessTruthObservations=pages.flatMap(p=>(p.transitions||[]).flatMap(t=>t.businessTruth||[]));
-  const result={schema:'witness-scan.v5',runId,browserRuntime,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,businessTruth:businessTruthObservations,
+  const result={schema:'witness-scan.v5',runId,browserRuntime,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,businessTruth:businessTruthObservations,personaCollisions,
     summary:{pagesVisited:pages.length,routesDiscovered:routeNodes.length,personasExecuted:personaMatrix.length,statesObserved:observedStateCount,actionsInventoried:pages.reduce((n,p)=>n+p.actions.length,0),safeActionsExecuted:pages.reduce((n,p)=>n+p.transitions.length,0),contractsObserved:observations.length,businessTruthChecks:pages.reduce((n,p)=>n+p.transitions.reduce((m,t)=>m+(t.businessTruth?.length||0),0),0),businessTruthContradictions:uniqueFindings.filter(f=>f.code==='BUSINESS-TRUTH-001').length,confirmedFindings:uniqueFindings.length,high:uniqueFindings.filter(f=>f.severity==='high').length,medium:uniqueFindings.filter(f=>f.severity==='medium').length,low:uniqueFindings.filter(f=>f.severity==='low').length,blocked:[...blocked]},
     pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
   };
   if(baseline){try{result.baseline=await compareToBaseline(result,baseline);await fs.writeFile(path.join(output,'baseline-diff.json'),JSON.stringify(result.baseline,null,2));await evidence.append('baseline.compared',result.baseline);}catch(e){result.baseline={schema:'witness-baseline-diff.v1',error:safeError(e),path:baseline};await evidence.append('baseline.failed',result.baseline);}}
   result.sentinel=buildApplicationSentinel({result,stateModel,previousStateModel:baselineJson?.stateModel||null});
   if(memoryFile){ try { result.memory=await updateBehaviorMemory(memoryFile,{result,stateModel,sentinel:result.sentinel}); } catch(e) { result.memory={enabled:false,error:safeError(e),file:memoryFile}; } }
-  await fs.writeFile(path.join(output,'behavior.json'),JSON.stringify({schema:'witness-behavior.v2',runId,contracts:observations,graph:result.graph,coverage,stateModel,stateDiff,memory:result.memory||null},null,2));
+  await fs.writeFile(path.join(output,'persona-collisions.json'),JSON.stringify(personaCollisions,null,2));
+  await evidence.append('persona.collision-candidates',personaCollisions.summary);
+  await fs.writeFile(path.join(output,'behavior.json'),JSON.stringify({schema:'witness-behavior.v2',runId,contracts:observations,graph:result.graph,coverage,stateModel,stateDiff,personaCollisions,memory:result.memory||null},null,2));
   await fs.writeFile(path.join(output,'state-model.json'),JSON.stringify(stateModel,null,2));
   await fs.writeFile(path.join(output,'persona-simulation.json'),JSON.stringify(result.sentinel.simulation,null,2));
     await fs.writeFile(path.join(output,'contracts-applied.json'),JSON.stringify({schema:'witness-contracts-applied.v1',contracts:activeContracts},null,2));
