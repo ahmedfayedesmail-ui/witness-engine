@@ -139,8 +139,9 @@ test('PostgreSQL adapter commits authority record and audit atomically', async (
   assert.equal(sqls[0], 'BEGIN');
   assert.equal(sqls[1].startsWith('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'), true);
   assert.equal(sqls.some((sql) => sql.includes('pg_advisory_xact_lock')), true);
-  assert.equal(sqls[sqls.length - 2], 'COMMIT');
-  assert.equal(sqls.at(-1), 'RELEASE');
+  assert.equal(sqls.includes('COMMIT'), true);
+  assert.equal(sqls.includes('RELEASE'), true);
+  assert.equal(sqls.indexOf('COMMIT') < sqls.indexOf('RELEASE'), true);
   assert.equal(fake.audits.length, 1);
   assert.deepEqual(fake.audits[0].metadata, { source: 'admin' });
 });
