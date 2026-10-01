@@ -53,6 +53,7 @@ export async function recordBillingEvent(store, event, {
     throw new LicenseAuthorityError('BILLING_IDEMPOTENCY_STORE_INVALID', 'Billing idempotency store must provide transaction().');
   }
   return store.transaction(async (tx) => {
+    if (typeof tx.lock === 'function') await tx.lock(event.idempotencyKey);
     const existing = await tx.get(event.idempotencyKey);
     if (existing) {
       if (existing.eventHash !== event.eventHash) {
