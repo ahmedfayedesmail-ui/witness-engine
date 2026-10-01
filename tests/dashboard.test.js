@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createEvidenceStore } from '../src/evidence.js';
 import { startDashboard } from '../src/dashboard.js';
 
 test('control plane serves dashboard and health endpoint',async()=>{
