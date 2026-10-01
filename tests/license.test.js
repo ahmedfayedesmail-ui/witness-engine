@@ -129,7 +129,7 @@ test('CLI verifies a valid license and returns dedicated failure code on repo mi
 
   await assert.rejects(
     execFileAsync(process.execPath,['./bin/witness.js','license','verify','--license',licenseFile,'--repo-url','https://github.com/example/other-app','--public-key',publicKeyFile],{cwd:path.resolve('.')}),
-    (error)=>typeof error.status==='number' && error.status===LICENSE_EXIT_CODE
+    (error)=>Number(error?.code)===LICENSE_EXIT_CODE || Number(error?.status)===LICENSE_EXIT_CODE
   );
   await fs.rm(dir,{recursive:true,force:true});
 });
