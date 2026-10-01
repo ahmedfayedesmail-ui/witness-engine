@@ -337,6 +337,15 @@ witness proof verify --input ./public/witness-public-proof.json --evidence-publi
 ```
 
 See `docs/public-proof-feed.md` for the public schema, trust boundary and landing-page consumption contract.
+### Live Billing Activation
+
+Production billing has an explicit fail-closed activation gate. Provider credentials are runtime-only deployment secrets; they are never stored in the repository.
+
+```bash
+witness billing live-preflight --confirm-live
+```
+
+The preflight validates the live Stripe/Paymob configuration shape and the production Authority boundary without creating a charge. See `docs/live-billing-activation.md` for the production secret contract and provider webhook gates.
 
 ### Safety boundary
 
