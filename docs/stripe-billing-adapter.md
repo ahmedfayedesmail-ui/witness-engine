@@ -14,6 +14,8 @@ witness-billing-event.v1
 provider-neutral idempotency
      |
 Authority FSM
+     |
+optional atomic Lease Orchestration
 ```
 
 ## Contract
@@ -28,23 +30,15 @@ Enabled Stripe snapshot events:
 - `invoice.payment_failed`
 - `customer.subscription.deleted`
 
-The adapter intentionally does not enable every Stripe event. Stripe recommends configuring webhook destinations to receive only the event types the integration requires.
+The adapter intentionally does not enable every Stripe event.
 
 ## Signature verification
 
-Stripe signs webhook requests with the `Stripe-Signature` header. The header contains a timestamp and one or more `v1` signatures. The signed payload is:
+Stripe signs webhook requests with the `Stripe-Signature` header. The signed payload uses the timestamp followed by a period and the exact raw request body.
 
-```text
-timestamp + "." + raw HTTP request body
-```
+The adapter performs HMAC-SHA256 verification, uses constant-time digest comparison, enforces a configurable timestamp tolerance, and supports multiple endpoint secrets during rotation.
 
-The adapter performs HMAC-SHA256 verification against one or more configured endpoint secrets, uses constant-time comparison, and enforces a configurable timestamp tolerance.
-
-Stripe documents that webhook verification requires the raw request body and that manual verification must use the timestamp, raw payload, HMAC-SHA256, v1 signatures, and constant-time comparison.
-
-Secrets are injected at runtime. No endpoint secret, API key, webhook credential, or credential material is stored in source control.
-
-Multiple secrets are supported so endpoint-secret rotation can be handled without changing the adapter code. Stripe documents that multiple signatures can exist while an old endpoint secret remains active during rotation.
+Secrets are injected at runtime. No endpoint secret, API key, webhook credential, or private credential material is stored in source control.
 
 ## Event normalization
 
@@ -56,7 +50,7 @@ Required Stripe metadata on the affected billing object:
 - `witness_repository`
 - optional `witness_plan`
 
-The adapter then verifies the referenced Authority license and checks:
+The adapter verifies the referenced Authority license and checks:
 
 - customer identity;
 - repository binding;
@@ -64,19 +58,20 @@ The adapter then verifies the referenced Authority license and checks:
 - configured commercial currency;
 - recurring unit amount, when Stripe supplies it in event line items.
 
-The WITNESS commercial configuration remains the source of truth for plan identity and configured unit price. The invoice's final amount is not treated as a plan-price assertion because Stripe invoices can contain other billing components.
+The WITNESS commercial configuration remains the source of truth for plan identity and configured unit price. The invoice's final amount is not used as the plan-price assertion because invoices can contain other billing components.
 
-## Authority mapping
+## Authority mapping for invoice.paid
 
-### invoice.paid
+The adapter uses Stripe's stable `billing_reason` field rather than deriving the normalized event type only from current Authority state.
 
-The adapter reads the current Authority state before mapping:
+- `subscription_create` -> `payment.succeeded`, allowed only from Authority `pending` or `grace`.
+- `subscription_cycle`, `subscription_threshold`, `subscription_update`, or legacy `subscription` -> `subscription.renewed`, allowed only from Authority `active`.
 
-- `pending` -> `payment.succeeded` -> Authority `payment-succeeded` -> `active`
-- `grace` -> `payment.succeeded` -> Authority `payment-succeeded` -> `active`
-- `active` -> `subscription.renewed` -> Authority `renew` -> `active`
+This keeps the same Stripe event mapped to the same billing event on retry, including after a prior transaction has moved the Authority record to `active`.
 
-This avoids assuming webhook ordering. Stripe explicitly states that event delivery order is not guaranteed.
+Stripe exposes `billing_reason` on Invoice objects, including `subscription_create`, `subscription_cycle`, `subscription_threshold`, and `subscription_update`.
+
+## Other mappings
 
 ### invoice.payment_failed
 
@@ -92,34 +87,38 @@ Only `pending` or `active` licenses are automatically mapped:
 
 `subscription.cancelled` -> Authority `cancel` -> `cancelled`
 
-Other states fail closed rather than inventing a new cancellation policy.
+Other states fail closed.
 
 ## Idempotency
 
 The Stripe event ID is used as the provider idempotency key.
 
-After normalization, the event goes through the existing `createBillingAdapter()` and the existing billing idempotency store. Exact replay therefore returns `duplicate` without a second Authority mutation.
+After normalization, the event goes through the existing `createBillingAdapter()` and billing idempotency store. Exact replay of a processed event does not cause a second Authority mutation.
 
-No second Stripe-specific idempotency database or control plane is introduced.
+## Lease orchestration integration
+
+The Stripe adapter accepts an optional `leaseOrchestrator`.
+
+When supplied, successful billing events use the atomic Authority lease orchestration boundary. The Authority state transition, signed short-lived lease, lease generation update, audits, and orchestration record are committed in one Authority persistence transaction.
+
+This closes the crash window between an Authority mutation and lease issuance without introducing a distributed transaction.
+
+When the outer Billing idempotency record is left in `processing` because the process crashes after the Authority transaction commits, the retry can invoke the same operation key. The orchestration record returns the original lease, and the Authority does not increment `leaseGeneration` a second time.
+
+Without the orchestrator, the existing provider-neutral Billing behavior remains available and stops after the Authority event transition.
 
 ## Scope deliberately excluded
 
-This gate does not add:
+This layer does not add:
 
 - Stripe API calls;
 - Stripe Customer/Subscription creation;
 - customer portal;
 - production webhook endpoint registration;
 - Stripe secret provisioning;
-- live or sandbox credentials;
+- live credentials;
 - tax/invoice accounting;
 - settlement/payout logic;
 - refund policy;
-- automatic lease issuance inside the webhook transaction;
-- changes to Authority FSM.
-
-### Why lease issuance remains a separate consistency gate
-
-Authority state mutation and `issueLease()` are currently separate Authority transactions. This adapter therefore does not pretend that a webhook can atomically perform both actions together.
-
-The verified Stripe event reaches Authority and establishes the correct commercial state. A separate lease-orchestration gate can later define the exact retry/idempotency contract that couples an Authority transition to short-lived lease issuance without introducing a distributed-transaction illusion.
+- KMS/HSM changes;
+- production deployment changes.
