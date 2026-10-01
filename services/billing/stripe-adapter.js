@@ -267,17 +267,33 @@ function assertCommercialAlignment(record, stripeObject) {
   });
 }
 
-function resolveInvoiceBillingType(record) {
-  if (record.state === 'pending' || record.state === 'grace') return 'payment.succeeded';
-  if (record.state === 'active') return 'subscription.renewed';
-  fail('STRIPE_INVOICE_STATE_UNSUPPORTED', 'invoice.paid cannot transition the Authority from the current state.', {
+function resolveInvoiceBillingType(record, invoice) {
+  const billingReason = invoice?.billing_reason;
+  if (billingReason === 'subscription_create') {
+    if (record.state === 'pending' || record.state === 'grace') return 'payment.succeeded';
+    fail('STRIPE_INITIAL_INVOICE_STATE_UNSUPPORTED', 'subscription_create invoice cannot activate a license from the current Authority state.', {
+      licenseId: record.licenseId,
+      state: record.state
+    });
+  }
+
+  if (['subscription_cycle', 'subscription_threshold', 'subscription_update', 'subscription'].includes(billingReason)) {
+    if (record.state === 'active') return 'subscription.renewed';
+    fail('STRIPE_RENEWAL_INVOICE_STATE_UNSUPPORTED', 'Recurring Stripe invoice cannot renew a license that is not active.', {
+      licenseId: record.licenseId,
+      state: record.state,
+      billingReason
+    });
+  }
+
+  fail('STRIPE_BILLING_REASON_UNSUPPORTED', 'invoice.paid requires an explicit supported billing_reason.', {
     licenseId: record.licenseId,
-    state: record.state
+    billingReason
   });
 }
 
-function resolveNormalizedType(stripeType, record) {
-  if (stripeType === 'invoice.paid') return resolveInvoiceBillingType(record);
+function resolveNormalizedType(stripeType, record, object) {
+  if (stripeType === 'invoice.paid') return resolveInvoiceBillingType(record, object);
   if (stripeType === 'invoice.payment_failed') {
     if (record.state !== 'active') {
       fail('STRIPE_PAYMENT_FAILURE_STATE_UNSUPPORTED', 'invoice.payment_failed is only mapped from an active Authority license.', {
