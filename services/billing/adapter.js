@@ -1,8 +1,8 @@
 import {
   assertBillingAuthorityMapping,
-  assertBillingIdempotencyBoundary,
   assertVerifiedBillingEvent
 } from './contracts.js';
+import { assertBillingIdempotencyBoundary } from './boundaries.js';
 import { recordBillingEvent } from './idempotency-store.js';
 
 export function createBillingAdapter({
