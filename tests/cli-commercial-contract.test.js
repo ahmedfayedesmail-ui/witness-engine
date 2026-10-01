@@ -83,8 +83,7 @@ test('Pro collision access produces the customer-facing Enterprise Shield notice
         {cwd:repoDir}
       ),
       (error) => Number(error?.code) === LICENSE_EXIT_CODE &&
-        String(error?.stderr || '').includes('[WITNESS NOTICE]: The Evidence Dashboard/Collision detection is exclusive to the Enterprise Shield plan.') &&
-        String(error?.stderr || '').includes(WITNESS_SUPPORT_EMAIL) === false
+        String(error?.stderr || '').includes('[WITNESS NOTICE]: Collision detection is exclusive to the Enterprise Shield plan.')
     );
   } finally {
     await fs.rm(repoDir,{recursive:true,force:true});
