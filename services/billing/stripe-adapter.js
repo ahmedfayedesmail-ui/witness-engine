@@ -269,21 +269,9 @@ function assertCommercialAlignment(record, stripeObject) {
 
 function resolveInvoiceBillingType(record, invoice) {
   const billingReason = invoice?.billing_reason;
-  if (billingReason === 'subscription_create') {
-    if (record.state === 'pending' || record.state === 'grace') return 'payment.succeeded';
-    fail('STRIPE_INITIAL_INVOICE_STATE_UNSUPPORTED', 'subscription_create invoice cannot activate a license from the current Authority state.', {
-      licenseId: record.licenseId,
-      state: record.state
-    });
-  }
-
+  if (billingReason === 'subscription_create') return 'payment.succeeded';
   if (['subscription_cycle', 'subscription_threshold', 'subscription_update', 'subscription'].includes(billingReason)) {
-    if (record.state === 'active') return 'subscription.renewed';
-    fail('STRIPE_RENEWAL_INVOICE_STATE_UNSUPPORTED', 'Recurring Stripe invoice cannot renew a license that is not active.', {
-      licenseId: record.licenseId,
-      state: record.state,
-      billingReason
-    });
+    return 'subscription.renewed';
   }
 
   fail('STRIPE_BILLING_REASON_UNSUPPORTED', 'invoice.paid requires an explicit supported billing_reason.', {
