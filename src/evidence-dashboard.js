@@ -142,7 +142,7 @@ export async function readEvidenceArtifact(runsDir, key, artifact){
   return { file, stat };
 }
 
-function renderEvidenceDashboard({runs=[],selected=null,timeline=[],verification=null,error=null}={}){
+export function renderEvidenceDashboard({runs=[],selected=null,timeline=[],verification=null,error=null}={}){
   const runLinks=runs.map(r=>'<a class="run '+(selected?.id===r.id?'active':'')+'" href="/evidence?run='+encodeURIComponent(r.id)+'"><strong>'+esc(r.runId)+'</strong><small>'+esc(r.mode||'unknown')+' · findings '+r.summary.confirmedFindings+' · '+esc(r.createdAt||'')+'</small></a>').join('')||'<p class="muted">No local runs found.</p>';
   const summary=selected?.summary||{};
   const findings=selected?.result?.findings||[];
