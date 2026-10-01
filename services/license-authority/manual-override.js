@@ -1,0 +1,112 @@
+import crypto from 'node:crypto';
+import { LICENSE_SCHEMA, WitnessLicenseError } from '../../src/license.js';
+import { verifyOwnerAuthorization, OWNER_AUTH_AUDIENCE } from '../../src/owner-authorization.js';
+import { COMMERCIAL_PLANS, MANUAL_OVERRIDE_BILLING_STATUS, PERPETUAL_LICENSE_EXPIRES_AT } from '../../src/commercial-config.js';
+
+function assertString(value, name, max = 256) {
+  if (typeof value !== 'string' || !value.trim() || value.length > max) {
+    throw new WitnessLicenseError('MANUAL_OVERRIDE_INPUT_INVALID', name + ' must be a non-empty bounded string.');
+  }
+}
+
+function parseExpiry(expiresAt) {
+  const ms = Date.parse(expiresAt);
+  if (!Number.isFinite(ms)) {
+    throw new WitnessLicenseError('MANUAL_OVERRIDE_EXPIRY_INVALID', 'Manual override expiresAt must be a valid ISO-8601 timestamp.');
+  }
+  return new Date(ms).toISOString();
+}
+
+export async function issueManualOverride({
+  authority,
+  ownerAuthorization,
+  ownerPublicKeys,
+  customerId,
+  repoUrl,
+  plan = 'free',
+  expiresAt,
+  free = false,
+  perpetual = false
+} = {}) {
+  if (!authority || typeof authority.createLicense !== 'function' ||
+      typeof authority.applyEvent !== 'function' || typeof authority.issueLicense !== 'function') {
+    throw new WitnessLicenseError('MANUAL_OVERRIDE_AUTHORITY_INVALID', 'Manual override requires an Authority Core instance.');
+  }
+
+  const requestedPlan = free ? 'free' : plan;
+  const config = COMMERCIAL_PLANS[requestedPlan];
+  if (!config) throw new WitnessLicenseError('LICENSE_PLAN_UNSUPPORTED', 'Unsupported commercial plan "' + requestedPlan + '".');
+
+  assertString(customerId, 'customerId');
+  assertString(repoUrl, 'repoUrl');
+
+  const requiredScopes = ['license:issue', 'manual-override'];
+  if (perpetual) requiredScopes.push('perpetual-license');
+  if (!ownerAuthorization) throw new WitnessLicenseError('OWNER_AUTH_REQUIRED', 'An authenticated owner authorization grant is required.');
+
+  const owner = verifyOwnerAuthorization(ownerAuthorization, {publicKeys: ownerPublicKeys, requiredScopes});
+
+  if (perpetual && requestedPlan !== 'enterprise-shield') {
+    throw new WitnessLicenseError('PERPETUAL_PLAN_INVALID', 'Perpetual licenses are restricted to enterprise-shield.');
+  }
+
+  const normalizedExpiry = perpetual
+    ? PERPETUAL_LICENSE_EXPIRES_AT
+    : parseExpiry(expiresAt || '');
+
+  const licenseId = 'lic_manual_' + crypto.randomUUID();
+
+  await authority.createLicense({
+    licenseId,
+    customerId,
+    plan: requestedPlan,
+    repoUrl
+  });
+
+  await authority.applyEvent(licenseId, 'activate', {
+    metadata: {
+      billingStatus: MANUAL_OVERRIDE_BILLING_STATUS,
+      issuance: 'manual-override',
+      ownerSubject: owner.subject,
+      ownerGrantId: owner.grantId,
+      plan: requestedPlan
+    }
+  });
+
+  const extensions = {
+    commercial: {
+      billingStatus: MANUAL_OVERRIDE_BILLING_STATUS,
+      issuance: 'manual-override',
+      ownerSubject: owner.subject,
+      plan: requestedPlan
+    },
+    authority: {
+      audience: OWNER_AUTH_AUDIENCE
+    }
+  };
+
+  if (perpetual) {
+    extensions.commercial.perpetual = true;
+    extensions.commercial.developerLicense = true;
+  }
+
+  if (requestedPlan === 'free') {
+    extensions.commercial.freeTier = true;
+    extensions.commercial.policy = config.policy;
+  }
+
+  const license = await authority.issueLicense(licenseId, {
+    expiresAt: normalizedExpiry,
+    extensions
+  });
+
+  return {
+    owner,
+    billingStatus: MANUAL_OVERRIDE_BILLING_STATUS,
+    licenseId,
+    plan: requestedPlan,
+    repoUrl: license.payload.repoUrl,
+    expiresAt: license.payload.expiresAt,
+    license
+  };
+}
