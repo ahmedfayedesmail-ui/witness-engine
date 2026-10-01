@@ -79,7 +79,7 @@ test('Pro collision access produces the customer-facing Enterprise Shield notice
     await assert.rejects(
       execFileAsync(
         process.execPath,
-        [path.resolve('./bin/witness.js'), 'collisions', '--input', inputFile, '--license', licenseFile, '--license-public-key', publicKeyFile],
+        [path.resolve('./bin/witness.js'), 'collisions', 'analyze', '--input', inputFile, '--license', licenseFile, '--license-public-key', publicKeyFile],
         {cwd:repoDir}
       ),
       (error) => Number(error?.code) === LICENSE_EXIT_CODE &&
