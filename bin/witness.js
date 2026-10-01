@@ -224,10 +224,12 @@ async function main(){
       const output=arg('--output','./witness-public-proof.json');
       if(!bundle) throw new Error('proof publish requires --bundle <witness-run-dir>');
       const evidencePublicKeyFile=arg('--evidence-public-key',null);
-      const publicKeys=await loadEvidencePublisherPublicKeys({
-        filePath:evidencePublicKeyFile,
-        kid:null
-      });
+      const publicKeys=evidencePublicKeyFile
+        ? await (async()=>{
+            const manifest=JSON.parse(await fs.readFile((await import('node:path')).join(bundle,'manifest.json'),'utf8'));
+            return loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile,kid:manifest.publisherSignature?.kid});
+          })()
+        : null;
       const proof=await publishPublicProofFromBundle(bundle,{publicKeys});
       await writePublicProof(output,proof);
       console.log(JSON.stringify({
@@ -243,10 +245,10 @@ async function main(){
       const input=arg('--input');
       if(!input) throw new Error('proof verify requires --input <public-proof.json>');
       const evidencePublicKeyFile=arg('--evidence-public-key',null);
-      const publicKeys=evidencePublicKeyFile
-        ? await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile})
-        : await loadEvidencePublisherPublicKeys({kid:null});
       const proof=await readPublicProof(input);
+      const publicKeys=evidencePublicKeyFile
+        ? await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile,kid:proof.publisherSignature?.kid})
+        : await loadEvidencePublisherPublicKeys({kid:proof.publisherSignature?.kid});
       const verification=verifyPublicProof(proof,{publicKeys});
       console.log(JSON.stringify(verification,null,2));
       return verification.valid?0:11;
