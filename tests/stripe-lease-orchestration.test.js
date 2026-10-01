@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 
 import { createStripeBillingAdapter, createStripeTestSignature } from '../services/billing/stripe-adapter.js';
+import { hashBillingEvent } from '../services/billing/contracts.js';
 import { createMemoryBillingIdempotencyStore, recordBillingEvent } from '../services/billing/idempotency-store.js';
 import { createLeaseOrchestrator } from '../services/license-authority/lease-orchestrator.js';
 import { LicenseAuthority, createMemoryAuthorityStore } from '../services/license-authority/core.js';
@@ -24,7 +25,7 @@ function createKeyProvider() {
   });
 }
 
-function invoiceEvent() {
+function invoiceEvent({billingReason = 'subscription_create'} = {}) {
   return {
     id: 'evt_lease_recovery_001',
     type: 'invoice.paid',
@@ -38,6 +39,7 @@ function invoiceEvent() {
         amount_paid: 29900,
         amount_due: 29900,
         currency: 'usd',
+        billing_reason: billingReason,
         metadata: {
           witness_license_id: 'lic_lease_001',
           witness_repository: 'https://github.com/example/lease-app',
@@ -107,23 +109,9 @@ test('Stripe adapter recovers a crash window without a second Authority transiti
     repoUrl: 'https://github.com/example/lease-app'
   });
 
-  const body = JSON.stringify(invoiceEvent());
-  const signature = createStripeTestSignature(body, SECRET, Math.floor(NOW.getTime() / 1000));
-
-  const leaseOrchestrator = createLeaseOrchestrator({authority});
   const stripeEvent = invoiceEvent();
-
-  // Simulate the authoritative transaction committing before the outer billing result is persisted.
-  const authoritative = await authority.applyEventAndIssueLease('lic_lease_001', 'payment-succeeded', {
-    operationKey: stripeEvent.id,
-    metadata: {
-      billingProvider: 'stripe',
-      billingEventId: stripeEvent.id,
-      billingEventHash: '',
-      idempotencyKey: stripeEvent.id
-    }
-  });
-  assert.equal(authoritative.lease.payload.generation, 1);
+  const body = JSON.stringify(stripeEvent);
+  const signature = createStripeTestSignature(body, SECRET, Math.floor(NOW.getTime() / 1000));
 
   const normalizedEvent = {
     schema: 'witness-billing-event.v1',
@@ -148,20 +136,24 @@ test('Stripe adapter recovers a crash window without a second Authority transiti
       expectedUnitAmountMinor: 29900
     }
   };
+  const eventHash = hashBillingEvent(normalizedEvent);
 
-  const {createBillingEventEnvelope, createBillingEventSigningBytes, hashBillingEvent} =
-    await import('../services/billing/contracts.js');
-  const envelope = createBillingEventEnvelope(normalizedEvent, {signature});
-  await recordBillingEvent(
-    createMemoryBillingIdempotencyStore(),
-    {...normalizedEvent, eventHash: hashBillingEvent(normalizedEvent)},
-    {status: 'processing'}
-  );
+  // Simulate the authoritative transaction committing before the outer billing result is persisted.
+  const authoritative = await authority.applyEventAndIssueLease('lic_lease_001', 'payment-succeeded', {
+    operationKey: stripeEvent.id,
+    metadata: {
+      billingProvider: 'stripe',
+      billingEventId: stripeEvent.id,
+      billingEventHash: eventHash,
+      idempotencyKey: stripeEvent.id
+    }
+  });
+  assert.equal(authoritative.lease.payload.generation, 1);
 
   const billingStore = createMemoryBillingIdempotencyStore();
   await recordBillingEvent(
     billingStore,
-    {...normalizedEvent, eventHash: hashBillingEvent(normalizedEvent)},
+    {...normalizedEvent, eventHash},
     {status: 'processing'}
   );
 
@@ -170,7 +162,7 @@ test('Stripe adapter recovers a crash window without a second Authority transiti
     authority,
     webhookSecrets: [SECRET],
     clock: () => NOW,
-    leaseOrchestrator
+    leaseOrchestrator: createLeaseOrchestrator({authority})
   });
 
   const recovered = await recoveryAdapter.handleWebhook({rawBody: body, signatureHeader: signature});
