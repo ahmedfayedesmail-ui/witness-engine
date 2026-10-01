@@ -18,7 +18,10 @@ const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
 export async function createEvidenceStore(dir, meta, { publisherSigner = null, requirePublisherSignature = false } = {}) {
   await fs.mkdir(dir, { recursive: true });
   const signer = publisherSigner || await loadEvidencePublisherSigner();
-  if (requirePublisherSignature && !signer) {
+  const requireSignature = requirePublisherSignature ||
+    ['1', 'true', 'yes'].includes(String(process.env.WITNESS_EVIDENCE_REQUIRE_SIGNATURE || '').toLowerCase());
+
+  if (requireSignature && !signer) {
     throw new Error('Signed evidence is required, but no evidence publisher signing key is configured.');
   }
 
