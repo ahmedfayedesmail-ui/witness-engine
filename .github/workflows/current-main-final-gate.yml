@@ -1,0 +1,265 @@
+name: Current Main Final Gate
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  current-main-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout workflow branch
+        uses: actions/checkout@v4
+        with:
+          path: workflow-repo
+
+      - name: Checkout exact current main source
+        uses: actions/checkout@v4
+        with:
+          repository: ahmedfayedesmail-ui/witness-engine
+          ref: fcf9ccb65ffd8d591efde30f2667f8ae7ab52f2b
+          path: witness-source
+
+      - name: Checkout exact Velora target
+        uses: actions/checkout@v4
+        with:
+          repository: ahmedfayedesmail-ui/velora-marketplace
+          ref: d4b2c7bfadb8d5fad930c8e53291d56560b76786
+          path: velora-target
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install current main dependencies
+        working-directory: witness-source
+        run: npm install --ignore-scripts
+
+      - name: Run exact current-main license, entitlement, browser and dashboard gate
+        working-directory: witness-source
+        env:
+          TARGET_REPO: ${{ github.workspace }}/velora-target
+          SOURCE_COMMIT: fcf9ccb65ffd8d591efde30f2667f8ae7ab52f2b
+          TARGET_COMMIT: d4b2c7bfadb8d5fad930c8e53291d56560b76786
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import crypto from 'node:crypto';
+          import fs from 'node:fs/promises';
+          import { createRequire } from 'node:module';
+
+          import { LicenseAuthority, createMemoryAuthorityStore } from './services/license-authority/core.js';
+          import { issueManualOverride } from './services/license-authority/manual-override.js';
+          import {
+            OWNER_AUTH_SCHEMA,
+            OWNER_AUTH_AUDIENCE,
+            createOwnerAuthorizationSigningBytes
+          } from './src/owner-authorization.js';
+          import { assertValidLicense } from './src/license.js';
+          import { authorizeFeatures } from './src/entitlements.js';
+          import { createLocalAuthorization } from './src/authorization.js';
+          import { scanApplication } from './src/scanner.js';
+          import { startDashboard } from './src/dashboard.js';
+
+          const require=createRequire(import.meta.url);
+          const { chromium }=require('playwright');
+
+          const now=Date.now();
+          const iso=(ms)=>new Date(ms).toISOString();
+          const targetRepo=process.env.TARGET_REPO;
+
+          const authorityPair=crypto.generateKeyPairSync('ed25519');
+          const authorityKid='final-gate-authority';
+          const keyProvider=Object.freeze({
+            async getSigner({purpose}={}) {
+              assert.equal(purpose,'license-lease');
+              return Object.freeze({
+                kid:authorityKid,
+                sign:async(bytes)=>crypto.sign(null,bytes,authorityPair.privateKey).toString('base64url')
+              });
+            }
+          });
+
+          const authority=new LicenseAuthority({
+            store:createMemoryAuthorityStore(),
+            keyProvider,
+            leaseTtlSeconds:3600
+          });
+
+          const ownerPair=crypto.generateKeyPairSync('ed25519');
+          const ownerKid='final-gate-owner';
+          const owner={
+            schema:OWNER_AUTH_SCHEMA,
+            kid:ownerKid,
+            payload:{
+              grantId:'grant_final_gate',
+              subject:'final-gate',
+              audience:OWNER_AUTH_AUDIENCE,
+              issuedAt:iso(now-60_000),
+              expiresAt:iso(now+30*60_000),
+              scopes:['license:issue','manual-override','perpetual-license'],
+              nonce:crypto.randomBytes(24).toString('base64url')
+            },
+            signature:''
+          };
+          owner.signature=crypto.sign(
+            null,
+            createOwnerAuthorizationSigningBytes(owner),
+            ownerPair.privateKey
+          ).toString('base64url');
+
+          const issuance=await issueManualOverride({
+            authority,
+            ownerAuthorization:owner,
+            ownerPublicKeys:{
+              [ownerKid]:ownerPair.publicKey.export({type:'spki',format:'pem'})
+            },
+            customerId:'velora-final-gate',
+            repoUrl:'https://github.com/ahmedfayedesmail-ui/velora-marketplace',
+            plan:'enterprise-shield',
+            perpetual:true
+          });
+
+          const licenseFile='/tmp/final-license.json';
+          const publicKeyFile='/tmp/final-public.pem';
+          await fs.writeFile(licenseFile,JSON.stringify(issuance.license,null,2),{mode:0o600});
+          await fs.writeFile(
+            publicKeyFile,
+            authorityPair.publicKey.export({type:'spki',format:'pem'}),
+            {mode:0o600}
+          );
+
+          const requiredFeatures=[
+            'full-scan',
+            'auto-generation',
+            'multi-persona-collision',
+            'evidence-dashboard',
+            'cross-origin-observation'
+          ];
+
+          const verified=assertValidLicense(issuance.license,{
+            publicKeys:{
+              [issuance.license.kid]:authorityPair.publicKey.export({type:'spki',format:'pem'})
+            },
+            repoUrl:'https://github.com/ahmedfayedesmail-ui/velora-marketplace',
+            requiredFeatures,
+            expectedPlan:'enterprise-shield'
+          });
+
+          const entitlement=await authorizeFeatures({
+            features:requiredFeatures,
+            licenseFile,
+            publicKeyFile,
+            repoPath:targetRepo
+          });
+
+          const grant=createLocalAuthorization({
+            url:'http://127.0.0.1:4173/',
+            repo:targetRepo,
+            ttlHours:1
+          });
+
+          const server = (await import('node:child_process')).spawn('python3',[
+            '-m','http.server','4173','--directory',targetRepo+'/src'
+          ],{stdio:'ignore'});
+          await new Promise(r=>setTimeout(r,1500));
+
+          let scan;
+          try {
+            scan=await scanApplication({
+              url:'http://127.0.0.1:4173/',
+              output:'/tmp/current-main-scan',
+              repo:targetRepo,
+              maxPages:2,
+              focus:'payment',
+              mode:'focus',
+              personas:['guest'],
+              allowSafeActions:true,
+              maxActionsPerPage:2,
+              authorization:grant,
+              licenseFile,
+              licensePublicKeyFile,
+              allowPrivate:true
+            });
+          } finally {
+            server.kill();
+          }
+
+          assert.equal(scan.authorization?.authorizationType,'local-repository');
+          assert.ok((scan.summary?.pagesVisited || 0) >= 1);
+
+          const dashboardWorkspace='/tmp/final-dashboard-workspace';
+          await fs.mkdir(dashboardWorkspace,{recursive:true});
+          const dashboard=await startDashboard({
+            host:'127.0.0.1',
+            port:4317,
+            workspace:dashboardWorkspace,
+            licenseFile,
+            licensePublicKeyFile,
+            licenseRepoPath:targetRepo,
+            licenseRepoUrl:'https://github.com/ahmedfayedesmail-ui/velora-marketplace'
+          });
+
+          const page=await (await chromium.launch({headless:true})).newPage({viewport:{width:1280,height:900}});
+          const response=await page.goto(dashboard.url+'/evidence',{waitUntil:'domcontentloaded',timeout:30000});
+          const body=await page.locator('body').innerText();
+          assert.equal(response?.status(),200);
+          assert.match(body,/Evidence Dashboard/i);
+          await page.context().browser().close();
+          dashboard.server.close();
+
+          const proof={
+            schema:'witness-current-main-final-gate.v1',
+            witnessVersion:'0.9.1',
+            witnessSourceCommit:process.env.SOURCE_COMMIT,
+            veloraCommit:process.env.TARGET_COMMIT,
+            license:{
+              plan:verified.plan,
+              repoUrl:issuance.repoUrl,
+              perpetual:Boolean(issuance.license.payload?.extensions?.commercial?.perpetual),
+              developerLicense:Boolean(issuance.license.payload?.extensions?.commercial?.developerLicense),
+              features:verified.features,
+              signatureVerified:true,
+              signatureAlgorithm:'Ed25519'
+            },
+            entitlement:{
+              requested:entitlement.requested,
+              plan:entitlement.plan,
+              authorized:true
+            },
+            scanner:{
+              browserEntered:(scan.summary?.pagesVisited || 0) >= 1,
+              blocked:scan.summary?.blocked || [],
+              confirmedFindings:scan.summary?.confirmedFindings || 0
+            },
+            evidenceDashboard:{
+              httpStatus:response?.status() || null,
+              rendered:/Evidence Dashboard/i.test(body)
+            },
+            safety:{
+              targetRepo:'public GitHub Velora checkout',
+              productionTouched:false,
+              realMoneyMoved:false,
+              destructiveActions:false,
+              customerCredentialsUsed:false,
+              privateKeysPersisted:false
+            }
+          };
+          await fs.writeFile('/tmp/current-main-proof.json',JSON.stringify(proof,null,2)+'\n');
+          console.log(JSON.stringify(proof,null,2));
+          NODE
+
+      - name: Upload sanitized current-main proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: witness-current-main-final-gate
+          path: /tmp/current-main-proof.json
