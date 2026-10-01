@@ -213,3 +213,139 @@ test('key boundary rejects providers or signers exposing raw private material', 
     (error) => error.code === 'AUTHORITY_KEY_MATERIAL_EXPOSED'
   );
 });
+
+
+test('atomic lease orchestration transitions, issues one lease, and is idempotent by operation key', async () => {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+  const store = createMemoryAuthorityStore();
+  const authority = new LicenseAuthority({
+    store,
+    keyProvider: createTestKeyProvider({ privateKey }),
+    clock: clockAt('2026-10-01T01:00:00.000Z'),
+    leaseTtlSeconds: 600
+  });
+
+  await authority.createLicense({
+    licenseId: 'lic_orch_001',
+    customerId: 'customer_orch_001',
+    plan: 'pro',
+    repoUrl: 'https://github.com/example/orch-app'
+  });
+
+  const first = await authority.applyEventAndIssueLease('lic_orch_001', 'activate', {
+    operationKey: 'stripe:evt_orch_001',
+    metadata: {
+      billingProvider: 'stripe',
+      billingEventId: 'evt_orch_001',
+      billingEventHash: 'b'.repeat(64),
+      idempotencyKey: 'evt_orch_001'
+    }
+  });
+
+  assert.equal(first.status, 'processed');
+  assert.equal(first.authorityState, 'active');
+  assert.equal(first.lease.payload.generation, 1);
+
+  const replay = await authority.applyEventAndIssueLease('lic_orch_001', 'activate', {
+    operationKey: 'stripe:evt_orch_001',
+    metadata: {
+      billingProvider: 'stripe',
+      billingEventId: 'evt_orch_001',
+      billingEventHash: 'b'.repeat(64),
+      idempotencyKey: 'evt_orch_001'
+    }
+  });
+
+  assert.equal(replay.status, 'duplicate');
+  assert.equal(replay.lease.payload.leaseId, first.lease.payload.leaseId);
+
+  const stored = await authority.getLicense('lic_orch_001');
+  assert.equal(stored.state, 'active');
+  assert.equal(stored.leaseGeneration, 1);
+
+  const signatureValid = crypto.verify(
+    null,
+    createLicenseLeaseSigningBytes(first.lease),
+    publicKey,
+    Buffer.from(first.lease.signature, 'base64url')
+  );
+  assert.equal(signatureValid, true);
+
+  assert.deepEqual(
+    (await store.listAudit()).map((entry) => entry.event),
+    ['created', 'activate', 'lease.issued']
+  );
+});
+
+test('atomic lease orchestration rolls back Authority state and operation on signing failure', async () => {
+  const store = createMemoryAuthorityStore();
+  const authority = new LicenseAuthority({
+    store,
+    keyProvider: {
+      async getSigner() {
+        return {
+          kid: 'test-key',
+          async sign() {
+            throw new Error('forced-signing-failure');
+          }
+        };
+      }
+    },
+    clock: clockAt('2026-10-01T02:00:00.000Z'),
+    leaseTtlSeconds: 600
+  });
+
+  await authority.createLicense({
+    licenseId: 'lic_orch_002',
+    customerId: 'customer_orch_002',
+    plan: 'enterprise-shield',
+    repoUrl: 'https://github.com/example/orch-app-2'
+  });
+
+  await assert.rejects(
+    authority.applyEventAndIssueLease('lic_orch_002', 'activate', {
+      operationKey: 'stripe:evt_orch_002',
+      metadata: {billingEventId: 'evt_orch_002'}
+    }),
+    /forced-signing-failure/
+  );
+
+  const stored = await authority.getLicense('lic_orch_002');
+  assert.equal(stored.state, 'pending');
+  assert.equal(stored.leaseGeneration, 0);
+  assert.equal(await store.getLeaseOperation('stripe:evt_orch_002'), null);
+  assert.deepEqual(
+    (await store.listAudit()).map((entry) => entry.event),
+    ['created']
+  );
+});
+
+test('lease orchestration refuses operation-key reuse for different work', async () => {
+  const store = createMemoryAuthorityStore();
+  const authority = new LicenseAuthority({
+    store,
+    keyProvider: createTestKeyProvider(),
+    clock: clockAt('2026-10-01T03:00:00.000Z')
+  });
+
+  await authority.createLicense({
+    licenseId: 'lic_orch_003',
+    customerId: 'customer_orch_003',
+    plan: 'pro',
+    repoUrl: 'https://github.com/example/orch-app-3'
+  });
+
+  await authority.applyEventAndIssueLease('lic_orch_003', 'activate', {
+    operationKey: 'stripe:evt_orch_conflict',
+    metadata: {billingEventId: 'evt_orch_conflict', billingEventHash: 'c'.repeat(64)}
+  });
+
+  await assert.rejects(
+    authority.applyEventAndIssueLease('lic_orch_003', 'renew', {
+      operationKey: 'stripe:evt_orch_conflict',
+      metadata: {billingEventId: 'evt_orch_conflict', billingEventHash: 'c'.repeat(64)}
+    }),
+    (error) => error instanceof LicenseAuthorityError &&
+      error.code === 'LEASE_ORCHESTRATION_IDEMPOTENCY_CONFLICT'
+  );
+});
