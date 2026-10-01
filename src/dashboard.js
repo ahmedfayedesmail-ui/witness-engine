@@ -8,6 +8,7 @@ import { scanApplication } from './scanner.js';
 import { buildReport } from './report.js';
 import { doctor } from './doctor.js';
 import { listEvidenceRuns, getEvidenceRun, readEvidenceTimeline, verifyEvidenceRun, readEvidenceArtifact, renderEvidenceDashboard } from './evidence-dashboard.js';
+import { authorizeFeatures } from './entitlements.js';
 
 function json(res,status,payload){const body=JSON.stringify(payload);res.writeHead(status,{'content-type':'application/json; charset=utf-8'});res.end(body);}
 async function readBody(req){let raw='';for await(const chunk of req)raw+=chunk;if(raw.length>1_000_000)throw new Error('Request body too large.');return raw?JSON.parse(raw):{};}
