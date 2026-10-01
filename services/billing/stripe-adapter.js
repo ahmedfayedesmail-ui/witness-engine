@@ -353,7 +353,7 @@ async function normalizeStripeEvent(stripeEvent, {authority, clock}) {
   }
 
   const repository = resolveRepository(object) || record.repoUrl;
-  const type = resolveNormalizedType(stripeType, record);
+  const type = resolveNormalizedType(stripeType, record, object);
   const currency = resolveCurrency(object);
   const amountMinor = resolveAmountMinor(stripeType, object);
   const observedAt = new Date(created * 1000);
