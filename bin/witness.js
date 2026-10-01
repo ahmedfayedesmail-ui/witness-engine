@@ -14,6 +14,7 @@ import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessT
 import { analyzePersonaCollisions } from '../src/persona-collision.js';
 import { authorizeFeatures } from '../src/entitlements.js';
 import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
+import { createLicenseSupportAuditTuple } from '../src/license-support.js';
 import fs from 'node:fs/promises';
 
 function help(){console.log(`
@@ -210,4 +211,12 @@ async function main(){
   }
   help(); return 2;
 }
-main().then(code=>process.exit(code)).catch(error=>{console.error(`WITNESS ERROR: ${error.message}`);process.exit(error instanceof WitnessLicenseError ? LICENSE_EXIT_CODE : 2);});
+main().then(code=>process.exit(code)).catch(error=>{
+  if (error instanceof WitnessLicenseError) {
+    console.error(`WITNESS ERROR: ${error.message}`);
+    console.error(`WITNESS LICENSE AUDIT ${JSON.stringify(createLicenseSupportAuditTuple(error))}`);
+    process.exit(LICENSE_EXIT_CODE);
+  }
+  console.error(`WITNESS ERROR: ${error.message}`);
+  process.exit(2);
+});
