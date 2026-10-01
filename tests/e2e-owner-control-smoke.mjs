@@ -99,6 +99,10 @@ async function main() {
   const browser=await chromium.launch({headless:true});
   try {
     const page=await browser.newPage();
+    const pageErrors=[];
+    page.on('pageerror',(error)=>pageErrors.push(error.message));
+    const consoleErrors=[];
+    page.on('console',(message)=>{if(message.type()==='error')consoleErrors.push(message.text());});
     await page.goto(url,{waitUntil:'domcontentloaded'});
     await assert.equal(await page.locator('h2', {hasText:'Owner Commercial Control'}).count(), 1);
     await page.fill('#ownerCustomer','customer-ui-001');
@@ -106,8 +110,14 @@ async function main() {
     await page.selectOption('#ownerPlan','free');
     await page.fill('#ownerExpires','+30d');
     await page.fill('#ownerGrant',JSON.stringify(ownerGrant));
+    const healthBefore=await page.evaluate(()=>fetch('/api/health').then(r=>r.json()));
+    assert.equal(healthBefore.ownerControl,true);
+    assert.equal(await page.evaluate(()=>typeof window.issueFree),'function', 'issueFree must be wired in the browser');
+    assert.equal(await page.evaluate(()=>typeof window.issueOwner),'function', 'issueOwner must be wired in the browser');
 
     await page.getByRole('button',{name:'Generate Free Lease'}).click();
+    await page.waitForTimeout(250);
+    assert.deepEqual(pageErrors,[], 'Owner Control page must not emit page errors');
     await page.locator('#ownerStatus').waitFor({state:'visible'});
     await assert.match(await page.locator('#ownerStatus').textContent(),/MANUAL_OVERRIDE/);
     await assert.equal(await page.locator('#ownerDownloadLink').count(),1);
