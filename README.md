@@ -302,7 +302,11 @@ For local/private development, use `witness target authorize-local --url <URL> -
 
 ### Control Plane UI
 
-Run `npm start` and open the printed local URL. The dashboard can generate challenges and launch authorized scans without requiring a cloud account.
+Run `npm start` and open the printed local URL. The control plane can generate challenges and launch authorized scans without requiring a cloud account.
+
+The same local server also exposes a read-only Evidence Dashboard at `/evidence`. It lists persisted WITNESS runs, shows findings, business-truth observations, persona-collision candidates, Sentinel/coverage data, the tamper-evident evidence timeline, and the result of independently verifying each run's evidence chain. It reads the existing `~/.witness/runs` artifacts and adds no separate database or telemetry path.
+
+See `docs/evidence-dashboard.md` for the evidence boundaries and local API surface.
 
 ### Safety boundary
 
