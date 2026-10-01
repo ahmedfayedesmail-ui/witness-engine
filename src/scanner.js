@@ -68,10 +68,10 @@ export function buildSeededRoutes({url,repository,changedFiles=[],mode='full',fo
 
 export async function scanApplication({
   url, output, repo=null, maxPages=30, focus=null, headed=false, mode='full', personas=['guest'],
-  allowSafeActions=false, maxActionsPerPage=6, changeBase='HEAD~1', personaProfiles={}, baseline=null, authorization=null, allowPrivate=false, discoveryOnly=false, memoryFile=null, contracts=null, businessTruth=null
+  allowSafeActions=false, maxActionsPerPage=6, changeBase='HEAD~1', personaProfiles={}, baseline=null, authorization=null, allowPrivate=false, discoveryOnly=false, memoryFile=null, contracts=null, businessTruth=null,
+  licenseFile=null, licensePublicKeyFile=null, licenseRepoUrl=null
 }){
   if(!isHttp(url)) throw new Error('WITNESS supports http/https start URLs only.');
-  const targetAuthorization=await assertScanTarget({url,authorization,repo,mode,allowPrivate,discoveryOnly:false});
   await fs.mkdir(output,{recursive:true});
   const runId=crypto.randomUUID();
   let repository=null, changedFiles=[];
@@ -82,6 +82,18 @@ export async function scanApplication({
   const personaMatrix=choosePersonas({requested:personas,repository});
   const activeContracts = Array.isArray(contracts) ? contracts : defaultContracts({repository});
   const activeBusinessTruth = Array.isArray(businessTruth) ? loadBusinessTruthContractsObject({schema:'witness-business-truth.v1',checks:businessTruth}) : (businessTruth?.checks ? loadBusinessTruthContractsObject(businessTruth) : []);
+  const requiredCommercialFeatures = requiredFeaturesForScan({
+    personas: personaMatrix.map(p => p.id),
+    businessTruth: activeBusinessTruth
+  });
+  const license = await authorizeFeatures({
+    features: requiredCommercialFeatures,
+    licenseFile,
+    publicKeyFile: licensePublicKeyFile,
+    repoPath: repo || process.cwd(),
+    repoUrl: licenseRepoUrl
+  });
+  const targetAuthorization=await assertScanTarget({url,authorization,repo,mode,allowPrivate,discoveryOnly:false});
   let webDiscovery={schema:'witness-web-discovery.v1',origin:new URL(url).origin,robotsFound:false,sitemapsChecked:[],routes:[]};
   try{webDiscovery=await discoverWebRoutes(url,{maxRoutes:250,allowPrivate:Boolean(allowPrivate || authorization?.authorizationType==='local-repository')});}catch(e){webDiscovery={...webDiscovery,error:safeError(e)};}
   const evidence=await createEvidenceStore(output,{runId,startUrl:url,focus,maxPages,mode,personas:personaMatrix.map(p=>p.id),allowSafeActions,maxActionsPerPage,authorization:targetAuthorization});
