@@ -32,7 +32,7 @@ for (const file of required) {
 }
 
 const topLevel = new Set(files.map(f => f.split('/')[0]));
-const allowedTopLevel = new Set(['package.json','README.md','LICENSE','CHANGELOG.md','bin','src','scripts','docs','examples','witness.config.example.json','profiles.example.json']);
+const allowedTopLevel = new Set(['package.json','README.md','LICENSE','CHANGELOG.md','bin','src','scripts','docs','examples','services','witness.config.example.json','profiles.example.json']);
 for (const entry of topLevel) {
   if (!allowedTopLevel.has(entry)) errors.push(`Unexpected top-level publish entry: ${entry}`);
 }

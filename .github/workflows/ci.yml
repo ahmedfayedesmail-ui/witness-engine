@@ -76,6 +76,9 @@ jobs:
       - name: Run Evidence Dashboard browser smoke
         run: node ./tests/e2e-evidence-dashboard-smoke.mjs
 
+      - name: Run Owner Control browser smoke
+        run: node ./tests/e2e-owner-control-smoke.mjs
+
       - name: Stop fixture
         if: always()
         run: |

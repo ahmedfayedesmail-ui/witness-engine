@@ -1,0 +1,218 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createMemoryAuthorityStore, LicenseAuthority } from '../services/license-authority/core.js';
+import { issueManualOverride } from '../services/license-authority/manual-override.js';
+import {
+  OWNER_AUTH_SCHEMA,
+  createOwnerAuthorizationSigningBytes,
+  verifyOwnerAuthorization
+} from '../src/owner-authorization.js';
+import {
+  COMMERCIAL_CONFIG_SCHEMA,
+  COMMERCIAL_PLANS,
+  MANUAL_OVERRIDE_BILLING_STATUS,
+  PERPETUAL_LICENSE_EXPIRES_AT
+} from '../src/commercial-config.js';
+import {
+  createLicenseSigningBytes,
+  validateLicenseEnvelope
+} from '../src/license.js';
+
+function createTestKeyProvider() {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+  return {
+    privateKey,
+    publicKey,
+    provider: Object.freeze({
+      async getSigner({ purpose } = {}) {
+        assert.equal(purpose, 'license-lease');
+        return Object.freeze({
+          kid: 'authority-test-key',
+          async sign(bytes) {
+            return crypto.sign(null, bytes, privateKey).toString('base64url');
+          }
+        });
+      }
+    })
+  };
+}
+
+function createOwnerGrant(privateKey, overrides = {}) {
+  const envelope = {
+    schema: OWNER_AUTH_SCHEMA,
+    kid: 'owner-test-key',
+    payload: {
+      grantId: 'owner_grant_001',
+      subject: 'owner:ahmed',
+      audience: 'witness-authority',
+      issuedAt: '2026-10-01T00:00:00.000Z',
+      expiresAt: '2026-10-02T00:00:00.000Z',
+      scopes: ['license:issue', 'manual-override', 'perpetual-license'],
+      nonce: 'owner-nonce-001',
+      ...overrides
+    },
+    signature: ''
+  };
+  envelope.signature = crypto.sign(
+    null,
+    createOwnerAuthorizationSigningBytes(envelope),
+    privateKey
+  ).toString('base64url');
+  return envelope;
+}
+
+test('commercial configuration is deterministic and records the agreed packaging', () => {
+  assert.equal(COMMERCIAL_CONFIG_SCHEMA, 'witness-commercial-config.v1');
+  assert.deepEqual(COMMERCIAL_PLANS.pro.features, ['full-scan', 'auto-generation']);
+  assert.equal(COMMERCIAL_PLANS.pro.priceUsd, 299);
+  assert.equal(COMMERCIAL_PLANS.pro.priceEgpApprox, 15550);
+  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceUsd, 999);
+  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceEgpApprox, 52000);
+  assert.equal(COMMERCIAL_PLANS.free.policy.requiresSignedLicense, true);
+  assert.equal(COMMERCIAL_PLANS.free.policy.repositoryVisibility, 'public');
+  assert.equal(COMMERCIAL_PLANS.free.policy.maxRepositories, 1);
+  assert.equal(COMMERCIAL_PLANS.free.policy.maxScans, 1);
+  assert.equal(COMMERCIAL_PLANS.free.policy.maxDrafts, 1);
+  assert.equal(COMMERCIAL_PLANS.free.policy.collision, false);
+  assert.equal(COMMERCIAL_PLANS.free.policy.evidenceDashboard, false);
+});
+
+test('Owner authorization is independently signed and scope-gated', () => {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+  const grant = createOwnerGrant(privateKey);
+  const result = verifyOwnerAuthorization(grant, {
+    publicKeys: {'owner-test-key': publicKey.export({format:'pem',type:'spki'})},
+    requiredScopes: ['license:issue', 'manual-override'],
+    now: new Date('2026-10-01T12:00:00.000Z')
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.subject, 'owner:ahmed');
+
+  const tampered = {
+    ...grant,
+    payload: {...grant.payload, subject:'attacker'}
+  };
+  assert.throws(
+    () => verifyOwnerAuthorization(tampered, {
+      publicKeys: {'owner-test-key': publicKey.export({format:'pem',type:'spki'})},
+      requiredScopes: ['license:issue'],
+      now: new Date('2026-10-01T12:00:00.000Z')
+    }),
+    (error) => error.code === 'OWNER_AUTH_SIGNATURE_INVALID'
+  );
+});
+
+test('Manual override issues an ACTIVE signed license with separate billing status', async () => {
+  const { privateKey, publicKey, provider } = createTestKeyProvider();
+  const ownerPair = crypto.generateKeyPairSync('ed25519');
+  const ownerGrant = createOwnerGrant(ownerPair.privateKey);
+  const ownerKeys = {'owner-test-key': ownerPair.publicKey.export({format:'pem',type:'spki'})};
+
+  const store = createMemoryAuthorityStore();
+  const authority = new LicenseAuthority({
+    store,
+    keyProvider: provider,
+    clock: () => new Date('2026-10-01T12:00:00.000Z'),
+    leaseTtlSeconds: 3600
+  });
+
+  const result = await issueManualOverride({
+    authority,
+    ownerAuthorization: ownerGrant,
+    ownerPublicKeys: ownerKeys,
+    customerId: 'customer_support_001',
+    repoUrl: 'https://github.com/example/acme-app',
+    plan: 'free',
+    expiresAt: '2026-10-31T00:00:00.000Z',
+    free: true
+  });
+
+  assert.equal(result.billingStatus, MANUAL_OVERRIDE_BILLING_STATUS);
+  assert.equal(result.plan, 'free');
+  const checked = validateLicenseEnvelope(result.license);
+  assert.equal(checked.payload.status, 'active');
+  assert.equal(checked.payload.plan, 'free');
+  assert.deepEqual(checked.payload.features, COMMERCIAL_PLANS.free.features);
+  assert.equal(checked.payload.extensions.commercial.billingStatus, 'MANUAL_OVERRIDE');
+  assert.equal(checked.payload.extensions.commercial.freeTier, true);
+
+  const signatureValid = crypto.verify(
+    null,
+    createLicenseSigningBytes(result.license),
+    publicKey,
+    Buffer.from(result.license.signature, 'base64url')
+  );
+  assert.equal(signatureValid, true);
+
+  const audits = await store.listAudit();
+  assert.deepEqual(audits.map((entry) => entry.event), ['created', 'activate', 'license.issued']);
+});
+
+test('Manual override refuses missing owner authorization and perpetual non-enterprise plans', async () => {
+  const { provider } = createTestKeyProvider();
+  const authority = new LicenseAuthority({keyProvider:provider});
+
+  await assert.rejects(
+    issueManualOverride({
+      authority,
+      customerId:'customer_1',
+      repoUrl:'https://github.com/example/acme-app',
+      plan:'free',
+      expiresAt:'2026-10-31T00:00:00.000Z'
+    }),
+    (error) => error.code === 'OWNER_AUTH_REQUIRED'
+  );
+
+  const ownerPair = crypto.generateKeyPairSync('ed25519');
+  const grant = createOwnerGrant(ownerPair.privateKey);
+  await assert.rejects(
+    issueManualOverride({
+      authority,
+      ownerAuthorization:grant,
+      ownerPublicKeys:{'owner-test-key':ownerPair.publicKey.export({format:'pem',type:'spki'})},
+      customerId:'customer_1',
+      repoUrl:'https://github.com/example/acme-app',
+      plan:'pro',
+      perpetual:true,
+      expiresAt:PERPETUAL_LICENSE_EXPIRES_AT
+    }),
+    (error) => error.code === 'PERPETUAL_PLAN_INVALID'
+  );
+});
+
+test('perpetual Owner developer license is restricted to enterprise-shield and signed as perpetual', async () => {
+  const { publicKey: signingPublicKey, provider } = createTestKeyProvider();
+  const ownerPair = crypto.generateKeyPairSync('ed25519');
+  const grant = createOwnerGrant(ownerPair.privateKey);
+  const authority = new LicenseAuthority({
+    keyProvider: provider,
+    clock: () => new Date('2026-10-01T12:00:00.000Z')
+  });
+
+  const result = await issueManualOverride({
+    authority,
+    ownerAuthorization:grant,
+    ownerPublicKeys:{'owner-test-key':ownerPair.publicKey.export({format:'pem',type:'spki'})},
+    customerId:'owner:ahmed',
+    repoUrl:'https://github.com/ahmedfayedesmail-ui/witness-engine',
+    plan:'enterprise-shield',
+    perpetual:true
+  });
+
+  assert.equal(result.expiresAt, PERPETUAL_LICENSE_EXPIRES_AT);
+  assert.equal(result.license.payload.extensions.commercial.perpetual, true);
+  assert.equal(result.license.payload.extensions.commercial.developerLicense, true);
+  assert.equal(
+    crypto.verify(
+      null,
+      createLicenseSigningBytes(result.license),
+      signingPublicKey,
+      Buffer.from(result.license.signature, 'base64url')
+    ),
+    true
+  );
+});

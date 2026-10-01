@@ -1,3 +1,4 @@
+
 import crypto from 'node:crypto';
 import { PLAN_FEATURES, assertCommercialPlanEntitlements } from '../../src/entitlements.js';
 import {
@@ -7,10 +8,13 @@ import {
   transitionLicenseState,
   validateLicenseLeaseEnvelope
 } from '../../src/license-authority.js';
-import { normalizeRepositoryUrl } from '../../src/license.js';
+import {
+  createLicenseSigningBytes,
+  normalizeRepositoryUrl,
+  validateLicenseEnvelope
+} from '../../src/license.js';
 import {
   assertKeyManagementBoundary,
-  assertLeaseSigner,
   assertPersistenceBoundary,
   assertSignatureText,
   resolveLeaseSigner
@@ -118,6 +122,95 @@ export function createMemoryAuthorityStore() {
   return Object.freeze(api);
 }
 
+async function issueSignedAuthorityArtifact(authority, licenseId, {
+  schema,
+  expiresAt = null,
+  buildPayload,
+  validateEnvelope,
+  auditEvent,
+  auditMetadata = {}
+}) {
+  return authority.store.transaction(async (tx) => {
+    const record = await tx.getLicense(licenseId);
+    if (!record) {
+      throw new LicenseAuthorityError('LICENSE_NOT_FOUND', 'License "' + licenseId + '" was not found.');
+    }
+    if (record.state !== 'active') {
+      throw new LicenseAuthorityError(
+        'LICENSE_NOT_ACTIVE',
+        'Only active authority records can issue signed artifacts.',
+        { licenseId, state: record.state }
+      );
+    }
+
+    const issuedAt = authority.clock();
+    assertClock(issuedAt);
+    const requestedExpiry = expiresAt === null
+      ? new Date(issuedAt.getTime() + authority.leaseTtlSeconds * 1000)
+      : new Date(expiresAt);
+
+    if (Number.isNaN(requestedExpiry.getTime()) || requestedExpiry.getTime() < issuedAt.getTime()) {
+      throw new LicenseAuthorityError(
+        'LICENSE_EXPIRY_INVALID',
+        'Signed authority artifact expiry must be a valid time after issuance.'
+      );
+    }
+
+    const generation = record.leaseGeneration + 1;
+    const signer = await resolveLeaseSigner(authority.keyProvider);
+    const payload = await buildPayload({
+      record,
+      signer,
+      issuedAt,
+      expiresAt: requestedExpiry,
+      generation
+    });
+
+    const envelope = {
+      schema,
+      kid: signer.kid,
+      payload,
+      signature: ''
+    };
+
+    const signingBytes = schema === 'witness-license-lease.v1'
+      ? createLicenseLeaseSigningBytes(envelope)
+      : createLicenseSigningBytes(envelope);
+
+    const rawSignature = await signer.sign(signingBytes);
+    const signed = {
+      ...envelope,
+      signature: assertSignatureText(rawSignature)
+    };
+
+    validateEnvelope(signed);
+
+    const updated = {
+      ...record,
+      leaseGeneration: generation,
+      updatedAt: issuedAt.toISOString()
+    };
+
+    await tx.putLicense(updated);
+    await tx.appendAudit({
+      schema: AUTHORITY_AUDIT_SCHEMA,
+      licenseId,
+      event: auditEvent,
+      previousState: record.state,
+      state: record.state,
+      changedAt: issuedAt.toISOString(),
+      metadata: {
+        ...auditMetadata,
+        generation,
+        artifactSchema: schema,
+        kid: signed.kid
+      }
+    });
+
+    return clone(signed);
+  });
+}
+
 export class LicenseAuthority {
   constructor({
     store = createMemoryAuthorityStore(),
@@ -208,6 +301,7 @@ export class LicenseAuthority {
       const now = this.clock();
       assertClock(now);
       const transition = transitionLicenseState(record.state, event, { now, metadata });
+
       const updated = {
         ...record,
         state: transition.state,
@@ -232,74 +326,63 @@ export class LicenseAuthority {
   async issueLease(licenseId) {
     assertString(licenseId, 'licenseId');
 
-    return this.store.transaction(async (tx) => {
-      const record = await tx.getLicense(licenseId);
-      if (!record) {
-        throw new LicenseAuthorityError('LICENSE_NOT_FOUND', 'License "' + licenseId + '" was not found.');
-      }
-      if (record.state !== 'active') {
-        throw new LicenseAuthorityError(
-          'LICENSE_NOT_ACTIVE',
-          'Only active authority records can issue a lease.',
-          { licenseId, state: record.state }
-        );
-      }
+    return issueSignedAuthorityArtifact(this, licenseId, {
+      schema: 'witness-license-lease.v1',
+      auditEvent: 'lease.issued',
+      buildPayload: async ({record, issuedAt, expiresAt, generation}) => ({
+        leaseId: 'lease_' + crypto.randomUUID(),
+        licenseId: record.licenseId,
+        customerId: record.customerId,
+        plan: record.plan,
+        repoUrl: record.repoUrl,
+        issuedAt: issuedAt.toISOString(),
+        notBefore: issuedAt.toISOString(),
+        expiresAt: expiresAt.toISOString(),
+        features: [...record.features],
+        status: 'active',
+        generation
+      }),
+      validateEnvelope: validateLicenseLeaseEnvelope
+    });
+  }
 
-      const issuedAt = this.clock();
-      assertClock(issuedAt);
-      const expiresAt = new Date(issuedAt.getTime() + this.leaseTtlSeconds * 1000);
-      const generation = record.leaseGeneration + 1;
-      const signer = await resolveLeaseSigner(this.keyProvider);
+  async issueLicense(licenseId, {expiresAt = null, extensions = {}} = {}) {
+    assertString(licenseId, 'licenseId');
 
-      const envelope = {
-        schema: 'witness-license-lease.v1',
-        kid: signer.kid,
-        payload: {
-          leaseId: 'lease_' + crypto.randomUUID(),
-          licenseId: record.licenseId,
-          customerId: record.customerId,
-          plan: record.plan,
-          repoUrl: record.repoUrl,
-          issuedAt: issuedAt.toISOString(),
-          notBefore: issuedAt.toISOString(),
-          expiresAt: expiresAt.toISOString(),
-          features: [...record.features],
-          status: 'active',
-          generation
-        },
-        signature: ''
-      };
+    if (extensions === null || typeof extensions !== 'object' || Array.isArray(extensions)) {
+      throw new LicenseAuthorityError(
+        'LICENSE_EXTENSIONS_INVALID',
+        'License extensions must be an object.'
+      );
+    }
 
-      const rawSignature = await signer.sign(createLicenseLeaseSigningBytes(envelope));
-      const signed = {
-        ...envelope,
-        signature: assertSignatureText(rawSignature)
-      };
-      validateLicenseLeaseEnvelope(signed);
-
-      const updated = {
-        ...record,
-        leaseGeneration: generation,
-        updatedAt: issuedAt.toISOString()
-      };
-
-      await tx.putLicense(updated);
-      await tx.appendAudit({
-        schema: AUTHORITY_AUDIT_SCHEMA,
-        licenseId,
-        event: 'lease.issued',
-        previousState: record.state,
-        state: record.state,
-        changedAt: issuedAt.toISOString(),
-        metadata: {
-          leaseId: signed.payload.leaseId,
-          generation,
-          expiresAt: signed.payload.expiresAt,
-          kid: signed.kid
+    return issueSignedAuthorityArtifact(this, licenseId, {
+      schema: 'witness-license.v1',
+      expiresAt,
+      auditEvent: 'license.issued',
+      auditMetadata: {
+        extensionsKeys: Object.keys(extensions).sort()
+      },
+      buildPayload: async ({record, signer, issuedAt, expiresAt: resolvedExpiry, generation}) => ({
+        licenseId: record.licenseId,
+        customerId: record.customerId,
+        plan: record.plan,
+        repoUrl: record.repoUrl,
+        issuedAt: issuedAt.toISOString(),
+        notBefore: issuedAt.toISOString(),
+        expiresAt: resolvedExpiry.toISOString(),
+        features: [...record.features],
+        status: 'active',
+        extensions: {
+          ...extensions,
+          authority: {
+            ...(extensions.authority || {}),
+            generation,
+            kid: signer.kid
+          }
         }
-      });
-
-      return clone(signed);
+      }),
+      validateEnvelope: validateLicenseEnvelope
     });
   }
 }
