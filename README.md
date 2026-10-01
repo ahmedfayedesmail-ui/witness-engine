@@ -150,6 +150,21 @@ node ./bin/witness.js scan \
 
 No default telemetry or source upload exists in the core.
 
+## Commercial Layer — License Contract v1
+
+WITNESS now has a local, cryptographically verifiable license contract. The verifier checks an Ed25519 signature, exact normalized GitHub repository binding, validity window, active license status and optional feature/plan requirements without contacting a hosted service.
+
+Verify a license in CI or locally:
+
+~~~bash
+witness license verify \
+  --license ./witness-license.json \
+  --repo . \
+  --public-key ./witness-license-public.pem
+~~~
+
+The public key may also be supplied through `WITNESS_LICENSE_PUBLIC_KEY` or a kid-keyed `WITNESS_LICENSE_PUBLIC_KEYS` JSON object. Billing, issuance, revocation, short-lived lease refresh and pricing configuration remain outside the engine in this first commercial-layer step.
+
 
 ## Unreleased: Business Truth Contract Draft Generation
 
