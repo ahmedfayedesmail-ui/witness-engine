@@ -199,7 +199,6 @@ function createTransactionApi(client) {
     },
 
     async getLeaseOperation(operationKey) {
-      await client.query(GET_LEASE_OPERATION_SQL + ' FOR UPDATE', [operationKey]);
       const result = await client.query(GET_LEASE_OPERATION_SQL + ' FOR UPDATE', [operationKey]);
       return result.rows[0] ? clone(result.rows[0]) : null;
     },
