@@ -9,7 +9,8 @@ export function createBillingAdapter({
   idempotencyStore,
   verifyProviderSignature,
   trustedProviders,
-  authority
+  authority,
+  applyAuthorityEvent = null
 } = {}) {
   assertBillingIdempotencyBoundary(idempotencyStore);
   if (!Array.isArray(trustedProviders) || trustedProviders.length < 1) {
@@ -45,18 +46,29 @@ export function createBillingAdapter({
       }
 
       try {
-        const updated = await authority.applyEvent(mapping.licenseId, mapping.authorityEvent, {
-          metadata: {
-            billingProvider: verified.event.provider,
-            billingEventId: verified.event.eventId,
-            billingEventHash: verified.eventHash,
-            idempotencyKey: verified.event.idempotencyKey
-          }
-        });
+        const metadata = {
+          billingProvider: verified.event.provider,
+          billingEventId: verified.event.eventId,
+          billingEventHash: verified.eventHash,
+          idempotencyKey: verified.event.idempotencyKey
+        };
+        const updated = typeof applyAuthorityEvent === 'function'
+          ? await applyAuthorityEvent(mapping.licenseId, mapping.authorityEvent, {metadata})
+          : await authority.applyEvent(mapping.licenseId, mapping.authorityEvent, {metadata});
+        const authorityState = updated.state || updated.authorityState;
+        if (typeof authorityState !== 'string' || !authorityState) {
+          throw new Error('Billing Authority handler must return state or authorityState.');
+        }
+        const billingResult = {
+          authorityState,
+          authorityEvent: mapping.authorityEvent,
+          licenseId: mapping.licenseId,
+          ...(updated.lease ? {lease: updated.lease} : {})
+        };
         await idempotencyStore.put({
           ...(recorded.record || {}),
           status: 'processed',
-          result: {authorityState: updated.state, authorityEvent: mapping.authorityEvent, licenseId: mapping.licenseId},
+          result: billingResult,
           updatedAt: new Date().toISOString()
         });
         return Object.freeze({
@@ -64,7 +76,8 @@ export function createBillingAdapter({
           eventHash: verified.eventHash,
           authorityEvent: mapping.authorityEvent,
           licenseId: mapping.licenseId,
-          authorityState: updated.state
+          authorityState,
+          ...(updated.lease ? {lease: updated.lease} : {})
         });
       } catch (error) {
         await idempotencyStore.put({

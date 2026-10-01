@@ -267,17 +267,21 @@ function assertCommercialAlignment(record, stripeObject) {
   });
 }
 
-function resolveInvoiceBillingType(record) {
-  if (record.state === 'pending' || record.state === 'grace') return 'payment.succeeded';
-  if (record.state === 'active') return 'subscription.renewed';
-  fail('STRIPE_INVOICE_STATE_UNSUPPORTED', 'invoice.paid cannot transition the Authority from the current state.', {
+function resolveInvoiceBillingType(record, invoice) {
+  const billingReason = invoice?.billing_reason;
+  if (billingReason === 'subscription_create') return 'payment.succeeded';
+  if (['subscription_cycle', 'subscription_threshold', 'subscription_update', 'subscription'].includes(billingReason)) {
+    return 'subscription.renewed';
+  }
+
+  fail('STRIPE_BILLING_REASON_UNSUPPORTED', 'invoice.paid requires an explicit supported billing_reason.', {
     licenseId: record.licenseId,
-    state: record.state
+    billingReason
   });
 }
 
-function resolveNormalizedType(stripeType, record) {
-  if (stripeType === 'invoice.paid') return resolveInvoiceBillingType(record);
+function resolveNormalizedType(stripeType, record, object) {
+  if (stripeType === 'invoice.paid') return resolveInvoiceBillingType(record, object);
   if (stripeType === 'invoice.payment_failed') {
     if (record.state !== 'active') {
       fail('STRIPE_PAYMENT_FAILURE_STATE_UNSUPPORTED', 'invoice.payment_failed is only mapped from an active Authority license.', {
@@ -337,7 +341,7 @@ async function normalizeStripeEvent(stripeEvent, {authority, clock}) {
   }
 
   const repository = resolveRepository(object) || record.repoUrl;
-  const type = resolveNormalizedType(stripeType, record);
+  const type = resolveNormalizedType(stripeType, record, object);
   const currency = resolveCurrency(object);
   const amountMinor = resolveAmountMinor(stripeType, object);
   const observedAt = new Date(created * 1000);
@@ -353,7 +357,7 @@ async function normalizeStripeEvent(stripeEvent, {authority, clock}) {
     stripeObjectId: object.id || null,
     stripeCustomerId: customerId || record.customerId,
     stripeSubscriptionId: resolveSubscriptionId(object),
-    authorityStateBefore: record.state,
+    stripeBillingReason: object.billing_reason,
     expectedUnitAmountMinor: Math.round(COMMERCIAL_PLANS[record.plan].priceUsd * 100)
   };
 
@@ -389,7 +393,8 @@ export function createStripeBillingAdapter({
   authority,
   webhookSecrets,
   toleranceSeconds = STRIPE_DEFAULT_TOLERANCE_SECONDS,
-  clock = () => new Date()
+  clock = () => new Date(),
+  leaseOrchestrator = null
 } = {}) {
   if (!authority || typeof authority.getLicense !== 'function' || typeof authority.applyEvent !== 'function') {
     throw new LicenseAuthorityError('STRIPE_AUTHORITY_INVALID', 'Stripe adapter requires an Authority instance with getLicense() and applyEvent().');
@@ -399,6 +404,9 @@ export function createStripeBillingAdapter({
   }
   if (typeof clock !== 'function') {
     throw new LicenseAuthorityError('STRIPE_CLOCK_INVALID', 'Stripe adapter clock must be a function.');
+  }
+  if (leaseOrchestrator !== null && (!leaseOrchestrator || typeof leaseOrchestrator.apply !== 'function')) {
+    throw new LicenseAuthorityError('STRIPE_LEASE_ORCHESTRATOR_INVALID', 'Stripe lease orchestration must provide apply().');
   }
 
   const verifySignature = createStripeWebhookVerifier({
@@ -436,9 +444,18 @@ export function createStripeBillingAdapter({
         idempotencyStore,
         authority,
         trustedProviders: [STRIPE_PROVIDER],
+        applyAuthorityEvent: leaseOrchestrator
+          ? (licenseId, authorityEvent, {metadata}) =>
+            leaseOrchestrator.apply({
+              licenseId,
+              authorityEvent,
+              operationKey: metadata.idempotencyKey,
+              metadata
+            })
+          : null,
         // Stripe signs timestamp.rawBody, not WITNESS canonical event bytes.
         verifyProviderSignature: ({signature}) =>
-          signature === signatureHeader && verifySignature({rawBody: body, signatureHeader: signature})
+          signature === signatureHeader && verifySignature({rawBody: body, signatureHeader})
       });
 
       return billingAdapter.accept(envelope);

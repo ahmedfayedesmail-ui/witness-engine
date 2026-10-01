@@ -24,6 +24,8 @@ export const LICENSE_RECORD_SCHEMA = 'witness-license-authority-record.v1';
 export const AUTHORITY_AUDIT_SCHEMA = 'witness-license-authority-audit.v1';
 export const DEFAULT_LEASE_TTL_SECONDS = 3600;
 export const MAX_LEASE_TTL_SECONDS = 86400;
+export const LEASE_ORCHESTRATION_SCHEMA = 'witness-license-lease-orchestration.v1';
+export const LEASE_ELIGIBLE_AUTHORITY_EVENTS = Object.freeze(['activate', 'renew', 'payment-succeeded']);
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -56,11 +58,13 @@ function exactPlanFeatures(plan, features) {
 export function createMemoryAuthorityStore() {
   const licenses = new Map();
   const audits = [];
+  const leaseOperations = new Map();
   let transactionTail = Promise.resolve();
 
   const snapshot = () => ({
     licenses: new Map([...licenses.entries()].map(([id, record]) => [id, clone(record)])),
-    audits: audits.map(clone)
+    audits: audits.map(clone),
+    leaseOperations: new Map([...leaseOperations.entries()].map(([key, record]) => [key, clone(record)]))
   });
 
   const restore = (state) => {
@@ -68,6 +72,8 @@ export function createMemoryAuthorityStore() {
     for (const [id, record] of state.licenses.entries()) licenses.set(id, clone(record));
     audits.length = 0;
     audits.push(...state.audits.map(clone));
+    leaseOperations.clear();
+    for (const [key, record] of state.leaseOperations.entries()) leaseOperations.set(key, clone(record));
   };
 
   const api = {
@@ -93,6 +99,15 @@ export function createMemoryAuthorityStore() {
       return audits.map(clone);
     },
 
+    async getLeaseOperation(operationKey) {
+      return leaseOperations.has(operationKey) ? clone(leaseOperations.get(operationKey)) : null;
+    },
+
+    async putLeaseOperation(record) {
+      leaseOperations.set(record.operationKey, clone(record));
+      return clone(record);
+    },
+
     async transaction(work) {
       if (typeof work !== 'function') {
         throw new LicenseAuthorityError('AUTHORITY_TRANSACTION_INVALID', 'Persistence transaction callback must be a function.');
@@ -103,7 +118,10 @@ export function createMemoryAuthorityStore() {
         const tx = Object.freeze({
           getLicense: api.getLicense,
           putLicense: api.putLicense,
-          appendAudit: api.appendAudit
+          appendAudit: api.appendAudit,
+          lockLeaseOperation: async () => {},
+          getLeaseOperation: api.getLeaseOperation,
+          putLeaseOperation: api.putLeaseOperation
         });
 
         try {
@@ -120,6 +138,74 @@ export function createMemoryAuthorityStore() {
   };
 
   return Object.freeze(api);
+}
+
+async function issueLeaseInTransaction(authority, tx, record, issuedAt) {
+  if (record.state !== 'active') {
+    throw new LicenseAuthorityError(
+      'LICENSE_NOT_ACTIVE',
+      'Only active authority records can issue signed leases.',
+      { licenseId: record.licenseId, state: record.state }
+    );
+  }
+
+  assertClock(issuedAt);
+  const expiresAt = new Date(issuedAt.getTime() + authority.leaseTtlSeconds * 1000);
+  const generation = record.leaseGeneration + 1;
+  const signer = await resolveLeaseSigner(authority.keyProvider);
+
+  const payload = {
+    leaseId: 'lease_' + crypto.randomUUID(),
+    licenseId: record.licenseId,
+    customerId: record.customerId,
+    plan: record.plan,
+    repoUrl: record.repoUrl,
+    issuedAt: issuedAt.toISOString(),
+    notBefore: issuedAt.toISOString(),
+    expiresAt: expiresAt.toISOString(),
+    features: [...record.features],
+    status: 'active',
+    generation
+  };
+
+  const envelope = {
+    schema: 'witness-license-lease.v1',
+    kid: signer.kid,
+    payload,
+    signature: ''
+  };
+
+  const signingBytes = createLicenseLeaseSigningBytes(envelope);
+  const rawSignature = await signer.sign(signingBytes);
+  const signed = {
+    ...envelope,
+    signature: assertSignatureText(rawSignature)
+  };
+
+  validateLicenseLeaseEnvelope(signed);
+
+  const updated = {
+    ...record,
+    leaseGeneration: generation,
+    updatedAt: issuedAt.toISOString()
+  };
+
+  await tx.putLicense(updated);
+  await tx.appendAudit({
+    schema: AUTHORITY_AUDIT_SCHEMA,
+    licenseId: record.licenseId,
+    event: 'lease.issued',
+    previousState: record.state,
+    state: record.state,
+    changedAt: issuedAt.toISOString(),
+    metadata: {
+      generation,
+      artifactSchema: 'witness-license-lease.v1',
+      kid: signed.kid
+    }
+  });
+
+  return Object.freeze({updated: clone(updated), lease: clone(signed)});
 }
 
 async function issueSignedAuthorityArtifact(authority, licenseId, {
@@ -325,24 +411,130 @@ export class LicenseAuthority {
 
   async issueLease(licenseId) {
     assertString(licenseId, 'licenseId');
+    return this.store.transaction(async (tx) => {
+      const record = await tx.getLicense(licenseId);
+      if (!record) {
+        throw new LicenseAuthorityError('LICENSE_NOT_FOUND', 'License "' + licenseId + '" was not found.');
+      }
+      const now = this.clock();
+      assertClock(now);
+      const result = await issueLeaseInTransaction(this, tx, record, now);
+      return clone(result.lease);
+    });
+  }
 
-    return issueSignedAuthorityArtifact(this, licenseId, {
-      schema: 'witness-license-lease.v1',
-      auditEvent: 'lease.issued',
-      buildPayload: async ({record, issuedAt, expiresAt, generation}) => ({
-        leaseId: 'lease_' + crypto.randomUUID(),
-        licenseId: record.licenseId,
-        customerId: record.customerId,
-        plan: record.plan,
-        repoUrl: record.repoUrl,
-        issuedAt: issuedAt.toISOString(),
-        notBefore: issuedAt.toISOString(),
-        expiresAt: expiresAt.toISOString(),
-        features: [...record.features],
-        status: 'active',
-        generation
-      }),
-      validateEnvelope: validateLicenseLeaseEnvelope
+  async applyEventAndIssueLease(licenseId, event, {operationKey, metadata = {}} = {}) {
+    assertString(licenseId, 'licenseId');
+    assertString(operationKey, 'operationKey', 512);
+
+    if (!LEASE_ELIGIBLE_AUTHORITY_EVENTS.includes(event)) {
+      throw new LicenseAuthorityError(
+        'LEASE_ORCHESTRATION_EVENT_UNSUPPORTED',
+        'Authority event "' + String(event) + '" is not eligible for automatic lease orchestration.',
+        {event}
+      );
+    }
+
+    if (metadata === null || typeof metadata !== 'object' || Array.isArray(metadata)) {
+      throw new LicenseAuthorityError(
+        'LEASE_ORCHESTRATION_METADATA_INVALID',
+        'Lease orchestration metadata must be an object.'
+      );
+    }
+
+    return this.store.transaction(async (tx) => {
+      if (typeof tx.getLeaseOperation !== 'function' || typeof tx.putLeaseOperation !== 'function') {
+        throw new LicenseAuthorityError(
+          'LEASE_ORCHESTRATION_PERSISTENCE_UNSUPPORTED',
+          'Authority persistence must support durable lease orchestration operations.'
+        );
+      }
+
+      if (typeof tx.lockLeaseOperation === 'function') {
+        await tx.lockLeaseOperation(operationKey);
+      }
+      const existing = await tx.getLeaseOperation(operationKey);
+      if (existing) {
+        const sameRequest =
+          existing.licenseId === licenseId &&
+          existing.event === event &&
+          existing.metadata?.billingEventId === metadata?.billingEventId &&
+          existing.metadata?.billingEventHash === metadata?.billingEventHash;
+
+        if (!sameRequest) {
+          throw new LicenseAuthorityError(
+            'LEASE_ORCHESTRATION_IDEMPOTENCY_CONFLICT',
+            'Lease orchestration operation key was reused for different authority work.',
+            {operationKey, licenseId, event}
+          );
+        }
+
+        return Object.freeze({
+          status: 'duplicate',
+          operationKey,
+          licenseId,
+          authorityState: existing.authorityState,
+          lease: clone(existing.lease)
+        });
+      }
+
+      const record = await tx.getLicense(licenseId);
+      if (!record) {
+        throw new LicenseAuthorityError('LICENSE_NOT_FOUND', 'License "' + licenseId + '" was not found.');
+      }
+
+      const now = this.clock();
+      assertClock(now);
+      const transition = transitionLicenseState(record.state, event, {now, metadata});
+
+      if (transition.state !== 'active') {
+        throw new LicenseAuthorityError(
+          'LEASE_ORCHESTRATION_STATE_INVALID',
+          'Lease orchestration requires the resulting Authority state to be active.',
+          {licenseId, event, state: transition.state}
+        );
+      }
+
+      const transitioned = {
+        ...record,
+        state: transition.state,
+        updatedAt: transition.changedAt
+      };
+
+      await tx.putLicense(transitioned);
+      await tx.appendAudit({
+        schema: AUTHORITY_AUDIT_SCHEMA,
+        licenseId,
+        event: transition.event,
+        previousState: transition.previousState,
+        state: transition.state,
+        changedAt: transition.changedAt,
+        metadata: transition.metadata
+      });
+
+      const issued = await issueLeaseInTransaction(this, tx, transitioned, now);
+      const operation = {
+        schema: LEASE_ORCHESTRATION_SCHEMA,
+        operationKey,
+        licenseId,
+        event,
+        status: 'issued',
+        authorityState: issued.updated.state,
+        lease: issued.lease,
+        metadata: {...metadata},
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString()
+      };
+
+      await tx.putLeaseOperation(operation);
+
+      return Object.freeze({
+        status: 'processed',
+        operationKey,
+        licenseId,
+        authorityState: issued.updated.state,
+        lease: clone(issued.lease)
+      });
     });
   }
 
