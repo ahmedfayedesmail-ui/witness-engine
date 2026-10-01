@@ -17,6 +17,7 @@ import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertVal
 import { createLicenseSupportAuditTuple, WITNESS_SUPPORT_EMAIL } from '../src/license-support.js';
 import { publishPublicProofFromBundle, readPublicProof, verifyPublicProof, writePublicProof } from '../src/public-proof-feed.js';
 import { loadEvidencePublisherPublicKeys } from '../src/evidence-signing.js';
+import { createSafeLiveActivationSummary, loadLiveBillingConfig, assertNoLiveSecretsReturned } from '../services/billing/live-activation-gate.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import fs from 'node:fs/promises';
@@ -38,6 +39,7 @@ Usage:
   witness collisions analyze --input <result.json> [--output <collisions.json>]
   witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
+  witness billing live-preflight --confirm-live
   witness doctor
   witness setup [--no-browser-install]
   witness personas
@@ -216,6 +218,19 @@ async function main(){
     await fs.writeFile(output,JSON.stringify(collisionSet,null,2));
     console.log(JSON.stringify({output,schema:collisionSet.schema,summary:collisionSet.summary},null,2));
     return 0;
+  }
+  if(command==='billing'){
+    const action=process.argv[3];
+    if(action==='live-preflight'){
+      if(!process.argv.includes('--confirm-live')) {
+        throw new Error('billing live-preflight requires --confirm-live. This command only validates live deployment configuration; it does not create a charge.');
+      }
+      const config=loadLiveBillingConfig();
+      const summary=assertNoLiveSecretsReturned(createSafeLiveActivationSummary(config));
+      console.log(JSON.stringify({ok:true,contract:'witness-live-billing-activation.v1',summary},null,2));
+      return 0;
+    }
+    help(); return 2;
   }
   if(command==='proof'){
     const action=process.argv[3];
