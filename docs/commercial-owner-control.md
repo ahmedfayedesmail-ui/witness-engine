@@ -137,6 +137,10 @@ local WITNESS verifier
 
 Billing state does not become scanner authorization logic.
 
+## Auditability
+
+Every manual issuance is associated with the Authority audit event chain for the created license. The audit records the issuing Owner subject and grant id, while the signed license exposes only safe identifiers. No Owner private key or authorization token is persisted.
+
 ## Security invariants
 
 - Missing Owner authorization: fail closed.
