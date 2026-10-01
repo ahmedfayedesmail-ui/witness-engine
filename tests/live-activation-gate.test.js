@@ -60,6 +60,16 @@ test('live activation refuses test-mode Stripe secret keys', () => {
   );
 });
 
+test('live activation refuses a Paymob test-mode secret key', () => {
+  const env = baseEnv();
+  env.WITNESS_PAYMOB_SECRET_KEY = 'sk_test_example_secret';
+
+  assert.throws(
+    () => loadLiveBillingConfig({env}),
+    (error) => error.code === 'LIVE_PAYMOB_KEY_INVALID'
+  );
+});
+
 test('live activation refuses non-live billing mode', () => {
   const env = baseEnv();
   env.WITNESS_BILLING_MODE = 'sandbox';
