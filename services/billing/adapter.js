@@ -1,5 +1,6 @@
 import {
   assertBillingAuthorityMapping,
+  assertBillingIdempotencyBoundary,
   assertVerifiedBillingEvent
 } from './contracts.js';
 import { recordBillingEvent } from './idempotency-store.js';
@@ -10,6 +11,7 @@ export function createBillingAdapter({
   trustedProviders = ['stripe', 'paymob'],
   authority
 } = {}) {
+  assertBillingIdempotencyBoundary(idempotencyStore);
   if (!authority || typeof authority.applyEvent !== 'function') {
     throw new Error('Billing adapter requires an Authority instance.');
   }
