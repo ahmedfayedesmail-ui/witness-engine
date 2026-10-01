@@ -108,10 +108,9 @@ test('Owner authorization is independently signed and scope-gated', () => {
 
 test('Manual override issues an ACTIVE signed license with separate billing status', async () => {
   const { privateKey, publicKey, provider } = createTestKeyProvider();
-  const ownerKeys = {'owner-test-key': privateKey ? crypto.createPublicKey(publicKey).export({format:'pem',type:'spki'}) : null};
   const ownerPair = crypto.generateKeyPairSync('ed25519');
   const ownerGrant = createOwnerGrant(ownerPair.privateKey);
-  ownerKeys['owner-test-key'] = ownerPair.publicKey.export({format:'pem',type:'spki'});
+  const ownerKeys = {'owner-test-key': ownerPair.publicKey.export({format:'pem',type:'spki'})};
 
   const store = createMemoryAuthorityStore();
   const authority = new LicenseAuthority({
