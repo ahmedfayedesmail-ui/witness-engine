@@ -29,7 +29,7 @@ export const LICENSE_AUTHORITY_EVENTS = Object.freeze([
 const TRANSITIONS = Object.freeze({
   pending: Object.freeze({
     activate: 'active',
-    payment-succeeded: 'active',
+    'payment-succeeded': 'active',
     cancel: 'cancelled',
     expire: 'expired',
     revoke: 'revoked'
