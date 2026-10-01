@@ -36,8 +36,11 @@ try{
   const page=await browser.newPage({viewport:{width:1280,height:900}});
   await page.goto(`http://127.0.0.1:${port}/evidence`,{waitUntil:'domcontentloaded',timeout:15000});
   await page.getByRole('heading',{name:'WITNESS — Evidence Dashboard'}).waitFor();
-  await page.getByRole('button',{name:/run-browser-smoke/}).click();
-  await page.getByText('Evidence chain:').waitFor();
+  const runButton=page.locator('button.run').first();
+  await runButton.waitFor({state:'visible',timeout:15000});
+  if(!(await runButton.innerText()).includes('run-browser-smoke')) throw new Error('Evidence Dashboard did not render the expected run.');
+  await runButton.click();
+  await page.getByText('Evidence chain:').waitFor({timeout:15000});
   const body=await page.locator('body').innerText();
   if(!body.includes('VALID')) throw new Error('Evidence Dashboard did not show VALID chain status.');
   if(!body.includes('JOURNEY-001')) throw new Error('Evidence Dashboard did not render the finding.');
