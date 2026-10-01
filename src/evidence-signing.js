@@ -48,10 +48,24 @@ export function createEvidenceSigningBytes(manifest) {
   return Buffer.from(canonicalize(unsignedManifest), 'utf8');
 }
 
-export function signEvidenceManifest(manifest, { privateKey, kid } = {}) {
-  const key = resolvePrivateKey(privateKey);
-  const keyId = assertKeyId(kid);
-  const signature = crypto.sign(null, createEvidenceSigningBytes(manifest), key).toString('base64url');
+export function signEvidenceManifest(manifest, { privateKey = null, signer = null, kid = null } = {}) {
+  const keyId = assertKeyId(kid || signer?.kid);
+  let signature;
+
+  if (signer?.sign) {
+    signature = signer.sign(createEvidenceSigningBytes(manifest));
+  } else {
+    const key = resolvePrivateKey(privateKey);
+    signature = crypto.sign(null, createEvidenceSigningBytes(manifest), key).toString('base64url');
+  }
+
+  if (signature instanceof Uint8Array || Buffer.isBuffer(signature)) {
+    signature = Buffer.from(signature).toString('base64url');
+  }
+  if (typeof signature !== 'string' || !/^[A-Za-z0-9_-]{86}$/.test(signature)) {
+    throw new Error('Evidence publisher signer must return a base64url Ed25519 signature.');
+  }
+
   return Object.freeze({
     schema: EVIDENCE_PUBLISHER_SIGNATURE_SCHEMA,
     algorithm: EVIDENCE_SIGNATURE_ALGORITHM,
@@ -70,12 +84,7 @@ export function verifyEvidenceManifestSignature(manifest, { publicKeys } = {}) {
     return Object.freeze({ present: true, valid: false, kid: signature.kid || null, reason: 'publisher-signature-contract-invalid' });
   }
 
-  let rawSignature;
-  try {
-    rawSignature = Buffer.from(String(signature.signature || ''), 'base64url');
-  } catch {
-    return Object.freeze({ present: true, valid: false, kid: signature.kid || null, reason: 'publisher-signature-encoding-invalid' });
-  }
+  const rawSignature = Buffer.from(String(signature.signature || ''), 'base64url');
   if (rawSignature.length !== 64) {
     return Object.freeze({ present: true, valid: false, kid: signature.kid || null, reason: 'publisher-signature-length-invalid' });
   }
@@ -124,12 +133,10 @@ export async function loadEvidencePublisherSigner({ filePath = null, kid = null,
   }
 
   const key = resolvePrivateKey(raw.trim());
-  const signer = Object.freeze({
+  return Object.freeze({
     kid: assertKeyId(keyId),
     sign: (bytes) => crypto.sign(null, bytes, key).toString('base64url')
   });
-
-  return signer;
 }
 
 export async function loadEvidencePublisherPublicKeys({ filePath = null, kid = null, env = process.env } = {}) {
@@ -148,10 +155,9 @@ export async function loadEvidencePublisherPublicKeys({ filePath = null, kid = n
       if (!isPlainObject(parsed)) throw new Error('Evidence publisher public-key JSON must be an object keyed by kid.');
       return parsed;
     }
-    if (!kid && !env?.WITNESS_EVIDENCE_PUBLIC_KEY_ID) {
-      throw new Error('A key id is required when the evidence publisher public-key file contains a single PEM key.');
-    }
-    return {[kid || env.WITNESS_EVIDENCE_PUBLIC_KEY_ID]: trimmed};
+    const keyId = kid || env?.WITNESS_EVIDENCE_PUBLIC_KEY_ID;
+    if (!keyId) throw new Error('A key id is required when the evidence publisher public-key file contains a single PEM key.');
+    return {[keyId]: trimmed};
   }
 
   const keySet = env?.WITNESS_EVIDENCE_PUBLIC_KEYS?.trim();
