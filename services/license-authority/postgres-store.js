@@ -13,13 +13,14 @@ const LOCK_LICENSE_SQL =
   'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))';
 
 const PUT_LICENSE_SQL = [
-  'INSERT INTO ' + POSTGRES_AUTHORITY_RECORD_TABLE,
+  'INSERT INTO ' + POSTGRES_AUTHORITY_RECORD_TABLE + ' AS target',
   '  (license_id, record, lease_generation, created_at, updated_at)',
   'VALUES ($1, $2::jsonb, $3, $4::timestamptz, $5::timestamptz)',
   'ON CONFLICT (license_id) DO UPDATE',
   'SET record = EXCLUDED.record,',
   '    lease_generation = EXCLUDED.lease_generation,',
   '    updated_at = EXCLUDED.updated_at',
+  'WHERE target.lease_generation <= EXCLUDED.lease_generation',
   'RETURNING record'
 ].join('\n');
 
@@ -132,6 +133,15 @@ function createTransactionApi(client) {
         record.createdAt,
         record.updatedAt
       ]);
+      if (result.rowCount === 0) {
+        const current = await client.query(GET_LICENSE_SQL, [record.licenseId]);
+        const currentRecord = current.rows[0]?.record || null;
+        throw new LicenseAuthorityError(
+          'AUTHORITY_ADAPTER_STALE_GENERATION',
+          'Authority persistence rejected a lease generation that would move backwards.',
+          {licenseId: record.licenseId, currentGeneration: currentRecord?.leaseGeneration, requestedGeneration: record.leaseGeneration}
+        );
+      }
       return clone(result.rows[0]?.record || record);
     },
 
