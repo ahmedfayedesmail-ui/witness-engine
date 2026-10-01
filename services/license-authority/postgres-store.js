@@ -181,6 +181,15 @@ export function createPostgresAuthorityStore({ pool } = {}) {
         record.createdAt,
         record.updatedAt
       ]);
+      if (result.rowCount === 0) {
+        const current = await pool.query(GET_LICENSE_SQL, [record.licenseId]);
+        const currentRecord = current.rows[0]?.record || null;
+        throw new LicenseAuthorityError(
+          'AUTHORITY_ADAPTER_STALE_GENERATION',
+          'Authority persistence rejected a lease generation that would move backwards.',
+          {licenseId: record.licenseId, currentGeneration: currentRecord?.leaseGeneration, requestedGeneration: record.leaseGeneration}
+        );
+      }
       return clone(result.rows[0]?.record || record);
     },
 
