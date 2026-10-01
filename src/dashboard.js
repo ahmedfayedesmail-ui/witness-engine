@@ -8,6 +8,7 @@ import { scanApplication } from './scanner.js';
 import { buildReport } from './report.js';
 import { doctor } from './doctor.js';
 import { listEvidenceRuns, getEvidenceRun, readEvidenceTimeline, verifyEvidenceRun, readEvidenceArtifact, renderEvidenceDashboard } from './evidence-dashboard.js';
+import { authorizeFeatures } from './entitlements.js';
 
 function json(res,status,payload){const body=JSON.stringify(payload);res.writeHead(status,{'content-type':'application/json; charset=utf-8'});res.end(body);}
 async function readBody(req){let raw='';for await(const chunk of req)raw+=chunk;if(raw.length>1_000_000)throw new Error('Request body too large.');return raw?JSON.parse(raw):{};}
@@ -22,14 +23,15 @@ async function poll(id){for(let i=0;i<360;i++){await new Promise(r=>setTimeout(r
 async function checkHealth(){const x=await fetch('/api/health').then(r=>r.json());document.querySelector('#health').textContent=JSON.stringify(x,null,2);}
 </script></body></html>`;}
 
-export async function startDashboard({host='127.0.0.1',port=4317,workspace=path.join(os.homedir(),'.witness')}={}){
+export async function startDashboard({host='127.0.0.1',port=4317,workspace=path.join(os.homedir(),'.witness'),licenseFile=null,licensePublicKeyFile=null,licenseRepoPath=process.cwd(),licenseRepoUrl=null}={}){
   if(!['127.0.0.1','localhost','::1'].includes(host)) throw new Error('The local WITNESS control plane only binds to loopback in v0.5.');
+  await authorizeFeatures({features:['evidence-dashboard'],licenseFile,publicKeyFile:licensePublicKeyFile,repoPath:licenseRepoPath,repoUrl:licenseRepoUrl});
   await fs.mkdir(workspace,{recursive:true}); await fs.mkdir(path.join(workspace,'jobs'),{recursive:true}); await fs.mkdir(path.join(workspace,'runs'),{recursive:true});
   const jobs=new Map();
   async function persistJob(job){await fs.writeFile(path.join(workspace,'jobs',`${job.id}.json`),JSON.stringify(job,null,2),{mode:0o600});}
   async function startScanJob(body){
     const id=cryptoRandomId(); const job={schema:'witness-job.v1',id,status:'queued',createdAt:new Date().toISOString(),target:body.url,mode:body.mode||'full'}; jobs.set(id,job); await persistJob(job);
-    void (async()=>{try{job.status='running';job.startedAt=new Date().toISOString();await persistJob(job);const runDir=path.join(workspace,'runs',`${id}-${safeName(new URL(body.url).hostname)}`);const result=await scanApplication({url:body.url,output:runDir,repo:body.repo||null,mode:body.mode||'full',focus:body.focus||null,personas:body.personas||['auto'],allowSafeActions:true,maxPages:Number(body.maxPages||30),maxActionsPerPage:Number(body.maxActionsPerPage||6),authorization:body.grant});await buildReport(result,runDir);job.status='complete';job.completedAt=new Date().toISOString();job.runId=result.runId;job.summary=result.summary;job.reportUrl=`/report/${encodeURIComponent(id)}`;job.output=runDir;await persistJob(job);}catch(e){job.status='failed';job.completedAt=new Date().toISOString();job.error=String(e?.message||e);await persistJob(job);}})();
+    void (async()=>{try{job.status='running';job.startedAt=new Date().toISOString();await persistJob(job);const runDir=path.join(workspace,'runs',`${id}-${safeName(new URL(body.url).hostname)}`);const result=await scanApplication({url:body.url,output:runDir,repo:body.repo||null,mode:body.mode||'full',focus:body.focus||null,personas:body.personas||['auto'],allowSafeActions:true,maxPages:Number(body.maxPages||30),maxActionsPerPage:Number(body.maxActionsPerPage||6),authorization:body.grant,licenseFile:body.licenseFile||licenseFile,licensePublicKeyFile:body.licensePublicKeyFile||licensePublicKeyFile,licenseRepoUrl:body.licenseRepoUrl||null});await buildReport(result,runDir);job.status='complete';job.completedAt=new Date().toISOString();job.runId=result.runId;job.summary=result.summary;job.reportUrl=`/report/${encodeURIComponent(id)}`;job.output=runDir;await persistJob(job);}catch(e){job.status='failed';job.completedAt=new Date().toISOString();job.error=String(e?.message||e);await persistJob(job);}})();
     return job;
   }
   const server=http.createServer(async(req,res)=>{

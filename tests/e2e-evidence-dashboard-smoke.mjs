@@ -4,6 +4,9 @@ import path from 'node:path';
 import { createEvidenceStore } from '../src/evidence.js';
 import { startDashboard } from '../src/dashboard.js';
 import { chromium } from 'playwright';
+import crypto from 'node:crypto';
+import { createLicenseSigningBytes } from '../src/license.js';
+import { PLAN_FEATURES } from '../src/entitlements.js';
 
 const workspace=await fs.mkdtemp(path.join(os.tmpdir(),'witness-evidence-ui-'));
 const runDir=path.join(workspace,'runs','browser-smoke-run');
@@ -29,7 +32,14 @@ await fs.writeFile(path.join(runDir,'result.json'),JSON.stringify({
   }]
 },null,2));
 
-const {server}=await startDashboard({host:'127.0.0.1',port:0,workspace});
+const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
+const license={schema:'witness-license.v1',kid:'dashboard-ephemeral',payload:{licenseId:'lic_dashboard_ephemeral',customerId:'customer_dashboard',plan:'enterprise-shield',repoUrl:'https://github.com/example/witness-dashboard-fixture',issuedAt:new Date(Date.now()-60_000).toISOString(),notBefore:new Date(Date.now()-60_000).toISOString(),expiresAt:new Date(Date.now()+86_400_000).toISOString(),features:[...PLAN_FEATURES['enterprise-shield']],status:'active'},signature:''};
+license.signature=crypto.sign(null,createLicenseSigningBytes(license),privateKey).toString('base64url');
+const licenseFile=path.join(workspace,'license.json');
+const publicKeyFile=path.join(workspace,'public.pem');
+await fs.writeFile(licenseFile,JSON.stringify(license,null,2),{mode:0o600});
+await fs.writeFile(publicKeyFile,publicKey.export({type:'spki',format:'pem'}),{mode:0o600});
+const {server}=await startDashboard({host:'127.0.0.1',port:0,workspace,licenseFile,licensePublicKeyFile:publicKeyFile,licenseRepoUrl:'https://github.com/example/witness-dashboard-fixture'});
 const port=server.address().port;
 const browser=await chromium.launch({headless:true});
 try{

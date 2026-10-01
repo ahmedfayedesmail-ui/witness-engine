@@ -25,6 +25,7 @@ import { defaultContracts, evaluateContracts } from './contracts.js';
 import { loadBusinessTruthContractsObject, runBusinessTruthChecks } from './business-truth.js';
 import { ensurePlaywrightChromium } from './browser-setup.js';
 import { analyzePersonaCollisions } from './persona-collision.js';
+import { authorizeFeatures, requiredFeaturesForScan } from './entitlements.js';
 
 function absUrl(base, href){try{return new URL(href,base).href.split('#')[0];}catch{return null;}}
 function sameOrigin(a,b){try{return new URL(a).origin===new URL(b).origin;}catch{return false;}}
@@ -67,10 +68,10 @@ export function buildSeededRoutes({url,repository,changedFiles=[],mode='full',fo
 
 export async function scanApplication({
   url, output, repo=null, maxPages=30, focus=null, headed=false, mode='full', personas=['guest'],
-  allowSafeActions=false, maxActionsPerPage=6, changeBase='HEAD~1', personaProfiles={}, baseline=null, authorization=null, allowPrivate=false, discoveryOnly=false, memoryFile=null, contracts=null, businessTruth=null
+  allowSafeActions=false, maxActionsPerPage=6, changeBase='HEAD~1', personaProfiles={}, baseline=null, authorization=null, allowPrivate=false, discoveryOnly=false, memoryFile=null, contracts=null, businessTruth=null,
+  licenseFile=null, licensePublicKeyFile=null, licenseRepoUrl=null
 }){
   if(!isHttp(url)) throw new Error('WITNESS supports http/https start URLs only.');
-  const targetAuthorization=await assertScanTarget({url,authorization,repo,mode,allowPrivate,discoveryOnly:false});
   await fs.mkdir(output,{recursive:true});
   const runId=crypto.randomUUID();
   let repository=null, changedFiles=[];
@@ -81,9 +82,22 @@ export async function scanApplication({
   const personaMatrix=choosePersonas({requested:personas,repository});
   const activeContracts = Array.isArray(contracts) ? contracts : defaultContracts({repository});
   const activeBusinessTruth = Array.isArray(businessTruth) ? loadBusinessTruthContractsObject({schema:'witness-business-truth.v1',checks:businessTruth}) : (businessTruth?.checks ? loadBusinessTruthContractsObject(businessTruth) : []);
+  const requiredCommercialFeatures = requiredFeaturesForScan({
+    personas: personaMatrix.map(p => p.id),
+    businessTruth: activeBusinessTruth
+  });
+  const license = await authorizeFeatures({
+    features: requiredCommercialFeatures,
+    licenseFile,
+    publicKeyFile: licensePublicKeyFile,
+    repoPath: repo || process.cwd(),
+    repoUrl: licenseRepoUrl
+  });
+  const targetAuthorization=await assertScanTarget({url,authorization,repo,mode,allowPrivate,discoveryOnly:false});
   let webDiscovery={schema:'witness-web-discovery.v1',origin:new URL(url).origin,robotsFound:false,sitemapsChecked:[],routes:[]};
   try{webDiscovery=await discoverWebRoutes(url,{maxRoutes:250,allowPrivate:Boolean(allowPrivate || authorization?.authorizationType==='local-repository')});}catch(e){webDiscovery={...webDiscovery,error:safeError(e)};}
   const evidence=await createEvidenceStore(output,{runId,startUrl:url,focus,maxPages,mode,personas:personaMatrix.map(p=>p.id),allowSafeActions,maxActionsPerPage,authorization:targetAuthorization});
+  await evidence.append('license.verified',{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,requiredFeatures:requiredCommercialFeatures});
 
   if(repository){
     await fs.writeFile(path.join(output,'repository.json'),JSON.stringify(repository,null,2));
@@ -102,7 +116,7 @@ export async function scanApplication({
   if(!playwright){
     const coverage=buildCoverage({repository,pages:[],personas:personaMatrix,mode,focus,changedFiles,startUrl:url});
     const stateModel=buildStateModel({pages:[],repository,changedFiles});
-    const result={schema:'witness-scan.v5',runId,browserRuntime,mode:'static-only-blocked',focus,personas:personaMatrix.map(p=>p.id),authorization:targetAuthorization,businessTruth:[],summary:{pagesVisited:0,routesDiscovered:repository?.routes.length||0,personasExecuted:0,statesObserved:0,actionsInventoried:0,safeActionsExecuted:0,businessTruthChecks:0,businessTruthContradictions:0,confirmedFindings:0,high:0,medium:0,low:0,blocked:['PLAYWRIGHT_NOT_INSTALLED']},repository,changedFiles,pages:[],findings:[],contracts:[],graph:{nodes:[],edges:[]},stateModel,stateDiff:null,coverage,policy:defaultSafetyPolicy()};
+    const result={schema:'witness-scan.v5',runId,browserRuntime,mode:'static-only-blocked',focus,personas:personaMatrix.map(p=>p.id),authorization:targetAuthorization,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,requiredFeatures:requiredCommercialFeatures},businessTruth:[],summary:{pagesVisited:0,routesDiscovered:repository?.routes.length||0,personasExecuted:0,statesObserved:0,actionsInventoried:0,safeActionsExecuted:0,businessTruthChecks:0,businessTruthContradictions:0,confirmedFindings:0,high:0,medium:0,low:0,blocked:['PLAYWRIGHT_NOT_INSTALLED']},repository,changedFiles,pages:[],findings:[],contracts:[],graph:{nodes:[],edges:[]},stateModel,stateDiff:null,coverage,policy:defaultSafetyPolicy()};
     result.sentinel=buildApplicationSentinel({result,stateModel,previousStateModel:null});
     await evidence.append('run.blocked',result); await evidence.append('sentinel.evaluated',{status:result.sentinel.gate.status,riskBand:result.sentinel.risk.riskBand}); await evidence.finalize({status:'blocked',summary:result.summary});
     if(memoryFile){ try { result.memory=await updateBehaviorMemory(memoryFile,{result,stateModel,sentinel:result.sentinel}); } catch(e) { result.memory={enabled:false,error:safeError(e),file:memoryFile}; } }
@@ -278,7 +292,7 @@ export async function scanApplication({
     catch {}
   }
   const businessTruthObservations=pages.flatMap(p=>(p.transitions||[]).flatMap(t=>t.businessTruth||[]));
-  const result={schema:'witness-scan.v5',runId,browserRuntime,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,businessTruth:businessTruthObservations,personaCollisions,
+  const result={schema:'witness-scan.v5',runId,browserRuntime,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,requiredFeatures:requiredCommercialFeatures},businessTruth:businessTruthObservations,personaCollisions,
     summary:{pagesVisited:pages.length,routesDiscovered:routeNodes.length,personasExecuted:personaMatrix.length,statesObserved:observedStateCount,actionsInventoried:pages.reduce((n,p)=>n+p.actions.length,0),safeActionsExecuted:pages.reduce((n,p)=>n+p.transitions.length,0),contractsObserved:observations.length,businessTruthChecks:pages.reduce((n,p)=>n+p.transitions.reduce((m,t)=>m+(t.businessTruth?.length||0),0),0),businessTruthContradictions:uniqueFindings.filter(f=>f.code==='BUSINESS-TRUTH-001').length,confirmedFindings:uniqueFindings.length,high:uniqueFindings.filter(f=>f.severity==='high').length,medium:uniqueFindings.filter(f=>f.severity==='medium').length,low:uniqueFindings.filter(f=>f.severity==='low').length,blocked:[...blocked]},
     pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
   };

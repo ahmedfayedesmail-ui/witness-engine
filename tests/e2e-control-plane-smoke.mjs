@@ -6,6 +6,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, createLocalAuthorization } from '../src/authorization.js';
 import { scanApplication } from '../src/scanner.js';
+import crypto from 'node:crypto';
+import { createLicenseSigningBytes } from '../src/license.js';
+import { PLAN_FEATURES } from '../src/entitlements.js';
 const run=promisify(execFile);
 const root=await fs.mkdtemp(path.join(os.tmpdir(),'witness-e2e-'));
 await run('git',['init','-q'],{cwd:root});
@@ -21,7 +24,14 @@ const url=`http://127.0.0.1:${server.address().port}`;
 challenge=generateChallenge(url,{method:'https-file'});
 const proof=await verifyTargetOwnership(url,{method:'https-file',challenge,allowPrivate:true});
 const grant=await issueRemoteAuthorization({url,verification:proof,ttlHours:1});
+const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
+const license={schema:'witness-license.v1',kid:'e2e-ephemeral',payload:{licenseId:'lic_e2e_ephemeral',customerId:'customer_e2e',plan:'enterprise-shield',repoUrl:'https://github.com/example/witness-e2e-fixture',issuedAt:new Date(Date.now()-60_000).toISOString(),notBefore:new Date(Date.now()-60_000).toISOString(),expiresAt:new Date(Date.now()+86_400_000).toISOString(),features:[...PLAN_FEATURES['enterprise-shield']],status:'active'},signature:''};
+license.signature=crypto.sign(null,createLicenseSigningBytes(license),privateKey).toString('base64url');
+const licenseDir=path.join(root,'license');
+await fs.mkdir(licenseDir,{recursive:true});
+await fs.writeFile(path.join(licenseDir,'license.json'),JSON.stringify(license,null,2),{mode:0o600});
+await fs.writeFile(path.join(licenseDir,'public.pem'),publicKey.export({type:'spki',format:'pem'}),{mode:0o600});
 try {
-  const out=await scanApplication({url,repo:root,authorization:grant,allowPrivate:true,output:path.join(root,'run'),personas:['guest'],allowSafeActions:false});
+  const out=await scanApplication({url,repo:root,authorization:grant,allowPrivate:true,output:path.join(root,'run'),personas:['guest'],allowSafeActions:false,licenseFile:path.join(licenseDir,'license.json'),licensePublicKeyFile:path.join(licenseDir,'public.pem'),licenseRepoUrl:'https://github.com/example/witness-e2e-fixture'});
   console.log(JSON.stringify({authorization:out.authorization,mode:out.mode,blocked:out.summary.blocked,pages:out.summary.pagesVisited,routes:out.summary.routesDiscovered},null,2));
 } finally {server.close();}

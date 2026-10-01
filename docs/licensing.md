@@ -103,3 +103,27 @@ WITNESS scan
 ~~~
 
 That integration is intentionally kept separate so the contract can be tested and deployed before any billing dependency is introduced.
+
+## Commercial entitlement enforcement (Gate 2)
+
+The scanner and commercial feature entry points now use a single deterministic entitlement guard layered on top of the License Contract v1 verifier.
+
+The current mapping is:
+
+| Plan | Features |
+| --- | --- |
+| `pro` | `full-scan`, `auto-generation` |
+| `enterprise-shield` | `full-scan`, `auto-generation`, `multi-persona-collision`, `evidence-dashboard`, `cross-origin-observation` |
+
+A license payload must match the mapped feature set exactly. A Pro license is therefore denied when it claims an Enterprise-only feature. Manual JSON edits also fail the Ed25519 signature check before entitlement evaluation.
+
+Feature enforcement:
+
+- `full-scan` is checked before target exploration.
+- `auto-generation` gates `contracts init` and `truth-drafts init`.
+- `multi-persona-collision` gates the `collisions analyze` command and any scan whose deterministic persona plan contains more than one persona.
+- `evidence-dashboard` gates the local dashboard before the server starts.
+- `cross-origin-observation` is required when a scan uses a truth contract declaring `observation.mode=cross-origin`.
+
+The guard is local-only: no billing provider or network request is consulted during feature authorization. Pricing, billing cadence and provider terms remain outside WITNESS Core.
+
