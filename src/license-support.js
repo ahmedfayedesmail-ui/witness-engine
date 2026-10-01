@@ -2,6 +2,9 @@
 import { LICENSE_EXIT_CODE, WitnessLicenseError } from './license.js';
 
 export const LICENSE_SUPPORT_AUDIT_SCHEMA = 'witness-license-support-audit.v1';
+export const WITNESS_SUPPORT_EMAIL = 'support@witness-engine.com';
+export const LICENSE_EXPIRY_WARNING_DAYS = 7;
+export const LICENSE_EXPIRY_WARNING_MS = LICENSE_EXPIRY_WARNING_DAYS * 24 * 60 * 60 * 1000;
 
 const SUPPORT_STAGE_BY_CODE = Object.freeze({
   LICENSE_SIGNATURE_INVALID: 'signature',
@@ -59,4 +62,24 @@ export function createLicenseSupportAuditTuple(error) {
     signal: SUPPORT_SIGNAL_BY_CODE[error.code] || 'license-verification-failed',
     details: supportSafeDetails(error)
   };
+}
+
+
+export function getLicenseExpiryWarning(expiresAt, {now = new Date()} = {}) {
+  const expiresMs = Date.parse(expiresAt);
+  const nowMs = now instanceof Date ? now.getTime() : Date.parse(now);
+  if (!Number.isFinite(expiresMs) || !Number.isFinite(nowMs)) return null;
+  const remainingMs = expiresMs - nowMs;
+  if (remainingMs <= 0 || remainingMs > LICENSE_EXPIRY_WARNING_MS) return null;
+  const remainingDays = Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+  const suffix = remainingDays === 1 ? '' : 's';
+  return `[WITNESS WARNING]: License lease expires in ${remainingDays} day${suffix} (${new Date(expiresMs).toISOString()}). Renew before expiry to avoid a fail-closed CLI stop (exit code ${LICENSE_EXIT_CODE}).`;
+}
+
+export function printLicenseExpiryWarning(expiresAt, {now = new Date(), stream = process.stderr} = {}) {
+  const message = getLicenseExpiryWarning(expiresAt, {now});
+  if (!message || !stream?.write) return false;
+  const rendered = stream.isTTY ? `\\u001b[33m${message}\\u001b[0m` : message;
+  stream.write(rendered + '\\n');
+  return true;
 }
