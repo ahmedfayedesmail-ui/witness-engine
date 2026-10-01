@@ -15,6 +15,8 @@ import { analyzePersonaCollisions } from '../src/persona-collision.js';
 import { authorizeFeatures } from '../src/entitlements.js';
 import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
 import { createLicenseSupportAuditTuple, WITNESS_SUPPORT_EMAIL } from '../src/license-support.js';
+import { publishPublicProofFromBundle, readPublicProof, verifyPublicProof, writePublicProof } from '../src/public-proof-feed.js';
+import { loadEvidencePublisherPublicKeys } from '../src/evidence-signing.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import fs from 'node:fs/promises';
@@ -33,7 +35,9 @@ Usage:
   witness license verify --license <file> [--repo <path> | --repo-url <url>] [--public-key <pem|json>]
   witness contracts init --repo <path> --output <contracts.json>
   witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>]
-  witness collisions --input <result.json> [--output <collisions.json>]
+  witness collisions analyze --input <result.json> [--output <collisions.json>]
+  witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
+  witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
   witness doctor
   witness setup [--no-browser-install]
   witness personas
@@ -212,6 +216,42 @@ async function main(){
     await fs.writeFile(output,JSON.stringify(collisionSet,null,2));
     console.log(JSON.stringify({output,schema:collisionSet.schema,summary:collisionSet.summary},null,2));
     return 0;
+  }
+  if(command==='proof'){
+    const action=process.argv[3];
+    if(action==='publish'){
+      const bundle=arg('--bundle');
+      const output=arg('--output','./witness-public-proof.json');
+      if(!bundle) throw new Error('proof publish requires --bundle <witness-run-dir>');
+      const evidencePublicKeyFile=arg('--evidence-public-key',null);
+      const publicKeys=await loadEvidencePublisherPublicKeys({
+        filePath:evidencePublicKeyFile,
+        kid:null
+      });
+      const proof=await publishPublicProofFromBundle(bundle,{publicKeys});
+      await writePublicProof(output,proof);
+      console.log(JSON.stringify({
+        output,
+        schema:proof.schema,
+        runId:proof.source.runId,
+        metrics:proof.metrics,
+        publisherSignature:proof.publisherSignature
+      },null,2));
+      return 0;
+    }
+    if(action==='verify'){
+      const input=arg('--input');
+      if(!input) throw new Error('proof verify requires --input <public-proof.json>');
+      const evidencePublicKeyFile=arg('--evidence-public-key',null);
+      const publicKeys=evidencePublicKeyFile
+        ? await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile})
+        : await loadEvidencePublisherPublicKeys({kid:null});
+      const proof=await readPublicProof(input);
+      const verification=verifyPublicProof(proof,{publicKeys});
+      console.log(JSON.stringify(verification,null,2));
+      return verification.valid?0:11;
+    }
+    help(); return 2;
   }
   if(command==='gate'){
     const resultFile=arg('--result'); if(!resultFile)throw new Error('Missing --result');
