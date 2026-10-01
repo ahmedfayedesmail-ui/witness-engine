@@ -162,7 +162,7 @@ jobs:
             repoPath:targetRepo
           });
 
-          const grant=createLocalAuthorization({
+          const grant=await createLocalAuthorization({
             url:'http://127.0.0.1:4173/',
             repo:targetRepo,
             ttlHours:1
