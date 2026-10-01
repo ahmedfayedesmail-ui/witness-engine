@@ -10,7 +10,7 @@ function assertString(value, name, max = 256) {
 }
 
 function parseExpiry(expiresAt) {
-  const relative = /^\\+(\\d+)([mhd])$/.exec(String(expiresAt || ''));
+  const relative = /^\+(\d+)([mhd])$/.exec(String(expiresAt || ''));
   if (relative) {
     const count = Number(relative[1]);
     const unit = relative[2];
