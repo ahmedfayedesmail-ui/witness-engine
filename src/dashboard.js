@@ -42,7 +42,26 @@ export async function startDashboard({host='127.0.0.1',port=4317,workspace=path.
       if(req.method==='POST'&&u.pathname==='/api/verify'){const body=await readBody(req);const verification=await verifyTargetOwnership(body.url,{method:body.method||'https-file',token:body.token||null,challenge:body.challenge||null,allowPrivate:Boolean(body.allowPrivate)});const grant=await issueRemoteAuthorization({url:body.url,verification,ttlHours:Number(body.ttlHours||24)});if(body.output)await writeAuthorization(body.output,grant);json(res,200,{grant});return;}
       if(req.method==='POST'&&u.pathname==='/api/local-authorize'){const body=await readBody(req);const grant=await createLocalAuthorization({url:body.url,repo:body.repo,ttlHours:Number(body.ttlHours||24)});if(body.output)await writeAuthorization(body.output,grant);json(res,200,{grant});return;}
       if(req.method==='POST'&&u.pathname==='/api/scan'){const body=await readBody(req);const job=await startScanJob(body);json(res,202,{jobId:job.id,status:job.status});return;}
-      if(req.method==='GET'&&u.pathname==='/evidence'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(renderEvidenceDashboard());return;}
+      if(req.method==='GET'&&u.pathname==='/evidence'){
+        const runsDir=path.join(workspace,'runs');
+        const runs=await listEvidenceRuns(runsDir);
+        const requested=u.searchParams.get('run');
+        const selectedKey=requested && runs.some(r=>r.id===requested) ? requested : null;
+        let selected=null,timeline=[],verification=null,error=null;
+        if(requested && !selectedKey) error='Run not found.';
+        if(selectedKey){
+          try{
+            [selected,timeline,verification]=await Promise.all([
+              getEvidenceRun(runsDir,selectedKey),
+              readEvidenceTimeline(runsDir,selectedKey),
+              verifyEvidenceRun(runsDir,selectedKey)
+            ]);
+          }catch(e){error=String(e?.message||e);}
+        }
+        res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});
+        res.end(renderEvidenceDashboard({runs,selected,timeline,verification,error}));
+        return;
+      }
       if(req.method==='GET'&&u.pathname==='/api/evidence/runs'){json(res,200,await listEvidenceRuns(path.join(workspace,'runs')));return;}
       if(req.method==='GET'&&u.pathname.startsWith('/api/evidence/runs/')){
         const tail=u.pathname.slice('/api/evidence/runs/'.length);
