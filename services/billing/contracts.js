@@ -5,8 +5,6 @@ export const BILLING_EVENT_SCHEMA = 'witness-billing-event.v1';
 export const BILLING_IDEMPOTENCY_CONTRACT = 'witness-billing-idempotency.v1';
 export const BILLING_EVENT_VERIFICATION_CONTRACT = 'witness-billing-event-verification.v1';
 
-export const BILLING_PROVIDERS = Object.freeze(['stripe', 'paymob']);
-
 const ALLOWED_EVENT_TYPES = Object.freeze([
   'subscription.created',
   'subscription.renewed',
@@ -65,7 +63,6 @@ export function canonicalizeBillingEvent(event) {
   assertString(event.eventId, 'eventId', 256);
   assertString(event.idempotencyKey, 'idempotencyKey', 256);
   assertString(event.provider, 'provider', 64);
-  if (!BILLING_PROVIDERS.includes(event.provider)) fail('BILLING_PROVIDER_UNSUPPORTED', 'Unsupported billing provider.');
   if (!ALLOWED_EVENT_TYPES.includes(event.type)) fail('BILLING_EVENT_TYPE_UNSUPPORTED', 'Unsupported billing event type.');
   assertString(event.customerId, 'customerId', 256);
   assertString(event.repository, 'repository', 512);
@@ -134,7 +131,7 @@ export function assertBillingEventIdempotency(event, existing) {
 
 export function assertVerifiedBillingEvent(envelope, {
   verifySignature,
-  trustedProviders = BILLING_PROVIDERS
+  trustedProviders
 } = {}) {
   assertPlainObject(envelope, 'envelope');
   if (envelope.schema !== BILLING_EVENT_SCHEMA) fail('BILLING_SCHEMA_UNSUPPORTED', 'Unsupported billing event schema.');
@@ -145,7 +142,7 @@ export function assertVerifiedBillingEvent(envelope, {
   if (typeof verifySignature !== 'function') {
     fail('BILLING_VERIFIER_REQUIRED', 'A provider-specific signature verifier is required.');
   }
-  if (!trustedProviders.includes(event.provider)) {
+  if (!Array.isArray(trustedProviders) || trustedProviders.length < 1 || !trustedProviders.includes(event.provider)) {
     fail('BILLING_PROVIDER_UNTRUSTED', 'Billing event provider is not trusted.');
   }
   if (typeof envelope.signature !== 'string' || !envelope.signature) {
