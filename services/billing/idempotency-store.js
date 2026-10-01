@@ -1,4 +1,5 @@
 import { LicenseAuthorityError } from '../../src/license-authority.js';
+import { assertBillingIdempotencyBoundary } from './boundaries.js';
 
 export const BILLING_IDEMPOTENCY_RECORD_SCHEMA = 'witness-billing-idempotency-record.v1';
 
@@ -42,6 +43,7 @@ export function createMemoryBillingIdempotencyStore() {
       return execute;
     }
   };
+  assertBillingIdempotencyBoundary(api);
   return Object.freeze(api);
 }
 
