@@ -179,10 +179,7 @@ const esc=(v)=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'
 const j=(v)=>JSON.stringify(v,null,2);
 async function api(url){const r=await fetch(url);const x=await r.json().catch(()=>({error:'Invalid JSON'}));if(!r.ok)throw new Error(x.error||('HTTP '+r.status));return x;}
 async function loadRuns(){try{runs=await api('/api/evidence/runs');renderRuns();if(runs.length){await loadRun(current?.id||runs[0].id)}}catch(e){document.querySelector('#runs').innerHTML='<p class="bad">'+esc(e.message)+'</p>';}}
-function renderRuns(){const f=document.querySelector('#filter').value.toLowerCase();document.querySelector('#runs').innerHTML=runs.filter(r=>JSON.stringify(r).toLowerCase().includes(f)).map(r=>`
-<button class="run ${current?.id===r.id?'active':''}" onclick="loadRun('${encodeURIComponent(r.id)}')">
-<strong>${esc(r.runId)}</strong><small>${esc(r.mode||'unknown')} · findings ${r.summary.confirmedFindings} · ${esc(r.createdAt||'')}</small>
-</button>`).join('')||'<p class="muted">No runs found.</p>'}
+function renderRuns(){const f=document.querySelector('#filter').value.toLowerCase();document.querySelector('#runs').innerHTML=runs.filter(r=>JSON.stringify(r).toLowerCase().includes(f)).map(r=>'<button class="run '+(current?.id===r.id?'active':'')+'" onclick="loadRun(\''+encodeURIComponent(r.id)+'\')"><strong>'+esc(r.runId)+'</strong><small>'+esc(r.mode||'unknown')+' · findings '+r.summary.confirmedFindings+' · '+esc(r.createdAt||'')+'</small></button>').join('')||'<p class="muted">No runs found.</p>'}
 function kpi(label,value){return '<div class="kpi"><b>'+esc(label)+'</b><div>'+esc(value)+'</div></div>'}
 function findingCards(findings){return (findings||[]).map(f=>'<div class="finding"><b>'+esc(f.code)+'</b><span class="pill">'+esc(f.severity)+'</span><span class="pill">'+esc(f.confidence||'observed')+'</span><h3>'+esc(f.title)+'</h3><div class="muted">'+esc(f.page||'')+' · persona '+esc(f.persona||'n/a')+'</div><details><summary>Evidence payload</summary><pre>'+esc(j(f.evidence||{}))+'</pre></details></div>').join('')||'<p class="muted">None recorded.</p>'}
 function statusBlock(label,value){const cls=String(value||'').toLowerCase().includes('pass')||value===true?'ok':String(value||'').toLowerCase().includes('block')||value===false?'bad':'warn';return '<b>'+esc(label)+':</b> <span class="'+cls+'">'+esc(value)+'</span>'}
