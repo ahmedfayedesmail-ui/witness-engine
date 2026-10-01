@@ -79,7 +79,7 @@ export function getLicenseExpiryWarning(expiresAt, {now = new Date()} = {}) {
 export function printLicenseExpiryWarning(expiresAt, {now = new Date(), stream = process.stderr} = {}) {
   const message = getLicenseExpiryWarning(expiresAt, {now});
   if (!message || !stream?.write) return false;
-  const rendered = stream.isTTY ? `\\u001b[33m${message}\\u001b[0m` : message;
-  stream.write(rendered + '\\n');
+  const rendered = stream.isTTY ? `\u001b[33m${message}\u001b[0m` : message;
+  stream.write(rendered + '\n');
   return true;
 }
