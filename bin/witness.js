@@ -12,6 +12,7 @@ import { evaluateReleaseGate } from '../src/release-gate.js';
 import { inferContractCandidates, writeContractCandidates, loadContracts } from '../src/contracts.js';
 import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessTruthDrafts } from '../src/business-truth-drafts.js';
 import { analyzePersonaCollisions } from '../src/persona-collision.js';
+import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
 import fs from 'node:fs/promises';
 
 function help(){console.log(`
@@ -25,6 +26,7 @@ Usage:
   witness auth --url <url> --persona <name> --grant <grant.json> --output <storage.json>
   witness scan --url <url> --grant <grant.json> [options]
   witness verify --bundle <dir>
+  witness license verify --license <file> [--repo <path> | --repo-url <url>] [--public-key <pem|json>]
   witness contracts init --repo <path> --output <contracts.json>
   witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>]
   witness collisions --input <result.json> [--output <collisions.json>]
@@ -131,6 +133,23 @@ async function main(){
     console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));
     if(result.summary.blocked?.length) return 12; if(process.argv.includes('--gate')) { const gate=result.sentinel?.gate || evaluateReleaseGate(result); if(gate.status==='PASS') return 0; if(gate.status==='REVIEW') return 9; if(gate.status==='BLOCKED') return 12; return 10; } if(result.summary.confirmedFindings>0)return 10; return 0;
   }
+  if(command==='license'){
+    const action=process.argv[3];
+    if(action==='verify'){
+      const licenseFile=arg('--license');
+      if(!licenseFile) throw new Error('license verify requires --license <file>');
+      const license=await readLicenseFile(licenseFile);
+      const publicKeyFile=arg('--public-key',null);
+      const publicKeys=await loadLicensePublicKeys({filePath:publicKeyFile,kid:license?.kid});
+      const repoUrl=arg('--repo-url',null) || await resolveRepositoryUrl(arg('--repo',process.cwd()));
+      const rawFeatures=arg('--features',null);
+      const requiredFeatures=rawFeatures ? rawFeatures.split(',').map(v=>v.trim()).filter(Boolean) : [];
+      const result=assertValidLicense(license,{publicKeys,repoUrl,requiredFeatures,expectedPlan:arg('--plan',null)});
+      if(!process.argv.includes('--quiet')) console.log(JSON.stringify(result,null,2));
+      return 0;
+    }
+    help(); return 2;
+  }
   if(command==='verify'){
     const bundle=arg('--bundle'); if(!bundle)throw new Error('Missing --bundle'); const result=await verifyEvidenceBundle(bundle); console.log(JSON.stringify(result,null,2)); return result.valid?0:11;
   }
@@ -185,4 +204,4 @@ async function main(){
   }
   help(); return 2;
 }
-main().then(code=>process.exit(code)).catch(error=>{console.error(`WITNESS ERROR: ${error.message}`);process.exit(2);});
+main().then(code=>process.exit(code)).catch(error=>{console.error(`WITNESS ERROR: ${error.message}`);process.exit(error instanceof WitnessLicenseError ? LICENSE_EXIT_CODE : 2);});
