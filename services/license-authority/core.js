@@ -119,6 +119,7 @@ export function createMemoryAuthorityStore() {
           getLicense: api.getLicense,
           putLicense: api.putLicense,
           appendAudit: api.appendAudit,
+          lockLeaseOperation: async () => {},
           getLeaseOperation: api.getLeaseOperation,
           putLeaseOperation: api.putLeaseOperation
         });
@@ -449,6 +450,9 @@ export class LicenseAuthority {
         );
       }
 
+      if (typeof tx.lockLeaseOperation === 'function') {
+        await tx.lockLeaseOperation(operationKey);
+      }
       const existing = await tx.getLeaseOperation(operationKey);
       if (existing) {
         const sameRequest =
