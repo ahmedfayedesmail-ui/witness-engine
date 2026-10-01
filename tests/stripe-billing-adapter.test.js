@@ -311,7 +311,8 @@ test('Stripe adapter fails closed when Stripe license metadata does not match Au
           witness_license_id: 'lic_001',
           witness_repository: 'https://github.com/other/app',
           witness_plan: 'pro'
-        }
+        },
+        billing_reason: 'subscription_create'
       }
     }
   });
