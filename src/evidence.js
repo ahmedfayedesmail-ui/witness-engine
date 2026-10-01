@@ -117,11 +117,13 @@ export async function verifyEvidenceBundle(dir, { publicKeys = null, requireSign
     failures.push('publisher signature required');
   }
 
+  const evidenceDigestValid = evidenceDigestPresent && manifest.evidenceSha256 === evidenceSha256;
+
   return {
     valid: failures.length === 0,
-    authenticated: publisherSignature.present && publisherSignature.valid && evidenceDigestPresent,
+    authenticated: publisherSignature.present && publisherSignature.valid && evidenceDigestValid,
     chainValid: !failures.some((failure) => /^(sequence |manifest entry count|manifest head hash)/.test(failure)),
-    evidenceDigestValid: evidenceDigestPresent && (!manifest.evidenceSha256 || manifest.evidenceSha256 === evidenceSha256),
+    evidenceDigestValid,
     publisherSignature,
     entries: lines.length,
     failures
