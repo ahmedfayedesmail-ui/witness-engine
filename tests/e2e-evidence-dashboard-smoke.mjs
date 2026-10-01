@@ -34,10 +34,18 @@ const port=server.address().port;
 const browser=await chromium.launch({headless:true});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:900}});
-  await page.goto(`http://127.0.0.1:${port}/evidence`,{waitUntil:'domcontentloaded',timeout:15000});
+  const browserErrors=[];
+  page.on('pageerror',e=>browserErrors.push('pageerror: '+String(e?.message||e)));
+  page.on('console',m=>{if(m.type()==='error') browserErrors.push('console: '+m.text());});
+  const base=`http://127.0.0.1:${port}`;
+  const apiResponse=await page.request.get(base+'/api/evidence/runs');
+  if(!apiResponse.ok()) throw new Error('Evidence Dashboard run API returned HTTP '+apiResponse.status());
+  const apiRuns=await apiResponse.json();
+  if(apiRuns.length!==1) throw new Error('Evidence Dashboard run API expected one run, got '+apiRuns.length);
+  await page.goto(base+'/evidence',{waitUntil:'domcontentloaded',timeout:15000});
   await page.getByRole('heading',{name:'WITNESS — Evidence Dashboard'}).waitFor();
   const runButton=page.locator('button.run').first();
-  await runButton.waitFor({state:'visible',timeout:15000});
+  try { await runButton.waitFor({state:'visible',timeout:15000}); } catch (error) { throw new Error(String(error?.message||error)+'\nDashboard body:\n'+await page.locator('body').innerText()+'\nBrowser errors:\n'+browserErrors.join('\n')); }
   if(!(await runButton.innerText()).includes('run-browser-smoke')) throw new Error('Evidence Dashboard did not render the expected run.');
   await runButton.click();
   await page.getByText('Evidence chain:').waitFor({timeout:15000});
