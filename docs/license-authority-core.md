@@ -37,7 +37,7 @@ A persistence adapter must support:
 
 Lifecycle state, lease-generation updates and audit records are committed together. A failed transaction must not leave a partially applied authority state.
 
-The built-in memory store is only for deterministic tests/local development. A production adapter must provide durable transactional storage and concurrency control.
+The built-in memory store remains only for deterministic tests/local development. WITNESS also includes a PostgreSQL production adapter with durable transactions, per-license concurrency control, and a schema migration.
 
 ## Key-management boundary
 
@@ -51,7 +51,7 @@ getSigner({ purpose: "license-lease" })
 { kid, sign(bytes) }
 \`\`\`
 
-The provider owns the private-key boundary. The provider may be backed by KMS/HSM/remote signing infrastructure, but no such provider is included here.
+The provider owns the private-key boundary. WITNESS includes a hardened PEM deployment adapter; KMS/HSM/remote signing infrastructure can replace it without changing Core.
 
 The core rejects signer/provider objects that expose raw private-key material and accepts only a public \`kid\` plus a signing operation.
 
@@ -75,7 +75,7 @@ The core deliberately does not provide:
 - hosted HTTP service;
 - database driver;
 - customer portal;
-- KMS/HSM integration;
+- KMS/HSM integration as a bundled deployment service;
 - scanner-side remote authorization.
 
 The scanner remains local and deterministic.

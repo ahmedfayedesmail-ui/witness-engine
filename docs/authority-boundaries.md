@@ -35,10 +35,10 @@ The included memory store is only a deterministic test/local-development impleme
 
 ### Idempotency and concurrency
 
-A future persistent adapter must preserve these invariants:
+The PostgreSQL production adapter included with WITNESS preserves these invariants, and any future adapter must preserve them too:
 
 - \`licenseId\` is unique.
-- \`leaseGeneration\` cannot move backwards.
+- \`leaseGeneration\` cannot move backwards at the storage write boundary.
 - concurrent lease issuance cannot allocate the same generation.
 - an accepted state transition and its audit event are committed together.
 - failed transactions do not leave a partially applied lifecycle state.
@@ -77,7 +77,7 @@ The key provider may internally use:
 - an operating-system keystore;
 - another hardened key boundary.
 
-The implementation choice is deliberately outside WITNESS Core.
+The implementation choice is deliberately outside WITNESS Core. WITNESS now includes a replaceable PEM deployment adapter; KMS/HSM/remote-signing implementations remain external alternatives.
 
 ### Key rotation
 
@@ -128,6 +128,6 @@ This contract does not implement:
 - provider credentials;
 - KMS/HSM integration;
 - hosted Authority HTTP service;
-- production database migrations.
+- production database migrations are included as the PostgreSQL adapter schema; Stripe/Paymob, KMS/HSM and hosted Authority remain outside this boundary.
 
 Those should be separate adapters after this boundary is accepted.
