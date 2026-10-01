@@ -48,7 +48,7 @@ Verification fails closed when:
 - canonical event hash does not match;
 - provider signature verification returns anything other than true.
 
-The provider adapter owns the provider-specific cryptographic details.
+The provider adapter owns the provider-specific cryptographic details and injects the trusted provider registry. The contract itself does not enumerate Stripe, Paymob, or any other provider.
 
 ## Idempotency
 
