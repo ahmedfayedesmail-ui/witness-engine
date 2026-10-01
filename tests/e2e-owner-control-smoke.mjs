@@ -88,7 +88,7 @@ async function main() {
     port:0,
     workspace,
     licenseFile,
-    licensePublicKeyFile,
+    licensePublicKeyFile: publicKeyFile,
     licenseRepoUrl:'https://github.com/example/witness-engine',
     ownerControl:{
       authority,
