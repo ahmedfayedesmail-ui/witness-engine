@@ -4,24 +4,70 @@ import crypto from 'node:crypto';
 
 import {
   LicenseAuthority,
-  createEd25519Signer,
   createMemoryAuthorityStore
 } from '../services/license-authority/core.js';
+import {
+  createLicenseLeaseSigningBytes,
+  LicenseAuthorityError
+} from '../src/license-authority.js';
 import { PLAN_FEATURES } from '../src/entitlements.js';
-import { LicenseAuthorityError } from '../src/license-authority.js';
-import { validateLicenseLeaseEnvelope } from '../src/license-authority.js';
+import {
+  AUTHORITY_KEY_MANAGEMENT_CONTRACT,
+  AUTHORITY_PERSISTENCE_CONTRACT,
+  assertKeyManagementBoundary,
+  assertPersistenceBoundary
+} from '../services/license-authority/boundaries.js';
 
 function clockAt(value) {
   return () => new Date(value);
 }
 
-test('authority create -> activate -> issue lease follows guard, transition, side-effect, audit flow', async () => {
+function createTestKeyProvider({ privateKey, kid = 'authority-key-2026-01' } = {}) {
+  const key = privateKey || crypto.generateKeyPairSync('ed25519').privateKey;
+  return Object.freeze({
+    async getSigner({ purpose } = {}) {
+      assert.equal(purpose, 'license-lease');
+      return Object.freeze({
+        kid,
+        async sign(data) {
+          return crypto.sign(null, data, key).toString('base64url');
+        }
+      });
+    }
+  });
+}
+
+test('authority persistence and key-management boundaries are explicit', async () => {
+  const store = createMemoryAuthorityStore();
+  assert.equal(AUTHORITY_PERSISTENCE_CONTRACT, 'witness-license-authority-persistence.v1');
+  assert.equal(AUTHORITY_KEY_MANAGEMENT_CONTRACT, 'witness-license-authority-key-management.v1');
+  assert.equal(assertPersistenceBoundary(store), store);
+
+  const keyProvider = createTestKeyProvider();
+  assert.equal(assertKeyManagementBoundary(keyProvider), keyProvider);
+});
+
+test('memory persistence transaction rolls back record and audit atomically', async () => {
+  const store = createMemoryAuthorityStore();
+  await assert.rejects(
+    store.transaction(async (tx) => {
+      await tx.putLicense({ licenseId: 'lic_txn', state: 'pending' });
+      await tx.appendAudit({ licenseId: 'lic_txn', event: 'created' });
+      throw new Error('forced transaction failure');
+    }),
+    /forced transaction failure/
+  );
+
+  assert.equal(await store.getLicense('lic_txn'), null);
+  assert.deepEqual(await store.listAudit(), []);
+});
+
+test('authority create -> activate -> issue lease follows atomic persistence and audit flow', async () => {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
   const store = createMemoryAuthorityStore();
-  const signer = createEd25519Signer({ kid: 'authority-key-2026-01', privateKey });
   const authority = new LicenseAuthority({
     store,
-    signer,
+    keyProvider: createTestKeyProvider({ privateKey }),
     clock: clockAt('2026-10-01T00:00:00.000Z'),
     leaseTtlSeconds: 3600
   });
@@ -43,24 +89,25 @@ test('authority create -> activate -> issue lease follows guard, transition, sid
   assert.equal(active.state, 'active');
 
   const lease = await authority.issueLease('lic_001');
-  const checked = validateLicenseLeaseEnvelope(lease);
-  assert.equal(checked.payload.licenseId, 'lic_001');
-  assert.equal(checked.payload.generation, 1);
-  assert.equal(checked.payload.status, 'active');
+  assert.equal(lease.payload.licenseId, 'lic_001');
+  assert.equal(lease.payload.generation, 1);
+  assert.equal(lease.payload.status, 'active');
 
   const signatureValid = crypto.verify(
     null,
-    (await import('../src/license-authority.js')).createLicenseLeaseSigningBytes(lease),
+    createLicenseLeaseSigningBytes(lease),
     publicKey,
     Buffer.from(lease.signature, 'base64url')
   );
   assert.equal(signatureValid, true);
+
+  const audits = await store.listAudit();
+  assert.deepEqual(audits.map((entry) => entry.event), ['created', 'activate', 'lease.issued']);
 });
 
 test('authority refuses lease issuance from non-active states', async () => {
-  const { privateKey } = crypto.generateKeyPairSync('ed25519');
   const authority = new LicenseAuthority({
-    signer: createEd25519Signer({ kid: 'authority-key-2026-01', privateKey }),
+    keyProvider: createTestKeyProvider(),
     clock: clockAt('2026-10-01T00:00:00.000Z')
   });
   await authority.createLicense({
@@ -77,9 +124,8 @@ test('authority refuses lease issuance from non-active states', async () => {
 });
 
 test('authority enforces exact deterministic plan features and terminal lifecycle', async () => {
-  const { privateKey } = crypto.generateKeyPairSync('ed25519');
   const authority = new LicenseAuthority({
-    signer: createEd25519Signer({ kid: 'authority-key-2026-01', privateKey }),
+    keyProvider: createTestKeyProvider(),
     clock: clockAt('2026-10-01T00:00:00.000Z')
   });
 
@@ -110,10 +156,9 @@ test('authority enforces exact deterministic plan features and terminal lifecycl
 });
 
 test('authority increments lease generation across renewals without persisting signing keys', async () => {
-  const { privateKey } = crypto.generateKeyPairSync('ed25519');
   let current = new Date('2026-10-01T00:00:00.000Z');
   const authority = new LicenseAuthority({
-    signer: createEd25519Signer({ kid: 'authority-key-2026-01', privateKey }),
+    keyProvider: createTestKeyProvider(),
     clock: () => new Date(current),
     leaseTtlSeconds: 600
   });
@@ -136,4 +181,35 @@ test('authority increments lease generation across renewals without persisting s
   const stored = await authority.getLicense('lic_005');
   assert.equal(stored.leaseGeneration, 2);
   assert.equal('privateKey' in stored, false);
+});
+
+test('key boundary rejects providers or signers exposing raw private material', async () => {
+  assert.throws(
+    () => assertKeyManagementBoundary({ privateKey: 'secret', getSigner() {} }),
+    (error) => error.code === 'AUTHORITY_KEY_MATERIAL_EXPOSED'
+  );
+
+  const provider = {
+    async getSigner() {
+      return { kid: 'authority-key-2026-01', privateKey: 'secret', sign() {} };
+    }
+  };
+
+  const authority = new LicenseAuthority({
+    keyProvider: provider,
+    clock: clockAt('2026-10-01T00:00:00.000Z')
+  });
+
+  await authority.createLicense({
+    licenseId: 'lic_006',
+    customerId: 'customer_006',
+    plan: 'pro',
+    repoUrl: 'https://github.com/example/acme-app'
+  });
+  await authority.applyEvent('lic_006', 'activate');
+
+  await assert.rejects(
+    authority.issueLease('lic_006'),
+    (error) => error.code === 'AUTHORITY_KEY_MATERIAL_EXPOSED'
+  );
 });
