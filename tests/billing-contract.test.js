@@ -50,20 +50,23 @@ test('billing event verification fails closed on tampering, missing signature an
 
   const verified = assertVerifiedBillingEvent(envelope, {
     verifySignature: ({signingBytes, signature: supplied}) =>
-      crypto.verify(null, signingBytes, publicKey, Buffer.from(supplied, 'base64url'))
+      crypto.verify(null, signingBytes, publicKey, Buffer.from(supplied, 'base64url')),
+    trustedProviders: ['stripe']
   });
   assert.equal(verified.verified, true);
 
   assert.throws(
     () => assertVerifiedBillingEvent({...envelope, signature: envelope.signature.slice(0, -1) + 'A'}, {
-      verifySignature: () => false
+      verifySignature: () => false,
+      trustedProviders: ['stripe']
     }),
     (error) => error.code === 'BILLING_SIGNATURE_INVALID'
   );
 
   assert.throws(
     () => assertVerifiedBillingEvent({...envelope, signature: null}, {
-      verifySignature: () => true
+      verifySignature: () => true,
+      trustedProviders: ['stripe']
     }),
     (error) => error.code === 'BILLING_SIGNATURE_MISSING'
   );
@@ -110,7 +113,8 @@ test('billing adapter verifies before Authority mutation and propagates idempote
   const adapter = createBillingAdapter({
     idempotencyStore: store,
     authority,
-    verifyProviderSignature: () => true
+    verifyProviderSignature: () => true,
+    trustedProviders: ['stripe']
   });
 
   const {privateKey} = crypto.generateKeyPairSync('ed25519');
