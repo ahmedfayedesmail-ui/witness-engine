@@ -1,4 +1,4 @@
-# WITNESS Engine — v0.9.0
+# WITNESS Engine — v0.9.1
 
 > **Application Truth Engine** — give it an application URL and, optionally, the source repository. WITNESS builds a behavioral map, explores safe user paths, compares visible behavior with machine behavior, and preserves evidence that can be replayed and verified.
 
@@ -77,6 +77,10 @@ Every scan now emits `coverage.json` with repository-route coverage and per-pers
 **Change Scan** — start from the repository diff and use it to guide investigation.
 
 ## CLI
+
+### Launch quick start
+
+The supported 0.9.1 CLI contract is captured in **[docs/quick-start-guide.md](docs/quick-start-guide.md)**, including remote authorization, local/private development with `--local`, license lifecycle behavior, Enterprise Shield feature messaging, and operator support.
 
 ### Published-package path
 
