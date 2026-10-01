@@ -33,9 +33,9 @@ WITNESS_AUTHORITY_KEY_ID=<production Authority key id>
 
 The production WITNESS runtime keeps the provider credentials server-side and passes only the required webhook/HMAC material into the existing provider adapters.
 
-Stripe's current documentation states that secret/restricted API keys must remain out of source/client-side applications and recommends a server secrets vault or environment variables. It also documents `sk_live_` live secret keys, `rk_live_` restricted keys, and `whsec_` webhook signing secrets. urlStripe authenticationhttps://docs.stripe.com/api/authentication urlStripe webhookshttps://docs.stripe.com/webhooks
+[Stripe's current documentation](https://docs.stripe.com/api/authentication) states that secret/restricted API keys must remain out of source/client-side applications and recommends a server secrets vault or environment variables. It also documents `sk_live_` live secret keys, `rk_live_` restricted keys, and `whsec_` webhook signing secrets.
 
-Paymob's current documentation says Live/Test API credentials are mode-specific for Secret/Public Keys, and Payment Integration IDs differ between Live and Test mode. Its Intention API requires the secret key and an Integration ID that matches the same mode. urlPaymob integration credentialshttps://developers.paymob.com/paymob-docs/need-help/setup-guides/getting-integration-credentials urlPaymob Create Intentionhttps://developers.paymob.com/paymob-docs/intention-apis/create-intention
+[Paymob's current documentation](https://developers.paymob.com/paymob-docs/need-help/setup-guides/getting-integration-credentials) says Live/Test API credentials are mode-specific for Secret/Public Keys, and Payment Integration IDs differ between Live and Test mode. [Its Intention API](https://developers.paymob.com/paymob-docs/intention-apis/create-intention) requires the secret key and an Integration ID that matches the same mode.
 
 ## Preflight
 
@@ -53,7 +53,7 @@ A successful preflight is **not** proof that a provider webhook has been registe
 
 The existing Stripe adapter already verifies the raw request body against the `Stripe-Signature` header before parsing the JSON payload, and maps only the supported billing events into the neutral billing/Authority contract.
 
-Stripe's current webhook guidance requires HTTPS webhook endpoints to be publicly accessible and says webhook signatures must be verified from the unmodified raw request body using the endpoint's `whsec_` signing secret. urlStripe webhook verificationhttps://docs.stripe.com/webhooks
+[Stripe's current webhook guidance](https://docs.stripe.com/webhooks) requires HTTPS webhook endpoints to be publicly accessible and says webhook signatures must be verified from the unmodified raw request body using the endpoint's `whsec_` signing secret.
 
 The production rollout therefore requires:
 
@@ -63,7 +63,7 @@ The production rollout therefore requires:
 
 The existing Paymob adapter verifies the callback HMAC before trusting transaction data, enforces EGP and the Authority commercial contract, rejects pending callbacks, and routes final successful callbacks through the existing idempotent lease orchestration path.
 
-Paymob's current documentation says callbacks should be authenticated with HMAC and that the callback is the source of truth for payment status. urlPaymob APIshttps://developers.paymob.com/paymob-docs/integration-paths/apis
+[Paymob's current documentation](https://developers.paymob.com/paymob-docs/integration-paths/apis) says callbacks should be authenticated with HMAC and that the callback is the source of truth for payment status.
 
 The production rollout therefore requires:
 
