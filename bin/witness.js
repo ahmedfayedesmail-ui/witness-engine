@@ -2,6 +2,7 @@
 import { scanApplication } from '../src/scanner.js';
 import { buildReport } from '../src/report.js';
 import { verifyEvidenceBundle } from '../src/evidence.js';
+import { loadEvidencePublisherPublicKeys } from '../src/evidence-signing.js';
 import { listPersonas } from '../src/personas.js';
 import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, writeAuthorization, readAuthorization, createLocalAuthorization } from '../src/authorization.js';
 import { startDashboard } from '../src/dashboard.js';
@@ -29,7 +30,7 @@ Usage:
   witness target probe --url <url> [--allow-private-origin]
   witness auth --url <url> --persona <name> --grant <grant.json> --output <storage.json>
   witness scan --url <url> --grant <grant.json> [options]
-  witness verify --bundle <dir>
+  witness verify --bundle <dir> [--evidence-public-key <pem|json>] [--require-evidence-signature]
   witness license verify --license <file> [--repo <path> | --repo-url <url>] [--public-key <pem|json>]
   witness contracts init --repo <path> --output <contracts.json>
   witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>]
@@ -167,7 +168,11 @@ async function main(){
     help(); return 2;
   }
   if(command==='verify'){
-    const bundle=arg('--bundle'); if(!bundle)throw new Error('Missing --bundle'); const result=await verifyEvidenceBundle(bundle); console.log(JSON.stringify(result,null,2)); return result.valid?0:11;
+    const bundle=arg('--bundle'); if(!bundle)throw new Error('Missing --bundle');
+    const publicKeyFile=arg('--evidence-public-key',null);
+    const publicKeys=publicKeyFile ? await loadEvidencePublisherPublicKeys({filePath:publicKeyFile}) : null;
+    const result=await verifyEvidenceBundle(bundle,{publicKeys,requireSignature:process.argv.includes('--require-evidence-signature')});
+    console.log(JSON.stringify(result,null,2)); return result.valid?0:11;
   }
   if(command==='contracts'){
     const action=process.argv[3];
