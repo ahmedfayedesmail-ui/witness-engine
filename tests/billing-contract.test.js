@@ -120,6 +120,7 @@ test('billing adapter verifies before Authority mutation and propagates idempote
 
   const result = await adapter.accept(envelope);
   assert.equal(result.status, 'processed');
+  assert.equal((await store.get('idem_001')).status, 'processed');
   assert.equal(authorityCalls.length, 1);
   assert.equal(authorityCalls[0].authorityEvent, 'payment-succeeded');
   assert.equal(authorityCalls[0].options.metadata.billingEventId, 'evt_001');
