@@ -91,6 +91,12 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
   assertStripeLiveSecrets(stripeSecretKey, stripeWebhookSecret);
 
   const paymobSecretKey = required(env, 'WITNESS_PAYMOB_SECRET_KEY');
+  if (!paymobSecretKey.toLowerCase().startsWith('sklive')) {
+    fail('LIVE_PAYMOB_KEY_INVALID', 'Paymob live activation requires a Live-mode secret key.', {
+      variable: 'WITNESS_PAYMOB_SECRET_KEY',
+      expectedPrefix: 'sklive'
+    });
+  }
   const paymobHmacSecret = required(env, 'WITNESS_PAYMOB_HMAC_SECRET');
   const paymobIntegrationId = assertIntegerText(required(env, 'WITNESS_PAYMOB_INTEGRATION_ID'), 'WITNESS_PAYMOB_INTEGRATION_ID');
   const paymobBaseUrl = assertHttpsOrigin(
