@@ -14,6 +14,7 @@ The dashboard surfaces:
 - Application Sentinel, change-impact and coverage outputs;
 - the tamper-evident evidence timeline from `evidence.jsonl`;
 - independent evidence-chain verification from `manifest.json`;
+- publisher authenticity verification for signed manifests when `WITNESS_EVIDENCE_PUBLIC_KEY_FILE`, `WITNESS_EVIDENCE_PUBLIC_KEY`, or `WITNESS_EVIDENCE_PUBLIC_KEYS` is configured;
 - existing run artifacts such as `result.json`, `manifest.json`, `report.html`, screenshots and replay files.
 
 ## Safety boundary
