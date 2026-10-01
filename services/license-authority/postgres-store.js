@@ -31,6 +31,40 @@ const APPEND_AUDIT_SQL = [
   'RETURNING entry'
 ].join('\n');
 
+const LEASE_OPERATION_TABLE = 'witness_license_lease_orchestration';
+const GET_LEASE_OPERATION_SQL = [
+  'SELECT operation_key AS "operationKey",',
+  '       license_id AS "licenseId",',
+  '       event,',
+  '       status,',
+  '       authority_state AS "authorityState",',
+  '       lease,',
+  '       metadata,',
+  '       created_at AS "createdAt",',
+  '       updated_at AS "updatedAt"',
+  'FROM ' + LEASE_OPERATION_TABLE,
+  'WHERE operation_key = $1'
+].join('\n');
+
+const PUT_LEASE_OPERATION_SQL = [
+  'INSERT INTO ' + LEASE_OPERATION_TABLE,
+  '  (operation_key, license_id, event, status, authority_state, lease, metadata, created_at, updated_at)',
+  'VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::timestamptz, $9::timestamptz)',
+  'ON CONFLICT (operation_key) DO UPDATE',
+  'SET license_id = EXCLUDED.license_id,',
+  '    event = EXCLUDED.event,',
+  '    status = EXCLUDED.status,',
+  '    authority_state = EXCLUDED.authority_state,',
+  '    lease = EXCLUDED.lease,',
+  '    metadata = EXCLUDED.metadata,',
+  '    updated_at = EXCLUDED.updated_at',
+  'RETURNING operation_key AS "operationKey", license_id AS "licenseId", event, status,',
+  '          authority_state AS "authorityState", lease, metadata,',
+  '          created_at AS "createdAt", updated_at AS "updatedAt"'
+].join('\n');
+
+const LOCK_OPERATION_SQL = 'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))';
+
 function isObject(value, name) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new LicenseAuthorityError('AUTHORITY_ADAPTER_INPUT_INVALID', name + ' must be an object.');
@@ -158,6 +192,31 @@ function createTransactionApi(client) {
         JSON.stringify(entry)
       ]);
       return clone(result.rows[0]?.entry || entry);
+    },
+
+    async lockLeaseOperation(operationKey) {
+      await client.query(LOCK_OPERATION_SQL, [operationKey]);
+    },
+
+    async getLeaseOperation(operationKey) {
+      await client.query(GET_LEASE_OPERATION_SQL + ' FOR UPDATE', [operationKey]);
+      const result = await client.query(GET_LEASE_OPERATION_SQL + ' FOR UPDATE', [operationKey]);
+      return result.rows[0] ? clone(result.rows[0]) : null;
+    },
+
+    async putLeaseOperation(record) {
+      const result = await client.query(PUT_LEASE_OPERATION_SQL, [
+        record.operationKey,
+        record.licenseId,
+        record.event,
+        record.status,
+        record.authorityState,
+        JSON.stringify(record.lease),
+        JSON.stringify(record.metadata || {}),
+        record.createdAt,
+        record.updatedAt
+      ]);
+      return clone(result.rows[0]);
     }
   });
 }
@@ -205,6 +264,26 @@ export function createPostgresAuthorityStore({ pool } = {}) {
         JSON.stringify(entry)
       ]);
       return clone(result.rows[0]?.entry || entry);
+    },
+
+    async getLeaseOperation(operationKey) {
+      const result = await pool.query(GET_LEASE_OPERATION_SQL, [operationKey]);
+      return result.rows[0] ? clone(result.rows[0]) : null;
+    },
+
+    async putLeaseOperation(record) {
+      const result = await pool.query(PUT_LEASE_OPERATION_SQL, [
+        record.operationKey,
+        record.licenseId,
+        record.event,
+        record.status,
+        record.authorityState,
+        JSON.stringify(record.lease),
+        JSON.stringify(record.metadata || {}),
+        record.createdAt,
+        record.updatedAt
+      ]);
+      return clone(result.rows[0]);
     },
 
     async transaction(work) {
