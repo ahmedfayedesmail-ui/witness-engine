@@ -187,7 +187,7 @@ jobs:
               maxActionsPerPage:2,
               authorization:grant,
               licenseFile,
-              licensePublicKeyFile,
+              publicKeyFile,
               allowPrivate:true
             });
           } finally {
@@ -204,7 +204,7 @@ jobs:
             port:4317,
             workspace:dashboardWorkspace,
             licenseFile,
-            licensePublicKeyFile,
+            publicKeyFile,
             licenseRepoPath:targetRepo,
             licenseRepoUrl:'https://github.com/ahmedfayedesmail-ui/velora-marketplace'
           });
