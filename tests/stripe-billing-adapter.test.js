@@ -12,7 +12,7 @@ import { createMemoryBillingIdempotencyStore } from '../services/billing/idempot
 const SECRET = 'whsec_test_witness_stripe_secret';
 const NOW = new Date('2026-10-01T07:00:00.000Z');
 
-function invoiceEvent(overrides = {}) {
+function invoiceEvent({billingReason = 'subscription_create', ...overrides} = {}) {
   return {
     id: 'evt_stripe_001',
     type: 'invoice.paid',
@@ -26,6 +26,7 @@ function invoiceEvent(overrides = {}) {
         amount_paid: 29900,
         amount_due: 29900,
         currency: 'usd',
+        billing_reason: billingReason,
         metadata: {
           witness_license_id: 'lic_001',
           witness_repository: 'https://github.com/example/app',
@@ -218,7 +219,7 @@ test('Stripe adapter maps active invoice.paid to renewal and emits no second Aut
     clock: () => NOW
   });
 
-  const rawBody = JSON.stringify(invoiceEvent());
+  const rawBody = JSON.stringify(invoiceEvent({billingReason: 'subscription_cycle'}));
   const signature = createStripeTestSignature(rawBody, SECRET, Math.floor(NOW.getTime() / 1000));
 
   const first = await adapter.handleWebhook({rawBody, signatureHeader: signature});
