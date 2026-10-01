@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { LICENSE_SCHEMA, WitnessLicenseError } from '../../src/license.js';
+import { WitnessLicenseError } from '../../src/license.js';
 import { verifyOwnerAuthorization, OWNER_AUTH_AUDIENCE } from '../../src/owner-authorization.js';
 import { COMMERCIAL_PLANS, MANUAL_OVERRIDE_BILLING_STATUS, PERPETUAL_LICENSE_EXPIRES_AT } from '../../src/commercial-config.js';
 
@@ -10,6 +10,13 @@ function assertString(value, name, max = 256) {
 }
 
 function parseExpiry(expiresAt) {
+  const relative = /^\\+(\\d+)([mhd])$/.exec(String(expiresAt || ''));
+  if (relative) {
+    const count = Number(relative[1]);
+    const unit = relative[2];
+    const milliseconds = unit === 'm' ? count * 60_000 : unit === 'h' ? count * 3_600_000 : count * 86_400_000;
+    return new Date(Date.now() + milliseconds).toISOString();
+  }
   const ms = Date.parse(expiresAt);
   if (!Number.isFinite(ms)) {
     throw new WitnessLicenseError('MANUAL_OVERRIDE_EXPIRY_INVALID', 'Manual override expiresAt must be a valid ISO-8601 timestamp.');
