@@ -9,6 +9,9 @@ on:
       velora_commit:
         required: true
         type: string
+      witness_commit:
+        required: true
+        type: string
     secrets:
       E2E_EMAIL:
         required: true
@@ -16,15 +19,6 @@ on:
         required: true
       SUPABASE_PUBLISHABLE_KEY:
         required: true
-  workflow_dispatch:
-    inputs:
-      velora_ref:
-        required: true
-        type: string
-      velora_commit:
-        required: true
-        type: string
-
 permissions:
   contents: read
 
@@ -37,7 +31,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: ahmedfayedesmail-ui/witness-engine
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.witness_commit }}
           path: witness
 
       - name: Checkout Velora target commit
@@ -83,7 +77,7 @@ jobs:
           WORKSPACE_ROOT: ${{ github.workspace }}/witness
           VELORA_DIR: ${{ github.workspace }}/witness/velora
           TRIAL_DIR: ${{ github.workspace }}/witness/trial
-          WITNESS_SOURCE_COMMIT: ${{ github.sha }}
+          WITNESS_SOURCE_COMMIT: ${{ inputs.witness_commit }}
           VELORA_REF: ${{ inputs.velora_ref }}
           VELORA_COMMIT: ${{ inputs.velora_commit }}
         run: |
