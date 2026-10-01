@@ -29,7 +29,7 @@ export function createBillingAdapter({
         ...verified.event,
         eventHash: verified.eventHash
       };
-      const recorded = await recordBillingEvent(idempotencyStore, eventWithHash);
+      const recorded = await recordBillingEvent(idempotencyStore, eventWithHash, {status: 'processing'});
       if (recorded.action === 'duplicate') {
         return Object.freeze({
           status: 'duplicate',
@@ -47,6 +47,12 @@ export function createBillingAdapter({
             billingEventHash: verified.eventHash,
             idempotencyKey: verified.event.idempotencyKey
           }
+        });
+        await idempotencyStore.put({
+          ...(recorded.record || {}),
+          status: 'processed',
+          result: {authorityState: updated.state, authorityEvent: mapping.authorityEvent, licenseId: mapping.licenseId},
+          updatedAt: new Date().toISOString()
         });
         return Object.freeze({
           status: 'processed',
