@@ -2,7 +2,6 @@
 import { scanApplication } from '../src/scanner.js';
 import { buildReport } from '../src/report.js';
 import { verifyEvidenceBundle } from '../src/evidence.js';
-import { loadEvidencePublisherPublicKeys } from '../src/evidence-signing.js';
 import { listPersonas } from '../src/personas.js';
 import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, writeAuthorization, readAuthorization, createLocalAuthorization } from '../src/authorization.js';
 import { startDashboard } from '../src/dashboard.js';
@@ -15,19 +14,19 @@ import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessT
 import { analyzePersonaCollisions } from '../src/persona-collision.js';
 import { authorizeFeatures } from '../src/entitlements.js';
 import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
-import { createLicenseSupportAuditTuple } from '../src/license-support.js';
+import { createLicenseSupportAuditTuple, WITNESS_SUPPORT_EMAIL } from '../src/license-support.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import fs from 'node:fs/promises';
 
 function help(){console.log(`
-WITNESS Engine v0.8 — Application Truth & Business Evidence Control Plane
+WITNESS Engine v0.9.1 — Application Truth & Business Evidence Control Plane
 
 Usage:
   witness target challenge --url <url> [--method https-file|dns-txt] [--output <json>]
   witness target verify --url <url> (--challenge <challenge.json> | --token <token>) [--method https-file|dns-txt] [--output <grant.json>]
   witness target authorize-local --url <url> --repo <path> [--output <grant.json>]
-  witness target probe --url <url> [--allow-private-origin]
+  witness target probe --url <url> [--local|--allow-private-origin]
   witness auth --url <url> --persona <name> --grant <grant.json> --output <storage.json>
   witness scan --url <url> --grant <grant.json> [options]
   witness verify --bundle <dir> [--evidence-public-key <pem|json>] [--require-evidence-signature]
@@ -61,6 +60,7 @@ Scan options:
   --contracts <file>            JSON behavioral contract file
   --truth <file>                JSON read-only Browser → API/State truth contract file
   --sarif <file>               Copy SARIF findings to a chosen path
+  --local                      Explicitly allow local/private dev targets; alias for --allow-private-origin; still requires a local grant
   --allow-private-origin       Explicitly allow local/private dev targets; still requires a local grant
 
 Security:
@@ -100,14 +100,14 @@ async function main(){
     }
     if(action==='verify'){
       const url=arg('--url'); const token=arg('--token',null); const challengeFile=arg('--challenge',null); if(!url||(!token&&!challengeFile))throw new Error('Missing --url and either --token or --challenge');
-      const method=arg('--method','https-file'); const challenge=challengeFile?JSON.parse(await fs.readFile(challengeFile,'utf8')):null; const verification=await verifyTargetOwnership(url,{method,token,challenge,allowPrivate:process.argv.includes('--allow-private-origin')});
+      const method=arg('--method','https-file'); const challenge=challengeFile?JSON.parse(await fs.readFile(challengeFile,'utf8')):null; const localMode=process.argv.includes('--local')||process.argv.includes('--allow-private-origin'); const verification=await verifyTargetOwnership(url,{method,token,challenge,allowPrivate:localMode});
       const grant=await issueRemoteAuthorization({url,verification,ttlHours:Number(arg('--ttl-hours','24'))});
       const output=arg('--output',null); if(output)await writeAuthorization(output,grant);
       console.log(JSON.stringify(grant,null,2)); return 0;
     }
     if(action==='probe') {
       const url=arg('--url'); if(!url)throw new Error('Missing --url');
-      const result=await probeTarget(url,{allowPrivate:process.argv.includes('--allow-private-origin')});
+      const localMode=process.argv.includes('--local')||process.argv.includes('--allow-private-origin'); const result=await probeTarget(url,{allowPrivate:localMode});
       console.log(JSON.stringify(result,null,2)); return result.ok?0:10;
     }
     if(action==='authorize-local'){
@@ -135,7 +135,7 @@ async function main(){
     const url=arg('--url'); if(!url)throw new Error('Missing --url');
     const output=arg('--output','./witness-run'); const maxPages=Number(arg('--max-pages','30')); const maxActionsPerPage=Number(arg('--max-actions','6'));
     const focus=arg('--focus',null), repo=arg('--repo',null), mode=arg('--mode','full'), changeBase=arg('--base','HEAD~1'), baseline=arg('--baseline',null), memoryFile=arg('--memory',null);
-    const grantFile=arg('--grant',null); const allowPrivate=process.argv.includes('--allow-private-origin');
+    const grantFile=arg('--grant',null); const allowPrivate=process.argv.includes('--local')||process.argv.includes('--allow-private-origin');
     const licenseFile=arg('--license',null); const licensePublicKeyFile=arg('--license-public-key',null);
     const profileFile=arg('--profiles',null); const personaArg=arg('--personas','auto'); const personas=personaArg.split(',').map(v=>v.trim()).filter(Boolean);
     const headed=process.argv.includes('--headed'); const allowSafeActions=process.argv.includes('--explore');
@@ -168,11 +168,7 @@ async function main(){
     help(); return 2;
   }
   if(command==='verify'){
-    const bundle=arg('--bundle'); if(!bundle)throw new Error('Missing --bundle');
-    const publicKeyFile=arg('--evidence-public-key',null);
-    const publicKeys=publicKeyFile ? await loadEvidencePublisherPublicKeys({filePath:publicKeyFile}) : null;
-    const result=await verifyEvidenceBundle(bundle,{publicKeys,requireSignature:process.argv.includes('--require-evidence-signature')});
-    console.log(JSON.stringify(result,null,2)); return result.valid?0:11;
+    const bundle=arg('--bundle'); if(!bundle)throw new Error('Missing --bundle'); const publicKeyFile=arg('--evidence-public-key',null); const requireSignature=process.argv.includes('--require-evidence-signature'); const publicKeys=publicKeyFile?await (async()=>{const raw=(await fs.readFile(publicKeyFile,'utf8')).trim(); if(raw.startsWith('{')) return JSON.parse(raw); return raw;})():undefined; const result=await verifyEvidenceBundle(bundle,{publicKeys,requireSignature}); console.log(JSON.stringify(result,null,2)); return result.valid?0:11;
   }
   if(command==='contracts'){
     const action=process.argv[3];
@@ -229,7 +225,18 @@ async function main(){
 }
 main().then(code=>process.exit(code)).catch(error=>{
   if (error instanceof WitnessLicenseError) {
-    console.error(`WITNESS ERROR: ${error.message}`);
+    if (error.code === 'LICENSE_FEATURE_NOT_ENTITLED') {
+      const missing = new Set(Array.isArray(error.details?.missingFeatures) ? error.details.missingFeatures : []);
+      const subject = missing.has('evidence-dashboard') && missing.has('multi-persona-collision')
+        ? 'The Evidence Dashboard/Collision detection'
+        : missing.has('evidence-dashboard')
+          ? 'The Evidence Dashboard'
+          : 'Collision detection';
+      console.error(`[WITNESS NOTICE]: ${subject} is exclusive to the Enterprise Shield plan. Upgrade your shield at witness-engine.com to unlock full visibility.`);
+    } else {
+      console.error(`[WITNESS ERROR]: License validation failure (Code ${LICENSE_EXIT_CODE}). For urgent manual override or technical support, contact the owner at ${WITNESS_SUPPORT_EMAIL}.`);
+      console.error(`WITNESS LICENSE DETAIL [${error.code}]: ${error.message}`);
+    }
     console.error(`WITNESS LICENSE AUDIT ${JSON.stringify(createLicenseSupportAuditTuple(error))}`);
     process.exit(LICENSE_EXIT_CODE);
   }

@@ -26,6 +26,7 @@ import { loadBusinessTruthContractsObject, runBusinessTruthChecks } from './busi
 import { ensurePlaywrightChromium } from './browser-setup.js';
 import { analyzePersonaCollisions } from './persona-collision.js';
 import { authorizeFeatures, requiredFeaturesForScan } from './entitlements.js';
+import { printLicenseExpiryWarning } from './license-support.js';
 
 function absUrl(base, href){try{return new URL(href,base).href.split('#')[0];}catch{return null;}}
 function sameOrigin(a,b){try{return new URL(a).origin===new URL(b).origin;}catch{return false;}}
@@ -93,6 +94,7 @@ export async function scanApplication({
     repoPath: repo || process.cwd(),
     repoUrl: licenseRepoUrl
   });
+  printLicenseExpiryWarning(license.expiresAt);
   const targetAuthorization=await assertScanTarget({url,authorization,repo,mode,allowPrivate,discoveryOnly:false});
   let webDiscovery={schema:'witness-web-discovery.v1',origin:new URL(url).origin,robotsFound:false,sitemapsChecked:[],routes:[]};
   try{webDiscovery=await discoverWebRoutes(url,{maxRoutes:250,allowPrivate:Boolean(allowPrivate || authorization?.authorizationType==='local-repository')});}catch(e){webDiscovery={...webDiscovery,error:safeError(e)};}
