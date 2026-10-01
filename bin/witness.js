@@ -15,6 +15,8 @@ import { analyzePersonaCollisions } from '../src/persona-collision.js';
 import { authorizeFeatures } from '../src/entitlements.js';
 import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
 import { createLicenseSupportAuditTuple } from '../src/license-support.js';
+import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
+import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import fs from 'node:fs/promises';
 
 function help(){console.log(`
@@ -76,7 +78,16 @@ async function main(){
     return result.selectedRuntime==='unavailable'?12:0;
   }
   if(command==='serve'){
-    const host=arg('--host','127.0.0.1'); const port=Number(arg('--port','4317')); const s=await startDashboard({host,port}); console.log(`WITNESS Control Plane: ${s.url}`); await new Promise(()=>{});
+    const host=arg('--host','127.0.0.1'); const port=Number(arg('--port','4317'));
+    let ownerControl = null;
+    if (process.env.WITNESS_AUTHORITY_DATABASE_URL && process.env.WITNESS_AUTHORITY_KEY_FILE && process.env.WITNESS_AUTHORITY_KEY_ID) {
+      const runtime = await createConfiguredAuthority();
+      const ownerPublicKeys = await loadOwnerPublicKeys({kid: process.env.WITNESS_OWNER_AUTH_KEY_ID || 'owner-default'});
+      ownerControl = {authority: runtime.authority, ownerPublicKeys};
+    }
+    const s=await startDashboard({host,port,ownerControl});
+    console.log(`WITNESS Control Plane: ${s.url}`);
+    await new Promise(()=>{});
   }
   if(command==='target'){
     const action=process.argv[3];
