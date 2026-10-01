@@ -1,4 +1,4 @@
-import { LicenseAuthorityError } from './src/license-authority.js';
+import { LicenseAuthorityError } from '../../src/license-authority.js';
 
 export const AUTHORITY_PERSISTENCE_CONTRACT = 'witness-license-authority-persistence.v1';
 export const AUTHORITY_KEY_MANAGEMENT_CONTRACT = 'witness-license-authority-key-management.v1';
