@@ -107,8 +107,13 @@ async function main() {
     await page.fill('#ownerExpires','+30d');
     await page.fill('#ownerGrant',JSON.stringify(ownerGrant));
 
-    const downloadPromise=page.waitForEvent('download');
     await page.getByRole('button',{name:'Generate Free Lease'}).click();
+    await page.locator('#ownerStatus').waitFor({state:'visible'});
+    await assert.match(await page.locator('#ownerStatus').textContent(),/MANUAL_OVERRIDE/);
+    await assert.equal(await page.locator('#ownerDownloadLink').count(),1);
+    assert.equal(await page.locator('#ownerDownloadLink').getAttribute('download'),'license.json');
+    const downloadPromise=page.waitForEvent('download');
+    await page.locator('#ownerDownloadLink').click();
     const download=await downloadPromise;
     const downloaded=await download.path();
     assert.ok(downloaded);
