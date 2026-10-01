@@ -1,6 +1,6 @@
 # WITNESS License Authority Core
 
-This implementation is the provider-neutral authority core defined by the Gate 3 contract.
+This implementation is the provider-neutral Authority Core defined by the License Authority contract.
 
 ## Control flow
 
@@ -11,22 +11,58 @@ input / lifecycle guard
   ↓
 deterministic state transition
   ↓
-persist record through injected store
+atomic persistence transaction
+  ├─ authority record
+  └─ audit event
   ↓
-append audit event
+ACTIVE license only
   ↓
-issue signed lease only for ACTIVE state
+key-management provider
+  ↓
+short-lived signed lease
   ↓
 local WITNESS verification remains unchanged
 \`\`\`
 
-## Boundaries
+## Persistence boundary
+
+The core depends on the \`witness-license-authority-persistence.v1\` contract.
+
+A persistence adapter must support:
+
+- \`getLicense\`
+- \`putLicense\`
+- \`appendAudit\`
+- \`transaction\`
+
+Lifecycle state, lease-generation updates and audit records are committed together. A failed transaction must not leave a partially applied authority state.
+
+The built-in memory store is only for deterministic tests/local development. A production adapter must provide durable transactional storage and concurrency control.
+
+## Key-management boundary
+
+The core depends on \`witness-license-authority-key-management.v1\`.
+
+The core never receives a private signing key. It asks the provider for a purpose-scoped signer:
+
+\`\`\`text
+getSigner({ purpose: "license-lease" })
+        ↓
+{ kid, sign(bytes) }
+\`\`\`
+
+The provider owns the private-key boundary. The provider may be backed by KMS/HSM/remote signing infrastructure, but no such provider is included here.
+
+The core rejects signer/provider objects that expose raw private-key material and accepts only a public \`kid\` plus a signing operation.
+
+## Commercial and product boundaries
 
 The core provides:
 
 - license records;
 - lifecycle transitions;
-- auditable transition records;
+- atomic persistence orchestration;
+- audit events;
 - exact plan-feature enforcement through the existing entitlement map;
 - short-lived Ed25519 lease issuance;
 - monotonic lease generation.
@@ -35,18 +71,19 @@ The core deliberately does not provide:
 
 - Stripe or Paymob API calls;
 - webhook endpoints;
+- provider credentials;
 - hosted HTTP service;
 - database driver;
 - customer portal;
-- key persistence;
-- scanner-side network authorization.
+- KMS/HSM integration;
+- scanner-side remote authorization.
 
-The signer receives an injected Ed25519 private key. The authority record and lease payload never persist that private key. A production deployment should place the signer behind a hardened key store/KMS and provide a transactional persistent store.
-
-The current in-memory store exists for deterministic tests and local development. It is not a production persistence layer.
+The scanner remains local and deterministic.
 
 ## Lease verification
 
-The authority signs \`witness-license-lease.v1\` using the same canonical signing bytes as License Contract v1. The existing WITNESS verifier remains the authoritative local verifier for repository binding, validity, signature and entitlement checks.
+The Authority signs \`witness-license-lease.v1\` using the same canonical signing bytes as License Contract v1.
 
-A future verifier integration may accept the lease schema directly, but it must reuse the same cryptographic contract rather than create a second authorization engine.
+The existing WITNESS verifier remains the authoritative local verifier for repository binding, validity, signature and entitlement checks.
+
+A future production deployment may replace the memory persistence adapter and key provider without changing the Authority state machine or scanner contract.
