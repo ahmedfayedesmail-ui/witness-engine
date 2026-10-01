@@ -63,10 +63,7 @@ export async function createEvidenceStore(dir, meta, { publisherSigner = null, r
       delete manifest.publisherSignature;
 
       if (signer) {
-        manifest.publisherSignature = signEvidenceManifest(manifest, {
-          privateKey: signer.sign,
-          kid: signer.kid
-        });
+        manifest.publisherSignature = signEvidenceManifest(manifest, { signer });
       }
 
       await fs.writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
@@ -120,7 +117,7 @@ export async function verifyEvidenceBundle(dir, { publicKeys = null, requireSign
   return {
     valid: failures.length === 0,
     authenticated: publisherSignature.present && publisherSignature.valid && evidenceDigestPresent,
-    chainValid: failures.every((failure) => !/^(sequence |manifest entry count|manifest head hash)/.test(failure)),
+    chainValid: !failures.some((failure) => /^(sequence |manifest entry count|manifest head hash)/.test(failure)),
     evidenceDigestValid: evidenceDigestPresent && (!manifest.evidenceSha256 || manifest.evidenceSha256 === evidenceSha256),
     publisherSignature,
     entries: lines.length,
