@@ -55,8 +55,12 @@ export function createBillingAdapter({
         const updated = typeof applyAuthorityEvent === 'function'
           ? await applyAuthorityEvent(mapping.licenseId, mapping.authorityEvent, {metadata})
           : await authority.applyEvent(mapping.licenseId, mapping.authorityEvent, {metadata});
+        const authorityState = updated.state || updated.authorityState;
+        if (typeof authorityState !== 'string' || !authorityState) {
+          throw new Error('Billing Authority handler must return state or authorityState.');
+        }
         const billingResult = {
-          authorityState: updated.state,
+          authorityState,
           authorityEvent: mapping.authorityEvent,
           licenseId: mapping.licenseId,
           ...(updated.lease ? {lease: updated.lease} : {})
@@ -72,7 +76,7 @@ export function createBillingAdapter({
           eventHash: verified.eventHash,
           authorityEvent: mapping.authorityEvent,
           licenseId: mapping.licenseId,
-          authorityState: updated.state,
+          authorityState,
           ...(updated.lease ? {lease: updated.lease} : {})
         });
       } catch (error) {
