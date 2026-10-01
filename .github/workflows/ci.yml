@@ -32,6 +32,46 @@ jobs:
       - name: Runtime doctor
         run: node ./bin/witness.js doctor
 
+
+  authority-postgres-integration:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: witness_authority_test
+          POSTGRES_USER: witness
+          POSTGRES_PASSWORD: witness-test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U witness -d witness_authority_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Install PostgreSQL driver for adapter verification
+        run: npm install --ignore-scripts --no-save pg@8
+
+      - name: Run PostgreSQL authority adapter integration
+        env:
+          WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
+        run: node ./tests/postgres-authority-adapter.integration.mjs
+
   browser-smoke:
     runs-on: ubuntu-latest
     permissions:
