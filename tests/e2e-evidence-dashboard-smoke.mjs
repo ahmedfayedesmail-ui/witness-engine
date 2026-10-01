@@ -44,10 +44,10 @@ try{
   if(apiRuns.length!==1) throw new Error('Evidence Dashboard run API expected one run, got '+apiRuns.length);
   await page.goto(base+'/evidence',{waitUntil:'domcontentloaded',timeout:15000});
   await page.getByRole('heading',{name:'WITNESS — Evidence Dashboard'}).waitFor();
-  const runButton=page.locator('button.run').first();
+  const runButton=page.locator('a.run').first();
   try { await runButton.waitFor({state:'visible',timeout:15000}); } catch (error) { throw new Error(String(error?.message||error)+'\nDashboard body:\n'+await page.locator('body').innerText()+'\nBrowser errors:\n'+browserErrors.join('\n')); }
   if(!(await runButton.innerText()).includes('run-browser-smoke')) throw new Error('Evidence Dashboard did not render the expected run.');
-  await runButton.click();
+  await Promise.all([page.waitForURL(/\/evidence\?run=/,{timeout:15000}),runButton.click()]);
   await page.getByText('Evidence chain:').waitFor({timeout:15000});
   const body=await page.locator('body').innerText();
   if(!body.includes('VALID')) throw new Error('Evidence Dashboard did not show VALID chain status.');
