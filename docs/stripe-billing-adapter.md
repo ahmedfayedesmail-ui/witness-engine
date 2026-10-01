@@ -28,7 +28,7 @@ Enabled Stripe snapshot events:
 - `invoice.payment_failed`
 - `customer.subscription.deleted`
 
-The adapter intentionally does not enable every Stripe event. Stripe recommends configuring webhook destinations to receive only the event types the integration requires. citeturn815984view0
+The adapter intentionally does not enable every Stripe event. Stripe recommends configuring webhook destinations to receive only the event types the integration requires.
 
 ## Signature verification
 
@@ -40,11 +40,11 @@ timestamp + "." + raw HTTP request body
 
 The adapter performs HMAC-SHA256 verification against one or more configured endpoint secrets, uses constant-time comparison, and enforces a configurable timestamp tolerance.
 
-Stripe documents that webhook verification requires the raw request body and that manual verification must use the timestamp, raw payload, HMAC-SHA256, v1 signatures, and constant-time comparison. citeturn815984view0
+Stripe documents that webhook verification requires the raw request body and that manual verification must use the timestamp, raw payload, HMAC-SHA256, v1 signatures, and constant-time comparison.
 
 Secrets are injected at runtime. No endpoint secret, API key, webhook credential, or credential material is stored in source control.
 
-Multiple secrets are supported so endpoint-secret rotation can be handled without changing the adapter code. Stripe documents that multiple signatures can exist while an old endpoint secret remains active during rotation. citeturn815984view0
+Multiple secrets are supported so endpoint-secret rotation can be handled without changing the adapter code. Stripe documents that multiple signatures can exist while an old endpoint secret remains active during rotation.
 
 ## Event normalization
 
@@ -76,7 +76,7 @@ The adapter reads the current Authority state before mapping:
 - `grace` -> `payment.succeeded` -> Authority `payment-succeeded` -> `active`
 - `active` -> `subscription.renewed` -> Authority `renew` -> `active`
 
-This avoids assuming webhook ordering. Stripe explicitly states that event delivery order is not guaranteed. citeturn815984view0
+This avoids assuming webhook ordering. Stripe explicitly states that event delivery order is not guaranteed.
 
 ### invoice.payment_failed
 
