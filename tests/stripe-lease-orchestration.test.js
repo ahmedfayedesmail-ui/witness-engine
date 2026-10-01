@@ -132,6 +132,7 @@ test('Stripe adapter recovers a crash window without a second Authority transiti
       stripeObjectId: 'in_lease_001',
       stripeCustomerId: 'cus_lease_001',
       stripeSubscriptionId: 'sub_lease_001',
+      stripeBillingReason: 'subscription_create',
       expectedUnitAmountMinor: 29900
     }
   };
