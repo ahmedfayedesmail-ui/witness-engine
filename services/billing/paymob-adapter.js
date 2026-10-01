@@ -247,6 +247,12 @@ async function normalizePaymobTransaction(body, {authority} = {}) {
   }
 
   const success = obj.success === true;
+  if (!success && record.state !== 'active') {
+    fail('PAYMOB_PAYMENT_FAILURE_STATE_UNSUPPORTED', 'A failed Paymob transaction can only move an active Authority license to grace.', {
+      licenseId: record.licenseId,
+      state: record.state
+    });
+  }
   const billingType = success
     ? resolveAuthorityEvent(record, context.billingReason)
     : 'payment.failed';
