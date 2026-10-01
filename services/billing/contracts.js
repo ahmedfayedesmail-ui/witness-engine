@@ -49,6 +49,16 @@ function assertMoney(value) {
   }
 }
 
+function canonicalizeValue(value) {
+  if (Array.isArray(value)) return value.map(canonicalizeValue);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value).sort().map((key) => [key, canonicalizeValue(value[key])])
+    );
+  }
+  return value;
+}
+
 export function canonicalizeBillingEvent(event) {
   assertPlainObject(event, 'event');
   if (event.schema !== BILLING_EVENT_SCHEMA) fail('BILLING_SCHEMA_UNSUPPORTED', 'Unsupported billing event schema.');
@@ -75,7 +85,7 @@ export function canonicalizeBillingEvent(event) {
     currency: event.currency,
     amountMinor: event.amountMinor,
     occurredAt,
-    data: event.data
+    data: canonicalizeValue(event.data)
   };
   return Object.freeze(canonical);
 }
