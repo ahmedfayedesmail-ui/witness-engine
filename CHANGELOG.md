@@ -1,6 +1,9 @@
-# Changelog
-
 ## Unreleased
+
+- Added an explicit production live-billing activation gate for Stripe/Paymob and Authority runtime configuration.
+- Added `witness billing live-preflight --confirm-live` with secret-safe output.
+- Added provider-neutral runtime wiring that consumes deployment secrets without committing or printing credentials.
+
 
 - Added deterministic Business Truth contract draft generation from existing repository understanding and optional runtime evidence.
 - Added a human-review gate that promotes only reviewed drafts into validated `witness-business-truth.v1` contracts.
