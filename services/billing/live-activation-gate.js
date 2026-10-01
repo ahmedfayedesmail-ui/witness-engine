@@ -132,10 +132,13 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
       keyId: authorityKeyId
     }),
     secretValues: Object.freeze({
-      stripeSecretKey: stripeSecretKey,
+      stripeSecretKey,
       stripeWebhookSecret,
       paymobSecretKey,
-      paymobHmacSecret
+      paymobHmacSecret,
+      authorityDatabaseUrl,
+      authorityKeyFile,
+      authorityKeyId
     })
   });
 }
