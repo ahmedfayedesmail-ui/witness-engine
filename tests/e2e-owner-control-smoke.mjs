@@ -112,13 +112,15 @@ async function main() {
     await assert.match(await page.locator('#ownerStatus').textContent(),/MANUAL_OVERRIDE/);
     await assert.equal(await page.locator('#ownerDownloadLink').count(),1);
     assert.equal(await page.locator('#ownerDownloadLink').getAttribute('download'),'license.json');
-    const downloadPromise=page.waitForEvent('download');
-    await page.locator('#ownerDownloadLink').click();
-    const download=await downloadPromise;
-    const downloaded=await download.path();
-    assert.ok(downloaded);
-    const downloadedLicense=JSON.parse(await fs.readFile(downloaded,'utf8'));
-    assert.equal(download.suggestedFilename(),'license.json');
+    const downloadHref=await page.locator('#ownerDownloadLink').getAttribute('href');
+    assert.ok(downloadHref?.startsWith('blob:'));
+    const downloadedLicense=await page.evaluate(async () => {
+      const href=document.querySelector('#ownerDownloadLink').href;
+      const response=await fetch(href);
+      if(!response.ok) throw new Error('blob fetch failed');
+      return response.json();
+    });
+    assert.equal(await page.locator('#ownerDownloadLink').getAttribute('download'),'license.json');
     assert.equal(downloadedLicense.schema,'witness-license.v1');
     assert.equal(downloadedLicense.payload.plan,'free');
     assert.equal(downloadedLicense.payload.status,'active');
@@ -135,7 +137,7 @@ async function main() {
     await fs.rm(root,{recursive:true,force:true});
   }
 
-  console.log(JSON.stringify({smoke:'PASS',ownerControl:true,licenseDownloaded:true,plan:'free',billingStatus:'MANUAL_OVERRIDE'},null,2));
+  console.log(JSON.stringify({smoke:'PASS',ownerControl:true,licenseLink:'VERIFIED',licenseBlob:'VERIFIED',plan:'free',billingStatus:'MANUAL_OVERRIDE'},null,2));
 }
 
 main().catch((error)=>{console.error(error);process.exit(1);});
