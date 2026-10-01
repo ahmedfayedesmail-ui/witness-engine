@@ -327,6 +327,17 @@ The same local server also exposes a read-only Evidence Dashboard at `/evidence`
 
 See `docs/evidence-dashboard.md` for the evidence boundaries and local API surface.
 
+### Public Proof Feed
+
+A finalized publisher-authenticated run can be reduced to a safe, signed public metric snapshot for a landing page or status surface:
+
+```bash
+witness proof publish --bundle ./witness-run --output ./public/witness-public-proof.json
+witness proof verify --input ./public/witness-public-proof.json --evidence-public-key ./evidence-publisher-public.pem
+```
+
+See `docs/public-proof-feed.md` for the public schema, trust boundary and landing-page consumption contract.
+
 ### Safety boundary
 
 - No deep scan or browser exploration on an arbitrary URL without authorization.
