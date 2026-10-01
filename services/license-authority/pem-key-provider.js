@@ -7,6 +7,7 @@ import { LicenseAuthorityError } from '../../src/license-authority.js';
 
 export const PEM_AUTHORITY_KEY_PROVIDER = 'witness-license-authority-pem-key-provider.v1';
 export const LICENSE_LEASE_SIGNING_PURPOSE = 'license-lease';
+export const MAX_AUTHORITY_KEY_FILE_BYTES = 16 * 1024;
 
 function assertString(value, name, max = 256) {
   if (typeof value !== 'string' || !value.trim() || value.length > max) {
@@ -42,6 +43,20 @@ async function loadEd25519PrivateKey(keyPath) {
     throw new LicenseAuthorityError(
       'AUTHORITY_KEY_FILE_UNSAFE',
       'Authority signing key file must not be readable or writable by group or other users.'
+    );
+  }
+
+  if (stat.size > MAX_AUTHORITY_KEY_FILE_BYTES) {
+    throw new LicenseAuthorityError(
+      'AUTHORITY_KEY_FILE_TOO_LARGE',
+      'Authority signing key file exceeds the maximum supported size.'
+    );
+  }
+
+  if (process.platform !== 'win32' && (stat.mode & 0o400) === 0) {
+    throw new LicenseAuthorityError(
+      'AUTHORITY_KEY_FILE_UNREADABLE_MODE',
+      'Authority signing key file must be readable by its owner.'
     );
   }
 
