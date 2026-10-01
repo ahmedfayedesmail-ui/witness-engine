@@ -137,27 +137,9 @@ function resolveBillingReason(extra) {
   return value;
 }
 
-function resolveAuthorityEvent(record, billingReason) {
-  if (billingReason === 'initial') {
-    if (!['pending', 'grace'].includes(record.state)) {
-      fail('PAYMOB_INITIAL_STATE_UNSUPPORTED', 'An initial Paymob payment must activate a pending or grace license.', {
-        licenseId: record.licenseId,
-        state: record.state
-      });
-    }
-    return 'payment.succeeded';
-  }
-
-  if (billingReason === 'renewal') {
-    if (record.state !== 'active') {
-      fail('PAYMOB_RENEWAL_STATE_UNSUPPORTED', 'A renewal Paymob payment requires an active Authority license.', {
-        licenseId: record.licenseId,
-        state: record.state
-      });
-    }
-    return 'subscription.renewed';
-  }
-
+function resolveAuthorityEvent(billingReason) {
+  if (billingReason === 'initial') return 'payment.succeeded';
+  if (billingReason === 'renewal') return 'subscription.renewed';
   fail('PAYMOB_BILLING_REASON_INVALID', 'Unsupported Paymob billing reason.');
 }
 
@@ -247,14 +229,8 @@ async function normalizePaymobTransaction(body, {authority} = {}) {
   }
 
   const success = obj.success === true;
-  if (!success && record.state !== 'active') {
-    fail('PAYMOB_PAYMENT_FAILURE_STATE_UNSUPPORTED', 'A failed Paymob transaction can only move an active Authority license to grace.', {
-      licenseId: record.licenseId,
-      state: record.state
-    });
-  }
   const billingType = success
-    ? resolveAuthorityEvent(record, context.billingReason)
+    ? resolveAuthorityEvent(context.billingReason)
     : 'payment.failed';
 
   const createdAt = assertString(obj.created_at, 'Paymob transaction created_at', 128);
