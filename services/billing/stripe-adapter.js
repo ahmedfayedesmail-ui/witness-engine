@@ -357,7 +357,7 @@ async function normalizeStripeEvent(stripeEvent, {authority, clock}) {
     stripeObjectId: object.id || null,
     stripeCustomerId: customerId || record.customerId,
     stripeSubscriptionId: resolveSubscriptionId(object),
-    authorityStateBefore: record.state,
+    stripeBillingReason: object.billing_reason,
     expectedUnitAmountMinor: Math.round(COMMERCIAL_PLANS[record.plan].priceUsd * 100)
   };
 
