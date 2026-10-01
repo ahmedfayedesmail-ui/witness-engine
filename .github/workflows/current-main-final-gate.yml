@@ -162,6 +162,8 @@ jobs:
             repoPath:targetRepo
           });
 
+          process.env.WITNESS_LICENSE_PUBLIC_KEY = await fs.readFile(publicKeyFile,'utf8');
+
           const grant=await createLocalAuthorization({
             url:'http://127.0.0.1:4173/',
             repo:targetRepo,
