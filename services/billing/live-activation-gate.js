@@ -52,10 +52,10 @@ function assertHttpsOrigin(value, name) {
 }
 
 function assertStripeLiveSecrets(secretKey, webhookSecret) {
-  if (!secretKey.startsWith(STRIPE_LIVE_SECRET_PREFIX)) {
+  if (!(secretKey.startsWith(STRIPE_LIVE_SECRET_PREFIX) || secretKey.startsWith('rk_live_'))) {
     fail('LIVE_STRIPE_KEY_INVALID', 'Stripe live activation requires a live-mode secret key.', {
       variable: 'WITNESS_STRIPE_SECRET_KEY',
-      expectedPrefix: STRIPE_LIVE_SECRET_PREFIX
+      expectedPrefix: 'sk_live_ or rk_live_'
     });
   }
   if (!webhookSecret.startsWith(STRIPE_WEBHOOK_SECRET_PREFIX)) {
