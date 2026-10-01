@@ -96,10 +96,36 @@ export function createMemoryBillingIdempotencyStore() {
   return Object.freeze(api);
 }
 
-export async function claimBillingEvent(store, {key, event} = {}) {
+export function assertBillingIdempotencyBoundary(store) {
+  if (!store || typeof store !== 'object') {
+    throw new Error('BILLING_IDEMPOTENCY_STORE_INVALID: idempotency store must be an object.');
+  }
+  for (const method of ['get', 'claim', 'complete', 'transaction']) {
+    if (typeof store[method] !== 'function') {
+      throw new Error('BILLING_IDEMPOTENCY_STORE_INVALID: "' + method + '" must be a function.');
+    }
+  }
+  return store;
+}
+
+export function createBillingIdempotencyKey(event) {
+  if (!event || typeof event !== 'object') {
+    throw new Error('BILLING_IDEMPOTENCY_EVENT_INVALID: billing event is required.');
+  }
+  const provider = String(event.provider || '').trim();
+  const providerEventId = String(event.providerEventId || event.eventId || '').trim();
+  if (!provider || !providerEventId) {
+    throw new Error('BILLING_IDEMPOTENCY_EVENT_INVALID: provider and event identity are required.');
+  }
+  return provider + ':' + providerEventId;
+}
+
+export async function claimBillingEvent(store, {key = null, event} = {}) {
+  assertBillingIdempotencyBoundary(store);
+  const resolvedKey = key || createBillingIdempotencyKey(event);
   const fingerprint = createBillingEventFingerprint(event);
   return store.claim({
-    key,
+    key: resolvedKey,
     fingerprint,
     eventId: event.eventId
   });
