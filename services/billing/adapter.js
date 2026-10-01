@@ -8,10 +8,13 @@ import { recordBillingEvent } from './idempotency-store.js';
 export function createBillingAdapter({
   idempotencyStore,
   verifyProviderSignature,
-  trustedProviders = ['stripe', 'paymob'],
+  trustedProviders,
   authority
 } = {}) {
   assertBillingIdempotencyBoundary(idempotencyStore);
+  if (!Array.isArray(trustedProviders) || trustedProviders.length < 1) {
+    throw new Error('Billing adapter requires an explicit trustedProviders registry.');
+  }
   if (!authority || typeof authority.applyEvent !== 'function') {
     throw new Error('Billing adapter requires an Authority instance.');
   }
