@@ -18,7 +18,7 @@ const NOW = '2024-06-13T11:33:44.592345';
 function transaction(overrides = {}) {
   return {
     id: 192036465,
-    amount_cents: 100000,
+    amount_cents: 1555000,
     created_at: NOW,
     currency: 'EGP',
     error_occured: false,
@@ -112,7 +112,7 @@ function authorityFixture(initialState = 'pending') {
 test('Paymob transaction HMAC matches the documented 20-field SHA-512 contract', () => {
   const obj = transaction();
   const expected =
-    'b19458a3e00f06b2f474ba5a486a5c108767737bbea9a42f16667dc92e1baa3d930999017aef0994732faaa0e78f25c3dea11248aa1c1e06d3ebfe88bc0a4870';
+    'dae35d3dc646fd6e99ab1b759b3db7bbaf1932d1541d3b27b543062b08e44a5958337acea15b50098118bb5dc582a5c276e89a0ec27de9fba275bce474ebdea1';
 
   assert.equal(calculatePaymobTransactionHmac(obj, SECRET), expected);
   assert.equal(createPaymobTestHmac(obj, SECRET), expected);
