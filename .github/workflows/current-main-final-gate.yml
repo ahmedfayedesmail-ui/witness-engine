@@ -187,7 +187,7 @@ jobs:
               maxActionsPerPage:2,
               authorization:grant,
               licenseFile,
-              publicKeyFile,
+              licensePublicKeyFile:publicKeyFile,
               allowPrivate:true
             });
           } finally {
