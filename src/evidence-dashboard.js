@@ -105,7 +105,7 @@ export async function getEvidenceRun(runsDir, key){
 async function readTimelineFile(file){
   let raw;
   try { raw = await fs.readFile(file, 'utf8'); } catch { return []; }
-  const lines = raw.split('\\n').filter(Boolean).slice(-MAX_TIMELINE_ENTRIES);
+  const lines = raw.split('\n').filter(Boolean).slice(-MAX_TIMELINE_ENTRIES);
   const entries = [];
   for (const line of lines) {
     if (Buffer.byteLength(line, 'utf8') > MAX_TIMELINE_LINE_BYTES) {
