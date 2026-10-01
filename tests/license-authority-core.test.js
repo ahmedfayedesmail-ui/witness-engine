@@ -9,7 +9,6 @@ import {
 } from '../services/license-authority/core.js';
 import { PLAN_FEATURES } from '../src/entitlements.js';
 import { LicenseAuthorityError } from '../src/license-authority.js';
-import { verifyLicense } from '../src/license.js';
 import { validateLicenseLeaseEnvelope } from '../src/license-authority.js';
 
 function clockAt(value) {
@@ -49,26 +48,13 @@ test('authority create -> activate -> issue lease follows guard, transition, sid
   assert.equal(checked.payload.generation, 1);
   assert.equal(checked.payload.status, 'active');
 
-  const verified = verifyLicense( 
-    {
-      schema: 'witness-license.v1',
-      kid: 'authority-key-2026-01',
-      payload: {
-        licenseId: 'lic_001',
-        customerId: 'customer_001',
-        plan: 'pro',
-        repoUrl: 'https://github.com/example/acme-app',
-        issuedAt: '2026-10-01T00:00:00.000Z',
-        notBefore: '2026-10-01T00:00:00.000Z',
-        expiresAt: '2026-11-01T00:00:00.000Z',
-        features: PLAN_FEATURES.pro,
-        status: 'active'
-      },
-      signature: 'not-a-real-signature'
-    },
-    { publicKeys: { 'authority-key-2026-01': publicKey }, repoUrl: 'https://github.com/example/acme-app' }
+  const signatureValid = crypto.verify(
+    null,
+    (await import('../src/license-authority.js')).createLicenseLeaseSigningBytes(lease),
+    publicKey,
+    Buffer.from(lease.signature, 'base64url')
   );
-  void verified;
+  assert.equal(signatureValid, true);
 });
 
 test('authority refuses lease issuance from non-active states', async () => {
