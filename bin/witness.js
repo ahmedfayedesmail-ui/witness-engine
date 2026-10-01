@@ -12,6 +12,7 @@ import { evaluateReleaseGate } from '../src/release-gate.js';
 import { inferContractCandidates, writeContractCandidates, loadContracts } from '../src/contracts.js';
 import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessTruthDrafts } from '../src/business-truth-drafts.js';
 import { analyzePersonaCollisions } from '../src/persona-collision.js';
+import { authorizeFeatures } from '../src/entitlements.js';
 import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
 import fs from 'node:fs/promises';
 
@@ -38,6 +39,8 @@ Usage:
 Scan options:
   --url <url>                  Starting application URL
   --grant <file>               Explicit WITNESS authorization grant (required for deep scans)
+  --license <file>              Signed WITNESS license (or use WITNESS_LICENSE_FILE)
+  --license-public-key <file>   Ed25519 public key PEM or kid→PEM JSON file
   --repo <path>                Optional local repository to inspect
   --output <dir>               Evidence output directory (default: ./witness-run)
   --mode <full|focus|change>   Scan planning mode (default: full)
@@ -120,6 +123,7 @@ async function main(){
     const output=arg('--output','./witness-run'); const maxPages=Number(arg('--max-pages','30')); const maxActionsPerPage=Number(arg('--max-actions','6'));
     const focus=arg('--focus',null), repo=arg('--repo',null), mode=arg('--mode','full'), changeBase=arg('--base','HEAD~1'), baseline=arg('--baseline',null), memoryFile=arg('--memory',null);
     const grantFile=arg('--grant',null); const allowPrivate=process.argv.includes('--allow-private-origin');
+    const licenseFile=arg('--license',null); const licensePublicKeyFile=arg('--license-public-key',null);
     const profileFile=arg('--profiles',null); const personaArg=arg('--personas','auto'); const personas=personaArg.split(',').map(v=>v.trim()).filter(Boolean);
     const headed=process.argv.includes('--headed'); const allowSafeActions=process.argv.includes('--explore');
     let personaProfiles={}; if(profileFile) personaProfiles=JSON.parse(await fs.readFile(profileFile,'utf8'));
@@ -127,7 +131,7 @@ async function main(){
     const contractsFile=arg('--contracts',null); const activeContracts=contractsFile?await loadContracts(contractsFile):null;
     const truthFile=arg('--truth',null);
     const businessTruth=truthFile ? JSON.parse(await fs.readFile(truthFile,'utf8')) : null;
-    const result=await scanApplication({url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth});
+    const result=await scanApplication({url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,licenseFile,licensePublicKeyFile});
     await buildReport(result,output);
     const sarifTarget=arg('--sarif',null); if(sarifTarget)await fs.copyFile(`${output}/results.sarif`,sarifTarget);
     console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));
@@ -155,7 +159,7 @@ async function main(){
   }
   if(command==='contracts'){
     const action=process.argv[3];
-    if(action==='init'){ const repo=arg('--repo'); const output=arg('--output','./witness-contracts.json'); if(!repo) throw new Error('contracts init requires --repo'); const { inspectRepository }=await import('../src/repository.js'); const repository=await inspectRepository(repo); const candidates=inferContractCandidates({repository}); await writeContractCandidates(output,candidates.contracts); console.log(JSON.stringify({output,generated:candidates.contracts.map(c=>c.id)},null,2)); return 0; }
+    if(action==='init'){ const repo=arg('--repo'); const output=arg('--output','./witness-contracts.json'); if(!repo) throw new Error('contracts init requires --repo'); await authorizeFeatures({features:['auto-generation'],licenseFile:arg('--license',null),publicKeyFile:arg('--license-public-key',null),repoPath:repo}); const { inspectRepository }=await import('../src/repository.js'); const repository=await inspectRepository(repo); const candidates=inferContractCandidates({repository}); await writeContractCandidates(output,candidates.contracts); console.log(JSON.stringify({output,generated:candidates.contracts.map(c=>c.id)},null,2)); return 0; }
     help(); return 2;
   }
   if(command==='truth-drafts'){
@@ -164,6 +168,7 @@ async function main(){
       const repo=arg('--repo'); const output=arg('--output','./witness-business-truth-drafts.json');
       const resultFile=arg('--result',null); const contractsFile=arg('--contracts',null);
       if(!repo) throw new Error('truth-drafts init requires --repo');
+      await authorizeFeatures({features:['auto-generation'],licenseFile:arg('--license',null),publicKeyFile:arg('--license-public-key',null),repoPath:repo});
       const { inspectRepository }=await import('../src/repository.js');
       const repository=await inspectRepository(repo);
       const result=resultFile?JSON.parse(await fs.readFile(resultFile,'utf8')):null;
@@ -188,6 +193,7 @@ async function main(){
     if(action && action!=='analyze') throw new Error('collisions supports only analyze.');
     const input=arg('--input'); const output=arg('--output','./persona-collisions.json');
     if(!input) throw new Error('collisions requires --input <result.json>');
+    await authorizeFeatures({features:['multi-persona-collision'],licenseFile:arg('--license',null),publicKeyFile:arg('--license-public-key',null),repoPath:process.cwd()});
     const source=JSON.parse(await fs.readFile(input,'utf8'));
     const collisionSet=analyzePersonaCollisions({pages:source.pages||[],stateModel:source.stateModel||source});
     await fs.writeFile(output,JSON.stringify(collisionSet,null,2));

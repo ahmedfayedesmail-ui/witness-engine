@@ -1,105 +1,53 @@
-# WITNESS — License Contract v1
+# WITNESS — Licensing & Entitlement Enforcement
 
-## Scope
+## License Contract v1
 
-This PR introduces the local, cryptographically verifiable license contract only. Billing providers, subscription webhooks, license issuance, revocation services and short-lived lease refresh are deliberately outside this layer.
+WITNESS uses a local, cryptographically verifiable `witness-license.v1` envelope. The signature covers the canonical JSON representation of `schema + kid + payload`.
 
-The client-side trust boundary is:
+The client trust boundary is:
 
-license file → parse/validate → Ed25519 signature → GitHub repo binding → validity window → entitlement checks → allow/deny
+license file → Ed25519 verification → GitHub repo binding → validity window → deterministic plan entitlements → feature guard → allow/deny
 
-No network call is required to verify a license.
+No network call is required in the scan hot path.
 
-## Contract
+## Commercial entitlement contract
 
-A license file is a JSON envelope:
+The engine currently enforces this exact signed mapping:
 
-~~~
-{
-  "schema": "witness-license.v1",
-  "kid": "authority-key-2026-01",
-  "payload": {
-    "licenseId": "lic_...",
-    "customerId": "customer_...",
-    "plan": "pro",
-    "repoUrl": "https://github.com/example/acme-app",
-    "issuedAt": "2026-10-01T00:00:00.000Z",
-    "notBefore": "2026-10-01T00:00:00.000Z",
-    "expiresAt": "2026-11-01T00:00:00.000Z",
-    "features": ["scan", "evidence"],
-    "status": "active"
-  },
-  "signature": "<base64url-ed25519-signature>"
-}
-~~~
+| Plan | Features |
+| --- | --- |
+| `pro` | `full-scan`, `auto-generation` |
+| `enterprise-shield` | `full-scan`, `auto-generation`, `multi-persona-collision`, `evidence-dashboard`, `cross-origin-observation` |
 
-The signature covers the canonical JSON representation of schema + kid + payload, so changing the key id, schema or any claim invalidates the signature.
+The feature list in the signed payload must exactly match the mapped feature set for its plan. A signed Pro license that contains Enterprise features is denied by the deterministic entitlement engine. Editing the JSON manually also invalidates the Ed25519 signature.
 
-The production authority holds the Ed25519 private key. The WITNESS CLI only needs the corresponding public key.
+Prices, billing intervals, payment providers and subscription terms are not embedded in WITNESS Core. Those remain Commercial Control Plane configuration.
 
-## Repository binding
+## Feature gates
 
-WITNESS normalizes GitHub repository references to:
+- `full-scan`: required before scanner execution.
+- `auto-generation`: required by automatic contract/business-truth draft generation commands.
+- `multi-persona-collision`: required for explicit collision analysis and scans that execute more than one persona.
+- `evidence-dashboard`: required before the local Evidence Dashboard starts.
+- `cross-origin-observation`: required when a scan loads a Browser → API truth contract that declares `observation.mode=cross-origin`.
 
-https://github.com/OWNER/REPO
+The guard fails closed with exit code 13 for license failures.
 
-Accepted local git remote shapes include HTTPS, git+https, SSH and git@github.com:OWNER/REPO.git. The normalized form is lower-cased and used for exact equality against payload.repoUrl.
+## Configuration
 
-The verifier does not call GitHub to resolve repository identity. In CI it reads git remote.origin.url, so verification remains local and fast. --repo-url can be supplied explicitly when the working copy has no origin remote.
+The default license file can be supplied through `WITNESS_LICENSE_FILE`. The public verification keys use the existing `WITNESS_LICENSE_PUBLIC_KEYS` or `WITNESS_LICENSE_PUBLIC_KEY` environment variables.
 
-## Public-key configuration
+CLI commands that expose commercial features also accept:
 
-A single PEM public key can be passed with:
+```
+--license <file>
+--license-public-key <pem|json-file>
+```
 
-~~~
-witness license verify \
-  --license ./witness-license.json \
-  --repo . \
-  --public-key ./witness-license-public.pem
-~~~
-
-For key rotation, a JSON object keyed by kid can be supplied through --public-key:
-
-~~~
-{
-  "authority-key-2026-01": "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----"
-}
-~~~
-
-The same key sets can be provided through WITNESS_LICENSE_PUBLIC_KEYS, while a single active key may use WITNESS_LICENSE_PUBLIC_KEY.
-
-## Verification semantics
-
-The verifier fails closed when:
-
-- the contract schema is unsupported or malformed;
-- the signature is invalid or the key id is unknown;
-- the repository binding does not match;
-- the status is not active;
-- the license is not yet valid or has expired;
-- a required feature is not entitled;
-- an expected plan does not match.
-
-The CLI uses exit code 13 for license-gate failures so CI can distinguish them from generic CLI/usage failures.
+The scanner verifies `full-scan` before target exploration and verifies any additional capabilities after deterministic scan planning resolves the persona and truth requirements.
 
 ## Security boundaries
 
-The license verifier never contains or writes a private signing key. It does not encrypt the license as a substitute for authenticity; Ed25519 signing provides authenticity and tamper detection. Confidentiality, when ever needed, should be an authority-side transport/storage concern.
+The WITNESS CLI never contains or writes a private signing key. CI/test fixtures may create ephemeral in-memory signing keys solely to exercise the verification contract; those keys are never part of the runtime licensing boundary.
 
-There is intentionally no pricing table in the engine. Plans and commercial amounts remain external configuration. A later License Authority will map billing state to signed license state and issue short-lived signed leases; the engine will continue to verify those leases locally.
-
-## CI usage
-
-The intended first integration after this PR is a single fast license guard immediately before scan execution:
-
-~~~
-License Guard
-  ↓
-local signed-license verification
-  ↓
-ALLOW / DENY
-  ↓
-WITNESS scan
-~~~
-
-That integration is intentionally kept separate so the contract can be tested and deployed before any billing dependency is introduced.
+No license check makes a network request. Billing provider state, issuance, renewal, revocation and short-lived lease refresh remain outside this layer.

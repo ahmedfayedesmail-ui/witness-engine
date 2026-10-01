@@ -49,6 +49,9 @@ jobs:
       - name: Install dependencies
         run: npm install --ignore-scripts
 
+      - name: Create ephemeral Enterprise license
+        run: node ./tests/create-ci-license.mjs /tmp/witness-license
+
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
@@ -63,7 +66,7 @@ jobs:
         run: |
           set +e
           node ./bin/witness.js target authorize-local --url http://127.0.0.1:8787 --repo . --output /tmp/witness-grant.json
-          node ./bin/witness.js scan             --url http://127.0.0.1:8787             --grant /tmp/witness-grant.json             --allow-private-origin             --personas guest             --explore             --max-pages 3             --max-actions 3             --output ./runs/ci-smoke
+          node ./bin/witness.js scan             --url http://127.0.0.1:8787             --grant /tmp/witness-grant.json             --license /tmp/witness-license/license.json             --license-public-key /tmp/witness-license/public.pem             --allow-private-origin             --personas guest             --explore             --max-pages 3             --max-actions 3             --output ./runs/ci-smoke
           code=$?
           set -e
           test "$code" -eq 10
