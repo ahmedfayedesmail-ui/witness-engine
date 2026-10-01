@@ -1,3 +1,4 @@
+
 import crypto from 'node:crypto';
 import { PLAN_FEATURES, assertCommercialPlanEntitlements } from '../../src/entitlements.js';
 import {
@@ -7,10 +8,13 @@ import {
   transitionLicenseState,
   validateLicenseLeaseEnvelope
 } from '../../src/license-authority.js';
-import { normalizeRepositoryUrl, validateLicenseEnvelope } from '../../src/license.js';
+import {
+  createLicenseSigningBytes,
+  normalizeRepositoryUrl,
+  validateLicenseEnvelope
+} from '../../src/license.js';
 import {
   assertKeyManagementBoundary,
-  assertLeaseSigner,
   assertPersistenceBoundary,
   assertSignatureText,
   resolveLeaseSigner
@@ -118,7 +122,6 @@ export function createMemoryAuthorityStore() {
   return Object.freeze(api);
 }
 
-
 async function issueSignedAuthorityArtifact(authority, licenseId, {
   schema,
   expiresAt = null,
@@ -145,8 +148,12 @@ async function issueSignedAuthorityArtifact(authority, licenseId, {
     const requestedExpiry = expiresAt === null
       ? new Date(issuedAt.getTime() + authority.leaseTtlSeconds * 1000)
       : new Date(expiresAt);
+
     if (Number.isNaN(requestedExpiry.getTime()) || requestedExpiry.getTime() < issuedAt.getTime()) {
-      throw new LicenseAuthorityError('LICENSE_EXPIRY_INVALID', 'Signed authority artifact expiry must be a valid time after issuance.');
+      throw new LicenseAuthorityError(
+        'LICENSE_EXPIRY_INVALID',
+        'Signed authority artifact expiry must be a valid time after issuance.'
+      );
     }
 
     const generation = record.leaseGeneration + 1;
@@ -166,11 +173,11 @@ async function issueSignedAuthorityArtifact(authority, licenseId, {
       signature: ''
     };
 
-    const rawSignature = await signer.sign(createLicenseLeaseSigningBytes({
-      schema,
-      kid: signer.kid,
-      payload
-    }));
+    const signingBytes = schema === 'witness-license-lease.v1'
+      ? createLicenseLeaseSigningBytes(envelope)
+      : createLicenseSigningBytes(envelope);
+
+    const rawSignature = await signer.sign(signingBytes);
     const signed = {
       ...envelope,
       signature: assertSignatureText(rawSignature)
@@ -235,12 +242,94 @@ export class LicenseAuthority {
     features = PLAN_FEATURES[plan] || []
   } = {}) {
     assertString(licenseId, 'licenseId');
+    assertString(customerId, 'customerId');
+    assertString(plan, 'plan', 128);
+    const normalizedRepo = normalizeRepositoryUrl(repoUrl);
+    const exactFeatures = exactPlanFeatures(plan, features);
+
+    return this.store.transaction(async (tx) => {
+      if (await tx.getLicense(licenseId)) {
+        throw new LicenseAuthorityError('LICENSE_ALREADY_EXISTS', 'License "' + licenseId + '" already exists.');
+      }
+
+      const now = this.clock();
+      assertClock(now);
+
+      const record = {
+        schema: LICENSE_RECORD_SCHEMA,
+        authoritySchema: LICENSE_AUTHORITY_SCHEMA,
+        licenseId,
+        customerId,
+        plan,
+        repoUrl: normalizedRepo,
+        features: exactFeatures,
+        state: 'pending',
+        leaseGeneration: 0,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString()
+      };
+
+      await tx.putLicense(record);
+      await tx.appendAudit({
+        schema: AUTHORITY_AUDIT_SCHEMA,
+        licenseId,
+        event: 'created',
+        previousState: null,
+        state: 'pending',
+        changedAt: now.toISOString(),
+        metadata: {}
+      });
+
+      return clone(record);
+    });
+  }
+
+  async getLicense(licenseId) {
+    assertString(licenseId, 'licenseId');
+    return this.store.getLicense(licenseId);
+  }
+
+  async applyEvent(licenseId, event, { metadata = {} } = {}) {
+    assertString(licenseId, 'licenseId');
+
+    return this.store.transaction(async (tx) => {
+      const record = await tx.getLicense(licenseId);
+      if (!record) {
+        throw new LicenseAuthorityError('LICENSE_NOT_FOUND', 'License "' + licenseId + '" was not found.');
+      }
+
+      const now = this.clock();
+      assertClock(now);
+      const transition = transitionLicenseState(record.state, event, { now, metadata });
+
+      const updated = {
+        ...record,
+        state: transition.state,
+        updatedAt: transition.changedAt
+      };
+
+      await tx.putLicense(updated);
+      await tx.appendAudit({
+        schema: AUTHORITY_AUDIT_SCHEMA,
+        licenseId,
+        event: transition.event,
+        previousState: transition.previousState,
+        state: transition.state,
+        changedAt: transition.changedAt,
+        metadata: transition.metadata
+      });
+
+      return clone(updated);
+    });
+  }
+
   async issueLease(licenseId) {
     assertString(licenseId, 'licenseId');
+
     return issueSignedAuthorityArtifact(this, licenseId, {
       schema: 'witness-license-lease.v1',
       auditEvent: 'lease.issued',
-      buildPayload: async ({record, signer, issuedAt, expiresAt, generation}) => ({
+      buildPayload: async ({record, issuedAt, expiresAt, generation}) => ({
         leaseId: 'lease_' + crypto.randomUUID(),
         licenseId: record.licenseId,
         customerId: record.customerId,
@@ -259,15 +348,21 @@ export class LicenseAuthority {
 
   async issueLicense(licenseId, {expiresAt = null, extensions = {}} = {}) {
     assertString(licenseId, 'licenseId');
+
     if (extensions === null || typeof extensions !== 'object' || Array.isArray(extensions)) {
-      throw new LicenseAuthorityError('LICENSE_EXTENSIONS_INVALID', 'License extensions must be an object.');
+      throw new LicenseAuthorityError(
+        'LICENSE_EXTENSIONS_INVALID',
+        'License extensions must be an object.'
+      );
     }
 
     return issueSignedAuthorityArtifact(this, licenseId, {
       schema: 'witness-license.v1',
       expiresAt,
       auditEvent: 'license.issued',
-      auditMetadata: {extensionsKeys: Object.keys(extensions).sort()},
+      auditMetadata: {
+        extensionsKeys: Object.keys(extensions).sort()
+      },
       buildPayload: async ({record, signer, issuedAt, expiresAt: resolvedExpiry, generation}) => ({
         licenseId: record.licenseId,
         customerId: record.customerId,
@@ -290,5 +385,4 @@ export class LicenseAuthority {
       validateEnvelope: validateLicenseEnvelope
     });
   }
-
 }
