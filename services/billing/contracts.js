@@ -182,10 +182,10 @@ export function assertBillingAuthorityMapping(event) {
     'subscription.cancelled': 'cancel',
     'payment.succeeded': 'payment-succeeded',
     'payment.failed': 'payment-failed',
-    'refund.created': 'cancel'
+    'refund.created': null
   };
   const authorityEvent = mapping[canonical.type];
-  if (!authorityEvent) fail('BILLING_AUTHORITY_EVENT_UNMAPPED', 'Billing event has no Authority mapping.');
+  if (!authorityEvent) fail('BILLING_AUTHORITY_EVENT_UNMAPPED', 'Billing event has no automatic Authority mapping; explicit business policy is required.');
   return Object.freeze({
     authorityEvent,
     licenseId: canonical.data?.licenseId || null
