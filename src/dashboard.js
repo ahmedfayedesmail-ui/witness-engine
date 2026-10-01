@@ -7,6 +7,7 @@ import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, wri
 import { scanApplication } from './scanner.js';
 import { buildReport } from './report.js';
 import { doctor } from './doctor.js';
+import { listEvidenceRuns, getEvidenceRun, readEvidenceTimeline, verifyEvidenceRun, readEvidenceArtifact, renderEvidenceDashboard } from './evidence-dashboard.js';
 
 function json(res,status,payload){const body=JSON.stringify(payload);res.writeHead(status,{'content-type':'application/json; charset=utf-8'});res.end(body);}
 async function readBody(req){let raw='';for await(const chunk of req)raw+=chunk;if(raw.length>1_000_000)throw new Error('Request body too large.');return raw?JSON.parse(raw):{};}
@@ -41,6 +42,25 @@ export async function startDashboard({host='127.0.0.1',port=4317,workspace=path.
       if(req.method==='POST'&&u.pathname==='/api/verify'){const body=await readBody(req);const verification=await verifyTargetOwnership(body.url,{method:body.method||'https-file',token:body.token||null,challenge:body.challenge||null,allowPrivate:Boolean(body.allowPrivate)});const grant=await issueRemoteAuthorization({url:body.url,verification,ttlHours:Number(body.ttlHours||24)});if(body.output)await writeAuthorization(body.output,grant);json(res,200,{grant});return;}
       if(req.method==='POST'&&u.pathname==='/api/local-authorize'){const body=await readBody(req);const grant=await createLocalAuthorization({url:body.url,repo:body.repo,ttlHours:Number(body.ttlHours||24)});if(body.output)await writeAuthorization(body.output,grant);json(res,200,{grant});return;}
       if(req.method==='POST'&&u.pathname==='/api/scan'){const body=await readBody(req);const job=await startScanJob(body);json(res,202,{jobId:job.id,status:job.status});return;}
+      if(req.method==='GET'&&u.pathname==='/evidence'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(renderEvidenceDashboard());return;}
+      if(req.method==='GET'&&u.pathname==='/api/evidence/runs'){json(res,200,await listEvidenceRuns(path.join(workspace,'runs')));return;}
+      if(req.method==='GET'&&u.pathname.startsWith('/api/evidence/runs/')){
+        const tail=u.pathname.slice('/api/evidence/runs/'.length);
+        const parts=tail.split('/').filter(Boolean);
+        const runKey=decodeURIComponent(parts.shift()||'');
+        if(!runKey){json(res,400,{error:'Missing run identifier.'});return;}
+        if(parts.length===0){json(res,200,await getEvidenceRun(path.join(workspace,'runs'),runKey));return;}
+        if(parts.length===1&&parts[0]==='timeline'){json(res,200,await readEvidenceTimeline(path.join(workspace,'runs'),runKey));return;}
+        if(parts.length===1&&parts[0]==='verify'){json(res,200,await verifyEvidenceRun(path.join(workspace,'runs'),runKey));return;}
+        if(parts.length===1&&parts[0]==='artifact'){
+          const name=u.searchParams.get('name');
+          const artifact=await readEvidenceArtifact(path.join(workspace,'runs'),runKey,name);
+          const ext=path.extname(artifact.file).toLowerCase();
+          const contentType={'.html':'text/html; charset=utf-8','.json':'application/json; charset=utf-8','.txt':'text/plain; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp'}[ext]||'application/octet-stream';
+          res.writeHead(200,{'content-type':contentType,'cache-control':'no-store'});
+          const data=await fs.readFile(artifact.file);res.end(data);return;
+        }
+      }
       if(req.method==='GET'&&u.pathname.startsWith('/api/jobs/')){const id=decodeURIComponent(u.pathname.slice('/api/jobs/'.length));let job=jobs.get(id);if(!job){try{job=JSON.parse(await fs.readFile(path.join(workspace,'jobs',`${id}.json`),'utf8'));}catch{}}if(!job){json(res,404,{error:'job not found'});return;}json(res,200,job);return;}
       if(req.method==='GET'&&u.pathname.startsWith('/report/')){const id=decodeURIComponent(u.pathname.slice('/report/'.length));let job=jobs.get(id);if(!job){try{job=JSON.parse(await fs.readFile(path.join(workspace,'jobs',`${id}.json`),'utf8'));}catch{}}if(!job?.output){res.writeHead(404);res.end('Report not found');return;}const reportPath=path.join(job.output,'report.html');const data=await fs.readFile(reportPath,'utf8');res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(data);return;}
       res.writeHead(404,{'content-type':'application/json'});res.end(JSON.stringify({error:'not found'}));
