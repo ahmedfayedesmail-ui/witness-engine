@@ -87,6 +87,9 @@ export function createPostgresBillingIdempotencyStore({pool}) {
       try {
         await client.query('BEGIN');
         const tx = Object.freeze({
+          async lock(key) {
+            await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [key]);
+          },
           async get(key) {
             const result = await client.query(GET_SQL + ' FOR UPDATE', [key]);
             return result.rows[0] ? clone(result.rows[0]) : null;
