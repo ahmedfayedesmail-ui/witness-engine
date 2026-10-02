@@ -101,6 +101,17 @@ export async function updateBehaviorMemory(file, { result, stateModel, sentinel,
     throw new Error('Memory file is scoped to another application origin. Use a separate memory file.');
   }
 
+  result.regressionMemory = comparison.regression;
+  if (result.sentinel) {
+    result.sentinel.gate = evaluateReleaseGate(result);
+    result.sentinel.regressionMemory = comparison.regression;
+    result.sentinel.behaviorMemory = {
+      ...(result.sentinel.behaviorMemory || {}),
+      regressionStatus: comparison.regression.status,
+      previousRunId: comparison.regression.previousRunId || null
+    };
+  }
+
   const stateSignature = digest({states:stateModel?.states || [], transitions:stateModel?.transitions || []});
   const findingRows = (result?.findings || []).map(f => ({
     key:findingKey(f),
@@ -135,18 +146,6 @@ export async function updateBehaviorMemory(file, { result, stateModel, sentinel,
   memory.applicationOrigin = persisted.applicationOrigin;
   memory.criticalWorkflows = persisted.criticalWorkflows;
   memory.regressionRuns = persisted.runs;
-
-  result.regressionMemory = comparison.regression;
-  if (result.sentinel) {
-    const gate = evaluateReleaseGate(result);
-    result.sentinel.gate = gate;
-    result.sentinel.regressionMemory = comparison.regression;
-    result.sentinel.behaviorMemory = {
-      ...(result.sentinel.behaviorMemory || {}),
-      regressionStatus: comparison.regression.status,
-      previousRunId: comparison.regression.previousRunId || null
-    };
-  }
 
   await fs.mkdir(path.dirname(memoryPath), {recursive:true});
   await fs.writeFile(memoryPath, JSON.stringify(memory,null,2), {mode:0o600});
