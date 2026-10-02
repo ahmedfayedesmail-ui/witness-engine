@@ -301,6 +301,9 @@ export async function scanApplication({
   if(baseline){try{result.baseline=await compareToBaseline(result,baseline);await fs.writeFile(path.join(output,'baseline-diff.json'),JSON.stringify(result.baseline,null,2));await evidence.append('baseline.compared',result.baseline);}catch(e){result.baseline={schema:'witness-baseline-diff.v1',error:safeError(e),path:baseline};await evidence.append('baseline.failed',result.baseline);}}
   result.sentinel=buildApplicationSentinel({result,stateModel,previousStateModel:baselineJson?.stateModel||null});
   if(memoryFile){ try { result.memory=await updateBehaviorMemory(memoryFile,{result,stateModel,sentinel:result.sentinel}); } catch(e) { result.memory={enabled:false,error:safeError(e),file:memoryFile}; } }
+  if (result.memory?.timeline) {
+    await fs.writeFile(path.join(output,'regression-timeline.json'),JSON.stringify(result.memory.timeline,null,2));
+  }
   await fs.writeFile(path.join(output,'persona-collisions.json'),JSON.stringify(personaCollisions,null,2));
   await evidence.append('persona.collision-candidates',personaCollisions.summary);
   await fs.writeFile(path.join(output,'behavior.json'),JSON.stringify({schema:'witness-behavior.v2',runId,contracts:observations,graph:result.graph,coverage,stateModel,stateDiff,personaCollisions,memory:result.memory||null},null,2));
