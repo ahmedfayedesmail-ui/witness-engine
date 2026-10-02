@@ -77,7 +77,7 @@ The final provider gate requires an actual provider-side event and application-s
 ```text
 provider event
 → signed callback received
-→ Stripe signature / Paymob HMAC verified
+→ Paymob HMAC verified
 → idempotency accepted
 → Authority transition applied
 → lease orchestration completed
@@ -87,7 +87,7 @@ The preflight intentionally does not create a charge or move real money.
 
 ## Current repository truth
 
-The WITNESS repository currently contains the Stripe and Paymob billing adapters plus Authority/lease orchestration, but it does not contain a provider webhook HTTP server or an existing WITNESS Vercel sales project.
+The WITNESS repository currently contains Stripe and Paymob billing adapters plus Authority/lease orchestration, but the current live launch contract instantiates Paymob only. It does not contain a provider webhook HTTP server or an existing WITNESS Vercel sales project.
 
 Therefore this preparation creates the contracts and checks without inventing a webhook endpoint or repurposing the Velora deployment.
 

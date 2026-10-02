@@ -18,9 +18,6 @@ Set these values in the production deployment secret store. Do not commit them a
 WITNESS_BILLING_MODE=live
 WITNESS_LIVE_ACTIVATION_CONFIRM=ENABLE_LIVE_BILLING
 
-WITNESS_STRIPE_SECRET_KEY=<Stripe live secret/restricted key>
-WITNESS_STRIPE_WEBHOOK_SECRET=<Stripe webhook signing secret>
-
 WITNESS_PAYMOB_SECRET_KEY=<Paymob Live secret key>
 WITNESS_PAYMOB_HMAC_SECRET=<Paymob callback HMAC secret>
 WITNESS_PAYMOB_INTEGRATION_ID=<Paymob Live integration ID>
@@ -49,15 +46,11 @@ The command returns only a safe configuration summary. Secret values are never p
 
 A successful preflight is **not** proof that a provider webhook has been registered or that a real customer payment has been captured. Those are separate operational and provider evidence gates.
 
-## Stripe production boundary
+## Live payment provider boundary
 
-The existing Stripe adapter already verifies the raw request body against the `Stripe-Signature` header before parsing the JSON payload, and maps only the supported billing events into the neutral billing/Authority contract.
+WITNESS production activation is **Paymob-only** for the current Egypt launch contract.
 
-[Stripe's current webhook guidance](https://docs.stripe.com/webhooks) requires HTTPS webhook endpoints to be publicly accessible and says webhook signatures must be verified from the unmodified raw request body using the endpoint's `whsec_` signing secret.
-
-The production rollout therefore requires:
-
-`live endpoint URL → Stripe Workbench webhook registration → matching whsec_ secret in deployment → signed callback → Authority/lease orchestration`
+The Stripe adapter remains in the repository as regression/test coverage, but Stripe credentials are not required for live activation and the live runtime does not instantiate Stripe.
 
 ## Paymob production boundary
 
@@ -91,6 +84,6 @@ The live activation PR does not create automatic exception licenses and does not
 
 ## What this PR deliberately does not claim
 
-This PR does not claim that live provider credentials have been installed, that Stripe/Paymob webhooks have been registered, or that a real-money production transaction has been completed.
+This PR does not claim that live Paymob credentials have been installed, that the Paymob webhook has been registered, or that a real-money production transaction has been completed.
 
 Those require the actual production deployment environment and provider dashboards. The code in this PR is ready to consume the secrets securely once they are placed into the deployment secret store.

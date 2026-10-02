@@ -2,15 +2,11 @@ import { LicenseAuthorityError } from '../../src/license-authority.js';
 
 export const LIVE_BILLING_MODE = 'live';
 export const LIVE_BILLING_CONFIRMATION = 'ENABLE_LIVE_BILLING';
-export const STRIPE_LIVE_SECRET_PREFIX = 'sk_live_';
-export const STRIPE_WEBHOOK_SECRET_PREFIX = 'whsec_';
 export const PAYMOB_PRODUCTION_BASE_URL = 'https://accept.paymob.com';
 
 const REQUIRED_LIVE_ENV = Object.freeze([
   'WITNESS_BILLING_MODE',
   'WITNESS_LIVE_ACTIVATION_CONFIRM',
-  'WITNESS_STRIPE_SECRET_KEY',
-  'WITNESS_STRIPE_WEBHOOK_SECRET',
   'WITNESS_PAYMOB_SECRET_KEY',
   'WITNESS_PAYMOB_HMAC_SECRET',
   'WITNESS_PAYMOB_INTEGRATION_ID',
@@ -51,21 +47,6 @@ function assertHttpsOrigin(value, name) {
   return url.origin;
 }
 
-function assertStripeLiveSecrets(secretKey, webhookSecret) {
-  if (!(secretKey.startsWith(STRIPE_LIVE_SECRET_PREFIX) || secretKey.startsWith('rk_live_'))) {
-    fail('LIVE_STRIPE_KEY_INVALID', 'Stripe live activation requires a live-mode secret key.', {
-      variable: 'WITNESS_STRIPE_SECRET_KEY',
-      expectedPrefix: 'sk_live_ or rk_live_'
-    });
-  }
-  if (!webhookSecret.startsWith(STRIPE_WEBHOOK_SECRET_PREFIX)) {
-    fail('LIVE_STRIPE_WEBHOOK_SECRET_INVALID', 'Stripe webhook signing secret has an invalid shape.', {
-      variable: 'WITNESS_STRIPE_WEBHOOK_SECRET',
-      expectedPrefix: STRIPE_WEBHOOK_SECRET_PREFIX
-    });
-  }
-}
-
 function assertConfirmation(value) {
   if (value !== LIVE_BILLING_CONFIRMATION) {
     fail(
@@ -86,9 +67,6 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
 
   assertConfirmation(required(env, 'WITNESS_LIVE_ACTIVATION_CONFIRM'));
 
-  const stripeSecretKey = required(env, 'WITNESS_STRIPE_SECRET_KEY');
-  const stripeWebhookSecret = required(env, 'WITNESS_STRIPE_WEBHOOK_SECRET');
-  assertStripeLiveSecrets(stripeSecretKey, stripeWebhookSecret);
 
   const paymobSecretKey = required(env, 'WITNESS_PAYMOB_SECRET_KEY');
   if (!paymobSecretKey.toLowerCase().startsWith('sklive')) {
@@ -118,12 +96,6 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
     mode: LIVE_BILLING_MODE,
     confirmation: 'accepted',
     providers: Object.freeze({
-      stripe: Object.freeze({
-        configured: true,
-        secretKeyMode: 'live',
-        webhookSecretConfigured: true,
-        apiBaseUrl: 'https://api.stripe.com'
-      }),
       paymob: Object.freeze({
         configured: true,
         secretKeyConfigured: Boolean(paymobSecretKey),
@@ -138,8 +110,6 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
       keyId: authorityKeyId
     }),
     secretValues: Object.freeze({
-      stripeSecretKey,
-      stripeWebhookSecret,
       paymobSecretKey,
       paymobHmacSecret,
       authorityDatabaseUrl,
@@ -154,12 +124,6 @@ export function createSafeLiveActivationSummary(config) {
     mode: config.mode,
     activationConfirmed: config.confirmation === 'accepted',
     providers: {
-      stripe: {
-        configured: config.providers.stripe.configured,
-        secretKeyMode: config.providers.stripe.secretKeyMode,
-        webhookSecretConfigured: config.providers.stripe.webhookSecretConfigured,
-        apiBaseUrl: config.providers.stripe.apiBaseUrl
-      },
       paymob: {
         configured: config.providers.paymob.configured,
         secretKeyConfigured: config.providers.paymob.secretKeyConfigured,
@@ -179,7 +143,7 @@ export function createSafeLiveActivationSummary(config) {
 
 export function assertNoLiveSecretsReturned(summary) {
   const rendered = JSON.stringify(summary);
-  if (rendered.includes('sk_live_') || rendered.includes('whsec_')) {
+  if (rendered.includes('sklive') || rendered.includes('paymob_hmac_')) {
     throw new Error('Live activation summary must never contain provider secret values.');
   }
   return summary;
