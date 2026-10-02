@@ -225,6 +225,32 @@ export function verifyReleaseDecisionProof(proof, { publicKeys = null } = {}) {
   }
 }
 
+export async function loadReleaseDecisionSigner({filePath = null, kid = null, env = process.env} = {}) {
+  const resolvedPath = filePath || env?.WITNESS_RELEASE_DECISION_SIGNING_KEY_FILE;
+  const keyId = kid || env?.WITNESS_RELEASE_DECISION_SIGNING_KEY_ID;
+  if (!resolvedPath && !keyId) return null;
+  if (!resolvedPath || !keyId) {
+    throw new Error('Release decision signing requires both a signing key file and signing key id.');
+  }
+
+  let raw;
+  try {
+    raw = await fs.readFile(path.resolve(resolvedPath), 'utf8');
+  } catch (error) {
+    throw new Error(
+      'Could not read release decision signing key file "' +
+      path.resolve(resolvedPath) + '": ' +
+      String(error?.message || error).slice(0, 300)
+    );
+  }
+
+  const key = resolvePrivateKey(raw.trim());
+  return Object.freeze({
+    kid: assertKid(keyId),
+    sign: (bytes) => crypto.sign(null, bytes, key).toString('base64url')
+  });
+}
+
 export async function writeReleaseDecisionProof(filePath, proof) {
   const resolved = path.resolve(filePath);
   await fs.mkdir(path.dirname(resolved), {recursive:true});
