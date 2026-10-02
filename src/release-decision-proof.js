@@ -245,6 +245,18 @@ export async function loadReleaseDecisionSigner({filePath = null, kid = null, en
   }
 
   const key = resolvePrivateKey(raw.trim());
+  if (env?.WITNESS_DEBUG_RELEASE_DECISION_SIGNER === '1') {
+    const publicKeyFingerprint = sha256(
+      crypto.createPublicKey(key).export({type:'spki',format:'der'})
+    );
+    console.error(JSON.stringify({
+      releaseDecisionSigner: {
+        resolvedPath: path.resolve(resolvedPath),
+        kid: assertKid(keyId),
+        publicKeySha256: publicKeyFingerprint
+      }
+    }));
+  }
   return Object.freeze({
     kid: assertKid(keyId),
     sign: (bytes) => crypto.sign(null, bytes, key).toString('base64url')
