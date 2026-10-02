@@ -118,11 +118,7 @@ test('strict gate CLI writes and independently verifies a signed release decisio
         'cli-decision-key': decisionKeys.publicKey.export({type:'spki',format:'pem'})
       }
     });
-    const independentlySigned = crypto.sign(
-      null,
-      createReleaseDecisionSigningBytes(decision),
-      decisionKeys.privateKey
-    ).toString('base64url');
+
     const licenseKeySigned = crypto.sign(
       null,
       createReleaseDecisionSigningBytes(decision),
