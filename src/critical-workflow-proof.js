@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { verifyEvidenceBundle } from './evidence.js';
 import { loadEvidencePublisherSigner, loadEvidencePublisherPublicKeys } from './evidence-signing.js';
 import {
   buildRegressionSnapshot,
@@ -142,11 +143,27 @@ export async function readCriticalWorkflowProof(filePath) {
 }
 
 export async function publishCriticalWorkflowProof({
-  result,
+  bundleDir,
   workflowConfig,
+  publicKeys = null,
   signer = null,
   generatedAt = new Date().toISOString()
 } = {}) {
+  if (!bundleDir) throw new Error('Critical workflow proof publishing requires an authenticated evidence bundle.');
+  const resolvedBundle = path.resolve(bundleDir);
+  const manifest = JSON.parse(await fs.readFile(path.join(resolvedBundle, 'manifest.json'), 'utf8'));
+  const result = JSON.parse(await fs.readFile(path.join(resolvedBundle, 'result.json'), 'utf8'));
+  const evidenceVerification = await verifyEvidenceBundle(resolvedBundle, {
+    publicKeys: publicKeys || await loadEvidencePublisherPublicKeys({kid:manifest.publisherSignature?.kid}),
+    requireSignature: true
+  });
+  if (!evidenceVerification.authenticated) {
+    throw new Error(
+      'Source evidence bundle is not publisher-authenticated: ' +
+      (evidenceVerification.failures || []).join('; ')
+    );
+  }
+
   const proof = buildCriticalWorkflowProof({result, workflowConfig, generatedAt});
   const proofSigner = signer || await loadEvidencePublisherSigner();
   if (!proofSigner) throw new Error('Critical workflow proof publishing requires an evidence publisher signing key at runtime.');
