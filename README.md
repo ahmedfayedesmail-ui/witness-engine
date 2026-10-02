@@ -60,6 +60,14 @@ Baseline comparison remains part of the core. A second run can show what changed
 
 This is the beginning of making WITNESS useful in CI, not just useful once.
 
+### 6a. Regression Memory release control
+
+Persistent `--memory` history now compares route/action state across runs. A previously observed `forbidden` or `auth-required` boundary becoming accessible for the same persona is emitted as a high-severity authorization regression and causes the release gate to fail.
+
+A reviewed critical-workflow policy can additionally make one sensitive boundary explicit, for example a refund or wallet route. The proof is deterministic and signed; it does not execute destructive actions.
+
+See **[docs/regression-memory-critical-workflow.md](docs/regression-memory-critical-workflow.md)**.
+
 ### 7. Stateful journey + re-entry testing
 
 With `--explore`, WITNESS now keeps the same browser session while it follows a bounded chain of safe interactions. Safe navigation actions are also probed for re-entry: WITNESS returns to the original page and tries the same navigation again. This targets a class of bugs that one-shot crawlers often miss, including stale UI state, broken back-navigation, missing targets and dashboard re-entry failures.
