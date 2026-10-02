@@ -471,12 +471,15 @@ export function createInitialRegressionMemory({ criticalWorkflows = [] } = {}) {
 }
 
 export function appendRegressionRun(memory, snapshot, regression) {
-  const next = {
+  const existingRegressionRuns = (Array.isArray(memory.regressionRuns) ? memory.regressionRuns : [])
+    .filter((run) => run?.snapshot?.schema === REGRESSION_MEMORY_SCHEMA);
+
+  return {
     ...memory,
     applicationOrigin: memory.applicationOrigin || snapshot.applicationOrigin || null,
     criticalWorkflows: normalizeCriticalWorkflows(memory.criticalWorkflows || []),
-    runs: [
-      ...(memory.runs || []),
+    regressionRuns: [
+      ...existingRegressionRuns,
       {
         runId: snapshot.runId,
         createdAt: new Date().toISOString(),
@@ -487,5 +490,4 @@ export function appendRegressionRun(memory, snapshot, regression) {
       }
     ].slice(-50)
   };
-  return next;
 }
