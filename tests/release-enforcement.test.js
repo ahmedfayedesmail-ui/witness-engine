@@ -12,6 +12,7 @@ import {
 } from '../src/release-enforcement.js';
 import { PLAN_FEATURES } from '../src/entitlements.js';
 import { createLicenseSigningBytes, WitnessLicenseError } from '../src/license.js';
+import { verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
 
 function resultWithRegression() {
   return {
@@ -114,6 +115,61 @@ test('strict mode rejects a license whose signed plan lacks strict-release-gate'
         error.code === 'LICENSE_FEATURE_NOT_ENTITLED' &&
         error.details?.missingFeatures?.includes(STRICT_RELEASE_GATE_FEATURE)
     );
+  } finally {
+    await fs.rm(fixture.dir, { recursive: true, force: true });
+  }
+});
+
+
+test('strict enforcement emits a signed decision artifact and blocks REVIEW fail-closed', async () => {
+  const fixture = await licenseFiles();
+  const { publicKey } = await (async () => {
+    const pem = await fs.readFile(fixture.publicKeyFile, 'utf8');
+    return { publicKey: pem };
+  })();
+  try {
+    const signing = crypto.generateKeyPairSync('ed25519');
+    const report = await evaluateReleaseEnforcement(
+      {
+        runId: 'run-enforcement-proof',
+        repository: {git: {head: 'head-enforcement-proof'}},
+        summary: {blocked: []},
+        findings: [],
+        regressionMemory: {
+          status: 'REVIEW',
+          authorizationRegressions: [],
+          criticalWorkflowRegressions: [],
+          behaviorDrifts: [{key: 'guest|/dashboard'}]
+        },
+        coverage: {routeCoverage: 0.42}
+      },
+      {
+        strict: true,
+        licenseFile: fixture.licenseFile,
+        publicKeyFile: fixture.publicKeyFile,
+        repoUrl: 'https://github.com/example/acme-app',
+        decisionSigner: {
+          kid: 'decision-enforcement-test',
+          sign(bytes) {
+            return crypto.sign(null, bytes, signing.privateKey).toString('base64url');
+          }
+        }
+      }
+    );
+
+    assert.equal(report.decision, 'BLOCK');
+    assert.equal(report.enforcement.blocked, true);
+    assert.equal(releaseEnforcementExitCode(report, {strict:true}), 10);
+    assert.equal(report.decisionProof.schema, 'witness-release-decision.v1');
+    assert.equal(report.decisionProof.decision, 'BLOCK');
+    assert.equal(report.decisionProof.source.runId, 'run-enforcement-proof');
+    assert.equal(report.decisionProof.source.repositoryHead, 'head-enforcement-proof');
+
+    const verification = verifyReleaseDecisionProof(report.decisionProof, {
+      publicKeys: {'decision-enforcement-test': signing.publicKey.export({type:'spki',format:'pem'})}
+    });
+    assert.equal(verification.valid, true);
+    assert.equal(verification.authenticated, true);
   } finally {
     await fs.rm(fixture.dir, { recursive: true, force: true });
   }
