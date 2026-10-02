@@ -39,7 +39,7 @@ Usage:
   witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>]
   witness collisions analyze --input <result.json> [--output <collisions.json>]
   witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
-  witness proof workflow --result <result.json> --workflow <workflow-config.json> --output <critical-workflow-proof.json>
+  witness proof workflow --bundle <witness-run-dir> --workflow <workflow-config.json> --output <critical-workflow-proof.json>
   witness proof workflow-verify --input <critical-workflow-proof.json> [--evidence-public-key <pem|json>]
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
   witness billing live-preflight --confirm-live
@@ -260,13 +260,12 @@ async function main(){
       return 0;
     }
     if(action==='workflow'){
-      const resultFile=arg('--result');
+      const bundle=arg('--bundle');
       const workflowFile=arg('--workflow');
       const output=arg('--output','./witness-critical-workflow-proof.json');
-      if(!resultFile || !workflowFile) throw new Error('proof workflow requires --result <result.json> and --workflow <workflow-config.json>');
-      const result=JSON.parse(await fs.readFile(resultFile,'utf8'));
+      if(!bundle || !workflowFile) throw new Error('proof workflow requires --bundle <witness-run-dir> and --workflow <workflow-config.json>');
       const workflowConfig=JSON.parse(await fs.readFile(workflowFile,'utf8'));
-      const proof=await publishCriticalWorkflowProof({result,workflowConfig});
+      const proof=await publishCriticalWorkflowProof({bundleDir:bundle,workflowConfig});
       await fs.writeFile(output,JSON.stringify(proof,null,2)+'\\n',{mode:0o644});
       console.log(JSON.stringify({output,schema:proof.schema,runId:proof.source.runId,observation:proof.observation,publisherSignature:proof.publisherSignature},null,2));
       return proof.observation.status==='PASS'?0:9;
