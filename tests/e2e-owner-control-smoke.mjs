@@ -9,6 +9,7 @@ import { startDashboard } from '../src/dashboard.js';
 import { LicenseAuthority, createMemoryAuthorityStore } from '../services/license-authority/core.js';
 import { createLicenseSigningBytes } from '../src/license.js';
 import { OWNER_AUTH_SCHEMA, createOwnerAuthorizationSigningBytes } from '../src/owner-authorization.js';
+import { PLAN_FEATURES } from '../src/entitlements.js';
 
 function createKeyProvider(privateKey) {
   return Object.freeze({
@@ -65,7 +66,7 @@ async function main() {
       issuedAt:new Date(Date.now()-60_000).toISOString(),
       notBefore:new Date(Date.now()-60_000).toISOString(),
       expiresAt:new Date(Date.now()+3_600_000).toISOString(),
-      features:['full-scan','auto-generation','multi-persona-collision','evidence-dashboard','cross-origin-observation'],
+      features:[...PLAN_FEATURES['enterprise-shield']],
       status:'active'
     },
     signature:''
