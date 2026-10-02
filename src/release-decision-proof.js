@@ -11,9 +11,15 @@ function isPlainObject(value) {
 }
 
 function canonicalize(value) {
+  if (value === undefined) return 'null';
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return '[' + value.map(canonicalize).join(',') + ']';
-  return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonicalize(value[key])).join(',') + '}';
+  if (Array.isArray(value)) {
+    return '[' + value.map(item => item === undefined ? 'null' : canonicalize(item)).join(',') + ']';
+  }
+  const keys = Object.keys(value)
+    .filter(key => value[key] !== undefined)
+    .sort();
+  return '{' + keys.map(key => JSON.stringify(key) + ':' + canonicalize(value[key])).join(',') + '}';
 }
 
 function sha256(value) {
