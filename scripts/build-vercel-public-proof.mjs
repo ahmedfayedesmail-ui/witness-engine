@@ -76,9 +76,7 @@ if (criticalWorkflowRaw && criticalWorkflowRaw.trim()) {
     throw new Error('Critical workflow proof source run must match the public proof source run.');
   }
 
-  const safeWorkflow = criticalWorkflow;
-
-  await fs.writeFile(criticalWorkflowOutputFile, JSON.stringify(safeWorkflow, null, 2) + '\n', { mode: 0o644 });
+  await fs.writeFile(criticalWorkflowOutputFile, JSON.stringify(criticalWorkflow, null, 2) + '\n', { mode: 0o644 });
 }
 
 console.log(JSON.stringify({
