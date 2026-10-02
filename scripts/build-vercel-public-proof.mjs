@@ -76,33 +76,7 @@ if (criticalWorkflowRaw && criticalWorkflowRaw.trim()) {
     throw new Error('Critical workflow proof source run must match the public proof source run.');
   }
 
-  const safeWorkflow = {
-    schema: criticalWorkflow.schema,
-    generatedAt: criticalWorkflow.generatedAt,
-    source: { runId: criticalWorkflow.source.runId },
-    publisherSignature: criticalWorkflow.publisherSignature,
-    workflow: (criticalWorkflow.workflowPolicy || []).map(workflow => ({
-      id: workflow.id,
-      label: workflow.label,
-      steps: workflow.steps.map(step => ({
-        id: step.id,
-        label: step.label,
-        persona: step.persona
-      }))
-    })),
-    observation: {
-      schema: criticalWorkflow.observation?.schema || 'witness-critical-workflow-observation.v1',
-      status: criticalWorkflow.observation?.status || 'UNKNOWN',
-      steps: (criticalWorkflow.observation?.steps || []).map(step => ({
-        workflowId: step.workflowId,
-        workflowLabel: step.workflowLabel,
-        stepId: step.stepId,
-        label: step.label,
-        persona: step.persona,
-        status: step.status
-      }))
-    }
-  };
+  const safeWorkflow = criticalWorkflow;
 
   await fs.writeFile(criticalWorkflowOutputFile, JSON.stringify(safeWorkflow, null, 2) + '\n', { mode: 0o644 });
 }
