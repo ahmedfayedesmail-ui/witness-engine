@@ -85,11 +85,11 @@ export function buildReleaseDecisionProof({
   const decision = gate.status === 'PASS' ? 'PASS' : 'BLOCK';
   const policy = {
     strict: Boolean(strict),
-    failOnMedium: Boolean(gate.policy?.mediumFailsOnlyWhenEnabled && gate.policy?.mediumFailsOnlyWhenEnabled === true && enforcement?.failOnMedium),
-    blockedAlwaysBlock: Boolean(gate.policy?.blockedAlwaysBlock),
-    authorizationRegressionsAlwaysFail: Boolean(gate.policy?.authorizationRegressionsAlwaysFail),
-    criticalWorkflowRegressionsAlwaysFail: Boolean(gate.policy?.criticalWorkflowRegressionsAlwaysFail),
-    policySha256: sha256(canonicalize(gate.policy || {}))
+    gate: {...(gate.policy || {})},
+    policySha256: sha256(canonicalize({
+      strict: Boolean(strict),
+      gate: gate.policy || {}
+    }))
   };
 
   return {
@@ -109,7 +109,11 @@ export function buildReleaseDecisionProof({
       reasons: [...normalizeArray(gate.reasons)],
       metrics: {...(gate.metrics || {})}
     },
-    regressions,
+    regressions: {
+      authorization: [...regressions.authorization],
+      criticalWorkflow: [...regressions.criticalWorkflow],
+      behaviorDrift: [...regressions.behaviorDrift]
+    },
     decision
   };
 }
