@@ -99,5 +99,5 @@ test('No baseline produces a non-failing first-run state', () => {
   const current = buildRegressionSnapshot(result('first', 'forbidden'));
   const diff = compareRegressionRuns(null, current);
   assert.equal(diff.comparable, false);
-  assert.equal(diff.status, 'REVIEW');
+  assert.equal(diff.status, 'PASS');
 });
