@@ -9,6 +9,8 @@ import { probeTarget } from '../src/target-probe.js';
 import { doctor } from '../src/doctor.js';
 import { setupBrowser } from '../src/browser-setup.js';
 import { evaluateReleaseEnforcement, releaseEnforcementExitCode } from '../src/release-enforcement.js';
+import { loadEvidencePublisherSigner } from '../src/evidence-signing.js';
+import { readReleaseDecisionProof, verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
 import { inferContractCandidates, writeContractCandidates, loadContracts } from '../src/contracts.js';
 import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessTruthDrafts } from '../src/business-truth-drafts.js';
 import { analyzePersonaCollisions } from '../src/persona-collision.js';
@@ -36,7 +38,7 @@ Usage:
   witness verify --bundle <dir> [--evidence-public-key <pem|json>] [--require-evidence-signature]
   witness license verify --license <file> [--repo <path> | --repo-url <url>] [--public-key <pem|json>]
   witness contracts init --repo <path> --output <contracts.json>
-  witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>] [--strict --license <file> --license-public-key <file>]
+  witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>] [--strict --license <file> --license-public-key <file>] [--decision-proof <file>] [--decision-signing-key <file> --decision-signing-key-id <kid>]
   witness gate (default) = Reporting Only; --strict is the Enterprise Shield blocking mode.
   witness collisions analyze --input <result.json> [--output <collisions.json>]
   witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
@@ -54,6 +56,9 @@ Scan options:
   --grant <file>               Explicit WITNESS authorization grant (required for deep scans)
   --license <file>              Signed WITNESS license (or use WITNESS_LICENSE_FILE)
   --license-public-key <file>   Ed25519 public key PEM or kid→PEM JSON file
+  --decision-proof <file>        Signed witness-release-decision.v1 output path (strict gate only)
+  --decision-signing-key <file>  Ed25519 decision publisher key PEM (or WITNESS_EVIDENCE_SIGNING_KEY_FILE)
+  --decision-signing-key-id <kid> Signing key id (or WITNESS_EVIDENCE_SIGNING_KEY_ID)
   --repo <path>                Optional local repository to inspect
   --output <dir>               Evidence output directory (default: ./witness-run)
   --mode <full|focus|change>   Scan planning mode (default: full)
@@ -303,6 +308,13 @@ async function main(){
     const result=JSON.parse(await fs.readFile(resultFile,'utf8'));
     const minRaw=arg('--min-route-coverage',null); const minRouteCoverage=minRaw===null?null:Number(minRaw);
     const strict=process.argv.includes('--strict');
+    const decisionProofPath=arg('--decision-proof',null);
+    const decisionSigner=decisionProofPath
+      ? await loadEvidencePublisherSigner({
+          filePath:arg('--decision-signing-key',null),
+          kid:arg('--decision-signing-key-id',null)
+        })
+      : null;
     const enforcement=await evaluateReleaseEnforcement(result,{
       strict,
       failOnMedium:process.argv.includes('--fail-on-medium'),
@@ -310,7 +322,9 @@ async function main(){
       licenseFile:arg('--license',null),
       publicKeyFile:arg('--license-public-key',null),
       repoPath:arg('--repo',process.cwd()),
-      repoUrl:arg('--repo-url',null)
+      repoUrl:arg('--repo-url',null),
+      decisionProofFile:decisionProofPath,
+      decisionSigner
     });
     console.log(JSON.stringify(enforcement,null,2));
     return releaseEnforcementExitCode(enforcement,{strict});
