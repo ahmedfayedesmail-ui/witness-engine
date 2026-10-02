@@ -43,10 +43,6 @@ function sortedUnique(values) {
   return [...new Set(values)].sort();
 }
 
-function severityForRegression(kind) {
-  return kind === 'authorization' || kind === 'critical-workflow' ? 'high' : 'medium';
-}
-
 function compactFinding(finding = {}) {
   return {
     code: String(finding.code || 'unknown'),
@@ -394,7 +390,7 @@ export function evaluateCriticalWorkflowRun(current, workflows) {
 
   return {
     schema: 'witness-critical-workflow-observation.v1',
-    status: results.some(result => result.status === 'DEVIATION') ? 'REVIEW' : 'PASS',
+    status: results.length > 0 && results.every(result => result.status === 'EXPECTED') ? 'PASS' : 'REVIEW',
     steps: results
   };
 }
