@@ -17,7 +17,10 @@
     "postinstall": "node ./scripts/postinstall.js",
     "quickstart": "bash ./scripts/install.sh",
     "pack:check": "node ./scripts/verify-package.mjs",
-    "release:check": "npm test && npm run pack:check && node ./bin/witness.js doctor"
+    "release:check": "npm test && npm run pack:check && node ./bin/witness.js doctor",
+    "ops:prepare-production-vault": "node ./scripts/prepare-production-vault.mjs",
+    "ops:vercel-proof-build": "node ./scripts/build-vercel-public-proof.mjs",
+    "ops:post-launch-preflight": "node ./scripts/post-launch-preflight.mjs"
   },
   "engines": {
     "node": ">=20"
