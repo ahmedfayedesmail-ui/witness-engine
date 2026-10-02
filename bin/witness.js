@@ -9,8 +9,7 @@ import { probeTarget } from '../src/target-probe.js';
 import { doctor } from '../src/doctor.js';
 import { setupBrowser } from '../src/browser-setup.js';
 import { evaluateReleaseEnforcement, releaseEnforcementExitCode } from '../src/release-enforcement.js';
-import { loadEvidencePublisherSigner } from '../src/evidence-signing.js';
-import { readReleaseDecisionProof, verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
+import { loadReleaseDecisionSigner, readReleaseDecisionProof, verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
 import { inferContractCandidates, writeContractCandidates, loadContracts } from '../src/contracts.js';
 import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessTruthDrafts } from '../src/business-truth-drafts.js';
 import { analyzePersonaCollisions } from '../src/persona-collision.js';
@@ -324,7 +323,7 @@ async function main(){
     const strict=process.argv.includes('--strict');
     const decisionProofPath=arg('--decision-proof',null);
     const decisionSigner=decisionProofPath
-      ? await loadEvidencePublisherSigner({
+      ? await loadReleaseDecisionSigner({
           filePath:arg('--decision-signing-key',null),
           kid:arg('--decision-signing-key-id',null)
         })
