@@ -118,6 +118,12 @@ test('strict gate CLI writes and independently verifies a signed release decisio
         'cli-decision-key': decisionKeys.publicKey.export({type:'spki',format:'pem'})
       }
     });
+    if (!directVerification.valid) {
+      console.error('RELEASE_DECISION_DIRECT_VERIFY_DEBUG', JSON.stringify({
+        signature: decision.publisherSignature,
+        verification: directVerification
+      }, null, 2));
+    }
     assert.equal(directVerification.valid, true);
 
     const verification = await execFileAsync(
