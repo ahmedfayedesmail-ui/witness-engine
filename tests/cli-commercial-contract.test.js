@@ -107,7 +107,10 @@ test('strict gate CLI writes and independently verifies a signed release decisio
           env: {...process.env, WITNESS_DEBUG_RELEASE_DECISION_SIGNER:'1'}
         }
       ),
-      (error) => Number(error?.code) === 10
+      (error) => {
+        console.error('RELEASE_DECISION_CHILD_STDERR_DEBUG', String(error?.stderr || '').slice(0, 3000));
+        return Number(error?.code) === 10;
+      }
     );
 
     const decision = JSON.parse(await fs.readFile(decisionFile, 'utf8'));
