@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { createReleaseDecisionSigningBytes, verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,6 +40,104 @@ test('0.9.1 CLI help exposes the local-target contract', async () => {
   assert.match(result.stdout, /WITNESS Engine v0\.9\.1/);
   assert.match(result.stdout, /--local\s+Explicitly allow local\/private dev targets/);
   assert.match(result.stdout, /--allow-private-origin\s+Explicitly allow local\/private dev targets/);
+});
+
+test('strict gate CLI writes and independently verifies a signed release decision artifact', async () => {
+  const licenseKeys = crypto.generateKeyPairSync('ed25519');
+  const decisionKeys = crypto.generateKeyPairSync('ed25519');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-cli-decision-proof-'));
+
+  try {
+    const licenseFile = path.join(dir, 'license.json');
+    const licensePublicKeyFile = path.join(dir, 'license-public.pem');
+    const decisionKeyFile = path.join(dir, 'decision-private.pem');
+    const decisionPublicKeyFile = path.join(dir, 'decision-public.pem');
+    const inputFile = path.join(dir, 'result.json');
+    const decisionFile = path.join(dir, 'release-decision.json');
+
+    await fs.writeFile(licenseFile, JSON.stringify(
+      signedLicense({
+        privateKey: licenseKeys.privateKey,
+        repoUrl: 'https://github.com/ahmedfayedesmail-ui/witness-engine',
+        plan: 'enterprise-shield',
+        features: PLAN_FEATURES['enterprise-shield']
+      }),
+      null,
+      2
+    ));
+    await fs.writeFile(licensePublicKeyFile, licenseKeys.publicKey.export({type:'spki',format:'pem'}));
+    await fs.writeFile(decisionKeyFile, decisionKeys.privateKey.export({type:'pkcs8',format:'pem'}), {mode:0o600});
+    await fs.writeFile(decisionPublicKeyFile, decisionKeys.publicKey.export({type:'spki',format:'pem'}));
+    await fs.writeFile(inputFile, JSON.stringify({
+      runId: 'run-cli-decision-proof',
+      repository: {git: {head: 'head-cli-decision-proof'}},
+      summary: {blocked: []},
+      findings: [],
+      regressionMemory: {
+        status: 'FAIL',
+        authorizationRegressions: [{
+          code: 'REGRESSION-AUTHZ-001',
+          severity: 'high',
+          persona: 'guest',
+          route: '/admin'
+        }],
+        criticalWorkflowRegressions: [],
+        behaviorDrifts: []
+      }
+    }, null, 2));
+
+    await assert.rejects(
+      execFileAsync(
+        process.execPath,
+        [
+          path.resolve('./bin/witness.js'),
+          'gate',
+          '--result', inputFile,
+          '--strict',
+          '--license', licenseFile,
+          '--license-public-key', licensePublicKeyFile,
+          '--repo-url', 'https://github.com/ahmedfayedesmail-ui/witness-engine',
+          '--decision-proof', decisionFile,
+          '--decision-signing-key', decisionKeyFile,
+          '--decision-signing-key-id', 'cli-decision-key'
+        ],
+        {cwd: path.resolve('.')}
+      ),
+      (error) => Number(error?.code) === 10
+    );
+
+    const decision = JSON.parse(await fs.readFile(decisionFile, 'utf8'));
+    assert.equal(decision.schema, 'witness-release-decision.v1');
+    assert.equal(decision.source.runId, 'run-cli-decision-proof');
+    assert.equal(decision.source.repositoryHead, 'head-cli-decision-proof');
+    assert.equal(decision.decision, 'BLOCK');
+    assert.equal(decision.regressions.authorization[0].code, 'REGRESSION-AUTHZ-001');
+
+    const directVerification = verifyReleaseDecisionProof(decision, {
+      publicKeys: {
+        'cli-decision-key': decisionKeys.publicKey.export({type:'spki',format:'pem'})
+      }
+    });
+
+    assert.equal(directVerification.valid, true);
+
+    const verification = await execFileAsync(
+      process.execPath,
+      [
+        path.resolve('./bin/witness.js'),
+        'proof',
+        'decision-verify',
+        '--input', decisionFile,
+        '--decision-public-key', decisionPublicKeyFile
+      ],
+      {cwd: path.resolve('.')}
+    );
+    const verificationOutput = JSON.parse(verification.stdout);
+    assert.equal(verificationOutput.valid, true);
+    assert.equal(verificationOutput.authenticated, true);
+  } finally {
+    await fs.rm(dir, {recursive:true,force:true});
+  }
 });
 
 test('license expiry warning is emitted only inside the seven-day window', () => {
