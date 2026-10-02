@@ -295,8 +295,8 @@ test('provider webhook defense matrix blocks hostile inputs before Authority mut
     const store = createMemoryBillingIdempotencyStore();
     const adapter = stripeAdapter(fixture, store);
     const signed = stripeSignedBody(stripeEvent({data:{object:{...stripeEvent().data.object,billing_reason:'subscription_cycle'}}}));
-    const first = await adapter.handleWebhook(signed);
-    const second = await adapter.handleWebhook(signed);
+    const first = await adapter.handleWebhook({rawBody:signed.body,signatureHeader:signed.signature});
+    const second = await adapter.handleWebhook({rawBody:signed.body,signatureHeader:signed.signature});
     assert.equal(first.status,'processed');
     assert.equal(second.status,'duplicate');
     assert.equal(fixture.calls.length,1);
@@ -321,7 +321,7 @@ test('provider webhook defense matrix blocks hostile inputs before Authority mut
     const store = createMemoryBillingIdempotencyStore();
     const adapter = stripeAdapter(fixture, store);
     const signed = stripeSignedBody(stripeEvent());
-    const results = await Promise.all(Array.from({length:16},() => adapter.handleWebhook(signed)));
+    const results = await Promise.all(Array.from({length:16},() => adapter.handleWebhook({rawBody:signed.body,signatureHeader:signed.signature})));
     assert.equal(results.filter(r=>r.status==='processed').length,1);
     assert.equal(results.filter(r=>r.status==='duplicate').length,15);
     assert.equal(fixture.calls.length,1);
@@ -347,7 +347,7 @@ test('provider webhook defense matrix blocks hostile inputs before Authority mut
     await recordBillingEvent(billingStore,{...normalized,eventHash},{status:'processing'});
     const adapter=stripeAdapter({authority},billingStore,leaseOrchestrator);
     const signed=stripeSignedBody(event);
-    const recovered=await adapter.handleWebhook(signed);
+    const recovered=await adapter.handleWebhook({rawBody:signed.body,signatureHeader:signed.signature});
     assert.equal(recovered.status,'processed');
     assert.equal(recovered.lease.payload.leaseId,authoritative.lease.payload.leaseId);
     assert.equal((await authority.getLicense('lic_phase3_stripe')).leaseGeneration,1);
