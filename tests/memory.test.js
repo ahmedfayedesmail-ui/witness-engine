@@ -29,7 +29,8 @@ test('persistent memory automatically fails the release gate on auth boundary re
     mode:'full',
     pages:[{persona:'guest',url:'https://example.test/refund',state:'forbidden',text:'Access denied',transitions:[]}],
     summary:{confirmedFindings:0},
-    findings:[]
+    findings:[],
+    sentinel:{gate:{status:'PASS'},risk:{riskBand:'low',riskScore:0}}
   };
   const second={
     runId:'r-new',
@@ -37,7 +38,8 @@ test('persistent memory automatically fails the release gate on auth boundary re
     mode:'full',
     pages:[{persona:'guest',url:'https://example.test/refund',state:'neutral',text:'Refund',transitions:[]}],
     summary:{confirmedFindings:0},
-    findings:[]
+    findings:[],
+    sentinel:{gate:{status:'PASS'},risk:{riskBand:'low',riskScore:0}}
   };
 
   await updateBehaviorMemory(file,{result:first,stateModel,sentinel:{gate:{status:'PASS'},risk:{riskBand:'low',riskScore:0}}});
