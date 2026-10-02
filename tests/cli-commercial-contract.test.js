@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,8 +10,6 @@ import { promisify } from 'node:util';
 
 import { PLAN_FEATURES } from '../src/entitlements.js';
 import { createLicenseSigningBytes, LICENSE_EXIT_CODE } from '../src/license.js';
-import { verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
-import { createReleaseDecisionSigningBytes } from '../src/release-decision-proof.js';
 import {
   getLicenseExpiryWarning,
   WITNESS_SUPPORT_EMAIL
@@ -102,15 +101,9 @@ test('strict gate CLI writes and independently verifies a signed release decisio
           '--decision-signing-key', decisionKeyFile,
           '--decision-signing-key-id', 'cli-decision-key'
         ],
-        {
-          cwd: path.resolve('.'),
-          env: {...process.env, WITNESS_DEBUG_RELEASE_DECISION_SIGNER:'1'}
-        }
+        {cwd: path.resolve('.')}
       ),
-      (error) => {
-        console.error('RELEASE_DECISION_CHILD_STDERR_DEBUG', String(error?.stderr || '').slice(0, 3000));
-        return Number(error?.code) === 10;
-      }
+      (error) => Number(error?.code) === 10
     );
 
     const decision = JSON.parse(await fs.readFile(decisionFile, 'utf8'));
@@ -125,11 +118,6 @@ test('strict gate CLI writes and independently verifies a signed release decisio
         'cli-decision-key': decisionKeys.publicKey.export({type:'spki',format:'pem'})
       }
     });
-    const expectedDecisionPublicKeySha256 = crypto.createHash('sha256')
-      .update(decisionKeys.publicKey.export({type:'spki',format:'der'}))
-      .digest('hex');
-    console.error('EXPECTED_RELEASE_DECISION_PUBLIC_KEY_DEBUG', expectedDecisionPublicKeySha256);
-
     const independentlySigned = crypto.sign(
       null,
       createReleaseDecisionSigningBytes(decision),
