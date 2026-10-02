@@ -310,8 +310,8 @@ test('provider webhook defense matrix blocks hostile inputs before Authority mut
     const first = stripeSignedBody(stripeEvent({data:{object:{...stripeEvent().data.object,billing_reason:'subscription_cycle'}}}));
     const changed = stripeEvent({data:{object:{...stripeEvent().data.object,id:'in_phase3_changed',billing_reason:'subscription_cycle'}}});
     const second = stripeSignedBody(changed);
-    await adapter.handleWebhook(first);
-    await assert.rejects(adapter.handleWebhook(second), e => e.code === 'BILLING_IDEMPOTENCY_CONFLICT');
+    await adapter.handleWebhook({rawBody:first.body,signatureHeader:first.signature});
+    await assert.rejects(adapter.handleWebhook({rawBody:second.body,signatureHeader:second.signature}), e => e.code === 'BILLING_IDEMPOTENCY_CONFLICT');
     scenarios.push({id:'stripe-replay-002',provider:'stripe',vector:'same idempotency key with different content',expected:'conflict',observed:'BILLING_IDEMPOTENCY_CONFLICT',passed:true,authorityMutations:fixture.calls.length});
     assert.equal(fixture.calls.length,1);
   }
