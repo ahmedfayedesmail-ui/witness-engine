@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { PLAN_FEATURES } from '../src/entitlements.js';
 import { createLicenseSigningBytes, LICENSE_EXIT_CODE } from '../src/license.js';
 import { verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
+import { createReleaseDecisionSigningBytes } from '../src/release-decision-proof.js';
 import {
   getLicenseExpiryWarning,
   WITNESS_SUPPORT_EMAIL
@@ -118,6 +119,17 @@ test('strict gate CLI writes and independently verifies a signed release decisio
         'cli-decision-key': decisionKeys.publicKey.export({type:'spki',format:'pem'})
       }
     });
+    const independentlySigned = crypto.sign(
+      null,
+      createReleaseDecisionSigningBytes(decision),
+      decisionKeys.privateKey
+    ).toString('base64url');
+    console.error('RELEASE_DECISION_SIGNATURE_MATCH_DEBUG', JSON.stringify({
+      signatureMatchesTestPrivateKey: independentlySigned === decision.publisherSignature?.signature,
+      signatureLength: String(decision.publisherSignature?.signature || '').length,
+      kid: decision.publisherSignature?.kid
+    }, null, 2));
+
     if (!directVerification.valid) {
       console.error('RELEASE_DECISION_DIRECT_VERIFY_DEBUG', JSON.stringify({
         signature: decision.publisherSignature,
