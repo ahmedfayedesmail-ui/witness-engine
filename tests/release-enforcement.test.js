@@ -39,7 +39,7 @@ function signedLicense(privateKey, {
     repoUrl,
     issuedAt: new Date(now.getTime() - 60_000).toISOString(),
     notBefore: new Date(now.getTime() - 60_000).toISOString(),
-    expiresAt: new Date(now.getTime() + 86_400_000).toISOString(),
+    expiresAt: new Date(now.getTime() + 30 * 86_400_000).toISOString(),
     features: [...features],
     status: 'active'
   };
