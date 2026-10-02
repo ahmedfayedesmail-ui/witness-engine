@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   buildRegressionSnapshot,
   compareRegressionRuns,
-  evaluateCriticalWorkflowRun
+  evaluateCriticalWorkflowRun,
+  buildRegressionTimeline
 } from '../src/regression-memory.js';
 
 function result(runId, state, actionState = null) {
@@ -100,4 +101,30 @@ test('No baseline produces a non-failing first-run state', () => {
   const diff = compareRegressionRuns(null, current);
   assert.equal(diff.comparable, false);
   assert.equal(diff.status, 'PASS');
+});
+
+
+test('Regression Timeline preserves the exact losses between persisted runs', () => {
+  const previous = buildRegressionSnapshot(result('old', 'forbidden'));
+  const current = buildRegressionSnapshot(result('new', 'neutral'));
+  const memory = {
+    schema: 'witness-memory.v1',
+    applicationOrigin: 'https://example.test',
+    criticalWorkflows: [],
+    regressionRuns: [
+      { runId: 'old', repositoryHead: 'old-head', createdAt: '2026-10-01T00:00:00.000Z', snapshot: previous },
+      { runId: 'new', repositoryHead: 'new-head', createdAt: '2026-10-02T00:00:00.000Z', snapshot: current }
+    ]
+  };
+
+  const timeline = buildRegressionTimeline(memory);
+  assert.equal(timeline.schema, 'witness-regression-timeline.v1');
+  assert.equal(timeline.entries.length, 2);
+  assert.equal(timeline.entries[0].status, 'BASELINE');
+  assert.equal(timeline.entries[1].status, 'FAIL');
+  assert.equal(timeline.entries[1].losses.authorizationRegressions[0].code, 'REGRESSION-AUTHZ-001');
+  assert.deepEqual(timeline.entries[1].evidenceAnchors, [
+    { runId: 'old', repositoryHead: 'old-head' },
+    { runId: 'new', repositoryHead: 'new-head' }
+  ]);
 });
