@@ -102,7 +102,10 @@ test('strict gate CLI writes and independently verifies a signed release decisio
           '--decision-signing-key', decisionKeyFile,
           '--decision-signing-key-id', 'cli-decision-key'
         ],
-        {cwd: path.resolve('.')}
+        {
+          cwd: path.resolve('.'),
+          env: {...process.env, WITNESS_DEBUG_RELEASE_DECISION_SIGNER:'1'}
+        }
       ),
       (error) => Number(error?.code) === 10
     );
@@ -119,6 +122,11 @@ test('strict gate CLI writes and independently verifies a signed release decisio
         'cli-decision-key': decisionKeys.publicKey.export({type:'spki',format:'pem'})
       }
     });
+    const expectedDecisionPublicKeySha256 = crypto.createHash('sha256')
+      .update(decisionKeys.publicKey.export({type:'spki',format:'der'}))
+      .digest('hex');
+    console.error('EXPECTED_RELEASE_DECISION_PUBLIC_KEY_DEBUG', expectedDecisionPublicKeySha256);
+
     const independentlySigned = crypto.sign(
       null,
       createReleaseDecisionSigningBytes(decision),
