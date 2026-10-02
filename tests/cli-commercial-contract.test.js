@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
+import { createReleaseDecisionSigningBytes, verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -119,29 +119,6 @@ test('strict gate CLI writes and independently verifies a signed release decisio
       }
     });
 
-    const licenseKeySigned = crypto.sign(
-      null,
-      createReleaseDecisionSigningBytes(decision),
-      licenseKeys.privateKey
-    ).toString('base64url');
-    console.error('RELEASE_DECISION_KEY_MATCH_DEBUG', JSON.stringify({
-      matchesDecisionKey: independentlySigned === decision.publisherSignature?.signature,
-      matchesLicenseKey: licenseKeySigned === decision.publisherSignature?.signature,
-      signatureLength: String(decision.publisherSignature?.signature || '').length,
-      kid: decision.publisherSignature?.kid
-    }));
-    console.error('RELEASE_DECISION_SIGNATURE_MATCH_DEBUG', JSON.stringify({
-      signatureMatchesTestPrivateKey: independentlySigned === decision.publisherSignature?.signature,
-      signatureLength: String(decision.publisherSignature?.signature || '').length,
-      kid: decision.publisherSignature?.kid
-    }, null, 2));
-
-    if (!directVerification.valid) {
-      console.error('RELEASE_DECISION_DIRECT_VERIFY_DEBUG', JSON.stringify({
-        signature: decision.publisherSignature,
-        verification: directVerification
-      }, null, 2));
-    }
     assert.equal(directVerification.valid, true);
 
     const verification = await execFileAsync(
