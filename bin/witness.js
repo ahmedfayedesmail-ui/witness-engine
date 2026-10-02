@@ -321,11 +321,13 @@ main().then(code=>process.exit(code)).catch(error=>{
   if (error instanceof WitnessLicenseError) {
     if (error.code === 'LICENSE_FEATURE_NOT_ENTITLED') {
       const missing = new Set(Array.isArray(error.details?.missingFeatures) ? error.details.missingFeatures : []);
-      const subject = missing.has('evidence-dashboard') && missing.has('multi-persona-collision')
-        ? 'The Evidence Dashboard/Collision detection'
-        : missing.has('evidence-dashboard')
-          ? 'The Evidence Dashboard'
-          : 'Collision detection';
+      const subject = missing.has('strict-release-gate')
+        ? 'Enterprise Strict Release Gate'
+        : missing.has('evidence-dashboard') && missing.has('multi-persona-collision')
+          ? 'The Evidence Dashboard/Collision detection'
+          : missing.has('evidence-dashboard')
+            ? 'The Evidence Dashboard'
+            : 'Collision detection';
       console.error(`[WITNESS NOTICE]: ${subject} is exclusive to the Enterprise Shield plan. Upgrade your shield at witness-engine.com to unlock full visibility.`);
     } else {
       console.error(`[WITNESS ERROR]: License validation failure (Code ${LICENSE_EXIT_CODE}). For urgent manual override or technical support, contact the owner at ${WITNESS_SUPPORT_EMAIL}.`);
