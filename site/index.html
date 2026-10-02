@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="WITNESS — local-first application truth and runtime evidence.">
+<title>WITNESS — Witness Your Business Truth</title>
+<style>
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#121417;background:#f6f7f9}
+*{box-sizing:border-box}body{margin:0}main{max-width:1120px;margin:0 auto;padding:64px 24px 80px}
+.eyebrow{font-weight:800;letter-spacing:.12em;text-transform:uppercase;font-size:12px}
+h1{max-width:900px;font-size:clamp(42px,7vw,78px);line-height:.98;margin:18px 0}
+.lead{max-width:760px;font-size:clamp(19px,2.5vw,27px);line-height:1.35;color:#4a515a}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:42px}
+.card{background:#fff;border:1px solid #dde1e6;border-radius:18px;padding:20px;min-height:130px}
+.value{font-size:38px;font-weight:850;letter-spacing:-.03em}.label{color:#5e6670;margin-top:6px;line-height:1.35}
+.proof{margin-top:28px;background:#fff;border:1px solid #dde1e6;border-radius:18px;padding:24px}
+.proof dl{display:grid;grid-template-columns:minmax(160px,260px) 1fr;gap:12px 24px;margin:18px 0 0}
+dt{font-weight:800}dd{margin:0;color:#4a515a}.note{margin-top:18px;padding:14px 16px;border-radius:12px;background:#f0f2f5;color:#4a515a}
+.status{margin-top:18px;font-size:14px;color:#5e6670}.status.ok{color:#1c6b38}.status.bad{color:#9d2b2b}
+@media(max-width:860px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){main{padding-top:42px}.grid{grid-template-columns:1fr}.proof dl{grid-template-columns:1fr;gap:5px}}
+</style>
+</head>
+<body>
+<main>
+<div class="eyebrow">WITNESS ENGINE</div>
+<h1>Stop Guessing Your Security. Witness Your Business Truth.</h1>
+<p class="lead">A local-first application truth engine that captures real runtime behavior, preserves tamper-evident evidence, and helps teams detect confirmed inconsistencies before release.</p>
+
+<section class="grid" aria-label="Verified proof metrics">
+<article class="card"><div class="value" data-proof="pagesVisited">—</div><div class="label">Pages safely explored</div></article>
+<article class="card"><div class="value" data-proof="actionsInventoried">—</div><div class="label">Business actions inventoried</div></article>
+<article class="card"><div class="value" data-proof="safeActionsExecuted">—</div><div class="label">Safe state transitions executed</div></article>
+<article class="card"><div class="value" data-proof="confirmedFindings">—</div><div class="label">Confirmed findings</div></article>
+</section>
+
+<section class="proof" aria-labelledby="proof-title">
+<h2 id="proof-title">Verified live proof</h2>
+<div id="runLabel">Loading authenticated proof…</div>
+<dl>
+<dt>Findings severity</dt><dd><span data-proof="medium">—</span> medium / <span data-proof="low">—</span> low / <span data-proof="high">—</span> high</dd>
+<dt>Business-truth checks</dt><dd data-proof="businessTruthChecks">—</dd>
+<dt>Business-truth contradictions observed</dt><dd data-proof="businessTruthContradictions">—</dd>
+<dt>Evidence chain</dt><dd>Authenticated before deployment; public feed is signed.</dd>
+<dt>Publisher authenticity</dt><dd>Ed25519</dd>
+</dl>
+<div class="note" id="truthNote">The wording above reflects the evidence recorded in the supplied run.</div>
+<div class="status" id="status">Waiting for public proof feed.</div>
+</section>
+</main>
+<script>
+const fields=['pagesVisited','actionsInventoried','safeActionsExecuted','confirmedFindings','medium','low','high','businessTruthChecks','businessTruthContradictions'];
+function setStatus(message,kind){const node=document.querySelector('#status');node.textContent=message;node.className='status '+(kind||'');}
+async function loadProof(){
+try{
+const response=await fetch('/witness-public-proof.json',{cache:'no-store'});
+if(!response.ok)throw new Error('HTTP '+response.status);
+const proof=await response.json();
+if(proof.schema!=='witness-public-proof.v1')throw new Error('Unsupported proof schema.');
+for(const key of fields){
+const value=Number(proof.metrics&&proof.metrics[key]);
+if(!Number.isSafeInteger(value)||value<0)throw new Error('Invalid metric: '+key);
+const node=document.querySelector('[data-proof="'+key+'"]');if(node)node.textContent=value.toLocaleString();
+}
+document.querySelector('#runLabel').textContent='Source run: '+String((proof.source&&proof.source.runId)||'unknown');
+const checks=Number((proof.metrics&&proof.metrics.businessTruthChecks)||0);
+const contradictions=Number((proof.metrics&&proof.metrics.businessTruthContradictions)||0);
+document.querySelector('#truthNote').textContent=checks===0
+?'0 business-truth contradictions were observed; no business-truth checks were executed in this run.'
+:contradictions===0
+?'0 business-truth contradictions were observed across the recorded business-truth checks.'
+:'Business-truth observations are shown exactly as recorded in the authenticated proof feed.';
+setStatus('Authenticated proof feed loaded.','ok');
+}catch(error){setStatus('Proof feed unavailable: '+error.message,'bad');}
+}
+loadProof();
+</script>
+</body>
+</html>
