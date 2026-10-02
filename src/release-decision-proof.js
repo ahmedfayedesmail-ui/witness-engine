@@ -114,29 +114,23 @@ export function buildReleaseDecisionProof({
   };
 }
 
-export function signReleaseDecisionProof(proof, { privateKey = null, signer = null, kid = null } = {}) {
+export async function signReleaseDecisionProof(proof, { privateKey = null, signer = null, kid = null } = {}) {
   const keyId = assertKid(kid || signer?.kid);
   let signature = signer?.sign
-    ? signer.sign(createReleaseDecisionSigningBytes(proof))
+    ? await signer.sign(createReleaseDecisionSigningBytes(proof))
     : crypto.sign(null, createReleaseDecisionSigningBytes(proof), resolvePrivateKey(privateKey));
-
-  if (signature && typeof signature.then === 'function') {
-    return Promise.resolve(signature).then((resolved) =>
-      signReleaseDecisionProof({...proof, __signatureResult: resolved}, {kid: keyId})
-    );
-  }
 
   if (signature instanceof Uint8Array || Buffer.isBuffer(signature)) {
     signature = Buffer.from(signature).toString('base64url');
   }
+
   const encoded = String(signature || '');
   if (!/^[A-Za-z0-9_-]{86}$/.test(encoded)) {
     throw new Error('Release decision signer must return a base64url Ed25519 signature.');
   }
 
-  const {__signatureResult: _ignored, ...unsignedProof} = proof;
   return {
-    ...unsignedProof,
+    ...proof,
     publisherSignature: {
       schema: RELEASE_DECISION_SIGNATURE_SCHEMA,
       algorithm: RELEASE_DECISION_SIGNATURE_ALGORITHM,
