@@ -91,6 +91,88 @@ test('Pro collision access produces the customer-facing Enterprise Shield notice
   }
 });
 
+test('release gate defaults to reporting-only for a regression result', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-cli-gate-reporting-'));
+  const inputFile = path.join(dir, 'result.json');
+  try {
+    await fs.writeFile(inputFile, JSON.stringify({
+      summary: { blocked: [] },
+      findings: [],
+      regressionMemory: {
+        status: 'FAIL',
+        authorizationRegressions: [{ code: 'REGRESSION-AUTHZ-001' }],
+        criticalWorkflowRegressions: [],
+        behaviorDrifts: []
+      }
+    }, null, 2));
+
+    const result = await execFileAsync(
+      process.execPath,
+      [path.resolve('./bin/witness.js'), 'gate', '--result', inputFile],
+      { cwd: path.resolve('.') }
+    );
+
+    const output = JSON.parse(result.stdout);
+    assert.equal(output.status, 'FAIL');
+    assert.equal(output.enforcement.mode, 'reporting-only');
+    assert.equal(output.enforcement.decision, 'REPORT');
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('Enterprise strict gate blocks REGRESSION-AUTHZ-001 and returns exit 10', async () => {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-cli-gate-strict-'));
+  try {
+    const licenseFile = path.join(dir, 'license.json');
+    const publicKeyFile = path.join(dir, 'public.pem');
+    const inputFile = path.join(dir, 'result.json');
+
+    await fs.writeFile(licenseFile, JSON.stringify(
+      signedLicense({
+        privateKey,
+        repoUrl: 'https://github.com/ahmedfayedesmail-ui/witness-engine',
+        plan: 'enterprise-shield',
+        features: PLAN_FEATURES['enterprise-shield']
+      }),
+      null,
+      2
+    ));
+    await fs.writeFile(publicKeyFile, publicKey.export({ type: 'spki', format: 'pem' }));
+    await fs.writeFile(inputFile, JSON.stringify({
+      summary: { blocked: [] },
+      findings: [],
+      regressionMemory: {
+        status: 'FAIL',
+        authorizationRegressions: [{ code: 'REGRESSION-AUTHZ-001' }],
+        criticalWorkflowRegressions: [],
+        behaviorDrifts: []
+      }
+    }, null, 2));
+
+    await assert.rejects(
+      execFileAsync(
+        process.execPath,
+        [
+          path.resolve('./bin/witness.js'),
+          'gate',
+          '--result', inputFile,
+          '--strict',
+          '--license', licenseFile,
+          '--license-public-key', publicKeyFile,
+          '--repo-url', 'https://github.com/ahmedfayedesmail-ui/witness-engine'
+        ],
+        { cwd: path.resolve('.') }
+      ),
+      (error) => Number(error?.code) === 10 &&
+        JSON.parse(String(error?.stdout || '{}')).enforcement?.decision === 'BLOCK'
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('license validation failure exposes the dedicated support contact and exit 13', async () => {
   const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-cli-license-failure-'));
