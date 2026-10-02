@@ -347,6 +347,18 @@ witness billing live-preflight --confirm-live
 
 The preflight validates the live Stripe/Paymob configuration shape and the production Authority boundary without creating a charge. See `docs/live-billing-activation.md` for the production secret contract and provider webhook gates.
 
+### Operational Launch Preparation
+
+Production secret-file preparation, the Vercel signed-public-proof build, and the post-launch operational preflight are documented in `docs/operational-launch-gates.md`.
+
+```bash
+node ./scripts/prepare-production-vault.mjs
+node ./scripts/build-vercel-public-proof.mjs
+node ./scripts/post-launch-preflight.mjs
+```
+
+The Vercel build verifies the signed public proof before deployment and the landing page reads the resulting JSON instead of embedding proof metrics in source.
+
 ### Safety boundary
 
 - No deep scan or browser exploration on an arbitrary URL without authorization.
