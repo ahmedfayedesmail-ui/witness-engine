@@ -317,6 +317,33 @@ Or run a scan and use the computed Sentinel gate as the exit policy:
 witness scan --url https://staging.example --grant ./grant.json --repo . --explore --gate
 ```
 
+### Phase 2: Signed Release Decision + Fail-Closed Recovery
+
+Enterprise Strict mode can now emit a signed `witness-release-decision.v1` audit artifact. The artifact binds the decision to the exact WITNESS `runId`, `repositoryHead`, release-gate policy digest, gate status/metrics, and observed authorization/critical-workflow/behavior-drift regressions.
+
+Generate an authenticated decision artifact during a strict gate:
+
+```bash
+witness gate \
+  --result ./witness-run/result.json \
+  --strict \
+  --license ./witness-license.json \
+  --license-public-key ./witness-license-public.pem \
+  --decision-proof ./witness-release-decision.json \
+  --decision-signing-key ./decision-publisher-private.pem \
+  --decision-signing-key-id decision-key-2026
+```
+
+Verify the artifact independently:
+
+```bash
+witness proof decision-verify \
+  --input ./witness-release-decision.json \
+  --decision-public-key ./decision-publisher-public.pem
+```
+
+Strict enforcement is fail-closed: `PASS` remains allowed; every non-`PASS` gate state produces a signed `BLOCK` decision when a decision artifact is requested. The existing PostgreSQL Lease Orchestrator is covered by concurrent replay and crash-window simulations proving that the durable operation key returns the original lease without creating a second lease generation.
+
 ### Unreleased: Regression Timeline + Enterprise Strict Release Gate
 
 Regression Memory now exposes a derived `witness-regression-timeline.v1` artifact. It links consecutive WITNESS runs by run ID and repository head, preserving observed authorization regressions, critical-workflow regressions, behavioral drift, new findings, and resolved findings without creating a second persistence layer.
