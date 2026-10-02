@@ -18,7 +18,7 @@ h1{max-width:900px;font-size:clamp(42px,7vw,78px);line-height:.98;margin:18px 0}
 .proof dl{display:grid;grid-template-columns:minmax(160px,300px) 1fr;gap:12px 24px;margin:18px 0 0}
 dt{font-weight:800}dd{margin:0;color:#4a515a}.note{margin-top:18px;padding:14px 16px;border-radius:12px;background:#f0f2f5;color:#4a515a}
 .status{margin-top:18px;font-size:14px;color:#5e6670}.status.ok{color:#1c6b38}.status.bad{color:#9d2b2b}
-.provenance{margin-top:28px}.provenance-list{display:grid;gap:10px;margin:12px 0 0;padding:0;list-style:none}
+.provenance{margin-top:28px}.critical{margin-top:28px}.critical[hidden]{display:none}.critical-status{font-weight:800;margin-top:10px}.critical-steps{display:grid;gap:8px;margin:14px 0 0;padding:0;list-style:none}.critical-steps li{padding:10px 12px;background:#f6f7f9;border-radius:10px}.provenance-list{display:grid;gap:10px;margin:12px 0 0;padding:0;list-style:none}
 .provenance-list li{padding:10px 12px;background:#f6f7f9;border-radius:10px}
 @media(max-width:860px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){main{padding-top:42px}.grid{grid-template-columns:1fr}.proof dl{grid-template-columns:1fr;gap:5px}}
@@ -47,6 +47,14 @@ dt{font-weight:800}dd{margin:0;color:#4a515a}.note{margin-top:18px;padding:14px 
 <dt>🛡️ Business-Truth Contradictions Observed</dt><dd data-proof="businessTruthContradictions">—</dd>
 </dl>
 <div class="note" id="truthNote">The wording above reflects the evidence recorded in the supplied run.</div>
+</section>
+
+<section class="proof critical" id="criticalWorkflowProof" hidden aria-labelledby="critical-workflow-title">
+<h2 id="critical-workflow-title">🎯 Single Critical Workflow Proof</h2>
+<div id="criticalWorkflowLabel">Loading workflow proof…</div>
+<div class="critical-status" id="criticalWorkflowStatus">—</div>
+<ul class="critical-steps" id="criticalWorkflowSteps"></ul>
+<div class="status">Publisher signature was verified during the Vercel build before this artifact was deployed.</div>
 </section>
 
 <section class="proof provenance" aria-labelledby="provenance-title">
@@ -86,7 +94,31 @@ document.querySelector('#truthNote').textContent=checks===0
 setStatus('Authenticated proof feed loaded.','ok');
 }catch(error){setStatus('Proof feed unavailable: '+error.message,'bad');}
 }
+
+async function loadCriticalWorkflow(){
+try{
+const response=await fetch('/witness-critical-workflow.json',{cache:'no-store'});
+if(response.status===404)return;
+if(!response.ok)throw new Error('HTTP '+response.status);
+const proof=await response.json();
+if(proof.schema!=='witness-critical-workflow-proof.v1')throw new Error('Unsupported critical workflow proof schema.');
+const section=document.querySelector('#criticalWorkflowProof');
+const workflow=Array.isArray(proof.workflow)?proof.workflow[0]:null;
+const steps=Array.isArray(proof.observation&&proof.observation.steps)?proof.observation.steps:[];
+document.querySelector('#criticalWorkflowLabel').textContent=workflow?.label||'Configured critical workflow';
+document.querySelector('#criticalWorkflowStatus').textContent='Observed status: '+String(proof.observation?.status||'UNKNOWN');
+const list=document.querySelector('#criticalWorkflowSteps');
+for(const step of steps){
+const li=document.createElement('li');
+li.textContent=String(step.label||step.stepId||'workflow step')+' — '+String(step.status||'UNKNOWN');
+list.appendChild(li);
+}
+section.hidden=false;
+}catch(error){/* Optional artifact: the core public proof remains usable. */}
+}
+
 loadProof();
+loadCriticalWorkflow();
 </script>
 </body>
 </html>
