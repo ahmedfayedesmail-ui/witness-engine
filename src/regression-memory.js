@@ -395,6 +395,71 @@ export function evaluateCriticalWorkflowRun(current, workflows) {
   };
 }
 
+export function buildRegressionTimeline(memory, { limit = 50 } = {}) {
+  const runs = Array.isArray(memory?.regressionRuns) ? memory.regressionRuns : [];
+  const workflows = normalizeCriticalWorkflows(memory?.criticalWorkflows || []);
+  const entries = [];
+
+  for (let index = 0; index < runs.length; index += 1) {
+    const current = runs[index];
+    const previous = runs[index - 1] || null;
+
+    if (!previous) {
+      entries.push({
+        sequence: index,
+        status: 'BASELINE',
+        fromRunId: null,
+        toRunId: current.runId || null,
+        fromRepositoryHead: null,
+        toRepositoryHead: current.repositoryHead || null,
+        createdAt: current.createdAt || null,
+        losses: {
+          authorizationRegressions: [],
+          criticalWorkflowRegressions: [],
+          behaviorDrifts: [],
+          newFindings: current.snapshot?.findings || []
+        },
+        resolvedFindings: [],
+        evidenceAnchors: [{ runId: current.runId || null, repositoryHead: current.repositoryHead || null }]
+      });
+      continue;
+    }
+
+    const diff = compareRegressionRuns(previous.snapshot, current.snapshot, {
+      criticalWorkflows: workflows
+    });
+
+    entries.push({
+      sequence: index,
+      status: diff.status,
+      fromRunId: previous.runId || null,
+      toRunId: current.runId || null,
+      fromRepositoryHead: previous.repositoryHead || null,
+      toRepositoryHead: current.repositoryHead || null,
+      createdAt: current.createdAt || null,
+      losses: {
+        authorizationRegressions: diff.authorizationRegressions,
+        criticalWorkflowRegressions: diff.criticalWorkflowRegressions,
+        behaviorDrifts: diff.behaviorDrifts,
+        newFindings: diff.newFindings
+      },
+      resolvedFindings: diff.resolvedFindings,
+      summary: diff.summary,
+      evidenceAnchors: [
+        { runId: previous.runId || null, repositoryHead: previous.repositoryHead || null },
+        { runId: current.runId || null, repositoryHead: current.repositoryHead || null }
+      ]
+    });
+  }
+
+  return {
+    schema: 'witness-regression-timeline.v1',
+    applicationOrigin: memory?.applicationOrigin || null,
+    runCount: runs.length,
+    entries: entries.slice(-Math.max(1, Number(limit) || 50))
+  };
+}
+
 export function createInitialRegressionMemory({ criticalWorkflows = [] } = {}) {
   return {
     schema: REGRESSION_MEMORY_SCHEMA,
