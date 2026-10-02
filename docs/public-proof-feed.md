@@ -94,7 +94,7 @@ For a stronger deployment boundary, verify the signature in the publishing/CI pi
 A real scan can also produce a signed, bounded proof for one release-critical workflow:
 
     witness proof workflow \
-      --result ./witness-run/result.json \
+      --bundle ./witness-run \
       --workflow ./critical-workflow.json \
       --output ./witness-critical-workflow-proof.json
 
