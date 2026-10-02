@@ -94,7 +94,9 @@ export async function updateBehaviorMemory(file, { result, stateModel, sentinel,
   }
 
   memory.criticalWorkflows = comparison.criticalWorkflows;
-  memory.regressionRuns = Array.isArray(memory.regressionRuns) ? memory.regressionRuns : [];
+  memory.regressionRuns = Array.isArray(memory.regressionRuns)
+    ? memory.regressionRuns.filter((run) => run?.snapshot?.schema === 'witness-regression-memory.v1')
+    : [];
 
   const origin = comparison.snapshot.applicationOrigin || null;
   if (!memory.applicationOrigin) memory.applicationOrigin = origin;
@@ -144,7 +146,7 @@ export async function updateBehaviorMemory(file, { result, stateModel, sentinel,
   const persisted = appendRegressionRun(memory, comparison.snapshot, comparison.regression);
   memory.applicationOrigin = persisted.applicationOrigin;
   memory.criticalWorkflows = persisted.criticalWorkflows;
-  memory.regressionRuns = persisted.runs;
+  memory.regressionRuns = persisted.regressionRuns;
 
   memory.runs.push(runRecord);
   memory.runs = memory.runs.slice(-100);
