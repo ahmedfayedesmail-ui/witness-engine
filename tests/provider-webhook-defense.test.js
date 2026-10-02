@@ -331,7 +331,7 @@ test('provider webhook defense matrix blocks hostile inputs before Authority mut
     });
     const orchestrator = createLeaseOrchestrator({authority:realAuthority});
     const store = createMemoryBillingIdempotencyStore();
-    const adapter = stripeAdapter(realAuthority, store, orchestrator);
+    const adapter = stripeAdapter({authority:realAuthority}, store, orchestrator);
     const signed = stripeSignedBody(stripeEvent());
     const results = await Promise.all(Array.from({length:16},()=>adapter.handleWebhook({
       rawBody:signed.body,
@@ -476,7 +476,7 @@ test('provider webhook defense matrix blocks hostile inputs before Authority mut
     });
     const orchestrator = createLeaseOrchestrator({authority:realAuthority});
     const store = createMemoryBillingIdempotencyStore();
-    const adapter = paymobAdapter(realAuthority, store, orchestrator);
+    const adapter = paymobAdapter({authority:realAuthority}, store, orchestrator);
     const obj=paymobObject();
     const body={type:'TRANSACTION',obj};
     const hmac=createPaymobTestHmac(obj,PAYMOB_SECRET);
