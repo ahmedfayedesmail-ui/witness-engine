@@ -51,7 +51,8 @@ export const COMMERCIAL_PLANS = Object.freeze({
       'auto-generation',
       'multi-persona-collision',
       'evidence-dashboard',
-      'cross-origin-observation'
+      'cross-origin-observation',
+      'strict-release-gate'
     ]),
     policy: Object.freeze({
       requiresSignedLicense: true,

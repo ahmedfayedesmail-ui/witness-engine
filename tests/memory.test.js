@@ -43,7 +43,7 @@ test('persistent memory automatically fails the release gate on auth boundary re
   };
 
   await updateBehaviorMemory(file,{result:first,stateModel,sentinel:{gate:{status:'PASS'},risk:{riskBand:'low',riskScore:0}}});
-  await updateBehaviorMemory(file,{result:second,stateModel,sentinel:{gate:{status:'PASS'},risk:{riskBand:'low',riskScore:0}}});
+  const secondMemory = await updateBehaviorMemory(file,{result:second,stateModel,sentinel:{gate:{status:'PASS'},risk:{riskBand:'low',riskScore:0}}});
 
   assert.equal(second.regressionMemory.status,'FAIL');
   assert.equal(second.regressionMemory.summary.authorizationRegressions,1);
@@ -52,4 +52,6 @@ test('persistent memory automatically fails the release gate on auth boundary re
   const memory=await readBehaviorMemory(file);
   assert.equal(memory.regressionRuns.length,2);
   assert.equal(memory.regressionRuns[1].regressionStatus,'FAIL');
+  assert.equal(secondMemory.timeline.entries.length, 2);
+  assert.equal(secondMemory.timeline.entries[1].losses.authorizationRegressions.length, 1);
 });

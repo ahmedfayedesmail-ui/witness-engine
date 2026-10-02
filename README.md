@@ -317,6 +317,28 @@ Or run a scan and use the computed Sentinel gate as the exit policy:
 witness scan --url https://staging.example --grant ./grant.json --repo . --explore --gate
 ```
 
+### Unreleased: Regression Timeline + Enterprise Strict Release Gate
+
+Regression Memory now exposes a derived `witness-regression-timeline.v1` artifact. It links consecutive WITNESS runs by run ID and repository head, preserving observed authorization regressions, critical-workflow regressions, behavioral drift, new findings, and resolved findings without creating a second persistence layer.
+
+The explicit release gate is **reporting-only by default**. A failed gate is reported but does not return a blocking exit code:
+
+```bash
+witness gate --result ./witness-run/result.json
+```
+
+Enterprise Shield can opt into pipeline enforcement with `--strict`. Strict mode requires a signed Enterprise license carrying the `strict-release-gate` feature and returns a non-zero exit when the existing deterministic release gate fails:
+
+```bash
+witness gate \
+  --result ./witness-run/result.json \
+  --strict \
+  --license ./witness-license.json \
+  --license-public-key ./witness-license-public.pem
+```
+
+The same `--strict` flag can be used with `witness scan`; it evaluates the completed scan through the same enforcement plane rather than introducing a second detection engine. Existing Enterprise licenses must be intentionally reissued under the updated exact entitlement contract before they can use Strict mode.
+
 ### Human flow
 
 1. Generate a one-time challenge with `witness target challenge --url <URL>`.

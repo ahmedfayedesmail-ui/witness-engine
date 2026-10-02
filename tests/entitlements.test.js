@@ -49,7 +49,8 @@ test('commercial plan mapping is exact and deterministic', () => {
     'auto-generation',
     'multi-persona-collision',
     'evidence-dashboard',
-    'cross-origin-observation'
+    'cross-origin-observation',
+    'strict-release-gate'
   ]);
 });
 

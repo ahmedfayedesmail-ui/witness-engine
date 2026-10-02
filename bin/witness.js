@@ -8,7 +8,7 @@ import { startDashboard } from '../src/dashboard.js';
 import { probeTarget } from '../src/target-probe.js';
 import { doctor } from '../src/doctor.js';
 import { setupBrowser } from '../src/browser-setup.js';
-import { evaluateReleaseGate } from '../src/release-gate.js';
+import { evaluateReleaseEnforcement, releaseEnforcementExitCode } from '../src/release-enforcement.js';
 import { inferContractCandidates, writeContractCandidates, loadContracts } from '../src/contracts.js';
 import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessTruthDrafts } from '../src/business-truth-drafts.js';
 import { analyzePersonaCollisions } from '../src/persona-collision.js';
@@ -36,7 +36,8 @@ Usage:
   witness verify --bundle <dir> [--evidence-public-key <pem|json>] [--require-evidence-signature]
   witness license verify --license <file> [--repo <path> | --repo-url <url>] [--public-key <pem|json>]
   witness contracts init --repo <path> --output <contracts.json>
-  witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>]
+  witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>] [--strict --license <file> --license-public-key <file>]
+  witness gate (default) = Reporting Only; --strict is the Enterprise Shield blocking mode.
   witness collisions analyze --input <result.json> [--output <collisions.json>]
   witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof workflow --bundle <witness-run-dir> --workflow <workflow-config.json> --output <critical-workflow-proof.json>
@@ -70,6 +71,7 @@ Scan options:
   --truth <file>                JSON read-only Browser → API/State truth contract file
   --sarif <file>               Copy SARIF findings to a chosen path
   --local                      Explicitly allow local/private dev targets; alias for --allow-private-origin; still requires a local grant
+  --strict                     Enterprise Shield enforcement mode; requires a signed strict-release-gate entitlement
   --allow-private-origin       Explicitly allow local/private dev targets; still requires a local grant
 
 Security:
@@ -147,7 +149,7 @@ async function main(){
     const grantFile=arg('--grant',null); const allowPrivate=process.argv.includes('--local')||process.argv.includes('--allow-private-origin');
     const licenseFile=arg('--license',null); const licensePublicKeyFile=arg('--license-public-key',null);
     const profileFile=arg('--profiles',null); const personaArg=arg('--personas','auto'); const personas=personaArg.split(',').map(v=>v.trim()).filter(Boolean);
-    const headed=process.argv.includes('--headed'); const allowSafeActions=process.argv.includes('--explore');
+    const headed=process.argv.includes('--headed'); const allowSafeActions=process.argv.includes('--explore'); const strict=process.argv.includes('--strict');
     let personaProfiles={}; if(profileFile) personaProfiles=JSON.parse(await fs.readFile(profileFile,'utf8'));
     const grant=grantFile?await readAuthorization(grantFile):null;
     const contractsFile=arg('--contracts',null); const activeContracts=contractsFile?await loadContracts(contractsFile):null;
@@ -157,7 +159,7 @@ async function main(){
     await buildReport(result,output);
     const sarifTarget=arg('--sarif',null); if(sarifTarget)await fs.copyFile(`${output}/results.sarif`,sarifTarget);
     console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));
-    if(result.summary.blocked?.length) return 12; if(process.argv.includes('--gate')) { const gate=result.sentinel?.gate || evaluateReleaseGate(result); if(gate.status==='PASS') return 0; if(gate.status==='REVIEW') return 9; if(gate.status==='BLOCKED') return 12; return 10; } if(result.summary.confirmedFindings>0)return 10; return 0;
+    if(result.summary.blocked?.length) return 12; if(process.argv.includes('--gate') || strict) { const gateResult = await evaluateReleaseEnforcement(result,{strict,failOnMedium:false,minRouteCoverage:null,licenseFile,publicKeyFile:licensePublicKeyFile,repoPath:repo || process.cwd()}); return releaseEnforcementExitCode(gateResult,{strict}); } if(result.summary.confirmedFindings>0)return 10; return 0;
   }
   if(command==='license'){
     const action=process.argv[3];
@@ -300,9 +302,18 @@ async function main(){
     const resultFile=arg('--result'); if(!resultFile)throw new Error('Missing --result');
     const result=JSON.parse(await fs.readFile(resultFile,'utf8'));
     const minRaw=arg('--min-route-coverage',null); const minRouteCoverage=minRaw===null?null:Number(minRaw);
-    const gate=evaluateReleaseGate(result,{mode:'explicit',failOnMedium:process.argv.includes('--fail-on-medium'),minRouteCoverage:Number.isFinite(minRouteCoverage)?minRouteCoverage:null});
-    console.log(JSON.stringify(gate,null,2));
-    return gate.status==='PASS'?0:gate.status==='REVIEW'?9:gate.status==='BLOCKED'?12:10;
+    const strict=process.argv.includes('--strict');
+    const enforcement=await evaluateReleaseEnforcement(result,{
+      strict,
+      failOnMedium:process.argv.includes('--fail-on-medium'),
+      minRouteCoverage:Number.isFinite(minRouteCoverage)?minRouteCoverage:null,
+      licenseFile:arg('--license',null),
+      publicKeyFile:arg('--license-public-key',null),
+      repoPath:arg('--repo',process.cwd()),
+      repoUrl:arg('--repo-url',null)
+    });
+    console.log(JSON.stringify(enforcement,null,2));
+    return releaseEnforcementExitCode(enforcement,{strict});
   }
   help(); return 2;
 }
@@ -310,11 +321,13 @@ main().then(code=>process.exit(code)).catch(error=>{
   if (error instanceof WitnessLicenseError) {
     if (error.code === 'LICENSE_FEATURE_NOT_ENTITLED') {
       const missing = new Set(Array.isArray(error.details?.missingFeatures) ? error.details.missingFeatures : []);
-      const subject = missing.has('evidence-dashboard') && missing.has('multi-persona-collision')
-        ? 'The Evidence Dashboard/Collision detection'
-        : missing.has('evidence-dashboard')
-          ? 'The Evidence Dashboard'
-          : 'Collision detection';
+      const subject = missing.has('strict-release-gate')
+        ? 'Enterprise Strict Release Gate'
+        : missing.has('evidence-dashboard') && missing.has('multi-persona-collision')
+          ? 'The Evidence Dashboard/Collision detection'
+          : missing.has('evidence-dashboard')
+            ? 'The Evidence Dashboard'
+            : 'Collision detection';
       console.error(`[WITNESS NOTICE]: ${subject} is exclusive to the Enterprise Shield plan. Upgrade your shield at witness-engine.com to unlock full visibility.`);
     } else {
       console.error(`[WITNESS ERROR]: License validation failure (Code ${LICENSE_EXIT_CODE}). For urgent manual override or technical support, contact the owner at ${WITNESS_SUPPORT_EMAIL}.`);
