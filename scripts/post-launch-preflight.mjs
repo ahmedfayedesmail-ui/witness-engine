@@ -67,7 +67,6 @@ const report = {
     publicSite: null,
     publicProof: null,
     billingHealth: null,
-    stripeWebhookEndpoint: null,
     paymobWebhookEndpoint: null
   },
   limitations: [
@@ -116,12 +115,6 @@ if (proofFile || proofUrl) {
 
 const billingHealthUrl = requireUrl(env, 'WITNESS_BILLING_HEALTH_URL', strict);
 if (billingHealthUrl) report.checks.billingHealth = await verifyBillingHealth(billingHealthUrl);
-
-const stripeWebhookUrl = requireUrl(env, 'WITNESS_STRIPE_WEBHOOK_HEALTH_URL', strict);
-if (stripeWebhookUrl) {
-  const result = await fetchHttps(stripeWebhookUrl, 'Stripe webhook');
-  report.checks.stripeWebhookEndpoint = {label: result.label, status: result.status, origin: result.origin, path: result.path};
-}
 
 const paymobWebhookUrl = requireUrl(env, 'WITNESS_PAYMOB_WEBHOOK_HEALTH_URL', strict);
 if (paymobWebhookUrl) {
