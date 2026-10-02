@@ -111,7 +111,8 @@ test('strict mode rejects a license whose signed plan lacks strict-release-gate'
         repoUrl: 'https://github.com/example/acme-app'
       }),
       (error) => error instanceof WitnessLicenseError &&
-        error.code === 'LICENSE_PLAN_ENTITLEMENTS_INVALID'
+        error.code === 'LICENSE_FEATURE_NOT_ENTITLED' &&
+        error.details?.missingFeatures?.includes(STRICT_RELEASE_GATE_FEATURE)
     );
   } finally {
     await fs.rm(fixture.dir, { recursive: true, force: true });
