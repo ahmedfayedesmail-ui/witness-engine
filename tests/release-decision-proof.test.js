@@ -11,7 +11,8 @@ import {
   signReleaseDecisionProof,
   verifyReleaseDecisionProof,
   writeReleaseDecisionProof,
-  readReleaseDecisionProof
+  readReleaseDecisionProof,
+  loadReleaseDecisionSigner
 } from '../src/release-decision-proof.js';
 
 function resultFixture() {
@@ -125,6 +126,31 @@ test('release decision proof fails closed on tampering', async () => {
 
   assert.equal(verification.valid, false);
   assert.equal(verification.reason, 'publisher-signature-invalid');
+});
+
+test('dedicated release decision signer reads the requested Ed25519 private key file', async () => {
+  const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-release-decision-signer-'));
+  const keyFile = path.join(dir, 'decision-private.pem');
+  try {
+    await fs.writeFile(keyFile, privateKey.export({type:'pkcs8',format:'pem'}), {mode:0o600});
+    const signer = await loadReleaseDecisionSigner({filePath:keyFile, kid:'decision-key'});
+    assert.equal(signer.kid, 'decision-key');
+    const proof = buildReleaseDecisionProof({
+      result: resultFixture(),
+      gate: gateFixture('FAIL'),
+      enforcement: {mode:'strict', decision:'BLOCK', blocked:true},
+      strict:true
+    });
+    const signed = await signReleaseDecisionProof(proof, {signer});
+    const verification = verifyReleaseDecisionProof(signed, {
+      publicKeys: {'decision-key': publicKey.export({type:'spki',format:'pem'})}
+    });
+    assert.equal(verification.valid, true);
+    assert.equal(verification.authenticated, true);
+  } finally {
+    await fs.rm(dir, {recursive:true, force:true});
+  }
 });
 
 test('release decision proof persists exact signed JSON for audit retrieval', async () => {
