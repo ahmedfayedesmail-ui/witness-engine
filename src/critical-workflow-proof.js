@@ -62,10 +62,13 @@ export function buildCriticalWorkflowProof({
 
 export function signCriticalWorkflowProof(proof, { privateKey = null, signer = null, kid = null } = {}) {
   const keyId = assertKid(kid || signer?.kid);
-  const signature = signer?.sign
+  let signature = signer?.sign
     ? signer.sign(signingBytes(proof))
     : crypto.sign(null, signingBytes(proof), privateKey);
-  const encoded = Buffer.from(signature).toString('base64url');
+  if (signature instanceof Uint8Array || Buffer.isBuffer(signature)) {
+    signature = Buffer.from(signature).toString('base64url');
+  }
+  const encoded = String(signature || '');
 
   if (!/^[A-Za-z0-9_-]{86}$/.test(encoded)) {
     throw new Error('Critical workflow proof signer must return an Ed25519 signature.');
