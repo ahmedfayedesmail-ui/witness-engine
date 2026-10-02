@@ -144,7 +144,58 @@ export async function signReleaseDecisionProof(proof, { privateKey = null, signe
   };
 }
 
+export function validateReleaseDecisionProof(proof) {
+  if (!isPlainObject(proof)) return {valid:false, reason:'schema-invalid'};
+  if (proof.schema !== RELEASE_DECISION_SCHEMA) return {valid:false, reason:'schema-invalid'};
+  if (typeof proof.generatedAt !== 'string' || !Number.isFinite(Date.parse(proof.generatedAt))) {
+    return {valid:false, reason:'schema-invalid'};
+  }
+  if (!isPlainObject(proof.source) ||
+      typeof proof.source.runId !== 'string' || !proof.source.runId.trim() ||
+      typeof proof.source.repositoryHead !== 'string' || !proof.source.repositoryHead.trim()) {
+    return {valid:false, reason:'schema-invalid'};
+  }
+  if (!isPlainObject(proof.policy) ||
+      typeof proof.policy.strict !== 'boolean' ||
+      !isPlainObject(proof.policy.gate) ||
+      !/^[a-f0-9]{64}$/.test(String(proof.policy.policySha256 || ''))) {
+    return {valid:false, reason:'schema-invalid'};
+  }
+  if (!isPlainObject(proof.gate) ||
+      !['PASS','REVIEW','FAIL','BLOCKED'].includes(proof.gate.status) ||
+      !Array.isArray(proof.gate.reasons) ||
+      !isPlainObject(proof.gate.metrics)) {
+    return {valid:false, reason:'schema-invalid'};
+  }
+  if (!isPlainObject(proof.regressions) ||
+      !Array.isArray(proof.regressions.authorization) ||
+      !Array.isArray(proof.regressions.criticalWorkflow) ||
+      !Array.isArray(proof.regressions.behaviorDrift)) {
+    return {valid:false, reason:'schema-invalid'};
+  }
+  if (!['PASS','BLOCK'].includes(proof.decision)) return {valid:false, reason:'schema-invalid'};
+
+  const expectedPolicyHash = sha256(canonicalize({
+    strict: proof.policy.strict,
+    gate: proof.policy.gate
+  }));
+  if (proof.policy.policySha256 !== expectedPolicyHash) {
+    return {valid:false, reason:'policy-digest-mismatch'};
+  }
+
+  return {valid:true, reason:null};
+}
+
 export function verifyReleaseDecisionProof(proof, { publicKeys = null } = {}) {
+  const schemaCheck = validateReleaseDecisionProof(proof);
+  if (!schemaCheck.valid) {
+    return {
+      valid:false,
+      authenticated:false,
+      kid:proof?.publisherSignature?.kid || null,
+      reason:schemaCheck.reason
+    };
+  }
   const signature = proof?.publisherSignature;
   if (!signature) return {valid:false,authenticated:false,kid:null,reason:'publisher-signature-missing'};
   if (signature.schema !== RELEASE_DECISION_SIGNATURE_SCHEMA || signature.algorithm !== RELEASE_DECISION_SIGNATURE_ALGORITHM) {
