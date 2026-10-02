@@ -307,10 +307,11 @@ async function main(){
       if(!input) throw new Error('proof decision-verify requires --input <release-decision.json>');
       const decisionPublicKeyFile=arg('--decision-public-key',null);
       const proof=await readReleaseDecisionProof(input);
-      const publicKeys=decisionPublicKeyFile
-        ? await loadEvidencePublisherPublicKeys({filePath:decisionPublicKeyFile,kid:proof.publisherSignature?.kid})
-        : await loadEvidencePublisherPublicKeys({kid:proof.publisherSignature?.kid});
-      const verification=verifyReleaseDecisionProof(proof,{publicKeys});
+      if (!decisionPublicKeyFile) {
+        throw new Error('proof decision-verify requires --decision-public-key <pem>');
+      }
+      const decisionPublicKey=await fs.readFile(decisionPublicKeyFile,'utf8');
+      const verification=verifyReleaseDecisionProof(proof,{publicKeys:decisionPublicKey.trim()});
       console.log(JSON.stringify(verification,null,2));
       return verification.valid?0:11;
     }
