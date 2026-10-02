@@ -139,13 +139,14 @@ export async function updateBehaviorMemory(file, { result, stateModel, sentinel,
     riskBand:sentinel?.risk?.riskBand || null,
     riskScore:sentinel?.risk?.riskScore || 0
   };
-  memory.runs.push(runRecord);
-  memory.runs = memory.runs.slice(-100);
 
   const persisted = appendRegressionRun(memory, comparison.snapshot, comparison.regression);
   memory.applicationOrigin = persisted.applicationOrigin;
   memory.criticalWorkflows = persisted.criticalWorkflows;
   memory.regressionRuns = persisted.runs;
+
+  memory.runs.push(runRecord);
+  memory.runs = memory.runs.slice(-100);
 
   await fs.mkdir(path.dirname(memoryPath), {recursive:true});
   await fs.writeFile(memoryPath, JSON.stringify(memory,null,2), {mode:0o600});
