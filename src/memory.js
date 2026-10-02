@@ -7,7 +7,8 @@ import {
   compareRegressionRuns,
   appendRegressionRun,
   createInitialRegressionMemory,
-  normalizeCriticalWorkflows
+  normalizeCriticalWorkflows,
+  buildRegressionTimeline
 } from './regression-memory.js';
 
 function digest(value) {
@@ -160,7 +161,8 @@ export async function updateBehaviorMemory(file, { result, stateModel, sentinel,
     previousRun:memory.runs.length>1 ? memory.runs[memory.runs.length-2] : null,
     currentRun:memory.runs[memory.runs.length-1],
     regression:comparison.regression,
-    criticalWorkflows:memory.criticalWorkflows
+    criticalWorkflows:memory.criticalWorkflows,
+    timeline:buildRegressionTimeline(memory)
   };
 }
 
