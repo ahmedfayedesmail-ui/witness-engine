@@ -149,7 +149,7 @@ async function main(){
     const grantFile=arg('--grant',null); const allowPrivate=process.argv.includes('--local')||process.argv.includes('--allow-private-origin');
     const licenseFile=arg('--license',null); const licensePublicKeyFile=arg('--license-public-key',null);
     const profileFile=arg('--profiles',null); const personaArg=arg('--personas','auto'); const personas=personaArg.split(',').map(v=>v.trim()).filter(Boolean);
-    const headed=process.argv.includes('--headed'); const allowSafeActions=process.argv.includes('--explore');
+    const headed=process.argv.includes('--headed'); const allowSafeActions=process.argv.includes('--explore'); const strict=process.argv.includes('--strict');
     let personaProfiles={}; if(profileFile) personaProfiles=JSON.parse(await fs.readFile(profileFile,'utf8'));
     const grant=grantFile?await readAuthorization(grantFile):null;
     const contractsFile=arg('--contracts',null); const activeContracts=contractsFile?await loadContracts(contractsFile):null;
