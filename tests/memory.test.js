@@ -52,4 +52,6 @@ test('persistent memory automatically fails the release gate on auth boundary re
   const memory=await readBehaviorMemory(file);
   assert.equal(memory.regressionRuns.length,2);
   assert.equal(memory.regressionRuns[1].regressionStatus,'FAIL');
+  assert.equal(second.memory.timeline.entries.length, 2);
+  assert.equal(second.memory.timeline.entries[1].losses.authorizationRegressions.length, 1);
 });
