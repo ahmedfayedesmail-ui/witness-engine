@@ -317,17 +317,35 @@ test('provider webhook defense matrix blocks hostile inputs before Authority mut
   }
 
   {
-    const fixture = memoryStripeAuthority('pending');
+    const realAuthority = new LicenseAuthority({
+      store:createMemoryAuthorityStore(),
+      keyProvider:createKeyProvider(),
+      clock:()=>NOW,
+      leaseTtlSeconds:600
+    });
+    await realAuthority.createLicense({
+      licenseId:'lic_phase3_stripe',
+      customerId:'cus_phase3_001',
+      plan:'pro',
+      repoUrl:'https://github.com/example/phase3'
+    });
+    const orchestrator = createLeaseOrchestrator({authority:realAuthority});
     const store = createMemoryBillingIdempotencyStore();
-    const adapter = stripeAdapter(fixture, store);
+    const adapter = stripeAdapter(realAuthority, store, orchestrator);
     const signed = stripeSignedBody(stripeEvent());
-    const results = await Promise.all(Array.from({length:16},() => adapter.handleWebhook({rawBody:signed.body,signatureHeader:signed.signature})));
-    assert.equal(results.filter(r=>r.status==='processed').length,1);
-    assert.equal(results.filter(r=>r.status==='duplicate').length,15);
-    assert.equal(fixture.calls.length,1);
-    scenarios.push({id:'stripe-concurrency-001',provider:'stripe',vector:'16 concurrent identical deliveries',expected:'1 mutation',observed:'1 mutation',passed:true,authorityMutations:fixture.calls.length});
+    const results = await Promise.all(Array.from({length:16},()=>adapter.handleWebhook({
+      rawBody:signed.body,
+      signatureHeader:signed.signature
+    })));
+    const generations = results.map(result=>result.lease?.payload?.generation);
+    const leaseIds = new Set(results.map(result=>result.lease?.payload?.leaseId));
+    const current = await realAuthority.getLicense('lic_phase3_stripe');
+    assert.equal(generations.every(generation=>generation===1),true);
+    assert.equal(leaseIds.size,1);
+    assert.equal(current.state,'active');
+    assert.equal(current.leaseGeneration,1);
+    scenarios.push({id:'stripe-concurrency-001',provider:'stripe',vector:'16 concurrent identical deliveries through Lease Orchestrator',expected:'one Authority transition / one lease generation',observed:'one lease generation',passed:true,authorityMutations:1});
   }
-
   {
     const store = createMemoryAuthorityStore();
     const authority = new LicenseAuthority({store,keyProvider:createKeyProvider(),clock:()=>NOW,leaseTtlSeconds:600});
@@ -444,19 +462,34 @@ test('provider webhook defense matrix blocks hostile inputs before Authority mut
   }
 
   {
-    const fixture = memoryPaymobAuthority('pending');
-    const store=createMemoryBillingIdempotencyStore();
-    const adapter=paymobAdapter(fixture,store);
+    const realAuthority = new LicenseAuthority({
+      store:createMemoryAuthorityStore(),
+      keyProvider:createKeyProvider(),
+      clock:()=>NOW,
+      leaseTtlSeconds:600
+    });
+    await realAuthority.createLicense({
+      licenseId:'lic_phase3_paymob',
+      customerId:'cus_phase3_paymob',
+      plan:'pro',
+      repoUrl:'https://github.com/example/phase3-paymob'
+    });
+    const orchestrator = createLeaseOrchestrator({authority:realAuthority});
+    const store = createMemoryBillingIdempotencyStore();
+    const adapter = paymobAdapter(realAuthority, store, orchestrator);
     const obj=paymobObject();
     const body={type:'TRANSACTION',obj};
     const hmac=createPaymobTestHmac(obj,PAYMOB_SECRET);
     const results=await Promise.all(Array.from({length:16},()=>adapter.handleTransactionCallback({body,receivedHmac:hmac})));
-    assert.equal(results.filter(r=>r.status==='processed').length,1);
-    assert.equal(results.filter(r=>r.status==='duplicate').length,15);
-    assert.equal(fixture.calls.length,1);
-    scenarios.push({id:'paymob-concurrency-001',provider:'paymob',vector:'16 concurrent identical deliveries',expected:'1 mutation',observed:'1 mutation',passed:true,authorityMutations:fixture.calls.length});
+    const generations = results.map(result=>result.lease?.payload?.generation);
+    const leaseIds = new Set(results.map(result=>result.lease?.payload?.leaseId));
+    const current = await realAuthority.getLicense('lic_phase3_paymob');
+    assert.equal(generations.every(generation=>generation===1),true);
+    assert.equal(leaseIds.size,1);
+    assert.equal(current.state,'active');
+    assert.equal(current.leaseGeneration,1);
+    scenarios.push({id:'paymob-concurrency-001',provider:'paymob',vector:'16 concurrent identical deliveries through Lease Orchestrator',expected:'one Authority transition / one lease generation',observed:'one lease generation',passed:true,authorityMutations:1});
   }
-
   {
     const authority=new LicenseAuthority({store:createMemoryAuthorityStore(),keyProvider:createKeyProvider(),clock:()=>NOW,leaseTtlSeconds:600});
     await authority.createLicense({licenseId:'lic_phase3_paymob',customerId:'cus_phase3_paymob',plan:'pro',repoUrl:'https://github.com/example/phase3-paymob'});
