@@ -67,7 +67,7 @@ The route, persona, and expected state are policy inputs, not facts invented by 
 Generate a signed single-workflow proof from a real scan:
 
     witness proof workflow \
-      --result ./witness-run/result.json \
+      --bundle ./witness-run \
       --workflow ./critical-workflow.json \
       --output ./witness-critical-workflow-proof.json
 
