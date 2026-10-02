@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 
 import { PLAN_FEATURES } from '../src/entitlements.js';
 import { createLicenseSigningBytes, LICENSE_EXIT_CODE } from '../src/license.js';
+import { verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
 import {
   getLicenseExpiryWarning,
   WITNESS_SUPPORT_EMAIL
@@ -111,6 +112,13 @@ test('strict gate CLI writes and independently verifies a signed release decisio
     assert.equal(decision.source.repositoryHead, 'head-cli-decision-proof');
     assert.equal(decision.decision, 'BLOCK');
     assert.equal(decision.regressions.authorization[0].code, 'REGRESSION-AUTHZ-001');
+
+    const directVerification = verifyReleaseDecisionProof(decision, {
+      publicKeys: {
+        'cli-decision-key': decisionKeys.publicKey.export({type:'spki',format:'pem'})
+      }
+    });
+    assert.equal(directVerification.valid, true);
 
     const verification = await execFileAsync(
       process.execPath,
