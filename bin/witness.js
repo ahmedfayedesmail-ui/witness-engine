@@ -44,6 +44,7 @@ Usage:
   witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof workflow --bundle <witness-run-dir> --workflow <workflow-config.json> --output <critical-workflow-proof.json>
   witness proof workflow-verify --input <critical-workflow-proof.json> [--evidence-public-key <pem|json>]
+  witness proof decision-verify --input <release-decision.json> [--decision-public-key <pem|json>]
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
   witness billing live-preflight --confirm-live
   witness doctor
@@ -298,6 +299,18 @@ async function main(){
         ? await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile,kid:proof.publisherSignature?.kid})
         : await loadEvidencePublisherPublicKeys({kid:proof.publisherSignature?.kid});
       const verification=verifyPublicProof(proof,{publicKeys});
+      console.log(JSON.stringify(verification,null,2));
+      return verification.valid?0:11;
+    }
+    if(action==='decision-verify'){
+      const input=arg('--input');
+      if(!input) throw new Error('proof decision-verify requires --input <release-decision.json>');
+      const decisionPublicKeyFile=arg('--decision-public-key',null);
+      const proof=await readReleaseDecisionProof(input);
+      const publicKeys=decisionPublicKeyFile
+        ? await loadEvidencePublisherPublicKeys({filePath:decisionPublicKeyFile,kid:proof.publisherSignature?.kid})
+        : await loadEvidencePublisherPublicKeys({kid:proof.publisherSignature?.kid});
+      const verification=verifyReleaseDecisionProof(proof,{publicKeys});
       console.log(JSON.stringify(verification,null,2));
       return verification.valid?0:11;
     }
