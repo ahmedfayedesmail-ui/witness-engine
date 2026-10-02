@@ -50,7 +50,7 @@ function createOwnerGrant(privateKey, overrides = {}) {
       subject: 'owner:ahmed',
       audience: 'witness-authority',
       issuedAt: '2026-10-01T00:00:00.000Z',
-      expiresAt: '2026-10-02T00:00:00.000Z',
+      expiresAt: '2099-01-01T00:00:00.000Z',
       scopes: ['license:issue', 'manual-override', 'perpetual-license'],
       nonce: 'owner-nonce-001',
       ...overrides
