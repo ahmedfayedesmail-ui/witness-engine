@@ -153,6 +153,23 @@ test('dedicated release decision signer reads the requested Ed25519 private key 
   }
 });
 
+test('signed release decision remains verifiable after JSON round-trip', async () => {
+  const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
+  const unsigned = buildReleaseDecisionProof({
+    result: resultFixture(),
+    gate: gateFixture('FAIL'),
+    enforcement: {mode:'strict', decision:'BLOCK', blocked:true},
+    strict:true
+  });
+  const signed = await signReleaseDecisionProof(unsigned, {privateKey, kid:'roundtrip-key'});
+  const reloaded = JSON.parse(JSON.stringify(signed));
+  const verification = verifyReleaseDecisionProof(reloaded, {
+    publicKeys: {'roundtrip-key': publicKey.export({type:'spki',format:'pem'})}
+  });
+  assert.equal(verification.valid, true);
+  assert.equal(verification.authenticated, true);
+});
+
 test('release decision proof persists exact signed JSON for audit retrieval', async () => {
   const {privateKey} = crypto.generateKeyPairSync('ed25519');
   const signed = await signReleaseDecisionProof(
