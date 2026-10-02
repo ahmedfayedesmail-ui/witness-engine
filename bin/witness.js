@@ -8,7 +8,6 @@ import { startDashboard } from '../src/dashboard.js';
 import { probeTarget } from '../src/target-probe.js';
 import { doctor } from '../src/doctor.js';
 import { setupBrowser } from '../src/browser-setup.js';
-import { evaluateReleaseGate } from '../src/release-gate.js';
 import { evaluateReleaseEnforcement, releaseEnforcementExitCode } from '../src/release-enforcement.js';
 import { inferContractCandidates, writeContractCandidates, loadContracts } from '../src/contracts.js';
 import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessTruthDrafts } from '../src/business-truth-drafts.js';
@@ -72,6 +71,7 @@ Scan options:
   --truth <file>                JSON read-only Browser → API/State truth contract file
   --sarif <file>               Copy SARIF findings to a chosen path
   --local                      Explicitly allow local/private dev targets; alias for --allow-private-origin; still requires a local grant
+  --strict                     Enterprise Shield enforcement mode; requires a signed strict-release-gate entitlement
   --allow-private-origin       Explicitly allow local/private dev targets; still requires a local grant
 
 Security:
