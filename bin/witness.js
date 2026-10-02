@@ -17,6 +17,7 @@ import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertVal
 import { createLicenseSupportAuditTuple, WITNESS_SUPPORT_EMAIL } from '../src/license-support.js';
 import { publishPublicProofFromBundle, readPublicProof, verifyPublicProof, writePublicProof } from '../src/public-proof-feed.js';
 import { loadEvidencePublisherPublicKeys } from '../src/evidence-signing.js';
+import { publishCriticalWorkflowProof, readCriticalWorkflowProof, verifyCriticalWorkflowProof } from '../src/critical-workflow-proof.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig, assertNoLiveSecretsReturned } from '../services/billing/live-activation-gate.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
@@ -38,6 +39,8 @@ Usage:
   witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>]
   witness collisions analyze --input <result.json> [--output <collisions.json>]
   witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
+  witness proof workflow --result <result.json> --workflow <workflow-config.json> --output <critical-workflow-proof.json>
+  witness proof workflow-verify --input <critical-workflow-proof.json> [--evidence-public-key <pem|json>]
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
   witness billing live-preflight --confirm-live
   witness doctor
@@ -255,6 +258,30 @@ async function main(){
         publisherSignature:proof.publisherSignature
       },null,2));
       return 0;
+    }
+    if(action==='workflow'){
+      const resultFile=arg('--result');
+      const workflowFile=arg('--workflow');
+      const output=arg('--output','./witness-critical-workflow-proof.json');
+      if(!resultFile || !workflowFile) throw new Error('proof workflow requires --result <result.json> and --workflow <workflow-config.json>');
+      const result=JSON.parse(await fs.readFile(resultFile,'utf8'));
+      const workflowConfig=JSON.parse(await fs.readFile(workflowFile,'utf8'));
+      const proof=await publishCriticalWorkflowProof({result,workflowConfig});
+      await fs.writeFile(output,JSON.stringify(proof,null,2)+'\\n',{mode:0o644});
+      console.log(JSON.stringify({output,schema:proof.schema,runId:proof.source.runId,observation:proof.observation,publisherSignature:proof.publisherSignature},null,2));
+      return proof.observation.status==='PASS'?0:9;
+    }
+    if(action==='workflow-verify'){
+      const input=arg('--input');
+      if(!input) throw new Error('proof workflow-verify requires --input <critical-workflow-proof.json>');
+      const proof=await readCriticalWorkflowProof(input);
+      const evidencePublicKeyFile=arg('--evidence-public-key',null);
+      const publicKeys=evidencePublicKeyFile
+        ? await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile,kid:proof.publisherSignature?.kid})
+        : await loadEvidencePublisherPublicKeys({kid:proof.publisherSignature?.kid});
+      const verification=verifyCriticalWorkflowProof(proof,{publicKeys});
+      console.log(JSON.stringify(verification,null,2));
+      return verification.valid?0:11;
     }
     if(action==='verify'){
       const input=arg('--input');
