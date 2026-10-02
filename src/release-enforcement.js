@@ -59,6 +59,10 @@ export async function evaluateReleaseEnforcement(result, {
     }
   };
 
+  if (decisionProofFile && !decisionSigner) {
+    throw new Error('Release decision proof output requires an Ed25519 decision signer.');
+  }
+
   const decisionProof = decisionProofFile || decisionSigner
     ? await signReleaseDecisionProof(
       buildReleaseDecisionProof({
