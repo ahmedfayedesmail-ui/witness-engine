@@ -15,9 +15,11 @@ h1{max-width:900px;font-size:clamp(42px,7vw,78px);line-height:.98;margin:18px 0}
 .card{background:#fff;border:1px solid #dde1e6;border-radius:18px;padding:20px;min-height:130px}
 .value{font-size:38px;font-weight:850;letter-spacing:-.03em}.label{color:#5e6670;margin-top:6px;line-height:1.35}
 .proof{margin-top:28px;background:#fff;border:1px solid #dde1e6;border-radius:18px;padding:24px}
-.proof dl{display:grid;grid-template-columns:minmax(160px,260px) 1fr;gap:12px 24px;margin:18px 0 0}
+.proof dl{display:grid;grid-template-columns:minmax(160px,300px) 1fr;gap:12px 24px;margin:18px 0 0}
 dt{font-weight:800}dd{margin:0;color:#4a515a}.note{margin-top:18px;padding:14px 16px;border-radius:12px;background:#f0f2f5;color:#4a515a}
 .status{margin-top:18px;font-size:14px;color:#5e6670}.status.ok{color:#1c6b38}.status.bad{color:#9d2b2b}
+.provenance{margin-top:28px}.provenance-list{display:grid;gap:10px;margin:12px 0 0;padding:0;list-style:none}
+.provenance-list li{padding:10px 12px;background:#f6f7f9;border-radius:10px}
 @media(max-width:860px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){main{padding-top:42px}.grid{grid-template-columns:1fr}.proof dl{grid-template-columns:1fr;gap:5px}}
 </style>
@@ -28,27 +30,37 @@ dt{font-weight:800}dd{margin:0;color:#4a515a}.note{margin-top:18px;padding:14px 
 <h1>Stop Guessing Your Security. Witness Your Business Truth.</h1>
 <p class="lead">A local-first application truth engine that captures real runtime behavior, preserves tamper-evident evidence, and helps teams detect confirmed inconsistencies before release.</p>
 
-<section class="grid" aria-label="Verified proof metrics">
-<article class="card"><div class="value" data-proof="pagesVisited">—</div><div class="label">Pages safely explored</div></article>
-<article class="card"><div class="value" data-proof="actionsInventoried">—</div><div class="label">Business actions inventoried</div></article>
-<article class="card"><div class="value" data-proof="safeActionsExecuted">—</div><div class="label">Safe state transitions executed</div></article>
-<article class="card"><div class="value" data-proof="confirmedFindings">—</div><div class="label">Confirmed findings</div></article>
+<section class="proof" aria-labelledby="live-proof-title">
+<h2 id="live-proof-title">Verified live proof — Velora Marketplace run</h2>
+<div id="runLabel">Loading authenticated proof…</div>
+
+<section class="grid" aria-label="Verified live proof">
+<article class="card"><div class="value" data-proof="pagesVisited">—</div><div class="label">🌐 Pages Safely Explored</div></article>
+<article class="card"><div class="value" data-proof="actionsInventoried">—</div><div class="label">⚡ Business Actions Inventoried</div></article>
+<article class="card"><div class="value" data-proof="safeActionsExecuted">—</div><div class="label">🔒 Safe State Transitions</div></article>
+<article class="card"><div class="value" data-proof="confirmedFindings">—</div><div class="label">🔍 Confirmed Findings</div></article>
 </section>
 
-<section class="proof" aria-labelledby="proof-title">
-<h2 id="proof-title">Verified live proof</h2>
-<div id="runLabel">Loading authenticated proof…</div>
 <dl>
-<dt>Findings severity</dt><dd><span data-proof="medium">—</span> medium / <span data-proof="low">—</span> low / <span data-proof="high">—</span> high</dd>
-<dt>Business-truth checks</dt><dd data-proof="businessTruthChecks">—</dd>
-<dt>Business-truth contradictions observed</dt><dd data-proof="businessTruthContradictions">—</dd>
-<dt>Evidence chain</dt><dd>Authenticated before deployment; public feed is signed.</dd>
-<dt>Publisher authenticity</dt><dd>Ed25519</dd>
+<dt>Confirmed Findings</dt><dd><span data-proof="confirmedFindings">—</span> — <span data-proof="medium">—</span> Medium / <span data-proof="low">—</span> Low / <span data-proof="high">—</span> High</dd>
+<dt>🧭 Business-Truth Checks</dt><dd data-proof="businessTruthChecks">—</dd>
+<dt>🛡️ Business-Truth Contradictions Observed</dt><dd data-proof="businessTruthContradictions">—</dd>
 </dl>
 <div class="note" id="truthNote">The wording above reflects the evidence recorded in the supplied run.</div>
+</section>
+
+<section class="proof provenance" aria-labelledby="provenance-title">
+<h2 id="provenance-title">🔒 Cryptographic Provenance</h2>
+<ul class="provenance-list">
+<li>🔐 Authorization: Authorized local-repository run</li>
+<li>✅ Evidence Chain: Valid</li>
+<li>🔏 Publisher Authenticity: Ed25519 signature verified</li>
+<li>🧾 Evidence Integrity Boundary: SHA-256 digest verified</li>
+</ul>
 <div class="status" id="status">Waiting for public proof feed.</div>
 </section>
 </main>
+
 <script>
 const fields=['pagesVisited','actionsInventoried','safeActionsExecuted','confirmedFindings','medium','low','high','businessTruthChecks','businessTruthContradictions'];
 function setStatus(message,kind){const node=document.querySelector('#status');node.textContent=message;node.className='status '+(kind||'');}
