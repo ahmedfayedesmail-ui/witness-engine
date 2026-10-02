@@ -18,6 +18,8 @@ function canonicalize(value) {
   return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonicalize(value[key])).join(',') + '}';
 }
 
+function sha256(value) { return crypto.createHash('sha256').update(value).digest('hex'); }
+
 function signingBytes(proof) {
   const { publisherSignature, ...unsigned } = proof;
   return Buffer.from(canonicalize(unsigned), 'utf8');
@@ -47,15 +49,28 @@ export function buildCriticalWorkflowProof({
   const snapshot = buildRegressionSnapshot(result);
   const observation = evaluateCriticalWorkflowRun(snapshot, workflows);
 
+  const policySha256 = sha256(canonicalize(workflows));
   return {
     schema: CRITICAL_WORKFLOW_PROOF_SCHEMA,
     generatedAt,
     source: {
       runId: snapshot.runId,
-      repositoryHead: snapshot.repositoryHead,
-      applicationOrigin: snapshot.applicationOrigin
+      repositoryHead: snapshot.repositoryHead
     },
-    workflowPolicy: workflows,
+    policy: {
+      sha256: policySha256,
+      workflowCount: workflows.length,
+      stepCount: workflows.reduce((count, workflow) => count + workflow.steps.length, 0)
+    },
+    workflow: workflows.map(workflow => ({
+      id: workflow.id,
+      label: workflow.label,
+      steps: workflow.steps.map(step => ({
+        id: step.id,
+        label: step.label,
+        persona: step.persona
+      }))
+    })),
     observation
   };
 }
