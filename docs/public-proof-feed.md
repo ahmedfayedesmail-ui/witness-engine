@@ -89,6 +89,17 @@ document.querySelector('[data-proof-findings]').textContent =
 
 For a stronger deployment boundary, verify the signature in the publishing/CI pipeline and deploy the feed only after verification succeeds.
 
+### Single critical workflow proof
+
+A real scan can also produce a signed, bounded proof for one release-critical workflow:
+
+    witness proof workflow \
+      --bundle ./witness-run \
+      --workflow ./critical-workflow.json \
+      --output ./witness-critical-workflow-proof.json
+
+The proof records public workflow identifiers and observed step statuses, plus a SHA-256 hash of the complete local workflow policy and an Ed25519 publisher signature. The Vercel build can verify this artifact and require its source run id to match the aggregate public proof.
+
 ## Public data minimization
 
 The generator intentionally does **not** expose:

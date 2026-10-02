@@ -36,6 +36,8 @@ Before copying the proof into the deployment output, the build verifies the Ed25
 
 The landing page reads `/witness-public-proof.json` at runtime. Numeric metrics are never embedded in the landing-page source.
 
+An optional signed single-workflow proof can also be supplied with `WITNESS_CRITICAL_WORKFLOW_JSON` plus `WITNESS_CRITICAL_WORKFLOW_PUBLIC_KEY_FILE` or `WITNESS_CRITICAL_WORKFLOW_PUBLIC_KEY`. The build verifies its Ed25519 signature and requires its source run id to match the main public proof run. When present, the landing page exposes the observed workflow status without publishing the full route/expected-state policy.
+
 The public verification key is supplied with `WITNESS_PUBLIC_PROOF_PUBLIC_KEY_FILE` or `WITNESS_PUBLIC_PROOF_PUBLIC_KEY`.
 
 This repository preparation does not create or modify the existing Velora Vercel project.

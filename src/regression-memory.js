@@ -1,0 +1,426 @@
+import { semanticStatus } from './behavior.js';
+
+export const REGRESSION_MEMORY_SCHEMA = 'witness-regression-memory.v1';
+
+const BLOCKED_STATES = new Set(['forbidden', 'auth-required']);
+const ACCESSIBLE_STATES = new Set(['neutral', 'success', 'empty']);
+
+function pathOf(url = '') {
+  try {
+    const parsed = new URL(String(url));
+    return parsed.pathname + parsed.search;
+  } catch {
+    return String(url || '');
+  }
+}
+
+function stateOf(snapshot = {}) {
+  return String(snapshot.state || semanticStatus(snapshot).state || 'unknown');
+}
+
+function actionKey(action = {}) {
+  const label = String(action.text || action.aria || action.href || action.selector || '').trim().toLowerCase();
+  return `${action.kind || 'unknown'}|${label.slice(0, 180)}`;
+}
+
+function routeKey(persona, route) {
+  return `${String(persona || 'unknown')}|${route}`;
+}
+
+function transitionKey(persona, fromRoute, action) {
+  return `${String(persona || 'unknown')}|${fromRoute}|${actionKey(action)}`;
+}
+
+function isBlocked(state) {
+  return BLOCKED_STATES.has(String(state || ''));
+}
+
+function isAccessible(state) {
+  return ACCESSIBLE_STATES.has(String(state || ''));
+}
+
+function sortedUnique(values) {
+  return [...new Set(values)].sort();
+}
+
+function compactFinding(finding = {}) {
+  return {
+    code: String(finding.code || 'unknown'),
+    severity: String(finding.severity || 'unknown'),
+    page: String(finding.page || ''),
+    persona: String(finding.persona || '')
+  };
+}
+
+export function buildRegressionSnapshot(result = {}) {
+  const routeMap = new Map();
+  const transitionMap = new Map();
+
+  for (const page of result.pages || []) {
+    const persona = page.persona || 'unknown';
+    const route = pathOf(page.url);
+    const rKey = routeKey(persona, route);
+    const row = routeMap.get(rKey) || { key: rKey, persona, route, states: [] };
+    row.states.push(stateOf(page));
+    routeMap.set(rKey, row);
+
+    for (const transition of page.transitions || []) {
+      const fromRoute = pathOf(transition.from || page.url);
+      const key = transitionKey(persona, fromRoute, transition.action);
+      const t = transitionMap.get(key) || {
+        key,
+        persona,
+        route: fromRoute,
+        action: actionKey(transition.action),
+        outcomes: []
+      };
+      const afterState = stateOf(transition.after || {});
+      t.outcomes.push({
+        state: afterState,
+        destination: pathOf(transition.after?.url || ''),
+        status: String(transition.status || 'unknown'),
+        type: String(transition.type || 'interaction')
+      });
+      transitionMap.set(key, t);
+    }
+  }
+
+  const routes = [...routeMap.values()]
+    .map(row => ({ ...row, states: sortedUnique(row.states) }))
+    .sort((a, b) => a.key.localeCompare(b.key));
+
+  const transitions = [...transitionMap.values()]
+    .map(row => ({
+      ...row,
+      outcomes: sortedUnique(
+        row.outcomes.map(outcome =>
+          JSON.stringify({
+            state: outcome.state,
+            destination: outcome.destination,
+            status: outcome.status,
+            type: outcome.type
+          })
+        )
+      ).map(raw => JSON.parse(raw))
+    }))
+    .sort((a, b) => a.key.localeCompare(b.key));
+
+  const findings = sortedUnique(
+    (result.findings || []).map(f => JSON.stringify(compactFinding(f)))
+  ).map(raw => JSON.parse(raw)).sort((a, b) =>
+    `${a.code}|${a.page}|${a.persona}`.localeCompare(`${b.code}|${b.page}|${b.persona}`)
+  );
+
+  return {
+    schema: REGRESSION_MEMORY_SCHEMA,
+    runId: result.runId || null,
+    repositoryHead: result.repository?.git?.head || null,
+    applicationOrigin: (() => {
+      try { return new URL(result.authorization?.origin || result.pages?.[0]?.url || '').origin; }
+      catch { return null; }
+    })(),
+    routes,
+    transitions,
+    findings
+  };
+}
+
+function expectedStatesForStep(step = {}) {
+  return sortedUnique(Array.isArray(step.expectedStates) ? step.expectedStates.map(String) : []);
+}
+
+function routeMatches(route, pattern, mode = 'exact') {
+  if (mode === 'pattern') {
+    try { return new RegExp(String(pattern), 'i').test(route); } catch { return false; }
+  }
+  return route === String(pattern || '');
+}
+
+export function normalizeCriticalWorkflows(value) {
+  const raw = Array.isArray(value) ? value : value?.workflows;
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) throw new Error('Critical workflow configuration must contain a workflows array.');
+
+  return raw.map((workflow, workflowIndex) => {
+    if (!workflow?.id) throw new Error(`Critical workflow ${workflowIndex + 1} is missing id.`);
+    if (!Array.isArray(workflow.steps) || workflow.steps.length === 0) {
+      throw new Error(`Critical workflow ${workflow.id} must contain at least one step.`);
+    }
+    const steps = workflow.steps.map((step, stepIndex) => {
+      if (!step?.persona || step.route == null) {
+        throw new Error(`Critical workflow ${workflow.id} step ${stepIndex + 1} requires persona and route.`);
+      }
+      return {
+        id: String(step.id || `${workflow.id}-step-${stepIndex + 1}`),
+        label: String(step.label || ''),
+        persona: String(step.persona),
+        route: String(step.route),
+        routeMode: step.routeMode === 'pattern' ? 'pattern' : 'exact',
+        expectedStates: expectedStatesForStep(step)
+      };
+    });
+    return {
+      id: String(workflow.id),
+      label: String(workflow.label || workflow.id),
+      steps
+    };
+  });
+}
+
+function compareRouteAccess(previous, current) {
+  const regressions = [];
+  const previousByKey = new Map((previous.routes || []).map(row => [row.key, row]));
+  const currentByKey = new Map((current.routes || []).map(row => [row.key, row]));
+
+  for (const [key, oldRow] of previousByKey) {
+    const newRow = currentByKey.get(key);
+    if (!newRow) continue;
+
+    const previouslyBlocked = oldRow.states.some(isBlocked) && !oldRow.states.some(isAccessible);
+    const currentlyAccessible = newRow.states.some(isAccessible) && !newRow.states.some(isBlocked);
+    if (previouslyBlocked && currentlyAccessible) {
+      regressions.push({
+        id: `REGRESSION-AUTHZ-${Buffer.from(key).toString('base64url').slice(0, 24)}`,
+        code: 'REGRESSION-AUTHZ-001',
+        severity: 'high',
+        kind: 'authorization',
+        key,
+        persona: oldRow.persona,
+        route: oldRow.route,
+        previousStates: oldRow.states,
+        currentStates: newRow.states,
+        title: 'A previously blocked persona/route boundary became accessible',
+        interpretation: 'previously_blocked_route_became_accessible'
+      });
+    }
+  }
+  return regressions;
+}
+
+function compareTransitions(previous, current) {
+  const regressions = [];
+  const previousByKey = new Map((previous.transitions || []).map(row => [row.key, row]));
+  const currentByKey = new Map((current.transitions || []).map(row => [row.key, row]));
+
+  for (const [key, oldRow] of previousByKey) {
+    const newRow = currentByKey.get(key);
+    if (!newRow) continue;
+
+    const previousBlocked = oldRow.outcomes.some(outcome => isBlocked(outcome.state)) &&
+      !oldRow.outcomes.some(outcome => isAccessible(outcome.state));
+    const currentAccessible = newRow.outcomes.some(outcome => isAccessible(outcome.state)) &&
+      !newRow.outcomes.some(outcome => isBlocked(outcome.state));
+
+    if (previousBlocked && currentAccessible) {
+      regressions.push({
+        id: `REGRESSION-AUTHZ-ACTION-${Buffer.from(key).toString('base64url').slice(0, 24)}`,
+        code: 'REGRESSION-AUTHZ-002',
+        severity: 'high',
+        kind: 'authorization',
+        key,
+        persona: oldRow.persona,
+        route: oldRow.route,
+        action: oldRow.action,
+        previousOutcomes: oldRow.outcomes,
+        currentOutcomes: newRow.outcomes,
+        title: 'A previously blocked safe action became accessible',
+        interpretation: 'previously_blocked_action_became_accessible'
+      });
+    }
+  }
+  return regressions;
+}
+
+function compareCriticalWorkflows(previous, current, workflows) {
+  const regressions = [];
+  const previousByKey = new Map((previous.routes || []).map(row => [row.key, row]));
+  const currentByKey = new Map((current.routes || []).map(row => [row.key, row]));
+
+  for (const workflow of workflows) {
+    for (const step of workflow.steps) {
+      const route = step.routeMode === 'pattern'
+        ? [...currentByKey.values()].filter(row => row.persona === step.persona && routeMatches(row.route, step.route, 'pattern'))
+        : [currentByKey.get(routeKey(step.persona, step.route))].filter(Boolean);
+      const oldRoute = step.routeMode === 'pattern'
+        ? [...previousByKey.values()].filter(row => row.persona === step.persona && routeMatches(row.route, step.route, 'pattern'))
+        : [previousByKey.get(routeKey(step.persona, step.route))].filter(Boolean);
+
+      if (!route.length || !oldRoute.length || !step.expectedStates.length) continue;
+
+      const previouslyExpected = oldRoute.some(row => row.states.some(state => step.expectedStates.includes(state)));
+      const currentlyBlocked = route.some(row => row.states.some(state => step.expectedStates.includes(state)));
+      const currentlyAccessible = route.some(row => row.states.some(isAccessible));
+
+      if (previouslyExpected && !currentlyBlocked && currentlyAccessible) {
+        regressions.push({
+          id: `REGRESSION-WORKFLOW-${workflow.id}-${step.id}`,
+          code: 'REGRESSION-CRITICAL-001',
+          severity: 'high',
+          kind: 'critical-workflow',
+          workflowId: workflow.id,
+          workflowLabel: workflow.label,
+          stepId: step.id,
+          label: step.label,
+          persona: step.persona,
+          routePattern: step.route,
+          expectedStates: step.expectedStates,
+          previousObservedStates: [...new Set(oldRoute.flatMap(row => row.states))].sort(),
+          currentObservedStates: [...new Set(route.flatMap(row => row.states))].sort(),
+          title: `Critical workflow boundary regression: ${workflow.label}`,
+          interpretation: 'configured_critical_workflow_boundary_became_accessible'
+        });
+      }
+    }
+  }
+  return regressions;
+}
+
+function compareFindings(previous, current) {
+  const key = finding => `${finding.code}|${finding.page}|${finding.persona}`;
+  const oldSet = new Set((previous.findings || []).map(key));
+  const newSet = new Set((current.findings || []).map(key));
+  return {
+    newFindings: [...newSet].filter(value => !oldSet.has(value)).sort(),
+    resolvedFindings: [...oldSet].filter(value => !newSet.has(value)).sort()
+  };
+}
+
+function compareBehaviorDrift(previous, current) {
+  const drifts = [];
+  const oldRoutes = new Map((previous.routes || []).map(row => [row.key, row]));
+  const newRoutes = new Map((current.routes || []).map(row => [row.key, row]));
+  for (const [key, oldRow] of oldRoutes) {
+    const newRow = newRoutes.get(key);
+    if (!newRow) continue;
+    const oldStates = oldRow.states.join(',');
+    const newStates = newRow.states.join(',');
+    if (oldStates !== newStates && !(oldRow.states.some(isBlocked) && !oldRow.states.some(isAccessible) &&
+      newRow.states.some(isAccessible) && !newRow.states.some(isBlocked))) {
+      drifts.push({
+        key,
+        persona: oldRow.persona,
+        route: oldRow.route,
+        previousStates: oldRow.states,
+        currentStates: newRow.states,
+        interpretation: 'observed_route_state_set_changed'
+      });
+    }
+  }
+  return drifts;
+}
+
+export function compareRegressionRuns(previous, current, { criticalWorkflows = [] } = {}) {
+  if (!previous || previous.schema !== REGRESSION_MEMORY_SCHEMA) {
+    return {
+      schema: 'witness-regression-diff.v1',
+      comparable: false,
+      status: 'PASS',
+      reason: 'baseline has no compatible regression memory snapshot',
+      authorizationRegressions: [],
+      criticalWorkflowRegressions: [],
+      behaviorDrifts: [],
+      newFindings: [],
+      resolvedFindings: [],
+      summary: { authorizationRegressions: 0, criticalWorkflowRegressions: 0, behaviorDrifts: 0, newFindings: 0, resolvedFindings: 0 }
+    };
+  }
+
+  const workflows = normalizeCriticalWorkflows(criticalWorkflows);
+  const authorizationRegressions = [
+    ...compareRouteAccess(previous, current),
+    ...compareTransitions(previous, current)
+  ];
+  const criticalWorkflowRegressions = compareCriticalWorkflows(previous, current, workflows);
+  const findings = compareFindings(previous, current);
+  const behaviorDrifts = compareBehaviorDrift(previous, current);
+
+  const status = authorizationRegressions.length || criticalWorkflowRegressions.length
+    ? 'FAIL'
+    : (behaviorDrifts.length || findings.newFindings.length ? 'REVIEW' : 'PASS');
+
+  return {
+    schema: 'witness-regression-diff.v1',
+    comparable: true,
+    status,
+    alert: status === 'FAIL'
+      ? { level: 'red', title: 'Behavioral security regression detected' }
+      : null,
+    previousRunId: previous.runId || null,
+    currentRunId: current.runId || null,
+    authorizationRegressions,
+    criticalWorkflowRegressions,
+    behaviorDrifts,
+    newFindings: findings.newFindings,
+    resolvedFindings: findings.resolvedFindings,
+    summary: {
+      authorizationRegressions: authorizationRegressions.length,
+      criticalWorkflowRegressions: criticalWorkflowRegressions.length,
+      behaviorDrifts: behaviorDrifts.length,
+      newFindings: findings.newFindings.length,
+      resolvedFindings: findings.resolvedFindings.length
+    }
+  };
+}
+
+export function evaluateCriticalWorkflowRun(current, workflows) {
+  const normalized = normalizeCriticalWorkflows(workflows);
+  const routeRows = current?.routes || [];
+  const results = [];
+
+  for (const workflow of normalized) {
+    for (const step of workflow.steps) {
+      const matches = routeRows.filter(row =>
+        row.persona === step.persona && routeMatches(row.route, step.route, step.routeMode)
+      );
+      const observedStates = sortedUnique(matches.flatMap(row => row.states));
+      const expectedObserved = step.expectedStates.some(state => observedStates.includes(state));
+      results.push({
+        workflowId: workflow.id,
+        workflowLabel: workflow.label,
+        stepId: step.id,
+        label: step.label,
+        persona: step.persona,
+        routePattern: step.route,
+        expectedStates: step.expectedStates,
+        observedStates,
+        status: matches.length === 0 ? 'NOT_OBSERVED' : expectedObserved ? 'EXPECTED' : 'DEVIATION'
+      });
+    }
+  }
+
+  return {
+    schema: 'witness-critical-workflow-observation.v1',
+    status: results.length > 0 && results.every(result => result.status === 'EXPECTED') ? 'PASS' : 'REVIEW',
+    steps: results
+  };
+}
+
+export function createInitialRegressionMemory({ criticalWorkflows = [] } = {}) {
+  return {
+    schema: REGRESSION_MEMORY_SCHEMA,
+    createdAt: new Date().toISOString(),
+    applicationOrigin: null,
+    criticalWorkflows: normalizeCriticalWorkflows(criticalWorkflows),
+    runs: []
+  };
+}
+
+export function appendRegressionRun(memory, snapshot, regression) {
+  const next = {
+    ...memory,
+    applicationOrigin: memory.applicationOrigin || snapshot.applicationOrigin || null,
+    criticalWorkflows: normalizeCriticalWorkflows(memory.criticalWorkflows || []),
+    runs: [
+      ...(memory.runs || []),
+      {
+        runId: snapshot.runId,
+        createdAt: new Date().toISOString(),
+        repositoryHead: snapshot.repositoryHead,
+        snapshot,
+        regressionStatus: regression?.status || 'PASS',
+        summary: regression?.summary || null
+      }
+    ].slice(-50)
+  };
+  return next;
+}

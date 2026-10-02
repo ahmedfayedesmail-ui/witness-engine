@@ -17,3 +17,39 @@ test('behavior memory persists bounded run history and known findings', async ()
   assert.equal(memory.runs.length,1);
   assert.equal(Object.keys(memory.knownFindings).length,1);
 });
+
+test('persistent memory automatically fails the release gate on auth boundary regression', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-memory-regression-'));
+  const file = path.join(dir, 'memory.json');
+  const stateModel={schema:'witness-state-model.v1',states:[],transitions:[],summary:{states:0,transitions:0}};
+
+  const first={
+    runId:'r-old',
+    authorization:{origin:'https://example.test'},
+    mode:'full',
+    pages:[{persona:'guest',url:'https://example.test/refund',state:'forbidden',text:'Access denied',transitions:[]}],
+    summary:{confirmedFindings:0},
+    findings:[],
+    sentinel:{gate:{status:'PASS'},risk:{riskBand:'low',riskScore:0}}
+  };
+  const second={
+    runId:'r-new',
+    authorization:{origin:'https://example.test'},
+    mode:'full',
+    pages:[{persona:'guest',url:'https://example.test/refund',state:'neutral',text:'Refund',transitions:[]}],
+    summary:{confirmedFindings:0},
+    findings:[],
+    sentinel:{gate:{status:'PASS'},risk:{riskBand:'low',riskScore:0}}
+  };
+
+  await updateBehaviorMemory(file,{result:first,stateModel,sentinel:{gate:{status:'PASS'},risk:{riskBand:'low',riskScore:0}}});
+  await updateBehaviorMemory(file,{result:second,stateModel,sentinel:{gate:{status:'PASS'},risk:{riskBand:'low',riskScore:0}}});
+
+  assert.equal(second.regressionMemory.status,'FAIL');
+  assert.equal(second.regressionMemory.summary.authorizationRegressions,1);
+  assert.equal(second.sentinel.gate.status,'FAIL');
+
+  const memory=await readBehaviorMemory(file);
+  assert.equal(memory.regressionRuns.length,2);
+  assert.equal(memory.regressionRuns[1].regressionStatus,'FAIL');
+});

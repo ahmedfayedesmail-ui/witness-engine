@@ -1,0 +1,19 @@
+{
+  "schema": "witness-critical-workflows.v1",
+  "workflows": [
+    {
+      "id": "critical-workflow-example",
+      "label": "Critical access-boundary example",
+      "steps": [
+        {
+          "id": "guest-protected-route",
+          "label": "Unauthenticated persona must remain blocked",
+          "persona": "guest",
+          "route": "/replace-with-critical-route",
+          "routeMode": "exact",
+          "expectedStates": ["forbidden", "auth-required"]
+        }
+      ]
+    }
+  ]
+}
