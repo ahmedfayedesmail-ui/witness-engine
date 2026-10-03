@@ -3,43 +3,41 @@
 The billing layer is deliberately outside Authority Core.
 
 ```text
-Stripe / Paymob / future provider
-            |
-     provider adapter
-            |
-   verified billing event
-            |
-   canonical event hash
-            |
-    idempotency boundary
-            |
-      Authority event
-            |
-     Authority Core
+Provider adapter
+      |
+verified provider event
+      |
+canonical event hash
+      |
+idempotency boundary
+      |
+Authority event
+      |
+Authority Core
 ```
 
 ## Billing event contract
 
-Schema: witness-billing-event.v1
+Schema: `witness-billing-event.v1`
 
 Every event has:
 - immutable eventId;
-- provider-owned idempotencyKey;
+- provider-owned or WITNESS-derived idempotencyKey;
 - provider;
 - explicit event type;
 - customer and repository context;
 - integer minor-unit amount;
-- explicit currency (USD or EGP);
+- explicit currency;
 - occurrence timestamp;
 - provider-specific data.
 
-The canonical event is recursively key-sorted before hashing/signing. The resulting SHA-256 eventHash is the content identity used by the idempotency layer.
+The canonical event is recursively key-sorted before hashing/signing. The resulting SHA-256 `eventHash` is the content identity used by the idempotency layer.
 
 No provider secret, webhook header, API credential, or provider SDK is part of this contract.
 
 ## Event verification
 
-A provider adapter must supply a synchronous signature verifier to assertVerifiedBillingEvent().
+A provider adapter must authenticate the provider-native request before normalizing data or mutating Authority.
 
 Verification fails closed when:
 - schema is unsupported;
@@ -48,55 +46,83 @@ Verification fails closed when:
 - canonical event hash does not match;
 - provider signature verification returns anything other than true.
 
-The provider adapter owns the provider-specific cryptographic details and injects the trusted provider registry. The contract itself does not enumerate Stripe, Paymob, or any other provider.
+The live WITNESS launch contract currently instantiates **Lemon Squeezy only**. Other provider adapters may remain as isolated regression-test implementations, but they are not live-provider configuration.
+
+## Lemon Squeezy live contract
+
+The live adapter is `witness-lemonsqueezy-billing-adapter.v1`.
+
+Accepted live webhook events:
+- `subscription_created`
+- `subscription_payment_success`
+- `subscription_cancelled`
+
+The adapter verifies Lemon Squeezy's raw-body HMAC signature before JSON parsing and verifies the `X-Event-Name` header against `meta.event_name`.
+
+It binds the authenticated event to:
+- the configured Lemon Squeezy store;
+- the configured WITNESS plan;
+- the configured Lemon Squeezy variant for that plan;
+- the WITNESS customer;
+- the WITNESS repository;
+- the WITNESS Authority license.
 
 ## Idempotency
 
-Contract: witness-billing-idempotency.v1
+Contract: `witness-billing-idempotency.v1`
 
-Processing lifecycle: processing -> processed, or processing -> failed.
+Processing lifecycle: `processing -> processed`, or `processing -> failed`.
 
 A duplicate of a processed event is returned without another Authority mutation.
-A retry of a processing/failed event can resume.
-The same idempotency key with different canonical event content fails with BILLING_IDEMPOTENCY_CONFLICT.
 
-The PostgreSQL adapter serializes the same key using a transaction-scoped advisory lock, preventing concurrent duplicate delivery from both entering Authority.
+The same idempotency identity with different canonical event content fails with `BILLING_IDEMPOTENCY_CONFLICT`.
+
+The PostgreSQL adapter serializes the same key using a transaction-scoped advisory lock. Lease orchestration separately provides the operation-key boundary needed to prevent duplicate signed lease issuance under concurrent delivery.
 
 ## Authority boundary
 
 Only verified events with an explicit Authority mapping may mutate Authority.
 
-Current automatic mappings:
-- subscription.created -> activate
-- subscription.renewed -> renew
-- subscription.payment_failed -> payment-failed
-- subscription.cancelled -> cancel
-- payment.succeeded -> payment-succeeded
-- payment.failed -> payment-failed
+For Lemon Squeezy:
+- `subscription_payment_success + billing_reason=initial -> payment-succeeded`
+- `subscription_payment_success + billing_reason=renewal -> renew`
+- `subscription_cancelled -> cancel`
+- `subscription_created` is recorded as an observed event and does not activate an entitlement by itself.
 
-Refunds intentionally have no automatic Authority transition. Refund/accounting/return policy is a separate business decision and fails closed until an explicit policy exists.
+Refunds and other non-enabled events remain fail-closed.
 
-The billing adapter never edits Authority records directly. It calls the existing LicenseAuthority.applyEvent(), preserving the existing FSM and transactional audit.
+## Defense requirements
+
+The live Lemon Squeezy path preserves:
+- signature-before-parse;
+- signature-before-Authority;
+- exact event-name binding;
+- store/plan/customer/repository/variant correlation;
+- deterministic idempotency;
+- exact replay safety;
+- same-identity/different-content conflict detection;
+- concurrent duplicate safety;
+- crash/retry recovery through the existing Authority/lease operation boundary;
+- test-mode rejection;
+- destructive actions fail-closed.
 
 ## PostgreSQL persistence
 
-Migration: services/billing/migrations/001_billing_idempotency.sql
-Adapter: services/billing/postgres-idempotency-store.js
+Migration: `services/billing/migrations/001_billing_idempotency.sql`
 
-The database schema is private deployment infrastructure. It is not exposed by the WITNESS CLI HTTP surface.
+Adapter: `services/billing/postgres-idempotency-store.js`
+
+The billing idempotency database is private deployment infrastructure and is not exposed by the WITNESS public site.
 
 ## Scope exclusions
 
-This gate intentionally does not implement:
-- Stripe webhooks;
-- Paymob webhooks;
+This contract does not store:
 - provider credentials;
-- provider SDKs;
-- billing customer portals;
-- tax/invoice logic;
-- payment settlement/accounting;
-- automatic refund policy;
-- production deployment;
-- changes to the Authority FSM.
+- production secrets;
+- customer passwords;
+- raw payment card data;
+- tax/accounting policy;
+- settlement configuration;
+- automatic refund policy without explicit business mapping.
 
-Those belong to later, separately verified provider/business gates.
+Those are separate operational boundaries.
