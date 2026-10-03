@@ -8,6 +8,7 @@ import {
   LEMON_SQUEEZY_SIGNATURE_HEADER
 } from '../services/billing/lemon-squeezy-adapter.js';
 import {createMemoryBillingIdempotencyStore, recordBillingEvent} from '../services/billing/idempotency-store.js';
+import {hashBillingEvent} from '../services/billing/contracts.js';
 import {createLeaseOrchestrator} from '../services/license-authority/lease-orchestrator.js';
 import {LicenseAuthority, createMemoryAuthorityStore} from '../services/license-authority/core.js';
 
@@ -354,7 +355,7 @@ test('crash-after-authority-before-billing-ack retry reuses the existing operati
   const normalizedAuthority=fixture.authority;
   const firstAuthority=await normalizedAuthority.applyEventAndIssueLease('lic_phase4_lemon','payment-succeeded',{operationKey:'lemon:subscription_payment_success:inv_phase4_initial',metadata:{}});
   const normalizedEvent={schema:'witness-billing-event.v1',eventId:'inv_phase4_initial',idempotencyKey:'lemon:subscription_payment_success:inv_phase4_initial',provider:'lemon-squeezy',type:'payment.succeeded',customerId:'501',repository:'https://github.com/example/phase4-lemon',currency:'USD',amountMinor:29900,occurredAt:NOW.toISOString(),data:{licenseId:'lic_phase4_lemon',plan:'pro',lemonEventName:'subscription_payment_success',lemonResourceType:'subscription-invoices',lemonResourceId:'inv_phase4_initial',lemonCustomerId:'501',lemonSubscriptionId:'701',lemonBillingReason:'initial',lemonVariantId:101,lemonStatus:'paid',lemonTestMode:false}};
-  const eventHash=crypto.createHash('sha256').update(JSON.stringify(normalizedEvent)).digest('hex');
+  const eventHash=hashBillingEvent(normalizedEvent);
   const store=createMemoryBillingIdempotencyStore();
   await recordBillingEvent(store,{...normalizedEvent,eventHash},{status:'processing'});
   const a=adapter(fixture,store,{
