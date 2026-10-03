@@ -2,14 +2,15 @@ import { LicenseAuthorityError } from '../../src/license-authority.js';
 
 export const LIVE_BILLING_MODE = 'live';
 export const LIVE_BILLING_CONFIRMATION = 'ENABLE_LIVE_BILLING';
-export const PAYMOB_PRODUCTION_BASE_URL = 'https://accept.paymob.com';
+export const LEMON_SQUEEZY_PROVIDER = 'lemon-squeezy';
 
 const REQUIRED_LIVE_ENV = Object.freeze([
   'WITNESS_BILLING_MODE',
   'WITNESS_LIVE_ACTIVATION_CONFIRM',
-  'WITNESS_PAYMOB_SECRET_KEY',
-  'WITNESS_PAYMOB_HMAC_SECRET',
-  'WITNESS_PAYMOB_INTEGRATION_ID',
+  'WITNESS_LEMONSQUEEZY_WEBHOOK_SECRET',
+  'WITNESS_LEMONSQUEEZY_STORE_ID',
+  'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID',
+  'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID',
   'WITNESS_AUTHORITY_DATABASE_URL',
   'WITNESS_AUTHORITY_KEY_FILE',
   'WITNESS_AUTHORITY_KEY_ID'
@@ -68,25 +69,10 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
   assertConfirmation(required(env, 'WITNESS_LIVE_ACTIVATION_CONFIRM'));
 
 
-  const paymobSecretKey = required(env, 'WITNESS_PAYMOB_SECRET_KEY');
-  if (!paymobSecretKey.toLowerCase().startsWith('sklive')) {
-    fail('LIVE_PAYMOB_KEY_INVALID', 'Paymob live activation requires a Live-mode secret key.', {
-      variable: 'WITNESS_PAYMOB_SECRET_KEY',
-      expectedPrefix: 'sklive'
-    });
-  }
-  const paymobHmacSecret = required(env, 'WITNESS_PAYMOB_HMAC_SECRET');
-  const paymobIntegrationId = assertIntegerText(required(env, 'WITNESS_PAYMOB_INTEGRATION_ID'), 'WITNESS_PAYMOB_INTEGRATION_ID');
-  const paymobBaseUrl = assertHttpsOrigin(
-    env.WITNESS_PAYMOB_API_BASE_URL || PAYMOB_PRODUCTION_BASE_URL,
-    'WITNESS_PAYMOB_API_BASE_URL'
-  );
-  if (paymobBaseUrl !== PAYMOB_PRODUCTION_BASE_URL) {
-    fail('LIVE_PAYMOB_ENDPOINT_INVALID', 'Live activation is pinned to the Paymob production API origin.', {
-      expectedOrigin: PAYMOB_PRODUCTION_BASE_URL,
-      receivedOrigin: paymobBaseUrl
-    });
-  }
+  const webhookSecret = required(env, 'WITNESS_LEMONSQUEEZY_WEBHOOK_SECRET');
+  const storeId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_STORE_ID'), 'WITNESS_LEMONSQUEEZY_STORE_ID');
+  const proVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID');
+  const enterpriseVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID');
 
   const authorityDatabaseUrl = required(env, 'WITNESS_AUTHORITY_DATABASE_URL');
   const authorityKeyFile = required(env, 'WITNESS_AUTHORITY_KEY_FILE');
@@ -96,12 +82,12 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
     mode: LIVE_BILLING_MODE,
     confirmation: 'accepted',
     providers: Object.freeze({
-      paymob: Object.freeze({
+      [LEMON_SQUEEZY_PROVIDER]: Object.freeze({
         configured: true,
-        secretKeyConfigured: Boolean(paymobSecretKey),
-        hmacSecretConfigured: Boolean(paymobHmacSecret),
-        integrationId: paymobIntegrationId,
-        apiBaseUrl: paymobBaseUrl
+        webhookSecretConfigured: Boolean(webhookSecret),
+        storeId,
+        proVariantId,
+        enterpriseVariantId
       })
     }),
     authority: Object.freeze({
@@ -110,8 +96,10 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
       keyId: authorityKeyId
     }),
     secretValues: Object.freeze({
-      paymobSecretKey,
-      paymobHmacSecret,
+      lemonSqueezyWebhookSecret: webhookSecret,
+      lemonSqueezyStoreId: String(storeId),
+      lemonSqueezyProVariantId: String(proVariantId),
+      lemonSqueezyEnterpriseVariantId: String(enterpriseVariantId),
       authorityDatabaseUrl,
       authorityKeyFile,
       authorityKeyId
@@ -124,12 +112,12 @@ export function createSafeLiveActivationSummary(config) {
     mode: config.mode,
     activationConfirmed: config.confirmation === 'accepted',
     providers: {
-      paymob: {
-        configured: config.providers.paymob.configured,
-        secretKeyConfigured: config.providers.paymob.secretKeyConfigured,
-        hmacSecretConfigured: config.providers.paymob.hmacSecretConfigured,
-        integrationId: config.providers.paymob.integrationId,
-        apiBaseUrl: config.providers.paymob.apiBaseUrl
+      [LEMON_SQUEEZY_PROVIDER]: {
+        configured: config.providers[LEMON_SQUEEZY_PROVIDER].configured,
+        webhookSecretConfigured: config.providers[LEMON_SQUEEZY_PROVIDER].webhookSecretConfigured,
+        storeId: config.providers[LEMON_SQUEEZY_PROVIDER].storeId,
+        proVariantId: config.providers[LEMON_SQUEEZY_PROVIDER].proVariantId,
+        enterpriseVariantId: config.providers[LEMON_SQUEEZY_PROVIDER].enterpriseVariantId
       }
     },
     authority: {
@@ -143,7 +131,7 @@ export function createSafeLiveActivationSummary(config) {
 
 export function assertNoLiveSecretsReturned(summary) {
   const rendered = JSON.stringify(summary);
-  if (rendered.includes('sklive') || rendered.includes('paymob_hmac_')) {
+  if (rendered.includes('lemonsqueezy_webhook_') || rendered.includes('sklive') || rendered.includes('paymob_hmac_')) {
     throw new Error('Live activation summary must never contain provider secret values.');
   }
   return summary;
