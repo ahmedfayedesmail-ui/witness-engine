@@ -67,7 +67,7 @@ const report = {
     publicSite: null,
     publicProof: null,
     billingHealth: null,
-    paymobWebhookEndpoint: null
+    lemonSqueezyWebhookEndpoint: null
   },
   limitations: [
     'This preflight does not create a charge or perform a real-money transaction.',
@@ -116,10 +116,10 @@ if (proofFile || proofUrl) {
 const billingHealthUrl = requireUrl(env, 'WITNESS_BILLING_HEALTH_URL', strict);
 if (billingHealthUrl) report.checks.billingHealth = await verifyBillingHealth(billingHealthUrl);
 
-const paymobWebhookUrl = requireUrl(env, 'WITNESS_PAYMOB_WEBHOOK_HEALTH_URL', strict);
-if (paymobWebhookUrl) {
-  const result = await fetchHttps(paymobWebhookUrl, 'Paymob webhook');
-  report.checks.paymobWebhookEndpoint = {label: result.label, status: result.status, origin: result.origin, path: result.path};
+const lemonSqueezyWebhookUrl = requireUrl(env, 'WITNESS_LEMONSQUEEZY_WEBHOOK_HEALTH_URL', strict);
+if (lemonSqueezyWebhookUrl) {
+  const result = await fetchHttps(lemonSqueezyWebhookUrl, 'Lemon Squeezy webhook');
+  report.checks.lemonSqueezyWebhookEndpoint = {label: result.label, status: result.status, origin: result.origin, path: result.path};
 }
 
 console.log(JSON.stringify(report, null, 2));
