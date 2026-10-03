@@ -1,7 +1,7 @@
 import { createConfiguredAuthority } from '../license-authority/runtime.js';
 import { createLeaseOrchestrator } from '../license-authority/lease-orchestrator.js';
 import { createPostgresBillingIdempotencyStore } from './postgres-idempotency-store.js';
-import { createPaymobBillingAdapter } from './paymob-adapter.js';
+import { createLemonSqueezyBillingAdapter } from './lemon-squeezy-adapter.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig } from './live-activation-gate.js';
 
 export async function createLiveBillingRuntime({env = process.env} = {}) {
@@ -15,16 +15,17 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
   const idempotencyStore = createPostgresBillingIdempotencyStore({pool});
   const leaseOrchestrator = createLeaseOrchestrator({authority});
 
-  const paymob = createPaymobBillingAdapter({
+  const lemonSqueezy = createLemonSqueezyBillingAdapter({
     idempotencyStore,
     authority,
-    hmacSecrets: [config.secretValues.paymobHmacSecret],
-    leaseOrchestrator
+    signingSecrets: [config.secretValues.lemonSqueezyWebhookSecret],
+    leaseOrchestrator,
+    env
   });
 
   return Object.freeze({
     config: createSafeLiveActivationSummary(config),
-    providers: Object.freeze({paymob}),
+    providers: Object.freeze({lemonSqueezy}),
     authority,
     idempotencyStore,
     leaseOrchestrator,
