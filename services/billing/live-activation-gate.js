@@ -35,19 +35,6 @@ function assertIntegerText(value, name) {
   return Number(value);
 }
 
-function assertHttpsOrigin(value, name) {
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    fail('LIVE_CONFIG_INVALID', name + ' must be a valid HTTPS URL.');
-  }
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
-    fail('LIVE_CONFIG_INVALID', name + ' must be an HTTPS URL without credentials/query/hash.');
-  }
-  return url.origin;
-}
-
 function assertConfirmation(value) {
   if (value !== LIVE_BILLING_CONFIRMATION) {
     fail(
