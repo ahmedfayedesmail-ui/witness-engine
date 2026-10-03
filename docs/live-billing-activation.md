@@ -1,89 +1,85 @@
 # WITNESS Live Billing Activation Gate
 
-This document defines the **production activation boundary** for WITNESS billing. It does not store provider credentials and it does not turn sandbox traffic into live traffic.
+This document defines the production activation boundary for WITNESS billing. It does not store provider credentials and it does not turn sandbox traffic into live traffic.
 
-## Principle
+## Current production contract
 
-Production billing is opt-in and fail-closed:
+Lemon Squeezy is the sole live billing provider / Merchant of Record for WITNESS.
 
-`deployment secrets → explicit live mode → exact activation confirmation → safe preflight → provider runtime`
+The runtime uses Lemon Squeezy webhooks as the provider-side billing signal and keeps the existing Authority, idempotency, lease-orchestration, and fail-closed boundaries.
 
-The CLI preflight does not create a charge and does not register a webhook. It only proves that the deployment environment contains the expected live configuration shape.
+Lemon Squeezy documents that it acts as merchant of record and handles sales tax/VAT, fraud, and chargeback responsibilities for sales made through its platform. This reduces the seller-side payment/tax operational burden, but WITNESS still must account for its own payout/income tax position.
 
 ## Required server-side environment
 
-Set these values in the production deployment secret store. Do not commit them and do not paste them into source control or chat.
+Set these values in the production deployment secret store. Do not commit populated secrets and do not paste them into source control or chat.
 
 ```text
 WITNESS_BILLING_MODE=live
 WITNESS_LIVE_ACTIVATION_CONFIRM=ENABLE_LIVE_BILLING
 
-WITNESS_PAYMOB_SECRET_KEY=<Paymob Live secret key>
-WITNESS_PAYMOB_HMAC_SECRET=<Paymob callback HMAC secret>
-WITNESS_PAYMOB_INTEGRATION_ID=<Paymob Live integration ID>
-WITNESS_PAYMOB_API_BASE_URL=https://accept.paymob.com
+WITNESS_LEMONSQUEEZY_WEBHOOK_SECRET=<Lemon Squeezy webhook signing secret>
+WITNESS_LEMONSQUEEZY_STORE_ID=<Lemon Squeezy store id>
+WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID=<Lemon Squeezy Pro variant id>
+WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID=<Lemon Squeezy Enterprise variant id>
 
 WITNESS_AUTHORITY_DATABASE_URL=<production Authority PostgreSQL URL>
 WITNESS_AUTHORITY_KEY_FILE=<production Authority signing key file>
 WITNESS_AUTHORITY_KEY_ID=<production Authority key id>
 ```
 
-The production WITNESS runtime keeps the provider credentials server-side and passes only the required webhook/HMAC material into the existing provider adapters.
+Lemon Squeezy's webhook contract uses `X-Signature` as an HMAC hex digest of the raw request body. The request also includes `X-Event-Name`, and webhook bodies are JSON:API resource objects. WITNESS verifies the raw-body signature before JSON parsing or Authority mutation.
 
-[Stripe's current documentation](https://docs.stripe.com/api/authentication) states that secret/restricted API keys must remain out of source/client-side applications and recommends a server secrets vault or environment variables. It also documents `sk_live_` live secret keys, `rk_live_` restricted keys, and `whsec_` webhook signing secrets.
+Sources:
+- https://docs.lemonsqueezy.com/help/webhooks/signing-requests
+- https://docs.lemonsqueezy.com/help/webhooks/webhook-requests
+- https://docs.lemonsqueezy.com/help/webhooks/event-types
 
-[Paymob's current documentation](https://developers.paymob.com/paymob-docs/need-help/setup-guides/getting-integration-credentials) says Live/Test API credentials are mode-specific for Secret/Public Keys, and Payment Integration IDs differ between Live and Test mode. [Its Intention API](https://developers.paymob.com/paymob-docs/intention-apis/create-intention) requires the secret key and an Integration ID that matches the same mode.
+## Enabled webhook events
+
+The live adapter accepts only:
+
+- `subscription_created` — authenticated subscription observation only; no entitlement activation occurs before payment confirmation.
+- `subscription_payment_success` — `billing_reason=initial` maps to `payment-succeeded`; `billing_reason=renewal` maps to `renew`.
+- `subscription_cancelled` — maps to the Authority `cancel` transition.
+
+Lemon Squeezy documents that `subscription_created` accompanies an initial order, and successful subscription payment events can be used for billing history. A cancellation enters a grace period until the scheduled renewal date.
+
+## Defense boundary
+
+The live Lemon Squeezy adapter preserves the WITNESS defense order:
+
+`raw body → HMAC verification → JSON parse → exact event-name check → resource/schema validation → store/plan/customer/variant binding → idempotency → Authority/lease transition → audit`
+
+Additional safety rules:
+
+- exact replay is duplicate-safe;
+- same idempotency identity with different authenticated content is rejected as a conflict;
+- 16 concurrent identical deliveries must result in one lease generation;
+- a crash after Authority commit but before billing acknowledgement must recover through the existing operation key / lease orchestration path;
+- test-mode provider objects are rejected by the live boundary;
+- unsupported events are denied;
+- cancellation does not issue a new execution lease;
+- destructive payment actions remain fail-closed.
 
 ## Preflight
 
 After the deployment secret store is configured:
 
 ```bash
-witness billing live-preflight --confirm-live
+witness ops:post-launch-preflight
 ```
 
-The command returns only a safe configuration summary. Secret values are never printed.
+The preflight returns only a safe configuration summary. Secret values are never printed.
 
-A successful preflight is **not** proof that a provider webhook has been registered or that a real customer payment has been captured. Those are separate operational and provider evidence gates.
+A successful preflight is **not** proof that a provider webhook has been registered or that a real-money customer payment has completed. Those are separate operational/provider evidence gates.
 
-## Live payment provider boundary
+## Operational limitation
 
-WITNESS production activation is **Paymob-only** for the current Egypt launch contract.
+Lemon Squeezy webhook delivery retries failed captures, so the application must return HTTP 200 only after the authenticated event has been safely accepted/recorded according to the runtime contract.
 
-The Stripe adapter remains in the repository as regression/test coverage, but Stripe credentials are not required for live activation and the live runtime does not instantiate Stripe.
+The current adapter does not use an undocumented provider timestamp freshness rule. Replay protection is grounded in authenticated event identity plus WITNESS idempotency rather than pretending Lemon Squeezy provides a signed timestamp field.
 
-## Paymob production boundary
+## What this change deliberately does not claim
 
-The existing Paymob adapter verifies the callback HMAC before trusting transaction data, enforces EGP and the Authority commercial contract, rejects pending callbacks, and routes final successful callbacks through the existing idempotent lease orchestration path.
-
-[Paymob's current documentation](https://developers.paymob.com/paymob-docs/integration-paths/apis) says callbacks should be authenticated with HMAC and that the callback is the source of truth for payment status.
-
-The production rollout therefore requires:
-
-`Live Integration ID → Live callback URL configured in Paymob → matching HMAC secret → signed callback → Authority/lease orchestration`
-
-## Renewal / grace / expiry boundary
-
-The Authority state machine already contains the states `active`, `grace`, and terminal `expired`, and the provider adapters already map payment failure into the existing grace transition.
-
-The critical rule for production is:
-
-`provider payment failure → Authority grace → successful renewal → active + new lease`
-
-and, when the authoritative grace window is exhausted:
-
-`grace-ended / expiry → expired → fail-closed execution (exit 13)`
-
-No local client-side timer or environment flag is permitted to manufacture a successful renewal.
-
-## Manual override boundary
-
-Manual override remains a human exception path. The existing Owner authorization and Authority signing boundary remain separate from billing-provider credentials.
-
-The live activation PR does not create automatic exception licenses and does not bypass the Authority state machine.
-
-## What this PR deliberately does not claim
-
-This PR does not claim that live Paymob credentials have been installed, that the Paymob webhook has been registered, or that a real-money production transaction has been completed.
-
-Those require the actual production deployment environment and provider dashboards. The code in this PR is ready to consume the secrets securely once they are placed into the deployment secret store.
+This change does not claim that production Lemon Squeezy credentials, products, variants, or webhooks have already been registered. Those require the actual Lemon Squeezy store and deployment environment.
