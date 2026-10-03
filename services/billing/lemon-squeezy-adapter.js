@@ -2,9 +2,8 @@ import crypto from 'node:crypto';
 import { LicenseAuthorityError } from '../../src/license-authority.js';
 import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS } from '../../src/commercial-config.js';
 import { normalizeRepositoryUrl } from '../../src/license.js';
-import { createMemoryBillingIdempotencyStore, recordBillingEvent } from './idempotency-store.js';
-import { createLeaseOrchestrator } from '../license-authority/lease-orchestrator.js';
-import { BILLING_EVENT_SCHEMA, createBillingEventEnvelope } from './contracts.js';
+import { recordBillingEvent } from './idempotency-store.js';
+import { BILLING_EVENT_SCHEMA, hashBillingEvent } from './contracts.js';
 
 export const LEMON_SQUEEZY_BILLING_ADAPTER_CONTRACT = 'witness-lemonsqueezy-billing-adapter.v1';
 export const LEMON_SQUEEZY_PROVIDER = 'lemon-squeezy';
@@ -205,12 +204,22 @@ function assertCommercialAlignment(record, payload, attributes, env) {
   }
 
   const configuredVariant = expectedVariantForPlan(record.plan, env);
-  const providerVariant = Number(attributes.variant_id);
-  if (!Number.isSafeInteger(providerVariant) || providerVariant !== configuredVariant) {
-    fail('LEMON_VARIANT_MISMATCH', 'Lemon Squeezy variant id does not match the configured WITNESS plan variant.', {
-      plan: record.plan,
-      expectedVariantId: configuredVariant,
-      callbackVariantId: attributes.variant_id
+  if (attributes.variant_id !== undefined && attributes.variant_id !== null) {
+    const providerVariant = Number(attributes.variant_id);
+    if (!Number.isSafeInteger(providerVariant) || providerVariant !== configuredVariant) {
+      fail('LEMON_VARIANT_MISMATCH', 'Lemon Squeezy variant id does not match the configured WITNESS plan variant.', {
+        plan: record.plan,
+        expectedVariantId: configuredVariant,
+        callbackVariantId: attributes.variant_id
+      });
+    }
+  }
+
+  const expectedStoreId = Number(env.WITNESS_LEMONSQUEEZY_STORE_ID);
+  if (!Number.isSafeInteger(Number(attributes.store_id)) || Number(attributes.store_id) !== expectedStoreId) {
+    fail('LEMON_STORE_MISMATCH', 'Lemon Squeezy store id does not match the configured WITNESS store.', {
+      expectedStoreId,
+      callbackStoreId: attributes.store_id
     });
   }
 
@@ -318,7 +327,7 @@ function normalizeEvent(payload, eventName, {authority, env} = {}) {
 async function recordObservedEvent(idempotencyStore, event, result) {
   const eventWithHash = {
     ...event,
-    eventHash: crypto.createHash('sha256').update(JSON.stringify(event)).digest('hex')
+    eventHash: hashBillingEvent(event)
   };
   return recordBillingEvent(idempotencyStore, eventWithHash, {
     status: 'processed',
@@ -375,7 +384,7 @@ export function createLemonSqueezyBillingAdapter({
         });
       }
 
-      const eventHash = crypto.createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+      const eventHash = hashBillingEvent(normalized);
       const existing = await idempotencyStore.get(normalized.idempotencyKey);
       if (existing?.status === 'processed' && existing.eventHash === eventHash) {
         return Object.freeze({
