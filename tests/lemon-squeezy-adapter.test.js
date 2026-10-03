@@ -14,6 +14,7 @@ import {LicenseAuthority, createMemoryAuthorityStore} from '../services/license-
 const SECRET = 'lemon-phase4-webhook-secret';
 const NOW = new Date('2026-10-04T00:00:00.000Z');
 const ENV = {
+  WITNESS_LEMONSQUEEZY_STORE_ID: '1',
   WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID: '101',
   WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID: '202'
 };
