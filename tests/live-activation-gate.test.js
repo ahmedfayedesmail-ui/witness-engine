@@ -96,5 +96,5 @@ test('live activation does not require legacy provider credentials', () => {
 
   const config = loadLiveBillingConfig({env});
   assert.equal(config.providers['lemon-squeezy'].configured, true);
-  assert.equal(Object.keys(config.providers), 1);
+  assert.deepEqual(Object.keys(config.providers), ['lemon-squeezy']);
 });
