@@ -13,7 +13,7 @@ import { loadReleaseDecisionSigner, readReleaseDecisionProof, verifyReleaseDecis
 import { inferContractCandidates, writeContractCandidates, loadContracts } from '../src/contracts.js';
 import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessTruthDrafts } from '../src/business-truth-drafts.js';
 import { analyzePersonaCollisions } from '../src/persona-collision.js';
-import { authorizeFeatures } from '../src/entitlements.js';
+import { authorizeFeatures, authorizeAddOn } from '../src/entitlements.js';
 import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
 import { createLicenseSupportAuditTuple, WITNESS_SUPPORT_EMAIL } from '../src/license-support.js';
 import { publishPublicProofFromBundle, readPublicProof, verifyPublicProof, writePublicProof } from '../src/public-proof-feed.js';
@@ -21,6 +21,7 @@ import { loadEvidencePublisherPublicKeys } from '../src/evidence-signing.js';
 import { publishCriticalWorkflowProof, readCriticalWorkflowProof, verifyCriticalWorkflowProof } from '../src/critical-workflow-proof.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig, assertNoLiveSecretsReturned } from '../services/billing/live-activation-gate.js';
 import { buildFirstRunOnboarding } from '../src/onboarding.js';
+import { buildProtectionEngineProof, signProtectionEngineProof, verifyProtectionEngineProof } from '../src/protection-engine.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import fs from 'node:fs/promises';
@@ -46,6 +47,7 @@ Usage:
   witness proof workflow-verify --input <critical-workflow-proof.json> [--evidence-public-key <pem|json>]
   witness proof decision-verify --input <release-decision.json> [--decision-public-key <pem|json>]
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
+  witness protect --bundle <witness-run-dir> --workflow <workflow-config.json> --license <file> --license-public-key <file> --decision-signing-key <file> --decision-signing-key-id <kid> [--repo <path> | --repo-url <url>] [--output <protection-proof.json>]
   witness billing live-preflight --confirm-live
   witness doctor
   witness onboarding --url <url> [--repo <path>] [--grant <grant.json>] [--local]
@@ -246,6 +248,95 @@ async function main(){
     await fs.writeFile(output,JSON.stringify(collisionSet,null,2));
     console.log(JSON.stringify({output,schema:collisionSet.schema,summary:collisionSet.summary},null,2));
     return 0;
+  }
+  if(command==='protect'){
+    const bundle=arg('--bundle');
+    const workflowFile=arg('--workflow');
+    const output=arg('--output','./witness-protection-proof.json');
+    if(!bundle || !workflowFile) throw new Error('protect requires --bundle <witness-run-dir> and --workflow <workflow-config.json>');
+
+    const manifest=JSON.parse(await fs.readFile(new URL('../manifest.json', new URL('file://' + path.resolve(bundle) + '/')).pathname).catch ? '{}' : '{}');
+    void manifest;
+    const resolvedBundle=path.resolve(bundle);
+    const evidenceManifest=JSON.parse(await fs.readFile(path.join(resolvedBundle,'manifest.json'),'utf8'));
+    const evidencePublicKeyFile=arg('--evidence-public-key',null);
+    const evidencePublicKeys=evidencePublicKeyFile
+      ? await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile,kid:evidenceManifest.publisherSignature?.kid})
+      : await loadEvidencePublisherPublicKeys({kid:evidenceManifest.publisherSignature?.kid});
+    const evidenceVerification=await verifyEvidenceBundle(resolvedBundle,{publicKeys:evidencePublicKeys,requireSignature:true});
+    if(!evidenceVerification.authenticated){
+      throw new Error('Protection Engine source evidence is not publisher-authenticated.');
+    }
+
+    const result=JSON.parse(await fs.readFile(path.join(resolvedBundle,'result.json'),'utf8'));
+    const workflowConfig=JSON.parse(await fs.readFile(workflowFile,'utf8'));
+
+    const licenseFile=arg('--license',null);
+    const licensePublicKeyFile=arg('--license-public-key',null);
+    const repoPath=arg('--repo',process.cwd());
+    const repoUrl=arg('--repo-url',null);
+
+    const entitlement=await authorizeAddOn({
+      addOnId:'protection-engine',
+      licenseFile,
+      publicKeyFile:licensePublicKeyFile,
+      repoPath,
+      repoUrl
+    });
+
+    const releaseEnforcement=await evaluateReleaseEnforcement(result,{
+      strict:true,
+      licenseFile,
+      publicKeyFile:licensePublicKeyFile,
+      repoPath,
+      repoUrl
+    });
+
+    const criticalWorkflowProof=(await import('../src/critical-workflow-proof.js')).buildCriticalWorkflowProof({
+      result,
+      workflowConfig
+    });
+
+    if(criticalWorkflowProof.source.runId !== String(result.runId || result.repository?.runId || '')) {
+      throw new Error('Protection Engine workflow proof source does not match the scan result.');
+    }
+
+    const signer=await loadReleaseDecisionSigner({
+      filePath:arg('--decision-signing-key',null),
+      kid:arg('--decision-signing-key-id',null)
+    });
+
+    const signed=signProtectionEngineProof(
+      buildProtectionEngineProof({
+        result,
+        evidenceVerification,
+        releaseEnforcement,
+        criticalWorkflowProof,
+        entitlement
+      }),
+      {signer}
+    );
+
+    await fs.writeFile(output,JSON.stringify(signed,null,2)+'\n',{mode:0o644});
+    const verification=verifyProtectionEngineProof(signed,{
+      publicKeys:await (async()=>{
+        const keyFile=arg('--decision-public-key',null);
+        if(keyFile) return (await fs.readFile(keyFile,'utf8')).trim();
+        throw new Error('protect requires --decision-public-key <pem> for immediate proof verification.');
+      })()
+    });
+
+    console.log(JSON.stringify({
+      output,
+      schema:signed.schema,
+      runId:signed.source.runId,
+      decision:signed.decision,
+      evidenceAuthenticated:signed.source.evidenceAuthenticated,
+      releaseGate:signed.protection.releaseGate,
+      criticalWorkflow:signed.protection.criticalWorkflow,
+      verification
+    },null,2));
+    return signed.decision==='ALLOW_RELEASE' && verification.valid ? 0 : 10;
   }
   if(command==='billing'){
     const action=process.argv[3];
