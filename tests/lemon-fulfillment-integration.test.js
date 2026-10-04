@@ -231,42 +231,16 @@ test('payment replay does not call fulfillment twice or issue another lease', as
 });
 
 test('subscription variant mismatch is rejected before fulfillment or Authority mutation', async () => {
-  const {adapter, authority} = await setup();
-  const request = signed(invoicePayload({
-    invoiceId: '8003',
-    billingReason: 'initial'
-  }));
-  const original = createLemonSqueezySubscriptionResolver({
-    apiKey: 'test-api-key',
-    fetchImpl: async () => ({
-      ok: true,
-      status: 200,
-      async json() {
-        return subscriptionResponse({variantId: 999});
-      }
-    }),
-    clock
-  });
-
-  const guarded = createLemonSqueezyBillingAdapter({
-    idempotencyStore: createMemoryBillingIdempotencyStore(),
+  const {authority, publicKey} = createAuthority();
+  const fulfillmentStore = createMemoryLicenseFulfillmentStore();
+  const fulfillment = createLicenseFulfillmentService({
     authority,
-    signingSecrets: [SECRET],
-    fulfillmentService: (await setup()).adapter ? undefined : null,
-    subscriptionResolver: original,
-    env: ENV
-  });
-
-  // Recreate the adapter with the real fulfillment service and the adversarial resolver.
-  const {fulfillmentStore} = await setup();
-  const {authority: authority2, publicKey: unused} = createAuthority();
-  const fulfillment2 = createLicenseFulfillmentService({
-    authority: authority2,
     store: fulfillmentStore,
     variantResolver: async () => '101',
     clock
   });
-  await fulfillment2.prepareActivation({
+
+  await fulfillment.prepareActivation({
     activationId: 'activation_001',
     customerId: '5001',
     customerEmail: 'customer@example.com',
@@ -282,21 +256,38 @@ test('subscription variant mismatch is rejected before fulfillment or Authority 
     }
   });
 
-  const guarded2 = createLemonSqueezyBillingAdapter({
+  const resolver = createLemonSqueezySubscriptionResolver({
+    apiKey: 'test-api-key',
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      async json() {
+        return subscriptionResponse({variantId: 999});
+      }
+    }),
+    clock
+  });
+
+  const adapter = createLemonSqueezyBillingAdapter({
     idempotencyStore: createMemoryBillingIdempotencyStore(),
-    authority: authority2,
+    authority,
     signingSecrets: [SECRET],
-    fulfillmentService: fulfillment2,
-    subscriptionResolver: original,
+    fulfillmentService: fulfillment,
+    subscriptionResolver: resolver,
     env: ENV
   });
 
+  const request = signed(invoicePayload({
+    invoiceId: '8003',
+    billingReason: 'initial'
+  }));
+
   await assert.rejects(
-    guarded2.handleWebhook(request),
+    adapter.handleWebhook(request),
     error => error.code === 'LEMON_SUBSCRIPTION_VARIANT_MISMATCH'
   );
-  assert.equal((await authority2.getLicense('lic_activation_001')).state, 'pending');
-  void guarded;
+  assert.equal((await authority.getLicense('lic_activation_001')).state, 'pending');
+  assert.equal((await fulfillmentStore.get('activation_001')).status, 'prepared');
   void publicKey;
 });
 
