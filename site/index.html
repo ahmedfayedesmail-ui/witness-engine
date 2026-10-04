@@ -4,132 +4,563 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="WITNESS learns your application's behavior and catches dangerous changes before they ship.">
-<title>WITNESS — Witness Your Business Truth</title>
+<meta name="theme-color" content="#0d0e10">
+<title>WITNESS — Know what changed before it ships.</title>
 <style>
-:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#121417;background:#f6f7f9}
-*{box-sizing:border-box}body{margin:0}main{max-width:1120px;margin:0 auto;padding:64px 24px 80px}
-.eyebrow{font-weight:800;letter-spacing:.12em;text-transform:uppercase;font-size:12px}
-h1{max-width:900px;font-size:clamp(42px,7vw,78px);line-height:.98;margin:18px 0}
-.lead{max-width:760px;font-size:clamp(19px,2.5vw,27px);line-height:1.35;color:#4a515a}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:42px}
-.card{background:#fff;border:1px solid #dde1e6;border-radius:18px;padding:20px;min-height:130px}
-.value{font-size:38px;font-weight:850;letter-spacing:-.03em}.label{color:#5e6670;margin-top:6px;line-height:1.35}
-.proof{margin-top:28px;background:#fff;border:1px solid #dde1e6;border-radius:18px;padding:24px}
-.proof dl{display:grid;grid-template-columns:minmax(160px,300px) 1fr;gap:12px 24px;margin:18px 0 0}
-dt{font-weight:800}dd{margin:0;color:#4a515a}.note{margin-top:18px;padding:14px 16px;border-radius:12px;background:#f0f2f5;color:#4a515a}
-.status{margin-top:18px;font-size:14px;color:#5e6670}.status.ok{color:#1c6b38}.status.bad{color:#9d2b2b}
-.provenance{margin-top:28px}.critical{margin-top:28px}.critical[hidden]{display:none}.critical-status{font-weight:800;margin-top:10px}.critical-steps{display:grid;gap:8px;margin:14px 0 0;padding:0;list-style:none}.critical-steps li{padding:10px 12px;background:#f6f7f9;border-radius:10px}.provenance-list{display:grid;gap:10px;margin:12px 0 0;padding:0;list-style:none}
-.provenance-list li{padding:10px 12px;background:#f6f7f9;border-radius:10px}
-@media(max-width:860px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:560px){main{padding-top:42px}.grid{grid-template-columns:1fr}.proof dl{grid-template-columns:1fr;gap:5px}}
+:root{
+  --ink:#101114;
+  --muted:#626873;
+  --soft:#8a919d;
+  --line:#e5e2dc;
+  --paper:#fbfaf7;
+  --panel:#ffffff;
+  --charcoal:#15171a;
+  --charcoal-2:#202328;
+  --gold:#c8a35c;
+  --gold-soft:#eadcbf;
+  --green:#1f7a4d;
+  --red:#a93a3a;
+  --shadow:0 24px 70px rgba(16,17,20,.10);
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:var(--ink);
+  background:var(--paper);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink)}
+a{color:inherit}
+button,a{font:inherit}
+.page{overflow:hidden}
+.container{width:min(1160px,calc(100% - 40px));margin:0 auto}
+.topbar{
+  position:sticky;top:0;z-index:20;
+  backdrop-filter:blur(18px);
+  background:rgba(251,250,247,.88);
+  border-bottom:1px solid rgba(229,226,220,.82);
+}
+.nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none;font-weight:900;letter-spacing:.10em}
+.brand-mark{
+  width:34px;height:34px;border-radius:10px;
+  display:grid;place-items:center;
+  background:linear-gradient(145deg,#0c0d0f,#282b30);
+  color:#f5e7c9;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 8px 20px rgba(16,17,20,.16);
+  font-size:17px;line-height:1;
+}
+.brand-name{font-size:14px}
+.nav-links{display:flex;align-items:center;gap:26px;color:#555c66;font-size:14px;font-weight:650}
+.nav-links a{text-decoration:none}
+.nav-links a:hover{color:var(--ink)}
+.nav-cta{
+  text-decoration:none;
+  padding:11px 17px;border-radius:12px;
+  background:var(--charcoal);color:#fff;
+  font-size:13px;font-weight:800;
+  box-shadow:0 8px 20px rgba(16,17,20,.12);
+}
+.hero{padding:86px 0 70px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(380px,.94fr);gap:58px;align-items:center}
+.kicker{
+  display:inline-flex;align-items:center;gap:9px;
+  color:#6b6f76;font-size:11px;font-weight:850;letter-spacing:.14em;text-transform:uppercase
+}
+.kicker::before{content:"";width:28px;height:1px;background:var(--gold)}
+h1{
+  margin:18px 0 22px;
+  max-width:760px;
+  font-size:clamp(52px,7vw,88px);
+  line-height:.94;
+  letter-spacing:-.055em;
+}
+.hero-lead{
+  max-width:650px;
+  font-size:clamp(20px,2.35vw,27px);
+  line-height:1.35;
+  color:#4d535c;
+  margin:0;
+}
+.hero-copy{margin-top:17px;max-width:610px;color:#747b84;font-size:14px;line-height:1.7}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  padding:14px 18px;border-radius:12px;
+  text-decoration:none;font-size:14px;font-weight:850;
+  border:1px solid transparent;
+}
+.btn-primary{background:var(--charcoal);color:#fff;box-shadow:0 14px 28px rgba(16,17,20,.14)}
+.btn-secondary{border-color:#d7d4ce;background:rgba(255,255,255,.55)}
+.microtrust{display:flex;flex-wrap:wrap;gap:13px 22px;margin-top:24px;color:#686e77;font-size:12px}
+.microtrust span{display:inline-flex;align-items:center;gap:7px}
+.microtrust b{width:6px;height:6px;border-radius:50%;background:var(--gold)}
+.hero-proof{
+  position:relative;
+  border-radius:26px;
+  padding:1px;
+  background:linear-gradient(135deg,rgba(200,163,92,.85),rgba(35,37,41,.20) 44%,rgba(35,37,41,.05));
+  box-shadow:var(--shadow)
+}
+.hero-proof-inner{
+  border-radius:25px;
+  background:linear-gradient(150deg,#15171a,#202328);
+  color:#fff;
+  padding:29px;
+  min-height:470px;
+}
+.proof-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+.proof-label{font-size:10px;text-transform:uppercase;letter-spacing:.15em;color:#aeb3ba;font-weight:850}
+.proof-title{margin-top:7px;font-size:23px;font-weight:850;letter-spacing:-.03em}
+.live-pill{
+  display:inline-flex;align-items:center;gap:7px;
+  padding:8px 10px;border-radius:999px;
+  background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.10);
+  font-size:10px;font-weight:800;color:#dfe2e6;
+}
+.live-dot{width:7px;height:7px;border-radius:50%;background:#7cd19d;box-shadow:0 0 0 4px rgba(124,209,157,.10)}
+.proof-rule{height:1px;background:rgba(255,255,255,.10);margin:25px 0}
+.hero-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dark-metric{
+  min-height:114px;padding:17px;border-radius:16px;
+  background:rgba(255,255,255,.045);
+  border:1px solid rgba(255,255,255,.08);
+}
+.dark-metric-value{font-size:36px;font-weight:900;letter-spacing:-.045em}
+.dark-metric-label{margin-top:5px;font-size:11px;line-height:1.4;color:#b5bbc3;text-transform:uppercase;letter-spacing:.06em;font-weight:750}
+.proof-source{margin-top:22px;color:#969da6;font-size:11px;line-height:1.6}
+.proof-source strong{color:#e8ebef}
+.gold-line{height:2px;width:70px;background:var(--gold);margin-top:22px}
+.section{padding:90px 0}
+.section-dark{background:var(--charcoal);color:#fff}
+.section-head{max-width:760px}
+.section-kicker{font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:#7b818a;font-weight:850}
+.section-dark .section-kicker{color:#a9adb3}
+.section-title{
+  margin:10px 0 14px;
+  font-size:clamp(35px,4.7vw,58px);
+  line-height:1.02;letter-spacing:-.045em
+}
+.section-copy{margin:0;color:#666d77;line-height:1.7;font-size:15px}
+.section-dark .section-copy{color:#aeb4bc}
+.feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:34px}
+.feature{
+  padding:25px;border:1px solid #e5e2dc;border-radius:18px;background:#fff
+}
+.feature-number{font-size:11px;letter-spacing:.12em;color:#9a8a67;font-weight:850}
+.feature h3{margin:35px 0 9px;font-size:22px;letter-spacing:-.025em}
+.feature p{margin:0;color:#6c737c;line-height:1.65;font-size:14px}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:42px;border-top:1px solid rgba(255,255,255,.13);border-bottom:1px solid rgba(255,255,255,.13)}
+.flow-step{padding:29px 24px 31px;border-right:1px solid rgba(255,255,255,.10)}
+.flow-step:last-child{border-right:0}
+.flow-no{color:var(--gold);font-size:11px;font-weight:900;letter-spacing:.12em}
+.flow-step h3{margin:17px 0 8px;font-size:19px}
+.flow-step p{margin:0;color:#aab0b7;font-size:13px;line-height:1.65}
+.proof-section{padding:90px 0}
+.proof-shell{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:22px;align-items:stretch;margin-top:36px}
+.proof-card{background:#fff;border:1px solid var(--line);border-radius:22px;padding:27px;box-shadow:0 18px 55px rgba(16,17,20,.07)}
+.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:22px}
+.metric{padding:16px;border-radius:14px;background:#f5f3ee;border:1px solid #ece8df}
+.metric-value{font-size:30px;font-weight:900;letter-spacing:-.04em}
+.metric-label{margin-top:4px;font-size:10px;color:#747b84;letter-spacing:.05em;text-transform:uppercase;font-weight:800;line-height:1.3}
+.audit-row{display:grid;grid-template-columns:180px 1fr;gap:18px;padding:14px 0;border-top:1px solid #ece9e3;font-size:13px}
+.audit-row:first-child{border-top:0;margin-top:7px}
+.audit-label{font-weight:850}
+.audit-value{color:#666e77}
+.audit-note{margin-top:18px;padding:13px 14px;border-radius:12px;background:#f5f3ee;color:#666e77;font-size:12px;line-height:1.6}
+.status{margin-top:17px;font-size:12px;color:#7d838b}
+.status.ok{color:var(--green);font-weight:800}
+.status.bad{color:var(--red);font-weight:800}
+.provenance-card{background:var(--charcoal);color:#fff;border-radius:22px;padding:27px;box-shadow:0 18px 55px rgba(16,17,20,.13)}
+.provenance-list{display:grid;gap:12px;margin:27px 0 0;padding:0;list-style:none}
+.provenance-list li{
+  display:flex;align-items:flex-start;gap:11px;padding:13px 0;
+  border-top:1px solid rgba(255,255,255,.09);
+  color:#c2c7ce;font-size:13px;line-height:1.5
+}
+.provenance-list li::before{content:"";width:8px;height:8px;flex:0 0 8px;margin-top:4px;border-radius:50%;background:var(--gold)}
+.provenance-footer{margin-top:24px;padding-top:20px;border-top:1px solid rgba(255,255,255,.09);color:#8d949e;font-size:11px;line-height:1.65}
+.pricing{padding:90px 0 105px;background:#f3f0e9}
+.pricing-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:36px}
+.price-card{
+  background:#fff;border:1px solid #dedad2;border-radius:22px;padding:27px;
+  display:flex;flex-direction:column;min-height:430px
+}
+.price-card.featured{background:var(--charcoal);color:#fff;border-color:var(--charcoal);box-shadow:0 24px 70px rgba(16,17,20,.17)}
+.price-name{font-size:13px;font-weight:900;letter-spacing:.10em;text-transform:uppercase}
+.price-amount{margin-top:22px;font-size:45px;font-weight:900;letter-spacing:-.055em}
+.price-period{color:#7b818a;font-size:12px}
+.featured .price-period{color:#9ea5ae}
+.price-description{margin-top:13px;color:#666d77;font-size:13px;line-height:1.6}
+.featured .price-description{color:#b7bdc4}
+.price-features{display:grid;gap:10px;margin:23px 0 0;padding:0;list-style:none;color:#555c65;font-size:13px}
+.featured .price-features{color:#d4d9de}
+.price-features li{position:relative;padding-left:16px;line-height:1.45}
+.price-features li::before{content:"";position:absolute;left:0;top:.55em;width:5px;height:5px;border-radius:50%;background:var(--gold)}
+.price-cta{margin-top:auto;padding-top:28px}
+.price-cta .btn{width:100%}
+.price-note{margin-top:13px;text-align:center;color:#858b94;font-size:11px;line-height:1.5}
+.final-cta{padding:96px 0;background:var(--paper)}
+.final-shell{
+  border-radius:28px;padding:44px;
+  background:linear-gradient(135deg,#17191c,#24272b);
+  color:#fff;display:flex;align-items:flex-end;justify-content:space-between;gap:35px;
+  box-shadow:var(--shadow)
+}
+.final-shell h2{margin:8px 0 0;max-width:700px;font-size:clamp(38px,5vw,60px);line-height:1.0;letter-spacing:-.05em}
+.final-shell p{max-width:610px;margin:13px 0 0;color:#aeb4bc;font-size:14px;line-height:1.7}
+.final-shell .actions{margin-top:24px}
+.final-shell .btn-secondary{color:#fff;border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.04)}
+.footer{padding:31px 0 45px;border-top:1px solid var(--line);color:#7a8088;font-size:11px}
+.footer-row{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.footer-brand{font-weight:900;letter-spacing:.10em;color:#2f3339}
+.hidden-proof{display:none!important}
+@media(max-width:980px){
+  .hero-grid,.proof-shell{grid-template-columns:1fr}
+  .hero-proof{max-width:650px}
+  .feature-grid,.pricing-grid{grid-template-columns:1fr}
+  .feature,.price-card{min-height:0}
+  .flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .flow-step:nth-child(2){border-right:0}
+  .flow-step:nth-child(3),.flow-step:nth-child(4){border-top:1px solid rgba(255,255,255,.10)}
+}
+@media(max-width:720px){
+  .container{width:min(100% - 28px,1160px)}
+  .nav-links{display:none}
+  .nav{height:68px}
+  .hero{padding:58px 0 45px}
+  .hero-grid{gap:34px}
+  h1{font-size:clamp(46px,15vw,70px)}
+  .hero-proof-inner{min-height:0}
+  .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .audit-row{grid-template-columns:1fr;gap:6px}
+  .flow{grid-template-columns:1fr}
+  .flow-step{border-right:0!important;border-top:1px solid rgba(255,255,255,.10)}
+  .flow-step:first-child{border-top:0}
+  .final-shell{padding:30px;align-items:flex-start;flex-direction:column}
+  .footer-row{flex-direction:column;align-items:flex-start}
+}
+@media(max-width:460px){
+  .hero-metric-grid{grid-template-columns:1fr}
+  .microtrust{gap:10px 15px}
+  .metric-grid{grid-template-columns:1fr 1fr}
+  .section,.proof-section,.pricing{padding:72px 0}
+}
 </style>
 </head>
 <body>
+<div class="page">
+<header class="topbar">
+  <div class="container nav">
+    <a class="brand" href="#" aria-label="WITNESS home">
+      <span class="brand-mark">W</span>
+      <span class="brand-name">WITNESS</span>
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#product">Product</a>
+      <a href="#proof">Proof</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#first-scan">First scan</a>
+    </nav>
+    <a class="nav-cta" href="#pricing">Get WITNESS</a>
+  </div>
+</header>
+
 <main>
-<div class="eyebrow">WITNESS ENGINE</div>
-<h1>Know what changed before it ships.</h1>
-<p class="lead">WITNESS learns your application's behavior and catches dangerous changes before they ship.</p>
-<p class="status">Local-first, evidence-first, and authorization-gated. WITNESS does not guess permission or fabricate authentication.</p>
+<section class="hero" id="product">
+  <div class="container hero-grid">
+    <div>
+      <div class="kicker">Application behavior · evidence · release control</div>
+      <h1>Know what changed before it ships.</h1>
+      <p class="hero-lead">WITNESS learns your application's behavior and catches dangerous changes before they ship.</p>
+      <p class="hero-copy">A local-first, evidence-first security layer for SaaS teams shipping sensitive workflows. WITNESS observes authorized behavior, tests safe paths, and leaves a verifiable record of what actually happened.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="#first-scan">Start your first scan</a>
+        <a class="btn btn-secondary" href="#proof">See verified proof</a>
+      </div>
+      <div class="microtrust">
+        <span><b></b>Local-first</span>
+        <span><b></b>Authorization-gated</span>
+        <span><b></b>No fabricated authentication</span>
+      </div>
+    </div>
 
-<section class="proof" aria-labelledby="first-scan-title">
-<h2 id="first-scan-title">5-minute first scan path</h2>
-<p class="label">A focused first-run journey: install the CLI, prove control of a staging target, run a bounded safe scan, then inspect and verify the evidence.</p>
-<div class="grid" aria-label="First scan path">
-<article class="card"><div class="value">1</div><div class="label"><strong>Install</strong><br><code>npm install @witness-engine/cli</code></div></article>
-<article class="card"><div class="value">2</div><div class="label"><strong>Prove control</strong><br>Use an origin-scoped verification grant.</div></article>
-<article class="card"><div class="value">3</div><div class="label"><strong>Scan safely</strong><br>Run Full, Focus, or Change Scan with bounded actions.</div></article>
-<article class="card"><div class="value">4</div><div class="label"><strong>Audit & verify</strong><br>Open <code>report.html</code> and verify the evidence chain.</div></article>
-</div>
-<p class="status">The five-minute path is an onboarding target, not a universal timing guarantee; target size and browser setup can change runtime.</p>
+    <aside class="hero-proof" aria-label="Live WITNESS proof snapshot">
+      <div class="hero-proof-inner">
+        <div class="proof-head">
+          <div>
+            <div class="proof-label">Verified WITNESS runtime</div>
+            <div class="proof-title">Behavioral audit snapshot</div>
+          </div>
+          <span class="live-pill"><span class="live-dot"></span>Authenticated</span>
+        </div>
+        <div class="proof-rule"></div>
+        <div class="hero-metric-grid">
+          <div class="dark-metric">
+            <div class="dark-metric-value" data-proof="pagesVisited">—</div>
+            <div class="dark-metric-label">Pages safely explored</div>
+          </div>
+          <div class="dark-metric">
+            <div class="dark-metric-value" data-proof="actionsInventoried">—</div>
+            <div class="dark-metric-label">Business actions inventoried</div>
+          </div>
+          <div class="dark-metric">
+            <div class="dark-metric-value" data-proof="safeActionsExecuted">—</div>
+            <div class="dark-metric-label">Safe state transitions</div>
+          </div>
+          <div class="dark-metric">
+            <div class="dark-metric-value" data-proof="confirmedFindings">—</div>
+            <div class="dark-metric-label">Confirmed findings</div>
+          </div>
+        </div>
+        <div class="gold-line"></div>
+        <div class="proof-source"><strong id="runLabel">Loading authenticated proof…</strong><br>Metrics are read from the signed public proof feed. No marketing values are hard-coded.</div>
+      </div>
+    </aside>
+  </div>
 </section>
 
-<section class="proof" aria-labelledby="live-proof-title">
-<h2 id="live-proof-title">Authenticated WITNESS runtime proof</h2>
-<div id="runLabel">Loading authenticated proof…</div>
-
-<section class="grid" aria-label="Verified live proof">
-<article class="card"><div class="value" data-proof="pagesVisited">—</div><div class="label">🌐 Pages Safely Explored</div></article>
-<article class="card"><div class="value" data-proof="actionsInventoried">—</div><div class="label">⚡ Business Actions Inventoried</div></article>
-<article class="card"><div class="value" data-proof="safeActionsExecuted">—</div><div class="label">🔒 Safe State Transitions</div></article>
-<article class="card"><div class="value" data-proof="confirmedFindings">—</div><div class="label">🔍 Confirmed Findings</div></article>
+<section class="section" id="first-scan">
+  <div class="container">
+    <div class="section-head">
+      <div class="section-kicker">Start with the outcome</div>
+      <h2 class="section-title">From application behavior to a decision you can defend.</h2>
+      <p class="section-copy">WITNESS is built to make security-sensitive behavior observable, testable, and reproducible without pretending an automated agent has permissions it does not have.</p>
+    </div>
+    <div class="feature-grid">
+      <article class="feature">
+        <div class="feature-number">01 / LEARN</div>
+        <h3>Map the behavior.</h3>
+        <p>Connect routes, actions, personas, states, source signals, and runtime observations into one behavioral model.</p>
+      </article>
+      <article class="feature">
+        <div class="feature-number">02 / TEST</div>
+        <h3>Challenge safe paths.</h3>
+        <p>Explore authorized environments with bounded actions while destructive operations remain blocked by default.</p>
+      </article>
+      <article class="feature">
+        <div class="feature-number">03 / PROVE</div>
+        <h3>Ship with evidence.</h3>
+        <p>Turn confirmed behavior into replayable evidence, deterministic contracts, regression signals, and verifiable audit output.</p>
+      </article>
+    </div>
+  </div>
 </section>
 
-<dl>
-<dt>Confirmed Findings</dt><dd><span data-proof="confirmedFindings">—</span> — <span data-proof="medium">—</span> Medium / <span data-proof="low">—</span> Low / <span data-proof="high">—</span> High</dd>
-<dt>🧭 Business-Truth Checks</dt><dd data-proof="businessTruthChecks">—</dd>
-<dt>🛡️ Business-Truth Contradictions Observed</dt><dd data-proof="businessTruthContradictions">—</dd>
-</dl>
-<div class="note" id="truthNote">The wording above reflects the evidence recorded in the supplied run.</div>
+<section class="section section-dark">
+  <div class="container">
+    <div class="section-head">
+      <div class="section-kicker">The first run</div>
+      <h2 class="section-title">A clear path from install to evidence.</h2>
+      <p class="section-copy">The five-minute path is an onboarding target, not a universal timing guarantee. Target size and browser setup can change runtime.</p>
+    </div>
+    <div class="flow">
+      <article class="flow-step">
+        <div class="flow-no">01</div>
+        <h3>Install</h3>
+        <p><code>npm install @witness-engine/cli</code></p>
+      </article>
+      <article class="flow-step">
+        <div class="flow-no">02</div>
+        <h3>Prove control</h3>
+        <p>Use an origin-scoped verification grant for the environment you are authorized to test.</p>
+      </article>
+      <article class="flow-step">
+        <div class="flow-no">03</div>
+        <h3>Scan safely</h3>
+        <p>Run Full, Focus, or Change Scan with bounded actions and real session state.</p>
+      </article>
+      <article class="flow-step">
+        <div class="flow-no">04</div>
+        <h3>Audit &amp; verify</h3>
+        <p>Open <code>report.html</code> and verify the evidence chain before acting on the result.</p>
+      </article>
+    </div>
+  </div>
 </section>
 
-<section class="proof critical" id="criticalWorkflowProof" hidden aria-labelledby="critical-workflow-title">
-<h2 id="critical-workflow-title">🎯 Single Critical Workflow Proof</h2>
-<div id="criticalWorkflowLabel">Loading workflow proof…</div>
-<div class="critical-status" id="criticalWorkflowStatus">—</div>
-<ul class="critical-steps" id="criticalWorkflowSteps"></ul>
-<div class="status">Publisher signature was verified during the Vercel build before this artifact was deployed.</div>
+<section class="proof-section" id="proof">
+  <div class="container">
+    <div class="section-head">
+      <div class="section-kicker">Proof, not theater</div>
+      <h2 class="section-title">A result you can inspect. A source you can verify.</h2>
+      <p class="section-copy">The public surface exposes only the authenticated summary. The underlying evidence bundle stays behind the product boundary.</p>
+    </div>
+    <div class="proof-shell">
+      <section class="proof-card" aria-labelledby="audit-title">
+        <div class="section-kicker">Authenticated runtime proof</div>
+        <h3 id="audit-title" style="margin:8px 0 0;font-size:27px;letter-spacing:-.035em">Behavioral audit</h3>
+        <div class="metric-grid">
+          <div class="metric"><div class="metric-value" data-proof="pagesVisited">—</div><div class="metric-label">Pages</div></div>
+          <div class="metric"><div class="metric-value" data-proof="actionsInventoried">—</div><div class="metric-label">Actions</div></div>
+          <div class="metric"><div class="metric-value" data-proof="safeActionsExecuted">—</div><div class="metric-label">Transitions</div></div>
+          <div class="metric"><div class="metric-value" data-proof="confirmedFindings">—</div><div class="metric-label">Findings</div></div>
+        </div>
+        <div style="margin-top:24px">
+          <div class="audit-row"><div class="audit-label">Confirmed findings</div><div class="audit-value"><span data-proof="confirmedFindings">—</span> total · <span data-proof="medium">—</span> Medium · <span data-proof="low">—</span> Low · <span data-proof="high">—</span> High</div></div>
+          <div class="audit-row"><div class="audit-label">Business-truth checks</div><div class="audit-value" data-proof="businessTruthChecks">—</div></div>
+          <div class="audit-row"><div class="audit-label">Business-truth contradictions</div><div class="audit-value" data-proof="businessTruthContradictions">—</div></div>
+        </div>
+        <div class="audit-note" id="truthNote">The wording above reflects the evidence recorded in the authenticated run.</div>
+        <div class="status" id="status">Waiting for public proof feed.</div>
+      </section>
+
+      <aside class="provenance-card" aria-labelledby="prov-title">
+        <div class="section-kicker" style="color:#9ba0a7">Trust boundary</div>
+        <h3 id="prov-title" style="margin:8px 0 0;font-size:27px;letter-spacing:-.035em">Cryptographic provenance</h3>
+        <ul class="provenance-list">
+          <li>Authorization: authorized local-repository run</li>
+          <li>Evidence chain: valid</li>
+          <li>Publisher authenticity: Ed25519 signature verified</li>
+          <li>Evidence integrity boundary: SHA-256 digest verified</li>
+        </ul>
+        <div class="provenance-footer">Publisher signature verification occurs during the Vercel build before the public artifact is deployed. WITNESS does not expose or invent private evidence in the public feed.</div>
+      </aside>
+    </div>
+  </div>
 </section>
 
-<section class="proof provenance" aria-labelledby="provenance-title">
-<h2 id="provenance-title">🔒 Cryptographic Provenance</h2>
-<ul class="provenance-list">
-<li>🔐 Authorization: Authorized local-repository run</li>
-<li>✅ Evidence Chain: Valid</li>
-<li>🔏 Publisher Authenticity: Ed25519 signature verified</li>
-<li>🧾 Evidence Integrity Boundary: SHA-256 digest verified</li>
-</ul>
-<div class="status" id="status">Waiting for public proof feed.</div>
+<section class="pricing" id="pricing">
+  <div class="container">
+    <div class="section-head">
+      <div class="section-kicker">Plans</div>
+      <h2 class="section-title">Start small. Add the control surface when you need it.</h2>
+      <p class="section-copy">Commercial amounts below match the current WITNESS plan configuration. Checkout is wired after store approval and live payment validation.</p>
+    </div>
+    <div class="pricing-grid">
+      <article class="price-card">
+        <div class="price-name">Free</div>
+        <div class="price-amount">$0</div>
+        <div class="price-period">for one repository</div>
+        <p class="price-description">A bounded evaluation path for public repositories.</p>
+        <ul class="price-features">
+          <li>Full Scan</li>
+          <li>Auto-generation</li>
+          <li>1 repository</li>
+          <li>1 scan</li>
+        </ul>
+        <div class="price-cta"><a class="btn btn-secondary" href="#first-scan">Start first scan</a></div>
+      </article>
+
+      <article class="price-card featured">
+        <div class="price-name">Pro</div>
+        <div class="price-amount">$299</div>
+        <div class="price-period">per repository / month</div>
+        <p class="price-description">For teams that need recurring behavior coverage without the enterprise control plane.</p>
+        <ul class="price-features">
+          <li>Full Scan</li>
+          <li>Auto-generation</li>
+          <li>Any repository visibility</li>
+          <li>Signed commercial entitlement</li>
+        </ul>
+        <div class="price-cta"><a class="btn btn-secondary" href="#contact" style="color:#fff;border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.04)">Get Pro</a></div>
+        <div class="price-note">Checkout link activates after Lemon Squeezy approval.</div>
+      </article>
+
+      <article class="price-card">
+        <div class="price-name">Enterprise Shield</div>
+        <div class="price-amount">$999</div>
+        <div class="price-period">per repository / month</div>
+        <p class="price-description">For security-sensitive teams that need deeper collision, evidence, and release controls.</p>
+        <ul class="price-features">
+          <li>Everything in Pro</li>
+          <li>Multi-persona collision analysis</li>
+          <li>Evidence Dashboard</li>
+          <li>Cross-origin observation</li>
+          <li>Strict release gate</li>
+        </ul>
+        <div class="price-cta"><a class="btn btn-secondary" href="#contact">Talk to WITNESS</a></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="final-cta" id="contact">
+  <div class="container">
+    <div class="final-shell">
+      <div>
+        <div class="section-kicker" style="color:#9ba0a7">Before release</div>
+        <h2>Know what changed. Prove what happened.</h2>
+        <p>WITNESS is built for teams where a behavioral regression is more than a UI bug — it is a security, authorization, payment, or business-truth risk.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#first-scan" style="background:#fff;color:#15171a">Start with WITNESS</a>
+          <a class="btn btn-secondary" href="#proof">Review verified proof</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="criticalWorkflowProof" class="hidden-proof" aria-labelledby="critical-workflow-title">
+  <h2 id="critical-workflow-title">Single Critical Workflow Proof</h2>
+  <div id="criticalWorkflowLabel"></div>
+  <div id="criticalWorkflowStatus"></div>
+  <ul id="criticalWorkflowSteps"></ul>
 </section>
 </main>
 
+<footer class="footer">
+  <div class="container footer-row">
+    <div class="footer-brand">WITNESS ENGINE</div>
+    <div>v0.9.1 · Local-first · Evidence-first · Authorization-gated</div>
+  </div>
+</footer>
+</div>
+
 <script>
 const fields=['pagesVisited','actionsInventoried','safeActionsExecuted','confirmedFindings','medium','low','high','businessTruthChecks','businessTruthContradictions'];
-function setStatus(message,kind){const node=document.querySelector('#status');node.textContent=message;node.className='status '+(kind||'');}
+function setStatus(message,kind){
+  const node=document.querySelector('#status');
+  node.textContent=message;
+  node.className='status '+(kind||'');
+}
+function writeProofValue(key,value){
+  document.querySelectorAll('[data-proof="'+key+'"]').forEach(node=>node.textContent=value.toLocaleString());
+}
 async function loadProof(){
-try{
-const response=await fetch('/witness-public-proof.json',{cache:'no-store'});
-if(!response.ok)throw new Error('HTTP '+response.status);
-const proof=await response.json();
-if(proof.schema!=='witness-public-proof.v1')throw new Error('Unsupported proof schema.');
-for(const key of fields){
-const value=Number(proof.metrics&&proof.metrics[key]);
-if(!Number.isSafeInteger(value)||value<0)throw new Error('Invalid metric: '+key);
-const node=document.querySelector('[data-proof="'+key+'"]');if(node)node.textContent=value.toLocaleString();
+  try{
+    const response=await fetch('/witness-public-proof.json',{cache:'no-store'});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    const proof=await response.json();
+    if(proof.schema!=='witness-public-proof.v1')throw new Error('Unsupported proof schema.');
+    for(const key of fields){
+      const value=Number(proof.metrics&&proof.metrics[key]);
+      if(!Number.isSafeInteger(value)||value<0)throw new Error('Invalid metric: '+key);
+      writeProofValue(key,value);
+    }
+    document.querySelector('#runLabel').textContent='Source run: '+String((proof.source&&proof.source.runId)||'unknown');
+    const checks=Number((proof.metrics&&proof.metrics.businessTruthChecks)||0);
+    const contradictions=Number((proof.metrics&&proof.metrics.businessTruthContradictions)||0);
+    document.querySelector('#truthNote').textContent=checks===0
+      ? '0 business-truth contradictions were observed; no business-truth checks were executed in this run.'
+      : contradictions===0
+        ? '0 business-truth contradictions were observed across the recorded business-truth checks.'
+        : 'Business-truth observations are shown exactly as recorded in the authenticated proof feed.';
+    setStatus('Authenticated proof feed loaded.','ok');
+  }catch(error){
+    setStatus('Proof feed unavailable: '+error.message,'bad');
+  }
 }
-document.querySelector('#runLabel').textContent='Source run: '+String((proof.source&&proof.source.runId)||'unknown');
-const checks=Number((proof.metrics&&proof.metrics.businessTruthChecks)||0);
-const contradictions=Number((proof.metrics&&proof.metrics.businessTruthContradictions)||0);
-document.querySelector('#truthNote').textContent=checks===0
-?'0 business-truth contradictions were observed; no business-truth checks were executed in this run.'
-:contradictions===0
-?'0 business-truth contradictions were observed across the recorded business-truth checks.'
-:'Business-truth observations are shown exactly as recorded in the authenticated proof feed.';
-setStatus('Authenticated proof feed loaded.','ok');
-}catch(error){setStatus('Proof feed unavailable: '+error.message,'bad');}
-}
-
 async function loadCriticalWorkflow(){
-try{
-const response=await fetch('/witness-critical-workflow.json',{cache:'no-store'});
-if(response.status===404)return;
-if(!response.ok)throw new Error('HTTP '+response.status);
-const proof=await response.json();
-if(proof.schema!=='witness-critical-workflow-proof.v1')throw new Error('Unsupported critical workflow proof schema.');
-const section=document.querySelector('#criticalWorkflowProof');
-const workflow=Array.isArray(proof.workflow)?proof.workflow[0]:null;
-const steps=Array.isArray(proof.observation&&proof.observation.steps)?proof.observation.steps:[];
-document.querySelector('#criticalWorkflowLabel').textContent=workflow?.label||'Configured critical workflow';
-document.querySelector('#criticalWorkflowStatus').textContent='Observed status: '+String(proof.observation?.status||'UNKNOWN');
-const list=document.querySelector('#criticalWorkflowSteps');
-for(const step of steps){
-const li=document.createElement('li');
-li.textContent=String(step.label||step.stepId||'workflow step')+' — '+String(step.status||'UNKNOWN');
-list.appendChild(li);
+  try{
+    const response=await fetch('/witness-critical-workflow.json',{cache:'no-store'});
+    if(response.status===404)return;
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    const proof=await response.json();
+    if(proof.schema!=='witness-critical-workflow-proof.v1')throw new Error('Unsupported critical workflow proof schema.');
+    const workflow=Array.isArray(proof.workflow)?proof.workflow[0]:null;
+    const steps=Array.isArray(proof.observation&&proof.observation.steps)?proof.observation.steps:[];
+    document.querySelector('#criticalWorkflowLabel').textContent=workflow?.label||'Configured critical workflow';
+    document.querySelector('#criticalWorkflowStatus').textContent='Observed status: '+String(proof.observation?.status||'UNKNOWN');
+    const list=document.querySelector('#criticalWorkflowSteps');
+    for(const step of steps){
+      const li=document.createElement('li');
+      li.textContent=String(step.label||step.stepId||'workflow step')+' — '+String(step.status||'UNKNOWN');
+      list.appendChild(li);
+    }
+  }catch(error){
+    // Optional artifact: the core public proof remains usable.
+  }
 }
-section.hidden=false;
-}catch(error){/* Optional artifact: the core public proof remains usable. */}
-}
-
 loadProof();
 loadCriticalWorkflow();
 </script>
