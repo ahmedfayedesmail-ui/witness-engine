@@ -47,6 +47,47 @@ function payment(overrides = {}) {
   };
 }
 
+function createFixtureWithClock({
+  deliveryProvider = null,
+  clock = () => new Date(),
+  deliverySendingStaleMs
+} = {}) {
+  const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
+
+  const authority = new LicenseAuthority({
+    store: createMemoryAuthorityStore(),
+    keyProvider: {
+      async getSigner({purpose}) {
+        assert.equal(purpose, 'license-lease');
+        return {
+          kid: 'fulfillment-test-2026',
+          async sign(bytes) {
+            return crypto.sign(null, bytes, privateKey).toString('base64url');
+          }
+        };
+      }
+    },
+    clock,
+    leaseTtlSeconds: 600
+  });
+
+  const store = createMemoryLicenseFulfillmentStore();
+  const service = createLicenseFulfillmentService({
+    authority,
+    store,
+    deliveryProvider,
+    variantResolver: async ({provider, plan}) => {
+      assert.equal(provider, 'lemon-squeezy');
+      assert.equal(plan, 'pro');
+      return '101';
+    },
+    clock,
+    deliverySendingStaleMs
+  });
+
+  return {authority, service, publicKey, store};
+}
+
 function createFixture({deliveryProvider = null} = {}) {
   const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
 
@@ -361,6 +402,102 @@ test('a newer renewal cannot be falsely marked delivered by an older in-flight e
   assert.equal(record.latestPayment.eventId, 'evt_renewal_002');
   assert.equal(record.delivery.deliveryId, 'witness-license:activation_001:evt_renewal_002');
   assert.equal(record.delivery.status, 'pending');
+});
+
+test('a second delivery request is rejected while the first delivery is in flight', async () => {
+  let releaseSend;
+  let sendStarted;
+  const started = new Promise(resolve => { sendStarted = resolve; });
+  const release = new Promise(resolve => { releaseSend = resolve; });
+
+  const calls = [];
+  const deliveryProvider = {
+    async send(message) {
+      calls.push(message.deliveryId);
+      sendStarted();
+      await release;
+      return {status: 'sent', messageId: 'msg_singleflight'};
+    }
+  };
+
+  const {service, store} = createFixture({deliveryProvider});
+  await prepared(service);
+  await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment()
+  });
+
+  const firstPromise = service.deliverLicense({activationId: 'activation_001'});
+  await started;
+
+  await assert.rejects(
+    service.deliverLicense({activationId: 'activation_001'}),
+    error => error.code === 'FULFILLMENT_DELIVERY_IN_FLIGHT'
+  );
+
+  assert.deepEqual(calls, ['witness-license:activation_001:evt_initial_001']);
+  assert.equal((await store.get('activation_001')).delivery.status, 'sending');
+
+  releaseSend();
+  const first = await firstPromise;
+  assert.equal(first.status, 'processed');
+  assert.equal(first.delivery.status, 'delivered');
+  assert.deepEqual(calls, ['witness-license:activation_001:evt_initial_001']);
+});
+
+test('stale in-flight delivery can be recovered with the same delivery id', async () => {
+  let nowMs = Date.parse('2026-10-04T10:00:00.000Z');
+  const testClock = () => new Date(nowMs);
+  const calls = [];
+
+  const deliveryProvider = {
+    async send(message) {
+      calls.push(message.deliveryId);
+      if (calls.length === 1) {
+        throw new Error('simulated process interruption');
+      }
+      return {status: 'sent', messageId: 'msg_recovered'};
+    }
+  };
+
+  const {service, store} = createFixtureWithClock({
+    deliveryProvider,
+    clock: testClock,
+    deliverySendingStaleMs: 1_000
+  });
+  await prepared(service);
+  await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment()
+  });
+
+  await assert.rejects(
+    service.deliverLicense({activationId: 'activation_001'}),
+    error => error.message === 'simulated process interruption'
+  );
+  assert.equal((await store.get('activation_001')).delivery.status, 'failed');
+
+  // Simulate a hard crash after the provider accepted the request but before WITNESS
+  // persisted delivered state: restore the durable record to sending.
+  const current = await store.get('activation_001');
+  await store.put({
+    ...current,
+    delivery: {
+      ...current.delivery,
+      status: 'sending',
+      sendingAt: testClock().toISOString(),
+      attempts: current.delivery.attempts + 1
+    }
+  });
+  nowMs += 2_000;
+
+  const recovered = await service.deliverLicense({activationId: 'activation_001'});
+  assert.equal(recovered.status, 'processed');
+  assert.equal(recovered.delivery.status, 'delivered');
+  assert.deepEqual(calls, [
+    'witness-license:activation_001:evt_initial_001',
+    'witness-license:activation_001:evt_initial_001'
+  ]);
 });
 
 test('delivery is idempotent and carries the signed license attachment', async () => {
