@@ -298,6 +298,7 @@ test('activation metadata mismatch is rejected before fulfillment', async () => 
     billingReason: 'initial',
     activationId: 'activation_OTHER'
   });
+  payload.meta.custom_data.witness_license_id = 'lic_activation_001';
   const request = signed(payload);
 
   await assert.rejects(
