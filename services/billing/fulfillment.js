@@ -9,6 +9,8 @@ export const LICENSE_DELIVERY_CONTRACT = 'witness-license-delivery.v1';
 
 const STATES = new Set(['prepared', 'fulfilled', 'delivered', 'cancelled']);
 const BILLING_REASONS = new Set(['initial', 'renewal']);
+export const DEFAULT_DELIVERY_SENDING_STALE_MS = 60_000;
+const MAX_DELIVERY_SENDING_STALE_MS = 300_000;
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -354,7 +356,8 @@ export function createLicenseFulfillmentService({
   store = createMemoryLicenseFulfillmentStore(),
   deliveryProvider = null,
   variantResolver = null,
-  clock = () => new Date()
+  clock = () => new Date(),
+  deliverySendingStaleMs = DEFAULT_DELIVERY_SENDING_STALE_MS
 } = {}) {
   if (!authority ||
       typeof authority.createLicense !== 'function' ||
@@ -374,6 +377,15 @@ export function createLicenseFulfillmentService({
   }
 
   const initialClock = assertClock(clock);
+
+  if (!Number.isSafeInteger(deliverySendingStaleMs) ||
+      deliverySendingStaleMs < 1_000 ||
+      deliverySendingStaleMs > MAX_DELIVERY_SENDING_STALE_MS) {
+    fail(
+      'FULFILLMENT_DELIVERY_STALE_TIMEOUT_INVALID',
+      'deliverySendingStaleMs must be between 1000 and ' + MAX_DELIVERY_SENDING_STALE_MS + ' milliseconds.'
+    );
+  }
 
   if (deliveryProvider !== null) assertLicenseDeliveryBoundary(deliveryProvider);
   void initialClock;
@@ -643,6 +655,29 @@ export function createLicenseFulfillmentService({
         });
       }
 
+      const now = assertClock(clock);
+      if (current.delivery?.status === 'sending') {
+        const sendingAt = current.delivery.sendingAt;
+        if (typeof sendingAt !== 'string' || !Number.isFinite(Date.parse(sendingAt))) {
+          fail(
+            'FULFILLMENT_DELIVERY_STATE_INVALID',
+            'An in-flight delivery record must contain a valid sendingAt timestamp.'
+          );
+        }
+
+        const sendingAge = now.getTime() - Date.parse(sendingAt);
+        if (sendingAge < 0 || sendingAge < deliverySendingStaleMs) {
+          fail(
+            'FULFILLMENT_DELIVERY_IN_FLIGHT',
+            'A license delivery attempt is already in flight; wait for it to settle before starting another attempt.',
+            {
+              deliveryId: current.delivery.deliveryId,
+              retryAfterMs: Math.max(0, deliverySendingStaleMs - Math.max(0, sendingAge))
+            }
+          );
+        }
+      }
+
       message = buildDeliveryMessage(current);
       const priorAttempts = Number.isSafeInteger(current.delivery?.attempts)
         ? current.delivery.attempts
@@ -659,7 +694,7 @@ export function createLicenseFulfillmentService({
           attempts: attempt,
           sendingAt: assertClock(clock).toISOString()
         },
-        updatedAt: assertClock(clock).toISOString()
+        updatedAt: now.toISOString()
       };
 
       await tx.put(sending);
