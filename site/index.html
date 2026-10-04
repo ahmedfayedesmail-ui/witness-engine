@@ -323,7 +323,7 @@ function openModal(type){
     free:{
       title:'Start with the Free path',
       copy:'The website does not pretend to run a local scan inside the browser. It gives you the real CLI start path and opens the official project resources.',
-      body:'<div class="command">npm install @witness-engine/cli</div><div class="modal-actions"><button class="btn btn-primary" data-copy="npm install @witness-engine/cli">Copy install command</button><a class="btn btn-secondary" href="https://www.npmjs.com/package/@witness-engine/cli" target="_blank" rel="noopener">Open npm</a><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine#readme" target="_blank" rel="noopener">Open quickstart</a></div><div class="small-note">Next: install → prove control of an authorized target → run a bounded scan → inspect and verify the evidence.</div>'
+      body:'<div class="command">npm install @witness-engine/cli</div><div class="modal-actions"><button class="btn btn-primary" data-copy="npm install @witness-engine/cli" data-copy-label="Copy install command">Copy install command</button><a class="btn btn-secondary" href="https://www.npmjs.com/package/@witness-engine/cli" target="_blank" rel="noopener">Open npm</a><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine/blob/main/docs/quick-start-guide.md" target="_blank" rel="noopener">Open quickstart</a></div><div class="small-note">Next: install → prove control of an authorized target → run a bounded scan → inspect and verify the evidence.</div>'
     },
     pro:{
       title:'Pro activation',
@@ -333,12 +333,12 @@ function openModal(type){
     enterprise:{
       title:'Enterprise Shield',
       copy:'Enterprise is a sales-led activation. The page exposes the actual product scope without inventing a public email address or a fake checkout.',
-      body:'<div class="option-grid"><div class="option"><strong>Multi-persona collision</strong><span>Included</span></div><div class="option"><strong>Evidence Dashboard</strong><span>Included</span></div><div class="option"><strong>Cross-origin observation</strong><span>Included</span></div><div class="option"><strong>Strict release gate</strong><span>Included</span></div></div><div class="modal-actions"><button class="btn btn-primary" data-copy="Enterprise Shield — $999/month per repository">Copy plan details</button><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine" target="_blank" rel="noopener">Review product</a></div><div class="small-note">When the sales channel is confirmed, this CTA can be wired to it without inventing a destination.</div>'
+      body:'<div class="option-grid"><div class="option"><strong>Multi-persona collision</strong><span>Included</span></div><div class="option"><strong>Evidence Dashboard</strong><span>Included</span></div><div class="option"><strong>Cross-origin observation</strong><span>Included</span></div><div class="option"><strong>Strict release gate</strong><span>Included</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20Shield&body=I%20want%20to%20discuss%20Enterprise%20Shield." data-mail>Contact support</a><button class="btn btn-secondary" data-copy="Enterprise Shield — $999/month per repository" data-copy-label="Copy plan details">Copy plan details</button><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine" target="_blank" rel="noopener">Review product</a></div><div class="small-note">When the sales channel is confirmed, this CTA can be wired to it without inventing a destination.</div>'
     },
     addons:{
       title:'WITNESS add-ons',
       copy:'These are real capability extensions already represented in the product. Today they are part of Enterprise Shield; separate paid add-on SKUs should only appear after billing and entitlement mapping exist.',
-      body:'<div class="option-grid"><div class="option"><strong>Multi-persona collision</strong><span>Enterprise Shield</span></div><div class="option"><strong>Evidence Dashboard</strong><span>Enterprise Shield</span></div><div class="option"><strong>Cross-origin observation</strong><span>Enterprise Shield</span></div><div class="option"><strong>Strict release gate</strong><span>Enterprise Shield</span></div></div><div class="modal-actions"><button class="btn btn-primary" data-copy="WITNESS add-on interest — please contact me when standalone add-on SKUs are available">Copy add-on request</button></div><div class="small-note">This keeps the button useful now without claiming a standalone price or entitlement that does not yet exist in the commercial configuration.</div>'
+      body:'<div class="option-grid"><div class="option"><strong>Multi-persona collision</strong><span>Enterprise Shield</span></div><div class="option"><strong>Evidence Dashboard</strong><span>Enterprise Shield</span></div><div class="option"><strong>Cross-origin observation</strong><span>Enterprise Shield</span></div><div class="option"><strong>Strict release gate</strong><span>Enterprise Shield</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20add-on%20request&body=I%20am%20interested%20in%20WITNESS%20add-ons." data-mail>Contact support</a><button class="btn btn-secondary" data-copy="WITNESS add-on interest — please contact me when standalone add-on SKUs are available" data-copy-label="Copy add-on request">Copy add-on request</button></div><div class="small-note">This keeps the button useful now without claiming a standalone price or entitlement that does not yet exist in the commercial configuration.</div>'
     }
   };
   const c=configs[type]; if(!c)return;
@@ -355,7 +355,7 @@ document.addEventListener('click',event=>{
   const copyButton=event.target.closest('[data-copy]');
   if(copyButton){
     const value=copyButton.dataset.copy||'';
-    navigator.clipboard?.writeText(value).then(()=>{copyButton.textContent='Copied';setTimeout(()=>copyButton.textContent='Copy plan details',1200);}).catch(()=>alert(value));
+    navigator.clipboard?.writeText(value).then(()=>{copyButton.textContent='Copied';setTimeout(()=>copyButton.textContent=copyButton.dataset.copyLabel||'Copy plan details',1200);}).catch(()=>alert(value));
   }
 });
 document.querySelector('#closeModal').addEventListener('click',closeModal);
