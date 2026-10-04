@@ -30,11 +30,13 @@ Before submitting the domain in Paddle, confirm on the deployed site:
    - Free: $0
    - Pro: $299 / repository / month
    - Enterprise Shield: $999 / repository / month
+   - Enterprise Add-on: $599 / repository / month (optional)
 3. Product capabilities/deliverables are clearly described.
-4. Terms, Privacy, and Refund pages are reachable from site navigation/footer.
-5. Support contact is visible.
-6. The public site only claims capabilities and payment flows that are actually implemented.
-7. No checkout URL is presented as live until the provider and variant are actually verified.
+4. The optional Enterprise Add-on is presented at $599 / repository / month; the planning total when selected is $1,598 / repository / month.
+5. Terms, Privacy, and Refund pages are reachable from site navigation/footer.
+6. Support contact is visible.
+7. The public site only claims capabilities and payment flows that are actually implemented.
+8. No checkout URL is presented as live until the provider and variant are actually verified.
 
 Paddle's current domain-review guidance requires a clear product description, pricing, key features/deliverables, Terms & Conditions, Refund Policy, Privacy Policy, an identifiable company/sole-proprietor brand in the Terms, and a live HTTPS site. Manual review is estimated at 5–7 business days when required.
 
