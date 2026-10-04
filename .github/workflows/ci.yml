@@ -112,6 +112,40 @@ jobs:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_billing_test
         run: node ./tests/postgres-billing-idempotency.integration.mjs
 
+  commercial-e2e-gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Run commercial end-to-end gate
+        env:
+          WITNESS_COMMERCIAL_GATE_OUTPUT: runs/commercial-e2e-gate.json
+        run: npm run test:commercial-e2e-gate
+
+      - name: Print commercial gate evidence
+        if: always()
+        run: cat runs/commercial-e2e-gate.json
+
+      - name: Upload commercial gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: witness-commercial-e2e-gate
+          path: runs/commercial-e2e-gate.json
+          if-no-files-found: error
+
   browser-smoke:
     runs-on: ubuntu-latest
     permissions:
