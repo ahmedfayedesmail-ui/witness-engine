@@ -132,7 +132,7 @@ jobs:
       - name: Run commercial end-to-end gate
         env:
           WITNESS_COMMERCIAL_GATE_OUTPUT: runs/commercial-e2e-gate.json
-        run: node --test tests/commercial-e2e-gate.test.js
+        run: npm run test:commercial-e2e-gate
 
       - name: Print commercial gate evidence
         if: always()
