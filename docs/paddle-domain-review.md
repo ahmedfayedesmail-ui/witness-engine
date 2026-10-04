@@ -5,7 +5,7 @@ This checklist prepares the public WITNESS domain for Paddle review without acti
 ## Current boundary
 
 - Paddle work in this branch is public-site/domain readiness only.
-- Paddle Sandbox catalog setup is complete for the WITNESS product with Pro and Enterprise Shield monthly prices.
+- Paddle Sandbox catalog setup is complete for the WITNESS product with Pro and Enterprise Shield monthly prices. The Protection Engine Add-on remains a planned $599 one-time offer and is not yet mapped to a live provider SKU or WITNESS entitlement.
 - Paddle Live remains untouched.
 - Lemon Squeezy remains the current primary live-billing target until its verification/support path is resolved.
 - No provider secret, API key, webhook signing secret, or live credential is stored in this repository.
@@ -30,9 +30,9 @@ Before submitting the domain in Paddle, confirm on the deployed site:
    - Free: $0
    - Pro: $299 / repository / month
    - Enterprise Shield: $999 / repository / month
-   - Enterprise Add-on: $599 / repository / month (optional)
+   - Protection Engine Add-on: $599 one-time / repository (optional)
 3. Product capabilities/deliverables are clearly described.
-4. The optional Enterprise Add-on is presented at $599 / repository / month; the planning total when selected is $1,598 / repository / month.
+4. The optional Protection Engine Add-on is presented at $599 one-time per repository; for a new Enterprise activation the planning first payment is $1,598 ($999 first month + $599 one-time Add-on), then $999 / repository / month.
 5. Terms, Privacy, and Refund pages are reachable from site navigation/footer.
 6. Support contact is visible.
 7. The public site only claims capabilities and payment flows that are actually implemented.
