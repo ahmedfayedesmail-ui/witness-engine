@@ -89,6 +89,10 @@ The base plan feature contract remains unchanged. The add-on is carried inside t
 
 The extension is inside the signed license envelope, so changing it invalidates the license signature.
 
+## Provider mapping strategy
+
+For Lemon Squeezy, the clean commercial representation is an Enterprise subscription variant carrying a **one-time setup fee** for the Protection Engine rather than making the $599 charge recur. Lemon Squeezy documents setup fees as one-time charges applied at the start of a subscription, and its checkout custom data is returned in Order/Subscription webhook events. The exact live/sandbox variant id must still be created and verified before activation. 
+
 ## Billing state
 
 The add-on is **not live for customer purchase yet**.
