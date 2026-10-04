@@ -14,6 +14,7 @@ body{margin:0;background:var(--paper);color:var(--ink)}
 a{color:inherit}
 button{font:inherit}
 .page{overflow:hidden}
+.palestine-bar{position:relative;z-index:40;padding:9px 16px;background:#15171a;color:#fff;text-align:center;font-size:10px;font-weight:900;letter-spacing:.18em;text-transform:uppercase;border-bottom:1px solid rgba(200,163,92,.55)}
 .container{width:min(1120px,calc(100% - 32px));margin:0 auto}
 .topbar{position:sticky;top:0;z-index:30;background:rgba(251,250,247,.9);backdrop-filter:blur(18px);border-bottom:1px solid rgba(228,224,216,.82)}
 .nav{min-height:72px;display:flex;align-items:center;justify-content:space-between;gap:20px}
@@ -113,12 +114,12 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 .addon-base-copy{margin-top:7px;max-width:670px;color:#b9c0c7;font-size:11px;line-height:1.55}
 .addon-base-tag{padding:7px 9px;border:1px solid rgba(255,255,255,.16);border-radius:999px;font-size:9px;font-weight:850;letter-spacing:.1em;color:#d9dfe4;white-space:nowrap}
 .addon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
-.addon-option{display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:10px;padding:15px;border:1px solid #dfdbd3;border-radius:14px;cursor:pointer;background:#fff;transition:border-color .15s,box-shadow .15s,transform .15s}
+.addon-option{display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:10px;padding:16px;border:1px solid #dfdbd3;border-radius:14px;cursor:pointer;background:#fff;transition:border-color .15s,box-shadow .15s,transform .15s}
 .addon-option:hover{transform:translateY(-1px);box-shadow:0 10px 25px rgba(17,18,20,.06)}
 .addon-option:has(input:checked){border-color:#bca16d;box-shadow:0 12px 30px rgba(17,18,20,.08);background:#fcfaf5}
-.addon-option input{width:16px;height:16px;margin-top:2px;accent-color:#15171a}
-.addon-option strong{display:block;font-size:12px}
-.addon-option small{display:block;margin-top:5px;color:#727983;font-size:10px;line-height:1.45}
+.addon-option input{width:18px;height:18px;margin-top:1px;accent-color:#15171a}
+.addon-pack-option strong{font-size:14px}
+.addon-option small{display:block;margin-top:5px;color:#727983;font-size:10px;line-height:1.5}
 .addon-option em{font-style:normal;font-size:10px;font-weight:850;color:#7d7464}
 .addon-total{margin-top:10px;padding:14px 15px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:14px}
 .addon-total span{display:block;color:#767d86;font-size:10px}
@@ -153,6 +154,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 </style>
 </head>
 <body>
+<div class="palestine-bar" role="note" aria-label="Statement of solidarity">FREE PALESTINE</div>
 <div class="page">
 <header class="topbar">
   <div class="container nav">
@@ -282,19 +284,19 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 
 <section class="addon-band" id="addons">
   <div class="container">
-    <div class="section-head"><div class="section-kicker">Enterprise extensions</div><h2 class="section-title" style="font-size:clamp(30px,4.2vw,46px)">Build your Enterprise stack.</h2><p class="section-copy">Enterprise Shield starts at $999 per repository / month. Optional extensions can be selected for the same customer journey; the final commercial total is the Enterprise base plus the selected extension prices.</p></div>
+    <div class="section-head"><div class="section-kicker">Enterprise add-on</div><h2 class="section-title" style="font-size:clamp(30px,4.2vw,46px)">Extend Enterprise when you need more.</h2><p class="section-copy">Enterprise Shield is $999 per repository / month. The optional Enterprise Add-on is $599 per repository / month. Select it when the extra control surface is needed.</p></div>
     <div class="addon-builder">
+      <label class="addon-option addon-pack-option">
+        <input type="checkbox" id="enterpriseAddonToggle" aria-describedby="enterpriseAddonDescription">
+        <span><strong>Enterprise Add-on · $599 / repository / month</strong><small id="enterpriseAddonDescription">Private Runner, CI Orchestration, and Audit Export as one optional extension pack.</small></span>
+        <em>OPTIONAL</em>
+      </label>
       <div class="addon-base">
-        <div><div class="price-name">Enterprise Shield</div><div class="addon-base-title">$999 <span>/ repository / month</span></div><div class="addon-base-copy">Base control surface: collision analysis, Evidence Dashboard, cross-origin observation and strict release gate.</div></div>
+        <div><div class="price-name">Enterprise Shield</div><div class="addon-base-title">$999 <span>/ repository / month</span></div><div class="addon-base-copy">Base control surface: multi-persona collision analysis, Evidence Dashboard, cross-origin observation and strict release gate.</div></div>
         <div class="addon-base-tag">BASE PLAN</div>
       </div>
-      <div class="addon-grid">
-        <label class="addon-option"><input type="checkbox" data-addon="private-runner"><span><strong>Private Runner</strong><small>Isolated execution environment for enterprise-controlled runs.</small></span><em>Custom</em></label>
-        <label class="addon-option"><input type="checkbox" data-addon="ci-orchestration"><span><strong>CI Orchestration</strong><small>Enterprise workflow orchestration around recurring evidence runs.</small></span><em>Custom</em></label>
-        <label class="addon-option"><input type="checkbox" data-addon="audit-export"><span><strong>Audit Export</strong><small>Structured evidence exports for security and audit workflows.</small></span><em>Custom</em></label>
-      </div>
-      <div class="addon-total"><div><span id="addonCount">0 extensions selected</span><strong id="addonFormula">$999 base + 0 extensions</strong></div><button class="btn btn-primary" type="button" data-modal="enterprise-quote">Configure Enterprise</button></div>
-      <div class="small-note">Extension prices are intentionally shown as <strong>Custom</strong> until standalone SKU pricing and entitlement mapping are approved. We do not invent a price in the customer-facing site.</div>
+      <div class="addon-total"><div><span id="addonCount">Add-on not selected</span><strong id="addonFormula">$999 / month</strong></div><button class="btn btn-primary" type="button" data-modal="enterprise-quote">Configure Enterprise</button></div>
+      <div class="small-note">When selected, the commercial planning total is <strong>$999 Enterprise Shield + $599 Enterprise Add-on = $1,598 / repository / month</strong>. Checkout remains gated until the live provider SKU/variant and entitlement mapping are verified.</div>
     </div>
   </div>
 </section>
@@ -372,14 +374,14 @@ function openModal(type){
       body:'<div class="option-grid"><div class="option"><strong>Multi-persona collision</strong><span>Included</span></div><div class="option"><strong>Evidence Dashboard</strong><span>Included</span></div><div class="option"><strong>Cross-origin observation</strong><span>Included</span></div><div class="option"><strong>Strict release gate</strong><span>Included</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20Shield&body=I%20want%20to%20discuss%20Enterprise%20Shield." data-mail>Contact support</a><button class="btn btn-secondary" data-copy="Enterprise Shield — $999/month per repository" data-copy-label="Copy plan details">Copy plan details</button><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine" target="_blank" rel="noopener">Review product</a></div><div class="small-note">When the sales channel is confirmed, this CTA can be wired to it without inventing a destination.</div>'
     },
     addons:{
-      title:'Enterprise extensions',
-      copy:'Select the extensions you want to discuss. WITNESS keeps the Enterprise base at $999/month and never invents an extension price before the SKU and entitlement are approved.',
-      body:'<div class="option-grid"><div class="option"><strong>Private Runner</strong><span>Custom extension</span></div><div class="option"><strong>CI Orchestration</strong><span>Custom extension</span></div><div class="option"><strong>Audit Export</strong><span>Custom extension</span></div></div><div class="small-note">Commercial total is calculated as <strong>$999 Enterprise base + selected extension prices</strong>. Exact extension prices are not published until the commercial configuration is approved.</div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20extensions&body=I%20would%20like%20to%20configure%20Enterprise%20Shield%20extensions." data-mail>Request configuration</a><button class="btn btn-secondary" data-copy="WITNESS Enterprise Shield — $999/month + selected extensions" data-copy-label="Copy configuration summary">Copy summary</button></div>'
+      title:'Enterprise Add-on',
+      copy:'The optional Enterprise Add-on is $599 per repository / month on top of Enterprise Shield. It is presented as one clear extension pack rather than a cluster of vague fake SKUs.',
+      body:'<div class="option-grid"><div class="option"><strong>Enterprise Add-on</strong><span>$599 / repository / month</span></div><div class="option"><strong>Private Runner</strong><span>Included in add-on</span></div><div class="option"><strong>CI Orchestration</strong><span>Included in add-on</span></div><div class="option"><strong>Audit Export</strong><span>Included in add-on</span></div></div><div class="small-note">Planning total when selected: <strong>$999 Enterprise Shield + $599 Add-on = $1,598 / repository / month</strong>. Checkout remains blocked until the provider SKU/variant and WITNESS entitlement mapping are verified.</div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20Add-on&body=I%20would%20like%20to%20configure%20Enterprise%20Shield%20with%20the%20$599%20Enterprise%20Add-on." data-mail>Request configuration</a><button class="btn btn-secondary" data-copy="Enterprise Shield $999/month + Enterprise Add-on $599/month = $1,598/month" data-copy-label="Copy pricing summary">Copy summary</button></div>'
     },
     'enterprise-quote':{
       title:'Configure Enterprise',
-      copy:'Choose the extensions you want on top of Enterprise Shield. This prepares the commercial request without pretending a price is live before the SKU exists.',
-      body:'<div class="option-grid"><div class="option"><strong>Enterprise Shield</strong><span>$999 / repository / month</span></div><div class="option"><strong>Private Runner</strong><span>Custom</span></div><div class="option"><strong>CI Orchestration</strong><span>Custom</span></div><div class="option"><strong>Audit Export</strong><span>Custom</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20configuration&body=Please%20send%20me%20an%20Enterprise%20Shield%20configuration%20for%20the%20selected%20extensions." data-mail>Request configuration</a><button class="btn btn-secondary" data-copy="Enterprise Shield $999/month + selected extensions" data-copy-label="Copy pricing formula">Copy pricing formula</button></div><div class="small-note">Final total = Enterprise Shield base + selected extension prices. Extension prices remain custom until commercial SKU/entitlement mapping is approved.</div>'
+      copy:'Enterprise Shield starts at $999 per repository / month. The optional Enterprise Add-on is $599 per repository / month.',
+      body:'<div class="option-grid"><div class="option"><strong>Enterprise Shield</strong><span>$999 / repository / month</span></div><div class="option"><strong>Enterprise Add-on</strong><span>$599 / repository / month</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20configuration&body=Please%20send%20me%20an%20Enterprise%20Shield%20configuration." data-mail>Request configuration</a><button class="btn btn-secondary" data-copy="Enterprise Shield $999/month + Enterprise Add-on $599/month = $1,598/month" data-copy-label="Copy pricing formula">Copy pricing formula</button></div><div class="small-note">Selected package total = <strong>$1,598 / repository / month</strong>. Live checkout is still gated behind verified provider SKU/variant and entitlement mapping.</div>'
     }
   };
   const c=configs[type]; if(!c)return;
@@ -405,13 +407,11 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape')closeModal()
 const menuButton=document.querySelector('#menuButton'); const mobileLinks=document.querySelector('#mobileLinks');
 menuButton.addEventListener('click',()=>{const open=mobileLinks.classList.toggle('open');menuButton.setAttribute('aria-expanded',String(open));});
 mobileLinks.addEventListener('click',event=>{if(event.target.closest('a')){mobileLinks.classList.remove('open');menuButton.setAttribute('aria-expanded','false');}});
-document.querySelectorAll('[data-addon]').forEach(input=>{
-  input.addEventListener('change',()=>{
-    const selected=[...document.querySelectorAll('[data-addon]:checked')];
-    const count=selected.length;
-    document.querySelector('#addonCount').textContent=count===0?'0 extensions selected':count===1?'1 extension selected':count+' extensions selected';
-    document.querySelector('#addonFormula').textContent=count===0?'$999 base + 0 extensions':'$999 base + '+count+' selected extensions';
-  });
+const enterpriseAddonToggle=document.querySelector('#enterpriseAddonToggle');
+enterpriseAddonToggle?.addEventListener('change',()=>{
+  const selected=Boolean(enterpriseAddonToggle.checked);
+  document.querySelector('#addonCount').textContent=selected?'Enterprise Add-on selected':'Add-on not selected';
+  document.querySelector('#addonFormula').textContent=selected?'$1,598 / repository / month':'$999 / repository / month';
 });
 loadProof();
 </script>
