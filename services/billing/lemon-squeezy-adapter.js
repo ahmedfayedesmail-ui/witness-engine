@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { LicenseAuthorityError } from '../../src/license-authority.js';
-import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS } from '../../src/commercial-config.js';
+import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS } from '../../src/commercial-config.js';
 import { normalizeRepositoryUrl } from '../../src/license.js';
 import { recordBillingEvent } from './idempotency-store.js';
 import { BILLING_EVENT_SCHEMA, hashBillingEvent } from './contracts.js';
@@ -132,6 +132,23 @@ function resolveLicenseId(payload) {
   return requiredCustomString(payload, 'witness_license_id');
 }
 
+function resolveAddOnIds(payload) {
+  const raw = customData(payload).witness_addon_ids;
+  if (raw === undefined || raw === null || raw === '') return [];
+  let ids = raw;
+  if (typeof raw === 'string') {
+    try {
+      ids = JSON.parse(raw);
+    } catch {
+      ids = raw.split(',').map((value) => value.trim()).filter(Boolean);
+    }
+  }
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !COMMERCIAL_ADDONS[id.trim()])) {
+    fail('LEMON_ADDON_METADATA_INVALID', 'witness_addon_ids must contain only supported WITNESS add-on ids.');
+  }
+  return [...new Set(ids.map((id) => id.trim()))].sort();
+}
+
 function resolvePlan(payload) {
   return requiredCustomString(payload, 'witness_plan');
 }
@@ -160,7 +177,19 @@ function parseIso(value, name) {
   return new Date(time);
 }
 
-function expectedVariantForPlan(plan, env) {
+function expectedVariantForPlan(plan, env, addOnIds = []) {
+  const ids = Array.isArray(addOnIds) ? addOnIds : [];
+  if (ids.includes('protection-engine')) {
+    if (plan !== 'enterprise-shield' || ids.length !== 1) {
+      fail('LEMON_ADDON_PLAN_INVALID', 'Protection Engine is only valid with Enterprise Shield and must be the only add-on in this checkout.');
+    }
+    const value = env.WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID;
+    if (typeof value !== 'string' || !/^\d+$/.test(value)) {
+      fail('LEMON_ADDON_VARIANT_CONFIGURATION_REQUIRED', 'A valid Lemon Squeezy Enterprise + Protection Engine variant id is required.');
+    }
+    return Number(value);
+  }
+
   const mapping = {
     pro: env.WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID,
     'enterprise-shield': env.WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID
@@ -336,12 +365,23 @@ function assertCommercialAlignment(record, payload, attributes, env) {
     });
   }
 
-  const configuredVariant = expectedVariantForPlan(record.plan, env);
+  const addOnIds = resolveAddOnIds(payload);
+  for (const addOnId of addOnIds) {
+    if (!COMMERCIAL_ADDONS[addOnId].requiresPlans.includes(record.plan)) {
+      fail('LEMON_ADDON_PLAN_INVALID', 'Webhook requested an add-on that is not eligible for the Authority plan.', {
+        plan: record.plan,
+        addOnId
+      });
+    }
+  }
+
+  const configuredVariant = expectedVariantForPlan(record.plan, env, addOnIds);
   if (attributes.variant_id !== undefined && attributes.variant_id !== null) {
     const providerVariant = Number(attributes.variant_id);
     if (!Number.isSafeInteger(providerVariant) || providerVariant !== configuredVariant) {
-      fail('LEMON_VARIANT_MISMATCH', 'Lemon Squeezy variant id does not match the configured WITNESS plan variant.', {
+      fail('LEMON_VARIANT_MISMATCH', 'Lemon Squeezy variant id does not match the configured WITNESS plan/add-on variant.', {
         plan: record.plan,
+        addOnIds,
         expectedVariantId: configuredVariant,
         callbackVariantId: attributes.variant_id
       });
@@ -357,9 +397,8 @@ function assertCommercialAlignment(record, payload, attributes, env) {
   }
 
   assertTestMode(attributes);
-  return Object.freeze({plan: record.plan, configuredVariant});
+  return Object.freeze({plan: record.plan, configuredVariant, addOnIds});
 }
-
 async function normalizeEvent(payload, eventName, {authority, env, subscriptionResolver = null, fulfillmentService = null} = {}) {
   const {type, id, attributes} = eventData(payload, eventName);
   const licenseId = resolveLicenseId(payload);
@@ -421,6 +460,7 @@ async function normalizeEvent(payload, eventName, {authority, env, subscriptionR
         lemonBillingReason: billingReason,
         lemonVariantId: subscription?.variantId ?? configuredVariant,
         lemonStatus: status,
+        witnessAddOnIds: commercial.addOnIds,
         lemonTestMode: Boolean(attributes.test_mode)
       };
       if (fulfillmentService) {
