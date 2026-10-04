@@ -1,7 +1,7 @@
 import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, WitnessLicenseError } from './license.js';
-import { COMMERCIAL_PLANS, PLAN_FEATURES } from './commercial-config.js';
+import { COMMERCIAL_PLANS, PLAN_FEATURES, COMMERCIAL_ADDONS } from './commercial-config.js';
 
-export { COMMERCIAL_PLANS, PLAN_FEATURES };
+export { COMMERCIAL_PLANS, PLAN_FEATURES, COMMERCIAL_ADDONS };
 export const FEATURE_NAMES = Object.freeze(Object.values(PLAN_FEATURES).flat().filter((value, index, all) => all.indexOf(value) === index));
 
 function unique(values) {
@@ -66,6 +66,96 @@ export function assertCommercialPolicy(verifiedLicense, { operation = 'scan', re
   }
 
   return verifiedLicense;
+}
+
+export function assertCommercialAddOnEntitlement(verifiedLicense, addOnId) {
+  const addOn = COMMERCIAL_ADDONS[addOnId];
+  if (!addOn) {
+    throw new WitnessLicenseError(
+      'LICENSE_ADDON_UNSUPPORTED',
+      'Add-on "' + String(addOnId || '') + '" is not supported by this WITNESS commercial contract.'
+    );
+  }
+
+  if (!addOn.requiresPlans.includes(verifiedLicense?.plan)) {
+    throw new WitnessLicenseError(
+      'LICENSE_ADDON_PLAN_INVALID',
+      'Add-on "' + addOnId + '" requires an eligible WITNESS plan.',
+      {addOnId, requiredPlans: [...addOn.requiresPlans], actualPlan: verifiedLicense?.plan || null}
+    );
+  }
+
+  const declared = verifiedLicense?.commercialAddOns || verifiedLicense?.extensions?.commercial?.addOns || [];
+  const entries = Array.isArray(declared) ? declared : [];
+  const match = entries.find((entry) => entry && entry.id === addOnId);
+  if (!match) {
+    throw new WitnessLicenseError(
+      'LICENSE_ADDON_NOT_ENTITLED',
+      'License does not include the "' + addOnId + '" add-on.',
+      {missingAddOn: addOnId}
+    );
+  }
+
+  const actualFeatures = unique(match.features).sort();
+  const expectedFeatures = [...addOn.features].sort();
+  const exact = actualFeatures.length === expectedFeatures.length &&
+    actualFeatures.every((feature, index) => feature === expectedFeatures[index]);
+
+  if (!exact) {
+    throw new WitnessLicenseError(
+      'LICENSE_ADDON_ENTITLEMENTS_INVALID',
+      'Add-on features do not exactly match the signed commercial add-on contract.',
+      {addOnId, expectedFeatures, actualFeatures}
+    );
+  }
+
+  return addOn;
+}
+
+export async function authorizeAddOn({
+  addOnId,
+  licenseFile = null,
+  publicKeyFile = null,
+  repoPath = process.cwd(),
+  repoUrl = null
+} = {}) {
+  if (!COMMERCIAL_ADDONS[addOnId]) {
+    throw new WitnessLicenseError(
+      'LICENSE_ADDON_UNSUPPORTED',
+      'Add-on "' + String(addOnId || '') + '" is not supported by this WITNESS commercial contract.'
+    );
+  }
+
+  const resolvedLicenseFile = licenseFile || process.env.WITNESS_LICENSE_FILE;
+  if (!resolvedLicenseFile) {
+    throw new WitnessLicenseError(
+      'LICENSE_REQUIRED',
+      'A signed WITNESS license is required for this add-on.'
+    );
+  }
+
+  const license = await readLicenseFile(resolvedLicenseFile);
+  const publicKeys = await loadLicensePublicKeys({
+    filePath: publicKeyFile || null,
+    kid: license?.kid
+  });
+  const binding = repoUrl || await resolveRepositoryUrl(repoPath);
+  const verified = assertCommercialPlanEntitlements(assertValidLicense(license, {
+    publicKeys,
+    repoUrl: binding
+  }));
+
+  const addOn = assertCommercialAddOnEntitlement({
+    ...verified,
+    commercialAddOns: verified.extensions?.commercial?.addOns || []
+  }, addOnId);
+
+  return {
+    ...verified,
+    addOnId,
+    addOn,
+    commercialAddOns: verified.extensions?.commercial?.addOns || []
+  };
 }
 
 export async function authorizeFeatures({
