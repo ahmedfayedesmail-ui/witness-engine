@@ -219,6 +219,55 @@ test('wrong variant is rejected before Authority mutation', async () => {
   assert.equal(record.leaseGeneration, 0);
 });
 
+test('plan, customer and repository mismatches are rejected before Authority mutation', async () => {
+  for (const [name, override, expectedCode] of [
+    ['plan mismatch', {plan: 'enterprise-shield'}, 'FULFILLMENT_PLAN_MISMATCH'],
+    ['customer mismatch', {customerId: 'customer_other'}, 'FULFILLMENT_CUSTOMER_MISMATCH'],
+    ['repository mismatch', {repository: 'https://github.com/example/other-app'}, 'FULFILLMENT_REPOSITORY_MISMATCH']
+  ]) {
+    const {service, authority} = createFixture();
+    await prepared(service);
+
+    await assert.rejects(
+      service.fulfillPayment({
+        activationId: 'activation_001',
+        payment: payment(override)
+      }),
+      error => error.code === expectedCode,
+      name
+    );
+
+    const record = await authority.getLicense('lic_activation_001');
+    assert.equal(record.state, 'pending');
+    assert.equal(record.leaseGeneration, 0);
+  }
+});
+
+test('non-final payment and expired entitlement are rejected before Authority mutation', async () => {
+  const {service, authority} = createFixture();
+  await prepared(service);
+
+  await assert.rejects(
+    service.fulfillPayment({
+      activationId: 'activation_001',
+      payment: payment({status: 'pending'})
+    }),
+    error => error.code === 'FULFILLMENT_PAYMENT_NOT_FINAL'
+  );
+
+  await assert.rejects(
+    service.fulfillPayment({
+      activationId: 'activation_001',
+      payment: payment({entitlementExpiresAt: '2026-10-04T09:00:00.000Z'})
+    }),
+    error => error.code === 'FULFILLMENT_ENTITLEMENT_EXPIRY_INVALID'
+  );
+
+  const record = await authority.getLicense('lic_activation_001');
+  assert.equal(record.state, 'pending');
+  assert.equal(record.leaseGeneration, 0);
+});
+
 test('same payment event id with different authenticated content is a conflict', async () => {
   const {service, authority} = createFixture();
   await prepared(service);
