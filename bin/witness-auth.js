@@ -79,7 +79,8 @@ async function main() {
       plan,
       expiresAt: perpetual ? PERPETUAL_LICENSE_EXPIRES_AT : parseExpiry(arg('--expires')),
       free,
-      perpetual
+      perpetual,
+      addOnIds
     });
 
     await fs.writeFile(output, JSON.stringify(result.license, null, 2), {mode:0o600});
