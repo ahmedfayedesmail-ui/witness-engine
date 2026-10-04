@@ -4,6 +4,18 @@ This guide is the launch-facing CLI contract for WITNESS 0.9.1.
 
 WITNESS is local-first. A URL is not permission: deep scanning requires an explicit authorization grant, and destructive/commercial actions remain denied by default.
 
+## 0. Five-minute first scan path
+
+For the fastest useful first run, follow this sequence:
+
+1. Install: `npm install @witness-engine/cli`
+2. Prove control of a staging target with an origin-scoped authorization grant.
+3. Run a bounded safe scan with `witness scan`.
+4. Open the generated `report.html` Behavioral Audit.
+5. Verify the evidence chain with `witness verify`.
+
+This is an onboarding target, not a universal timing guarantee; browser setup, target size and network conditions can change runtime.
+
 ## Requirements
 
 Use Node.js 20 or newer.
@@ -131,7 +143,7 @@ When the license lease is within seven days of expiry, the CLI emits a warning a
 
 After expiry, license validation remains fail-closed and returns exit code **13**.
 
-The short post-renewal grace period requested for live Stripe/Paymob automatic-renewal failures is intentionally provider-backed. It is an activation/deployment gate rather than a local client-side clock bypass. Until live billing state is authoritative, WITNESS must not invent renewal success or silently continue after an expired license.
+Any short post-renewal grace period for live automatic-renewal failures is intentionally provider-backed. It is an activation/deployment gate rather than a local client-side clock bypass. Until live billing state is authoritative, WITNESS must not invent renewal success or silently continue after an expired license.
 
 ## 7. License validation failures and support
 
@@ -163,7 +175,7 @@ The normal system remains fail-closed; manual override is the human exception ga
 
 This guide documents the combined 0.9.1 launch contract.
 
-The evidence publisher-authenticity implementation is delivered separately from the docs/CLI hardening. Live Stripe/Paymob credentials, webhook registration, settlement and payout operations remain operational deployment gates and are not substituted with sandbox fixtures.
+The evidence publisher-authenticity implementation is delivered separately from the docs/CLI hardening. Live Lemon Squeezy credentials, webhook registration, settlement and payout operations remain operational deployment gates and are not substituted with sandbox fixtures.
 
 For the authoritative implementation details, also see:
 
