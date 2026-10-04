@@ -65,12 +65,12 @@ test('PostgreSQL fulfillment state survives a fresh store instance and serialize
           const current = await tx.get(baseRecord.activationId);
           const updated = {
             ...current,
-            updatedAt: new Date(Date.parse(current.updatedAt) + (index + 1) * 1000).toISOString(),
+            updatedAt: new Date(Date.parse(current.updatedAt) + 1000).toISOString(),
             delivery: {
               schema: 'witness-license-delivery.v1',
-              deliveryId: 'pg-delivery-' + (index + 1),
+              deliveryId: 'pg-delivery-' + (Number(current.delivery?.attempts || 0) + 1),
               status: 'pending',
-              attempts: index + 1
+              attempts: Number(current.delivery?.attempts || 0) + 1
             }
           };
           await tx.put(updated);
