@@ -1,0 +1,371 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+
+import {
+  createLicenseFulfillmentService,
+  createMemoryLicenseDeliverySink,
+  createMemoryLicenseFulfillmentStore
+} from '../services/billing/fulfillment.js';
+import { LicenseAuthority, createMemoryAuthorityStore } from '../services/license-authority/core.js';
+import { verifyLicense } from '../src/license.js';
+
+const NOW = new Date('2026-10-04T10:00:00.000Z');
+
+function clock() {
+  return new Date(NOW);
+}
+
+function repoBinding(repoUrl) {
+  return {
+    schema: 'witness-repository-binding.v1',
+    status: 'verified',
+    repoUrl,
+    method: 'test-proof',
+    proofId: 'proof-' + repoUrl.split('/').pop(),
+    verifiedAt: '2026-10-04T09:59:00.000Z'
+  };
+}
+
+function payment(overrides = {}) {
+  return {
+    authenticated: true,
+    provider: 'lemon-squeezy',
+    eventId: 'evt_initial_001',
+    eventHash: 'a'.repeat(64),
+    billingReason: 'initial',
+    status: 'paid',
+    plan: 'pro',
+    customerId: 'customer_001',
+    repository: 'https://github.com/example/acme-app',
+    currency: 'USD',
+    amountMinor: 29900,
+    variantId: '101',
+    subscriptionId: '701',
+    entitlementExpiresAt: '2026-11-04T10:00:00.000Z',
+    ...overrides
+  };
+}
+
+function createFixture({deliveryProvider = null} = {}) {
+  const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
+
+  const authority = new LicenseAuthority({
+    store: createMemoryAuthorityStore(),
+    keyProvider: {
+      async getSigner({purpose}) {
+        assert.equal(purpose, 'license-lease');
+        return {
+          kid: 'fulfillment-test-2026',
+          async sign(bytes) {
+            return crypto.sign(null, bytes, privateKey).toString('base64url');
+          }
+        };
+      }
+    },
+    clock,
+    leaseTtlSeconds: 600
+  });
+
+  const service = createLicenseFulfillmentService({
+    authority,
+    store: createMemoryLicenseFulfillmentStore(),
+    deliveryProvider,
+    variantResolver: async ({provider, plan}) => {
+      assert.equal(provider, 'lemon-squeezy');
+      assert.equal(plan, 'pro');
+      return '101';
+    },
+    clock
+  });
+
+  return {authority, service, publicKey};
+}
+
+async function prepared(service) {
+  return service.prepareActivation({
+    activationId: 'activation_001',
+    customerId: 'customer_001',
+    customerEmail: 'buyer@example.com',
+    plan: 'pro',
+    repoUrl: 'https://github.com/example/acme-app',
+    repositoryBinding: repoBinding('https://github.com/example/acme-app')
+  });
+}
+
+test('activation preparation requires an independently verified repository binding', async () => {
+  const {service} = createFixture();
+
+  await assert.rejects(
+    service.prepareActivation({
+      activationId: 'activation_001',
+      customerId: 'customer_001',
+      customerEmail: 'buyer@example.com',
+      plan: 'pro',
+      repoUrl: 'https://github.com/example/acme-app',
+      repositoryBinding: {...repoBinding('https://github.com/example/acme-app'), status: 'unverified'}
+    }),
+    error => error.code === 'FULFILLMENT_REPOSITORY_BINDING_UNVERIFIED'
+  );
+});
+
+test('preparing the same activation twice is deterministic and returns the same license id', async () => {
+  const {service} = createFixture();
+
+  const first = await prepared(service);
+  const second = await prepared(service);
+
+  assert.equal(first.status, 'prepared');
+  assert.equal(second.status, 'duplicate');
+  assert.equal(first.activation.licenseId, 'lic_activation_001');
+  assert.deepEqual(first.checkoutMetadata, second.checkoutMetadata);
+});
+
+test('successful initial payment activates Authority and produces a signed WITNESS license', async () => {
+  const {service, authority, publicKey} = createFixture();
+  await prepared(service);
+
+  const result = await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment()
+  });
+
+  assert.equal(result.status, 'processed');
+  assert.equal(result.license.schema, 'witness-license.v1');
+  assert.equal(result.license.payload.licenseId, 'lic_activation_001');
+  assert.equal(result.license.payload.plan, 'pro');
+  assert.equal(result.license.payload.repoUrl, 'https://github.com/example/acme-app');
+  assert.equal(result.license.payload.expiresAt, '2026-11-04T10:00:00.000Z');
+
+  const verification = verifyLicense(result.license, {
+    publicKeys: {'fulfillment-test-2026': publicKey},
+    repoUrl: 'https://github.com/example/acme-app'
+  });
+
+  assert.equal(verification.valid, true);
+
+  const authorityRecord = await authority.getLicense('lic_activation_001');
+  assert.equal(authorityRecord.state, 'active');
+  assert.equal(authorityRecord.leaseGeneration, 2);
+});
+
+test('unauthenticated payment fails before Authority mutation', async () => {
+  const {service, authority} = createFixture();
+  await prepared(service);
+
+  const before = await authority.getLicense('lic_activation_001');
+
+  await assert.rejects(
+    service.fulfillPayment({
+      activationId: 'activation_001',
+      payment: payment({authenticated: false})
+    }),
+    error => error.code === 'FULFILLMENT_PAYMENT_UNAUTHENTICATED'
+  );
+
+  assert.deepEqual(await authority.getLicense('lic_activation_001'), before);
+});
+
+test('invalid event hash is rejected before Authority mutation', async () => {
+  const {service, authority} = createFixture();
+  await prepared(service);
+
+  await assert.rejects(
+    service.fulfillPayment({
+      activationId: 'activation_001',
+      payment: payment({eventHash: 'not-a-hash'})
+    }),
+    error => error.code === 'FULFILLMENT_EVENT_HASH_INVALID'
+  );
+
+  const record = await authority.getLicense('lic_activation_001');
+  assert.equal(record.state, 'pending');
+  assert.equal(record.leaseGeneration, 0);
+});
+
+test('wrong variant is rejected before Authority mutation', async () => {
+  const {service, authority} = createFixture();
+  await prepared(service);
+
+  await assert.rejects(
+    service.fulfillPayment({
+      activationId: 'activation_001',
+      payment: payment({variantId: '999'})
+    }),
+    error => error.code === 'FULFILLMENT_PAYMENT_VARIANT_MISMATCH'
+  );
+
+  const record = await authority.getLicense('lic_activation_001');
+  assert.equal(record.state, 'pending');
+  assert.equal(record.leaseGeneration, 0);
+});
+
+test('same payment event id with different authenticated content is a conflict', async () => {
+  const {service, authority} = createFixture();
+  await prepared(service);
+
+  await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment()
+  });
+
+  await assert.rejects(
+    service.fulfillPayment({
+      activationId: 'activation_001',
+      payment: payment({eventHash: 'c'.repeat(64)})
+    }),
+    error => error.code === 'FULFILLMENT_IDEMPOTENCY_CONFLICT'
+  );
+
+  assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 2);
+});
+
+test('exact payment replay does not create a second lease', async () => {
+  const {service, authority} = createFixture();
+  await prepared(service);
+
+  const first = await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment()
+  });
+
+  const second = await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment()
+  });
+
+  assert.equal(first.status, 'processed');
+  assert.equal(second.status, 'duplicate');
+  assert.equal(second.license.payload.licenseId, first.license.payload.licenseId);
+  assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 2);
+});
+
+test('16 concurrent identical payments produce one fulfillment mutation', async () => {
+  const {service, authority} = createFixture();
+  await prepared(service);
+
+  const results = await Promise.all(
+    Array.from({length: 16}, () => service.fulfillPayment({
+      activationId: 'activation_001',
+      payment: payment()
+    }))
+  );
+
+  assert.equal(results.filter(result => result.status === 'processed').length, 1);
+  assert.equal(results.filter(result => result.status === 'duplicate').length, 15);
+  assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 2);
+});
+
+test('delivery is idempotent and carries the signed license attachment', async () => {
+  const sink = createMemoryLicenseDeliverySink();
+  const {service} = createFixture({deliveryProvider: sink});
+
+  await prepared(service);
+  await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment()
+  });
+
+  const first = await service.deliverLicense({activationId: 'activation_001'});
+  const second = await service.deliverLicense({activationId: 'activation_001'});
+
+  assert.equal(first.status, 'processed');
+  assert.equal(second.status, 'duplicate');
+  assert.equal(first.delivery.status, 'delivered');
+  assert.equal(first.delivery.messageId.startsWith('msg_'), true);
+
+  const sent = await sink.list();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, 'buyer@example.com');
+  assert.equal(sent[0].attachments[0].filename, 'witness-license.json');
+  assert.match(sent[0].attachments[0].content, /"schema": "witness-license.v1"/);
+});
+
+test('delivery fails closed when no provider is configured', async () => {
+  const {service} = createFixture();
+
+  await prepared(service);
+  await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment()
+  });
+
+  await assert.rejects(
+    service.deliverLicense({activationId: 'activation_001'}),
+    error => error.code === 'FULFILLMENT_DELIVERY_PROVIDER_REQUIRED'
+  );
+});
+
+test('cancellation prevents later delivery and further fulfillment', async () => {
+  const sink = createMemoryLicenseDeliverySink();
+  const {service, authority} = createFixture({deliveryProvider: sink});
+
+  await prepared(service);
+
+  const cancelled = await service.cancelActivation({
+    activationId: 'activation_001',
+    provider: 'lemon-squeezy',
+    reason: 'subscription-cancelled'
+  });
+
+  assert.equal(cancelled.status, 'processed');
+  assert.equal((await authority.getLicense('lic_activation_001')).state, 'cancelled');
+
+  await assert.rejects(
+    service.deliverLicense({activationId: 'activation_001'}),
+    error => error.code === 'FULFILLMENT_DELIVERY_CANCELLED'
+  );
+
+  await assert.rejects(
+    service.fulfillPayment({
+      activationId: 'activation_001',
+      payment: payment()
+    }),
+    error => error.code === 'FULFILLMENT_ACTIVATION_CANCELLED'
+  );
+});
+
+test('renewal issues a new locally verifiable license for the new entitlement window', async () => {
+  const {service, authority, publicKey} = createFixture();
+
+  await prepared(service);
+
+  await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment()
+  });
+
+  const renewed = await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment({
+      eventId: 'evt_renewal_002',
+      eventHash: 'd'.repeat(64),
+      billingReason: 'renewal',
+      entitlementExpiresAt: '2026-12-04T10:00:00.000Z'
+    })
+  });
+
+  assert.equal(renewed.status, 'processed');
+  assert.equal(renewed.license.payload.expiresAt, '2026-12-04T10:00:00.000Z');
+  assert.equal((await authority.getLicense('lic_activation_001')).state, 'active');
+
+  const verification = verifyLicense(renewed.license, {
+    publicKeys: {'fulfillment-test-2026': publicKey},
+    repoUrl: 'https://github.com/example/acme-app'
+  });
+
+  assert.equal(verification.valid, true);
+});
+
+test('checkout metadata exposes only correlation fields', async () => {
+  const {service} = createFixture();
+  const result = await prepared(service);
+
+  assert.deepEqual(Object.keys(result.checkoutMetadata).sort(), [
+    'witness_activation_id',
+    'witness_customer_id',
+    'witness_license_id',
+    'witness_plan',
+    'witness_repository'
+  ]);
+});
