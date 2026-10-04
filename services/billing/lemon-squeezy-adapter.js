@@ -664,7 +664,10 @@ export function createLemonSqueezyBillingAdapter({
           authorityEvent,
           licenseId: normalized.data.licenseId,
           ...(updated?.lease ? {lease: updated.lease} : {}),
-          ...(fulfillmentResult ? {fulfillmentStatus: fulfillmentResult.status} : {})
+          ...(fulfillmentResult ? {
+            fulfillmentStatus: fulfillmentResult.status,
+            ...(fulfillmentResult.license ? {license: fulfillmentResult.license} : {})
+          } : {})
         };
         await idempotencyStore.put({
           ...(recorded.record || {}),
@@ -680,7 +683,10 @@ export function createLemonSqueezyBillingAdapter({
           licenseId: normalized.data.licenseId,
           authorityState,
           ...(updated?.lease ? {lease: updated.lease} : {}),
-          ...(fulfillmentResult ? {fulfillmentStatus: fulfillmentResult.status} : {})
+          ...(fulfillmentResult ? {
+            fulfillmentStatus: fulfillmentResult.status,
+            ...(fulfillmentResult.license ? {license: fulfillmentResult.license} : {})
+          } : {})
         });
       } catch (error) {
         await idempotencyStore.put({
