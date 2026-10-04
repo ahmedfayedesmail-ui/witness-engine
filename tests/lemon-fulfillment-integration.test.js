@@ -190,7 +190,7 @@ test('live-shaped Lemon payment enriches subscription truth and fulfills the WIT
     billingReason: 'initial'
   }));
 
-  const result = await adapter.handleWebhook(request);
+  const result = await adapter.handleWebhook({rawBody: request.body, signature: request.signature, eventName: request.eventName});
 
   assert.equal(result.status, 'processed');
   assert.equal(result.authorityEvent, 'payment-succeeded');
@@ -222,8 +222,8 @@ test('payment replay does not call fulfillment twice or issue another lease', as
     billingReason: 'initial'
   }));
 
-  const first = await adapter.handleWebhook(request);
-  const second = await adapter.handleWebhook(request);
+  const first = await adapter.handleWebhook({rawBody: request.body, signature: request.signature, eventName: request.eventName});
+  const second = await adapter.handleWebhook({rawBody: request.body, signature: request.signature, eventName: request.eventName});
 
   assert.equal(first.status, 'processed');
   assert.equal(second.status, 'duplicate');
@@ -283,7 +283,7 @@ test('subscription variant mismatch is rejected before fulfillment or Authority 
   }));
 
   await assert.rejects(
-    adapter.handleWebhook(request),
+    adapter.handleWebhook({rawBody: request.body, signature: request.signature, eventName: request.eventName}),
     error => error.code === 'LEMON_SUBSCRIPTION_VARIANT_MISMATCH'
   );
   assert.equal((await authority.getLicense('lic_activation_001')).state, 'pending');
@@ -301,7 +301,7 @@ test('activation metadata mismatch is rejected before fulfillment', async () => 
   const request = signed(payload);
 
   await assert.rejects(
-    adapter.handleWebhook(request),
+    adapter.handleWebhook({rawBody: request.body, signature: request.signature, eventName: request.eventName}),
     error => error.code === 'LEMON_ACTIVATION_LICENSE_MISMATCH'
   );
   assert.equal((await authority.getLicense('lic_activation_001')).state, 'pending');
@@ -313,7 +313,7 @@ test('renewal updates the entitlement window through fulfillment', async () => {
     invoiceId: '8005',
     billingReason: 'initial'
   }));
-  await adapter.handleWebhook(initial);
+  await adapter.handleWebhook({rawBody: initial.body, signature: initial.signature, eventName: initial.eventName});
 
   const renewal = signed(invoicePayload({
     invoiceId: '8006',
@@ -321,7 +321,7 @@ test('renewal updates the entitlement window through fulfillment', async () => {
     subscriptionId: '7002'
   }));
 
-  const result = await adapter.handleWebhook(renewal);
+  const result = await adapter.handleWebhook({rawBody: renewal.body, signature: renewal.signature, eventName: renewal.eventName});
   assert.equal(result.status, 'processed');
   assert.equal(result.authorityEvent, 'renew');
 
