@@ -154,7 +154,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 </style>
 </head>
 <body>
-<div class="palestine-bar" role="note" aria-label="Statement of solidarity">FREE PALESTINE</div>
+<div class="palestine-bar" role="note" aria-label="Statement of solidarity">FREE PALESTINE 🇵🇸</div>
 <div class="page">
 <header class="topbar">
   <div class="container nav">
@@ -284,11 +284,11 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 
 <section class="addon-band" id="addons">
   <div class="container">
-    <div class="section-head"><div class="section-kicker">Enterprise add-on</div><h2 class="section-title" style="font-size:clamp(30px,4.2vw,46px)">Extend Enterprise when you need more.</h2><p class="section-copy">Enterprise Shield is $999 per repository / month. The optional Enterprise Add-on is $599 per repository / month. Select it when the extra control surface is needed.</p></div>
+    <div class="section-head"><div class="section-kicker">Enterprise add-on</div><h2 class="section-title" style="font-size:clamp(30px,4.2vw,46px)">Extend Enterprise when you need more.</h2><p class="section-copy">Enterprise Shield is $999 per repository / month. The optional Protection Engine Add-on is $599 one-time per repository. Select it when the extra protection surface is needed.</p></div>
     <div class="addon-builder">
       <label class="addon-option addon-pack-option">
         <input type="checkbox" id="enterpriseAddonToggle" aria-describedby="enterpriseAddonDescription">
-        <span><strong>Enterprise Add-on · $599 / repository / month</strong><small id="enterpriseAddonDescription">Private Runner, CI Orchestration, and Audit Export as one optional extension pack.</small></span>
+        <span><strong>Protection Engine Add-on · $599 one-time / repository</strong><small id="enterpriseAddonDescription">Private Runner, CI Orchestration, and Audit Export as one optional protection extension pack.</small></span>
         <em>OPTIONAL</em>
       </label>
       <div class="addon-base">
@@ -296,7 +296,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
         <div class="addon-base-tag">BASE PLAN</div>
       </div>
       <div class="addon-total"><div><span id="addonCount">Add-on not selected</span><strong id="addonFormula">$999 / month</strong></div><button class="btn btn-primary" type="button" data-modal="enterprise-quote">Configure Enterprise</button></div>
-      <div class="small-note">When selected, the commercial planning total is <strong>$999 Enterprise Shield + $599 Enterprise Add-on = $1,598 / repository / month</strong>. Checkout remains gated until the live provider SKU/variant and entitlement mapping are verified.</div>
+      <div class="small-note">When selected for a new Enterprise activation, the planning total is <strong>$999 first month + $599 one-time Add-on = $1,598 initial payment</strong>, then $999 / repository / month thereafter. Checkout remains gated until the live provider SKU/variant and entitlement mapping are verified.</div>
     </div>
   </div>
 </section>
@@ -375,13 +375,13 @@ function openModal(type){
     },
     addons:{
       title:'Enterprise Add-on',
-      copy:'The optional Enterprise Add-on is $599 per repository / month on top of Enterprise Shield. It is presented as one clear extension pack rather than a cluster of vague fake SKUs.',
-      body:'<div class="option-grid"><div class="option"><strong>Enterprise Add-on</strong><span>$599 / repository / month</span></div><div class="option"><strong>Private Runner</strong><span>Included in add-on</span></div><div class="option"><strong>CI Orchestration</strong><span>Included in add-on</span></div><div class="option"><strong>Audit Export</strong><span>Included in add-on</span></div></div><div class="small-note">Planning total when selected: <strong>$999 Enterprise Shield + $599 Add-on = $1,598 / repository / month</strong>. Checkout remains blocked until the provider SKU/variant and WITNESS entitlement mapping are verified.</div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20Add-on&body=I%20would%20like%20to%20configure%20Enterprise%20Shield%20with%20the%20$599%20Enterprise%20Add-on." data-mail>Request configuration</a><button class="btn btn-secondary" data-copy="Enterprise Shield $999/month + Enterprise Add-on $599/month = $1,598/month" data-copy-label="Copy pricing summary">Copy summary</button></div>'
+      copy:'The optional Protection Engine Add-on is $599 one-time per repository on top of Enterprise Shield. It is presented as one clear extension pack rather than a cluster of vague fake SKUs.',
+      body:'<div class="option-grid"><div class="option"><strong>Protection Engine Add-on</strong><span>$599 one-time / repository</span></div><div class="option"><strong>Private Runner</strong><span>Included in add-on</span></div><div class="option"><strong>CI Orchestration</strong><span>Included in add-on</span></div><div class="option"><strong>Audit Export</strong><span>Included in add-on</span></div></div><div class="small-note">Planning total on a new Enterprise activation: <strong>$999 first month + $599 one-time Add-on = $1,598 initial payment</strong>, then $999 / repository / month. Checkout remains blocked until the provider SKU/variant and WITNESS entitlement mapping are verified.</div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20Add-on&body=I%20would%20like%20to%20configure%20Enterprise%20Shield%20with%20the%20$599%20Enterprise%20Add-on." data-mail>Request configuration</a><button class="btn btn-secondary" data-copy="Enterprise Shield $999/month + Protection Engine Add-on $599 one-time = $1,598 initial payment" data-copy-label="Copy pricing summary">Copy summary</button></div>'
     },
     'enterprise-quote':{
       title:'Configure Enterprise',
-      copy:'Enterprise Shield starts at $999 per repository / month. The optional Enterprise Add-on is $599 per repository / month.',
-      body:'<div class="option-grid"><div class="option"><strong>Enterprise Shield</strong><span>$999 / repository / month</span></div><div class="option"><strong>Enterprise Add-on</strong><span>$599 / repository / month</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20configuration&body=Please%20send%20me%20an%20Enterprise%20Shield%20configuration." data-mail>Request configuration</a><button class="btn btn-secondary" data-copy="Enterprise Shield $999/month + Enterprise Add-on $599/month = $1,598/month" data-copy-label="Copy pricing formula">Copy pricing formula</button></div><div class="small-note">Selected package total = <strong>$1,598 / repository / month</strong>. Live checkout is still gated behind verified provider SKU/variant and entitlement mapping.</div>'
+      copy:'Enterprise Shield is $999 per repository / month. The optional Protection Engine Add-on is $599 one-time per repository.',
+      body:'<div class="option-grid"><div class="option"><strong>Enterprise Shield</strong><span>$999 / repository / month</span></div><div class="option"><strong>Protection Engine Add-on</strong><span>$599 one-time / repository</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20configuration&body=Please%20send%20me%20an%20Enterprise%20Shield%20configuration." data-mail>Request configuration</a><button class="btn btn-secondary" data-copy="Enterprise Shield $999/month + Enterprise Add-on $599/month = $1,598/month" data-copy-label="Copy pricing formula">Copy pricing formula</button></div><div class="small-note">New activation planning total = <strong>$1,598 initial payment</strong> ($999 first month + $599 one-time Add-on), then $999 / repository / month. Live checkout is still gated behind verified provider SKU/variant and entitlement mapping.</div>'
     }
   };
   const c=configs[type]; if(!c)return;
