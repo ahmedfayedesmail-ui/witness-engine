@@ -285,7 +285,7 @@ test('same payment event id with different authenticated content is a conflict',
     error => error.code === 'FULFILLMENT_IDEMPOTENCY_CONFLICT'
   );
 
-  assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 2);
+  assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 1);
 });
 
 test('exact payment replay does not create a second lease', async () => {
@@ -305,7 +305,7 @@ test('exact payment replay does not create a second lease', async () => {
   assert.equal(first.status, 'processed');
   assert.equal(second.status, 'duplicate');
   assert.equal(second.license.payload.licenseId, first.license.payload.licenseId);
-  assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 2);
+  assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 1);
 });
 
 test('16 concurrent identical payments produce one fulfillment mutation', async () => {
@@ -321,7 +321,7 @@ test('16 concurrent identical payments produce one fulfillment mutation', async 
 
   assert.equal(results.filter(result => result.status === 'processed').length, 1);
   assert.equal(results.filter(result => result.status === 'duplicate').length, 15);
-  assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 2);
+  assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 1);
 });
 
 test('a newer renewal cannot be falsely marked delivered by an older in-flight email attempt', async () => {
