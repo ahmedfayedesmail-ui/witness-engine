@@ -51,7 +51,7 @@ test('behavioral audit report exposes executive verdict, evidence scope and repr
   assert.equal(html,written);
   assert.match(html,/Behavioral Audit/);
   assert.match(html,/Executive Verdict/);
-  assert.match(html/>REVIEW<|s,);
+  assert.match(html, /REVIEW/);
   assert.match(html,/Evidence at a glance/);
   assert.match(html,/Scope &amp; authorization/);
   assert.match(html,/BEHAVIOR-001/);
@@ -76,6 +76,6 @@ test('behavioral audit report returns PASS only when no confirmed findings or co
     contracts:[]
   };
   const html=await buildReport(result,dir);
-  assert.match(html/>PASS<|s,);
+  assert.match(html, /PASS/);
   await fs.rm(dir,{recursive:true,force:true});
 });
