@@ -102,9 +102,17 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     assert.match(await page.locator('#modal a[data-mail]').first().getAttribute('href'), /^mailto:support@witness-engine.com\?/);
     await page.getByRole('button', {name:'Close'}).click();
 
-    await page.getByRole('button', {name:'Explore add-ons'}).click();
-    await expectText(page.locator('#modalTitle'), 'WITNESS add-ons');
-    assert.ok((await page.locator('#modal .option').count()) >= 4);
+    await page.locator('#addons').scrollIntoViewIfNeeded();
+    const addonToggle = page.locator('#enterpriseAddonToggle');
+    assert.equal(await addonToggle.isChecked(), false);
+    await expectText(page.locator('#addonCount'), 'Add-on not selected');
+    await expectText(page.locator('#addonFormula'), '$999 / month');
+    await addonToggle.check();
+    assert.equal(await addonToggle.isChecked(), true);
+    await expectText(page.locator('#addonCount'), 'Enterprise Add-on selected');
+    await expectText(page.locator('#addonFormula'), '$1,598 initial payment');
+    await page.getByRole('button', {name:'Configure Enterprise'}).click();
+    await expectText(page.locator('#modalTitle'), 'Configure Enterprise');
     assert.match(await page.locator('#modal a[data-mail]').first().getAttribute('href'), /^mailto:support@witness-engine.com\?/);
     await page.getByRole('button', {name:'Close'}).click();
 
