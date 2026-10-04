@@ -17,7 +17,7 @@ WITNESS Authority Control
 Usage:
   witness-auth issue --customer <id> --repo <normalized-url> --plan <plan> --expires <ISO|+30d> --owner-auth <grant.json> --owner-public-key <pem|json> --output <license.json>
   witness-auth issue --customer <id> --repo <normalized-url> --free --expires +30d --owner-auth <grant.json> --owner-public-key <pem|json> --output <license.json>
-  witness-auth issue --customer <owner-id> --repo <normalized-url> --plan enterprise-shield --perpetual --owner-auth <grant.json> --owner-public-key <pem|json> --output <license.json>
+  witness-auth issue --customer <owner-id> --repo <normalized-url> --plan enterprise-shield --perpetual --addon protection-engine --owner-auth <grant.json> --owner-public-key <pem|json> --output <license.json>
 
 Deployment:
   WITNESS_AUTHORITY_DATABASE_URL
@@ -51,6 +51,10 @@ async function main() {
   const plan = arg('--plan', 'free');
   const free = process.argv.includes('--free');
   const perpetual = process.argv.includes('--perpetual');
+  const addOnIds = [];
+  for (let i = 0; i < process.argv.length; i += 1) {
+    if (process.argv[i] === '--addon' && process.argv[i + 1]) addOnIds.push(process.argv[i + 1]);
+  }
   const ownerAuthFile = arg('--owner-auth', process.env.WITNESS_OWNER_AUTH_FILE);
   const ownerPublicKeyFile = arg('--owner-public-key', null);
   const output = arg('--output', './license.json');
@@ -75,7 +79,8 @@ async function main() {
       plan,
       expiresAt: perpetual ? PERPETUAL_LICENSE_EXPIRES_AT : parseExpiry(arg('--expires')),
       free,
-      perpetual
+      perpetual,
+      addOnIds
     });
 
     await fs.writeFile(output, JSON.stringify(result.license, null, 2), {mode:0o600});
@@ -84,6 +89,7 @@ async function main() {
       billingStatus: result.billingStatus,
       licenseId: result.licenseId,
       plan: result.plan,
+      addOnIds: result.addOnIds,
       repoUrl: result.repoUrl,
       expiresAt: result.expiresAt,
       output
