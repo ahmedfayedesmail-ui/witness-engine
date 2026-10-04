@@ -103,27 +103,20 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 .price-features li:before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--gold);margin:0 7px 1px 0}
 .price-cta{margin-top:17px}.price-cta .btn{width:100%}
 .price-note{margin-top:9px;text-align:center;color:#838992;font-size:9px;line-height:1.45}
-.addon-band{padding:34px 0;background:#f7f5f1;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.addon-shell{display:flex;justify-content:space-between;align-items:center;gap:20px}
-.addon-shell h2{margin:7px 0 4px;font-size:25px;letter-spacing:-.03em}
-.addon-shell p{margin:0;color:#717881;font-size:12px;line-height:1.5}
-.addon-builder{margin-top:24px;padding:18px;border:1px solid var(--line);background:#fff;border-radius:20px;box-shadow:0 18px 45px rgba(17,18,20,.07)}
-.addon-base{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding:18px;border-radius:15px;background:var(--dark);color:#fff}
-.addon-base-title{margin-top:10px;font-size:34px;font-weight:900;letter-spacing:-.045em}
-.addon-base-title span{font-size:11px;font-weight:700;letter-spacing:0;color:#aeb5bd}
-.addon-base-copy{margin-top:7px;max-width:670px;color:#b9c0c7;font-size:11px;line-height:1.55}
-.addon-base-tag{padding:7px 9px;border:1px solid rgba(255,255,255,.16);border-radius:999px;font-size:9px;font-weight:850;letter-spacing:.1em;color:#d9dfe4;white-space:nowrap}
-.addon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
-.addon-option{display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:10px;padding:16px;border:1px solid #dfdbd3;border-radius:14px;cursor:pointer;background:#fff;transition:border-color .15s,box-shadow .15s,transform .15s}
-.addon-option:hover{transform:translateY(-1px);box-shadow:0 10px 25px rgba(17,18,20,.06)}
-.addon-option:has(input:checked){border-color:#bca16d;box-shadow:0 12px 30px rgba(17,18,20,.08);background:#fcfaf5}
-.addon-option input{width:18px;height:18px;margin-top:1px;accent-color:#15171a}
-.addon-pack-option strong{font-size:14px}
-.addon-option small{display:block;margin-top:5px;color:#727983;font-size:10px;line-height:1.5}
-.addon-option em{font-style:normal;font-size:10px;font-weight:850;color:#7d7464}
-.addon-total{margin-top:10px;padding:14px 15px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:14px}
-.addon-total span{display:block;color:#767d86;font-size:10px}
-.addon-total strong{display:block;margin-top:4px;font-size:16px;letter-spacing:-.02em}
+.enterprise-addon{margin-top:16px;padding:14px;border:1px solid #dfdbd3;border-radius:14px;background:#f8f6f1;transition:border-color .15s,box-shadow .15s,background .15s}
+.enterprise-addon:has(input:checked){border-color:#bca16d;box-shadow:0 12px 30px rgba(17,18,20,.08);background:#fcfaf5}
+.enterprise-addon-trigger{display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:10px;cursor:pointer}
+.enterprise-addon-trigger input{width:18px;height:18px;margin-top:2px;accent-color:#15171a}
+.enterprise-addon-copy strong{display:block;font-size:12px}
+.enterprise-addon-copy small{display:block;margin-top:5px;color:#727983;font-size:10px;line-height:1.5}
+.enterprise-addon-tag{font-style:normal;font-size:9px;font-weight:900;letter-spacing:.1em;color:#7d7464}
+.enterprise-addon-total{margin-top:13px;padding-top:12px;border-top:1px solid #e4e0d8;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.enterprise-addon-total span{display:block;color:#767d86;font-size:9px}
+.enterprise-addon-total strong{display:block;margin-top:3px;font-size:16px;letter-spacing:-.02em}
+.enterprise-addon-total .btn{white-space:nowrap}
+.enterprise-addon-note{margin-top:8px;color:#7b8189;font-size:9px;line-height:1.5}
+.enterprise-addon-note b{color:#555b63}
+.enterprise-buy-note{margin-top:9px;text-align:center;color:#7a818a;font-size:9px;line-height:1.45}
 .final-cta{padding:60px 0}
 .final-shell{border-radius:24px;padding:29px;background:linear-gradient(135deg,#17191c,#26292e);color:#fff;display:flex;justify-content:space-between;align-items:flex-end;gap:20px;box-shadow:var(--shadow)}
 .final-shell h2{margin:7px 0 0;max-width:690px;font-size:clamp(35px,5vw,55px);line-height:1;letter-spacing:-.05em}
@@ -269,34 +262,33 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
         <div class="price-name">Pro</div><div class="price-amount">$299</div><div class="price-period">per repository / month</div>
         <p class="price-description">For teams that need recurring behavior coverage.</p>
         <ul class="price-features"><li>Full Scan</li><li>Auto-generation</li><li>Any repository visibility</li><li>Signed commercial entitlement</li></ul>
-        <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="pro" style="background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.18);color:#fff">Get Pro</button></div>
+        <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="pro" style="background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.18);color:#fff">Get Pro · $299/mo</button></div>
         <div class="price-note">Checkout activates when the verified Lemon Squeezy product URL is connected.</div>
       </article>
-      <article class="price-card">
+      <article class="price-card" id="addons">
         <div class="price-name">Enterprise Shield</div><div class="price-amount">$999</div><div class="price-period">per repository / month</div>
         <p class="price-description">For security-sensitive teams that need deeper collision, evidence, and release controls.</p>
         <ul class="price-features"><li>Everything in Pro</li><li>Multi-persona collision analysis</li><li>Evidence Dashboard</li><li>Cross-origin observation</li><li>Strict release gate</li></ul>
-        <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="enterprise">Talk to WITNESS</button></div>
-      </article>
-    </div>
-  </div>
-</section>
 
-<section class="addon-band" id="addons">
-  <div class="container">
-    <div class="section-head"><div class="section-kicker">Enterprise add-on</div><h2 class="section-title" style="font-size:clamp(30px,4.2vw,46px)">Extend Enterprise when you need more.</h2><p class="section-copy">Enterprise Shield is $999 per repository / month. The optional Protection Engine Add-on is $599 one-time per repository. Select it when the extra protection surface is needed.</p></div>
-    <div class="addon-builder">
-      <label class="addon-option addon-pack-option">
-        <input type="checkbox" id="enterpriseAddonToggle" aria-describedby="enterpriseAddonDescription">
-        <span><strong>Protection Engine Add-on · $599 one-time / repository</strong><small id="enterpriseAddonDescription">Private Runner, CI Orchestration, and Audit Export as one optional protection extension pack.</small></span>
-        <em>OPTIONAL</em>
-      </label>
-      <div class="addon-base">
-        <div><div class="price-name">Enterprise Shield</div><div class="addon-base-title">$999 <span>/ repository / month</span></div><div class="addon-base-copy">Base control surface: multi-persona collision analysis, Evidence Dashboard, cross-origin observation and strict release gate.</div></div>
-        <div class="addon-base-tag">BASE PLAN</div>
-      </div>
-      <div class="addon-total"><div><span id="addonCount">Add-on not selected</span><strong id="addonFormula">$999 / month</strong></div><button class="btn btn-primary" type="button" data-modal="enterprise-quote">Configure Enterprise</button></div>
-      <div class="small-note">When selected for a new Enterprise activation, the planning total is <strong>$999 first month + $599 one-time Add-on = $1,598 initial payment</strong>, then $999 / repository / month thereafter. Checkout remains gated until the live provider SKU/variant and entitlement mapping are verified.</div>
+        <div class="enterprise-addon" aria-label="Optional Protection Engine Add-on">
+          <label class="enterprise-addon-trigger">
+            <input type="checkbox" id="enterpriseAddonToggle" aria-describedby="enterpriseAddonDescription">
+            <span class="enterprise-addon-copy">
+              <strong>Protection Engine Add-on · $599 one-time</strong>
+              <small id="enterpriseAddonDescription">Private Runner, CI Orchestration, and Audit Export as one optional protection extension.</small>
+            </span>
+            <em class="enterprise-addon-tag">OPTIONAL</em>
+          </label>
+          <div class="enterprise-addon-total">
+            <div><span id="addonCount">Add-on not selected</span><strong id="addonFormula">$999 / repository / month</strong></div>
+            <button class="btn btn-primary" type="button" data-modal="enterprise-quote">Configure Enterprise</button>
+          </div>
+          <div class="enterprise-addon-note">Selected on a new Enterprise activation: <b>$1,598 initial payment</b> ($999 first month + $599 one-time), then $999 / repository / month.</div>
+        </div>
+
+        <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="enterprise">Get Enterprise</button></div>
+        <div class="enterprise-buy-note">Checkout is shown only after the live provider and entitlement mapping are verified.</div>
+      </article>
     </div>
   </div>
 </section>
@@ -410,7 +402,7 @@ mobileLinks.addEventListener('click',event=>{if(event.target.closest('a')){mobil
 const enterpriseAddonToggle=document.querySelector('#enterpriseAddonToggle');
 enterpriseAddonToggle?.addEventListener('change',()=>{
   const selected=Boolean(enterpriseAddonToggle.checked);
-  document.querySelector('#addonCount').textContent=selected?'Enterprise Add-on selected':'Add-on not selected';
+  document.querySelector('#addonCount').textContent=selected?'Add-on selected':'Add-on not selected';
   document.querySelector('#addonFormula').textContent=selected?'$1,598 initial payment':'$999 / repository / month';
 });
 loadProof();
