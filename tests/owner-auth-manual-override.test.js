@@ -216,7 +216,7 @@ test('Owner manual override can attach the signed Protection Engine add-on entit
   const addOns=result.license.payload.extensions.commercial.addOns;
   assert.equal(addOns.length,1);
   assert.equal(addOns[0].id,'protection-engine');
-  assert.deepEqual(addOns[0].features.sort(),[...COMMERCIAL_ADDONS['protection-engine'].features].sort());
+  assert.deepEqual([...addOns[0].features].sort(),[...COMMERCIAL_ADDONS['protection-engine'].features].sort());
 
   const signatureValid=crypto.verify(
     null,
