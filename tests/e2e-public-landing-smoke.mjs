@@ -81,7 +81,9 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     assert.ok(await page.locator('#modal a[href*="docs/quick-start-guide.md"]').count());
     await page.getByRole('button', {name:'Close'}).click();
 
-    await page.locator('a[href="#proof"]').first().click();
+    await page.getByRole('button', {name:'Open navigation'}).click();
+    assert.equal(await page.locator('#mobileLinks.open').count(), 1);
+    await page.locator('#mobileLinks a[href="#proof"]').click();
     await page.waitForTimeout(50);
     assert.match(page.url(), /#proof$/);
 
@@ -110,7 +112,7 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     assert.deepEqual(desktopErrors, [], 'landing page emitted browser errors: ' + desktopErrors.join(' | '));
 
     await page.setViewportSize({width:390,height:844});
-    await page.getByRole('button', {name:'Open menu'}).click();
+    await page.getByRole('button', {name:'Open navigation'}).click();
     assert.equal(await page.locator('#mobileLinks.open').count(), 1);
     assert.ok(await page.locator('#mobileLinks a[href="#addons"]').count());
     await page.locator('#mobileLinks a[href="#addons"]').click();
