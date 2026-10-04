@@ -537,6 +537,27 @@ export function createLemonSqueezyBillingAdapter({
 
       const payload = parseJsonAfterSignature(body);
       const resolvedEventName = eventNameFrom(payload, eventName);
+      const earlyEvent = eventData(payload, resolvedEventName);
+      const earlyIdempotencyKey = 'lemon:' + resolvedEventName + ':' + earlyEvent.id;
+      const sourceEventHash = crypto.createHash('sha256').update(body).digest('hex');
+
+      const earlyExisting = await idempotencyStore.get(earlyIdempotencyKey);
+      if (earlyExisting?.status === 'processed' && earlyExisting?.result?.sourceEventHash) {
+        if (earlyExisting.result.sourceEventHash !== sourceEventHash) {
+          fail(
+            'BILLING_IDEMPOTENCY_CONFLICT',
+            'The same Lemon Squeezy idempotency key was reused with different authenticated raw event content.'
+          );
+        }
+
+        return Object.freeze({
+          status: 'duplicate',
+          eventHash: earlyExisting.eventHash,
+          authorityEvent: earlyExisting.result.authorityEvent || null,
+          licenseId: earlyExisting.result.licenseId || null
+        });
+      }
+
       const {normalized, authorityMode} = await normalizeEvent(payload, resolvedEventName, {authority, env, subscriptionResolver, fulfillmentService});
 
       if (authorityMode === 'observed') {
@@ -557,6 +578,12 @@ export function createLemonSqueezyBillingAdapter({
 
       const eventHash = hashBillingEvent(normalized);
       const existing = await idempotencyStore.get(normalized.idempotencyKey);
+      if (existing?.sourceEventHash && existing.sourceEventHash !== sourceEventHash) {
+        fail(
+          'BILLING_IDEMPOTENCY_CONFLICT',
+          'The same Lemon Squeezy idempotency key was reused with different authenticated raw event content.'
+        );
+      }
       if (existing?.status === 'processed' && existing.eventHash === eventHash) {
         return Object.freeze({
           status: 'duplicate',
@@ -569,7 +596,11 @@ export function createLemonSqueezyBillingAdapter({
         fail('BILLING_IDEMPOTENCY_CONFLICT', 'The same Lemon Squeezy idempotency key was reused with different authenticated content.');
       }
 
-      const recorded = await recordBillingEvent(idempotencyStore, {...normalized, eventHash}, {status: 'processing'});
+      const recorded = await recordBillingEvent(
+        idempotencyStore,
+        {...normalized, eventHash},
+        {status: 'processing', result: {sourceEventHash}}
+      );
       if (recorded.action === 'duplicate') {
         return Object.freeze({
           status: 'duplicate',
@@ -663,6 +694,7 @@ export function createLemonSqueezyBillingAdapter({
           authorityState,
           authorityEvent,
           licenseId: normalized.data.licenseId,
+          sourceEventHash,
           ...(updated?.lease ? {lease: updated.lease} : {}),
           ...(fulfillmentResult ? {
             fulfillmentStatus: fulfillmentResult.status,
