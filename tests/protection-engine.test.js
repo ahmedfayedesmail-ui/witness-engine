@@ -83,7 +83,7 @@ test('signed Enterprise license can carry and verify the Protection Engine add-o
 
     assert.equal(authorized.addOnId,PROTECTION_ENGINE_ADDON_ID);
     assert.deepEqual(
-      authorized.addOn.features.sort(),
+      [...authorized.addOn.features].sort(),
       [...COMMERCIAL_ADDONS[PROTECTION_ENGINE_ADDON_ID].features].sort()
     );
     assertCommercialAddOnEntitlement({
