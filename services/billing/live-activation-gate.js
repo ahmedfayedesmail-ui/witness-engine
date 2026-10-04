@@ -12,6 +12,7 @@ const REQUIRED_LIVE_ENV = Object.freeze([
   'WITNESS_LEMONSQUEEZY_STORE_ID',
   'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID',
   'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID',
+  'WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID',
   'WITNESS_EMAIL_PROVIDER',
   'WITNESS_RESEND_API_KEY',
   'WITNESS_LICENSE_EMAIL_FROM',
@@ -65,6 +66,7 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
   const storeId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_STORE_ID'), 'WITNESS_LEMONSQUEEZY_STORE_ID');
   const proVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID');
   const enterpriseVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID');
+  const enterpriseProtectionVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID');
   const emailProvider = required(env, 'WITNESS_EMAIL_PROVIDER').toLowerCase();
   if (emailProvider !== 'resend') {
     fail('LIVE_EMAIL_PROVIDER_UNSUPPORTED', 'Only the explicitly configured Resend delivery provider is supported by the live activation gate.', {
@@ -89,6 +91,7 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
         storeId,
         proVariantId,
         enterpriseVariantId,
+        enterpriseProtectionVariantId,
         emailProvider,
         resendApiKeyConfigured: Boolean(resendApiKey),
         licenseEmailFrom
@@ -105,6 +108,7 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
       lemonSqueezyStoreId: String(storeId),
       lemonSqueezyProVariantId: String(proVariantId),
       lemonSqueezyEnterpriseVariantId: String(enterpriseVariantId),
+      lemonSqueezyEnterpriseProtectionVariantId: String(enterpriseProtectionVariantId),
       emailProvider,
       resendApiKey,
       licenseEmailFrom,
@@ -127,6 +131,7 @@ export function createSafeLiveActivationSummary(config) {
         storeId: config.providers[LEMON_SQUEEZY_PROVIDER].storeId,
         proVariantId: config.providers[LEMON_SQUEEZY_PROVIDER].proVariantId,
         enterpriseVariantId: config.providers[LEMON_SQUEEZY_PROVIDER].enterpriseVariantId,
+        enterpriseProtectionVariantId: config.providers[LEMON_SQUEEZY_PROVIDER].enterpriseProtectionVariantId,
         emailProvider: config.providers[LEMON_SQUEEZY_PROVIDER].emailProvider,
         resendApiKeyConfigured: config.providers[LEMON_SQUEEZY_PROVIDER].resendApiKeyConfigured,
         licenseEmailFrom: config.providers[LEMON_SQUEEZY_PROVIDER].licenseEmailFrom

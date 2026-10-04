@@ -16,6 +16,7 @@ function baseEnv() {
     WITNESS_LEMONSQUEEZY_STORE_ID: '555555',
     WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID: '123456',
     WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID: '654321',
+    WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID: '777888',
     WITNESS_EMAIL_PROVIDER: 'resend',
     WITNESS_RESEND_API_KEY: 'placeholder',
     WITNESS_LICENSE_EMAIL_FROM: 'WITNESS Engine <licensing@witness-engine.com>',
@@ -34,6 +35,8 @@ test('live activation gate accepts explicit Lemon Squeezy configuration and retu
   assert.equal(summary.providers['lemon-squeezy'].storeId, 555555);
   assert.equal(summary.providers['lemon-squeezy'].proVariantId, 123456);
   assert.equal(summary.providers['lemon-squeezy'].enterpriseVariantId, 654321);
+  assert.equal(summary.providers['lemon-squeezy'].enterpriseProtectionVariantId, 777888);
+  assert.equal(summary.requiredEnvironment.includes('WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID'), true);
   assert.equal(summary.providers['lemon-squeezy'].emailProvider, 'resend');
   assert.equal(summary.providers['lemon-squeezy'].resendApiKeyConfigured, true);
 
@@ -84,6 +87,16 @@ test('live activation requires positive Lemon Squeezy store id', () => {
 test('live activation requires configured Lemon Squeezy variants', () => {
   const env = baseEnv();
   delete env.WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID;
+
+  assert.throws(
+    () => loadLiveBillingConfig({env}),
+    (error) => error.code === 'LIVE_CONFIG_MISSING'
+  );
+});
+
+test('live activation requires Enterprise Protection Engine variant', () => {
+  const env = baseEnv();
+  delete env.WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID;
 
   assert.throws(
     () => loadLiveBillingConfig({env}),
