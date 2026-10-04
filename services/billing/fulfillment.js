@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS } from '../../src/commercial-config.js';
+import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS } from '../../src/commercial-config.js';
 import { normalizeRepositoryUrl } from '../../src/license.js';
 import { LicenseAuthorityError } from '../../src/license-authority.js';
 
@@ -55,6 +55,28 @@ function assertPlan(plan) {
     fail('FULFILLMENT_PLAN_UNSUPPORTED', 'Unsupported WITNESS commercial plan: ' + String(plan));
   }
   return COMMERCIAL_PLANS[plan];
+}
+
+function normalizeAddOnIds(value, plan) {
+  const ids = value === undefined || value === null ? [] : value;
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !id.trim() || !COMMERCIAL_ADDONS[id.trim()])) {
+    fail('FULFILLMENT_ADDON_INVALID', 'payment/add-on ids must contain only supported WITNESS add-ons.');
+  }
+  const unique = [...new Set(ids.map((id) => id.trim()))];
+  for (const id of unique) {
+    if (!COMMERCIAL_ADDONS[id].requiresPlans.includes(plan)) {
+      fail('FULFILLMENT_ADDON_PLAN_INVALID', 'Add-on "' + id + '" is not eligible for plan "' + plan + '".');
+    }
+  }
+  return unique.sort();
+}
+
+function addOnPayload(addOnIds) {
+  return addOnIds.map((id) => ({
+    id,
+    features: [...COMMERCIAL_ADDONS[id].features],
+    billingType: COMMERCIAL_ADDONS[id].billingType
+  }));
 }
 
 function assertCustomerId(value) {
@@ -173,12 +195,21 @@ async function validatePayment(record, payment, now, variantResolver) {
     fail('FULFILLMENT_AMOUNT_INVALID', 'payment.amountMinor must be a non-negative integer in minor currency units.');
   }
 
+  const paymentAddOnIds = normalizeAddOnIds(payment.addOnIds, record.plan);
+  const recordAddOnIds = normalizeAddOnIds(record.addOnIds || [], record.plan);
+  if (JSON.stringify(paymentAddOnIds) !== JSON.stringify(recordAddOnIds)) {
+    fail('FULFILLMENT_ADDON_MISMATCH', 'Payment add-ons do not match the prepared activation.', {
+      activationAddOnIds: recordAddOnIds,
+      paymentAddOnIds
+    });
+  }
+
   const variantId = assertString(String(payment.variantId ?? ''), 'payment.variantId', 128);
   if (record.plan !== 'free') {
     if (typeof variantResolver !== 'function') {
       fail('FULFILLMENT_VARIANT_RESOLVER_REQUIRED', 'Paid-plan fulfillment requires a configured provider variant resolver.');
     }
-    const expectedVariantId = await variantResolver({provider, plan: record.plan});
+    const expectedVariantId = await variantResolver({provider, plan: record.plan, addOnIds: recordAddOnIds});
     const expectedText = assertString(String(expectedVariantId ?? ''), 'expectedVariantId', 128);
     if (variantId !== expectedText) {
       fail('FULFILLMENT_PAYMENT_VARIANT_MISMATCH', 'Payment variant does not match the configured provider variant.', {
@@ -207,6 +238,7 @@ async function validatePayment(record, payment, now, variantResolver) {
     currency,
     amountMinor,
     variantId,
+    addOnIds: recordAddOnIds,
     entitlementExpiresAt: entitlementExpiresAt.toISOString(),
     subscriptionId: payment.subscriptionId ? assertString(payment.subscriptionId, 'payment.subscriptionId', 256) : null
   });
@@ -396,12 +428,14 @@ export function createLicenseFulfillmentService({
     customerEmail,
     plan,
     repoUrl,
-    repositoryBinding
+    repositoryBinding,
+    addOnIds = []
   } = {}) {
     const id = assertActivationId(activationId);
     const customer = assertCustomerId(customerId);
     const email = assertEmail(customerEmail);
     const config = assertPlan(plan);
+    const normalizedAddOnIds = normalizeAddOnIds(addOnIds, config.plan);
 
     let normalizedRepo;
     try {
@@ -422,7 +456,8 @@ export function createLicenseFulfillmentService({
           existing.customerEmail === email &&
           existing.plan === config.plan &&
           existing.repoUrl === normalizedRepo &&
-          JSON.stringify(existing.repositoryBinding) === JSON.stringify(binding);
+          JSON.stringify(existing.repositoryBinding) === JSON.stringify(binding) &&
+          JSON.stringify(existing.addOnIds || []) === JSON.stringify(normalizedAddOnIds);
 
         if (!sameRequest) {
           fail('FULFILLMENT_ACTIVATION_CONFLICT', 'activationId is already bound to different customer, plan or repository data.');
@@ -474,6 +509,7 @@ export function createLicenseFulfillmentService({
         plan: config.plan,
         repoUrl: normalizedRepo,
         repositoryBinding: binding,
+        addOnIds: normalizedAddOnIds,
         status: 'prepared',
         paymentHistory: [],
         latestPayment: null,
@@ -486,7 +522,8 @@ export function createLicenseFulfillmentService({
           witness_license_id: licenseId,
           witness_customer_id: customer,
           witness_repository: normalizedRepo,
-          witness_plan: config.plan
+          witness_plan: config.plan,
+          witness_addon_ids: normalizedAddOnIds
         }
       };
 
@@ -580,6 +617,9 @@ export function createLicenseFulfillmentService({
           },
           fulfillment: {
             activationId: id
+          },
+          commercial: {
+            addOns: addOnPayload(record.addOnIds || [])
           }
         }
       });
