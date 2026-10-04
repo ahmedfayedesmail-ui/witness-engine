@@ -81,7 +81,9 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     assert.ok(await page.locator('#modal a[href*="docs/quick-start-guide.md"]').count());
     await page.getByRole('button', {name:'Close'}).click();
 
-    await page.locator('a[href="#proof"]').first().click();
+    await page.getByRole('button', {name:'Open navigation'}).click();
+    assert.equal(await page.locator('#mobileLinks.open').count(), 1);
+    await page.locator('#mobileLinks a[href="#proof"]').click();
     await page.waitForTimeout(50);
     assert.match(page.url(), /#proof$/);
 
@@ -100,9 +102,17 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     assert.match(await page.locator('#modal a[data-mail]').first().getAttribute('href'), /^mailto:support@witness-engine.com\?/);
     await page.getByRole('button', {name:'Close'}).click();
 
-    await page.getByRole('button', {name:'Explore add-ons'}).click();
-    await expectText(page.locator('#modalTitle'), 'WITNESS add-ons');
-    assert.ok((await page.locator('#modal .option').count()) >= 4);
+    await page.locator('#addons').scrollIntoViewIfNeeded();
+    const addonToggle = page.locator('#enterpriseAddonToggle');
+    assert.equal(await addonToggle.isChecked(), false);
+    await expectText(page.locator('#addonCount'), 'Add-on not selected');
+    await expectText(page.locator('#addonFormula'), '$999 / month');
+    await addonToggle.check();
+    assert.equal(await addonToggle.isChecked(), true);
+    await expectText(page.locator('#addonCount'), 'Enterprise Add-on selected');
+    await expectText(page.locator('#addonFormula'), '$1,598 initial payment');
+    await page.getByRole('button', {name:'Configure Enterprise'}).click();
+    await expectText(page.locator('#modalTitle'), 'Configure Enterprise');
     assert.match(await page.locator('#modal a[data-mail]').first().getAttribute('href'), /^mailto:support@witness-engine.com\?/);
     await page.getByRole('button', {name:'Close'}).click();
 
@@ -110,7 +120,7 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     assert.deepEqual(desktopErrors, [], 'landing page emitted browser errors: ' + desktopErrors.join(' | '));
 
     await page.setViewportSize({width:390,height:844});
-    await page.getByRole('button', {name:'Open menu'}).click();
+    await page.getByRole('button', {name:'Open navigation'}).click();
     assert.equal(await page.locator('#mobileLinks.open').count(), 1);
     assert.ok(await page.locator('#mobileLinks a[href="#addons"]').count());
     await page.locator('#mobileLinks a[href="#addons"]').click();

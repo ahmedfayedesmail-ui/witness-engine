@@ -87,20 +87,22 @@ The preflight intentionally does not create a charge or move real money.
 
 ## Current repository truth
 
-The WITNESS repository currently contains Stripe and Paymob billing adapters plus Authority/lease orchestration, but the current live launch contract instantiates Paymob only. It does not contain a provider webhook HTTP server or an existing WITNESS Vercel sales project.
+The current launch contract is **Lemon Squeezy as the primary live billing provider**, with Resend used as the transactional email boundary when explicitly configured. Paddle is a backup onboarding track and remains sandbox-only until its separate verification and live-provider gates are passed.
 
-Therefore this preparation creates the contracts and checks without inventing a webhook endpoint or repurposing the Velora deployment.
+The repository preserves dormant/non-primary provider code only where existing tests and provider-neutral boundaries depend on it. Provider selection is controlled by the live activation configuration; no provider is treated as live merely because an adapter exists in source.
+
+The WITNESS sales surface is the Vercel project `witness-engine-sales`. Its public-proof build verifies the signed proof artifact before copying it into the deployment output.
 
 ## Public proof wording
 
-The recorded Velora Monster #1 proof contains:
+The current public landing page is backed by the authenticated public proof feed and presently displays:
 
-- 40 pages explored;
-- 1,836 actions inventoried;
-- 88 safe transitions;
-- 29 confirmed findings;
-- 20 medium, 9 low, 0 high;
+- 3 pages explored;
+- 3 business actions inventoried;
+- 8 safe transitions;
+- 1 confirmed finding;
+- 1 medium, 0 low, 0 high;
 - 0 business-truth checks;
-- 0 business-truth contradictions observed.
+- 0 business-truth contradictions.
 
-Because business-truth checks were zero, the public page must not describe this as 100% consistent verification.
+The page explicitly states that no business-truth checks were executed in that run. Because the check count is zero, the public page must not describe the run as comprehensive business-truth consistency verification.
