@@ -89,6 +89,7 @@ async function main() {
       billingStatus: result.billingStatus,
       licenseId: result.licenseId,
       plan: result.plan,
+      addOnIds: result.addOnIds,
       repoUrl: result.repoUrl,
       expiresAt: result.expiresAt,
       output
