@@ -219,6 +219,104 @@ test('live-shaped Lemon payment enriches subscription truth and fulfills the WIT
   assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 1);
 });
 
+test('processed payment replay stays duplicate even if subscription later becomes inactive', async () => {
+  const {adapter, authority, publicKey} = await setup();
+  let resolverCalls = 0;
+
+  const originalRequest = signed(invoicePayload({
+    invoiceId: '8010',
+    billingReason: 'initial'
+  }));
+
+  // Rebuild a dedicated adapter so the first call observes an active subscription
+  // and the replay proves the early idempotency guard does not call the resolver again.
+  const fulfillmentStore = createMemoryLicenseFulfillmentStore();
+  const deliverySink = createMemoryLicenseDeliverySink();
+  const fulfillment = createLicenseFulfillmentService({
+    authority,
+    store: fulfillmentStore,
+    deliveryProvider: deliverySink,
+    variantResolver: async () => '101',
+    clock
+  });
+
+  // The activation already exists only in the setup helper's authority/fulfillment store,
+  // so prepare the same deterministic activation in this isolated fulfillment service.
+  await fulfillment.prepareActivation({
+    activationId: 'activation_001',
+    customerId: '5001',
+    customerEmail: 'customer@example.com',
+    plan: 'pro',
+    repoUrl: REPOSITORY,
+    repositoryBinding: {
+      schema: 'witness-repository-binding.v1',
+      status: 'verified',
+      repoUrl: REPOSITORY,
+      method: 'test-proof',
+      proofId: 'repo-proof-001',
+      verifiedAt: '2026-10-04T11:59:00.000Z'
+    }
+  });
+
+  let active = true;
+  const resolver = createLemonSqueezySubscriptionResolver({
+    apiKey: 'test-api-key',
+    fetchImpl: async () => {
+      resolverCalls += 1;
+      if (!active) {
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return subscriptionResponse({renewsAt: '2026-10-03T12:00:00.000Z'});
+          }
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return subscriptionResponse();
+        }
+      };
+    },
+    clock
+  });
+
+  const localAdapter = createLemonSqueezyBillingAdapter({
+    idempotencyStore: createMemoryBillingIdempotencyStore(),
+    authority,
+    signingSecrets: [SECRET],
+    fulfillmentService: fulfillment,
+    subscriptionResolver: resolver,
+    env: ENV
+  });
+
+  const first = await localAdapter.handleWebhook({
+    rawBody: originalRequest.body,
+    signature: originalRequest.signature,
+    eventName: originalRequest.eventName
+  });
+  assert.equal(first.status, 'processed');
+  assert.equal(first.authorityEvent, 'payment-succeeded');
+  assert.equal(first.license?.payload?.licenseId, 'lic_activation_001');
+  assert.equal(resolverCalls, 1);
+
+  active = false;
+
+  const replay = await localAdapter.handleWebhook({
+    rawBody: originalRequest.body,
+    signature: originalRequest.signature,
+    eventName: originalRequest.eventName
+  });
+  assert.equal(replay.status, 'duplicate');
+  assert.equal(replay.authorityEvent, 'payment-succeeded');
+  assert.equal(replay.licenseId, 'lic_activation_001');
+  assert.equal(resolverCalls, 1);
+  assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 1);
+  void publicKey;
+});
+
 test('payment replay does not call fulfillment twice or issue another lease', async () => {
   const {adapter, authority} = await setup();
   const request = signed(invoicePayload({
