@@ -270,7 +270,7 @@ export function createLemonSqueezySubscriptionResolver({
     try {
       let response;
       try {
-        response = await fetchImpl(baseUrl.replace(/\\/$/, '') + '/subscriptions/' + encodeURIComponent(id), {
+        response = await fetchImpl(baseUrl.replace(/\/$/, '') + '/subscriptions/' + encodeURIComponent(id), {
           method: 'GET',
           headers: {
             'Accept': 'application/vnd.api+json',
