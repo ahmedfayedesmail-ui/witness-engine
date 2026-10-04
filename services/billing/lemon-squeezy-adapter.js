@@ -410,6 +410,23 @@ async function normalizeEvent(payload, eventName, {authority, env, subscriptionR
       }
 
       const occurredAt = parseIso(attributes.updated_at || attributes.created_at, 'attributes.updated_at');
+      const normalizedData = {
+        licenseId: record.licenseId,
+        plan: record.plan,
+        lemonEventName: eventName,
+        lemonResourceType: type,
+        lemonResourceId: id,
+        lemonCustomerId: String(attributes.customer_id ?? record.customerId),
+        lemonSubscriptionId: subscriptionId,
+        lemonBillingReason: billingReason,
+        lemonVariantId: subscription?.variantId ?? configuredVariant,
+        lemonStatus: status,
+        lemonTestMode: Boolean(attributes.test_mode)
+      };
+      if (fulfillmentService) {
+        normalizedData.activationId = activationId;
+        normalizedData.entitlementExpiresAt = subscription?.entitlementExpiresAt ?? null;
+      }
       return {
         normalized: Object.freeze({
           schema: BILLING_EVENT_SCHEMA,
@@ -422,21 +439,7 @@ async function normalizeEvent(payload, eventName, {authority, env, subscriptionR
           currency,
           amountMinor: attributes.total,
           occurredAt: occurredAt.toISOString(),
-          data: {
-            licenseId: record.licenseId,
-            activationId,
-            plan: record.plan,
-            lemonEventName: eventName,
-            lemonResourceType: type,
-            lemonResourceId: id,
-            lemonCustomerId: String(attributes.customer_id ?? record.customerId),
-            lemonSubscriptionId: subscriptionId,
-            lemonBillingReason: billingReason,
-            lemonVariantId: subscription?.variantId ?? configuredVariant,
-            lemonStatus: status,
-            lemonTestMode: Boolean(attributes.test_mode),
-            entitlementExpiresAt: subscription?.entitlementExpiresAt ?? null
-          }
+          data: normalizedData
         }),
         authorityMode: 'lease'
       };
