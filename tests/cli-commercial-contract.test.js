@@ -35,6 +35,16 @@ function signedLicense({privateKey, repoUrl, plan='pro', expiresAt, features=PLA
   return envelope;
 }
 
+test('Authority CLI exposes the signed Protection Engine add-on issuance surface', async () => {
+  const result = await execFileAsync(
+    process.execPath,
+    ['./bin/witness-auth.js'],
+    {cwd:path.resolve('.')}
+  ).catch((error) => error);
+  assert.equal(result.code, 2);
+  assert.match(result.stdout, /--addon protection-engine/);
+});
+
 test('0.9.1 CLI help exposes the Protection Engine surface', async () => {
   const result = await execFileAsync(
     process.execPath,
