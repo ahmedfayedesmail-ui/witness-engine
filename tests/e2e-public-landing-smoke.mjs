@@ -91,13 +91,13 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     await expectText(page.locator('#modalTitle'), 'Start with the Free path');
     await page.getByRole('button', {name:'Close'}).click();
 
-    await page.locator('#pricing').getByRole('button', {name:'Get Pro'}).click();
+    await page.locator('#pricing').getByRole('button', {name:/Get Pro/}).click();
     await expectText(page.locator('#modalTitle'), 'Pro activation');
     const proMail = page.locator('#modal a[data-mail]').first();
     assert.equal(await proMail.getAttribute('href'), 'mailto:support@witness-engine.com?subject=WITNESS%20Pro%20activation&body=I%20want%20to%20activate%20WITNESS%20Pro.');
     await page.getByRole('button', {name:'Close'}).click();
 
-    await page.locator('#pricing').getByRole('button', {name:'Talk to WITNESS'}).click();
+    await page.locator('#pricing').getByRole('button', {name:'Get Enterprise'}).click();
     await expectText(page.locator('#modalTitle'), 'Enterprise Shield');
     assert.match(await page.locator('#modal a[data-mail]').first().getAttribute('href'), /^mailto:support@witness-engine.com\?/);
     await page.getByRole('button', {name:'Close'}).click();
