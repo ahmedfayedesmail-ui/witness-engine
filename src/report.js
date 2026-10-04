@@ -1,17 +1,245 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function findingCard(f){const e={...f.evidence};const replay=e?.reproduction?.replay||[];const screenshot=e?.screenshot?`<p><a href="${esc(e.screenshot)}">Evidence screenshot</a></p>`:'';const replayScript=e?.replayScript?`<p><a href="${esc(e.replayScript)}">Replay script</a></p>`:'';return `<article class="finding"><div><strong>${esc(f.code)}</strong> <span>${esc(f.severity)}</span> <em>${esc(f.confidence||'observed')}</em></div><h3>${esc(f.title)}</h3><p>${esc(f.page)} · persona ${esc(f.persona||'n/a')}</p>${screenshot}${replayScript}${replay.length?`<h4>Replay</h4><ol>${replay.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}<details><summary>Evidence</summary><pre>${esc(JSON.stringify(e,null,2))}</pre></details></article>`;}
+
+function esc(v){
+  return String(v ?? '').replace(/[&<>"']/g,c=>({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+function safeHref(value){
+  const raw=String(value ?? '');
+  if (/^(https?:\/\/|\/|\.?\/?[\w.-])/.test(raw)) return esc(raw);
+  return '';
+}
+
+function findingCard(f){
+  const evidence={...f.evidence};
+  const replay=evidence?.reproduction?.replay||[];
+  const screenshot=evidence?.screenshot
+    ? `<a class="artifact-link" href="${safeHref(evidence.screenshot)}">Evidence screenshot</a>`
+    : '';
+  const replayScript=evidence?.replayScript
+    ? `<a class="artifact-link" href="${safeHref(evidence.replayScript)}">Replay script</a>`
+    : '';
+  return `<article class="finding">
+    <div class="finding-meta">
+      <strong>${esc(f.code)}</strong>
+      <span class="pill">${esc(f.severity)}</span>
+      <span class="pill">${esc(f.confidence||'observed')}</span>
+    </div>
+    <h3>${esc(f.title)}</h3>
+    <p class="muted">${esc(f.page)} · persona ${esc(f.persona||'n/a')}</p>
+    <div class="finding-links">${screenshot}${replayScript}</div>
+    ${replay.length ? `<h4>Replay</h4><ol>${replay.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+    <details><summary>Observed evidence</summary><pre>${esc(JSON.stringify(evidence,null,2))}</pre></details>
+  </article>`;
+}
+
+function verdictFor(result){
+  const summary=result?.summary||{};
+  const blocked=Array.isArray(summary.blocked)?summary.blocked:[];
+  const findings=Number(summary.confirmedFindings||0);
+  const contradictions=Number(summary.businessTruthContradictions||0);
+
+  if(blocked.length){
+    return {
+      label:'BLOCKED',
+      tone:'bad',
+      title:'The scan did not complete within the intended execution path.',
+      detail:`Blocked conditions: ${blocked.length}. Treat this report as incomplete evidence, not as a clean release signal.`
+    };
+  }
+  if(findings>0 || contradictions>0){
+    return {
+      label:'REVIEW',
+      tone:'warn',
+      title:'Observed evidence requires review before release.',
+      detail:`${findings} confirmed finding(s) and ${contradictions} business-truth contradiction(s) were recorded in the observed scope.`
+    };
+  }
+  return {
+    label:'PASS',
+    tone:'ok',
+    title:'No confirmed findings were observed in the recorded scope.',
+    detail:'This is an evidence-backed result for the authorized scope; it is not a universal clean bill for the entire application.'
+  };
+}
+
+function metricCard(label,value){
+  return `<div class="kpi"><div class="kpi-value">${esc(Number.isFinite(Number(value))?Number(value).toLocaleString():'0')}</div><div class="kpi-label">${esc(label)}</div></div>`;
+}
+
+function pretty(value){
+  return esc(JSON.stringify(value ?? {},null,2));
+}
+
+function section(title,body,id){
+  return `<section class="section" id="${esc(id)}"><div class="section-heading"><h2>${esc(title)}</h2></div>${body}</section>`;
+}
 
 export async function buildReport(result,output){
-  const findingHtml=(result.findings||[]).map(findingCard).join('')||'<p>No confirmed findings.</p>';
-  const repo=result.repository;
-  const personaHtml=(result.personas||[]).map(esc).join(', ');
-  const repoHtml=repo?`<p><b>Repository:</b> ${esc(repo.root)} · ${repo.scannedFiles} files inspected · ${repo.routes.length} route candidates · ${repo.api.length} backend candidates · ${repo.roles.length} role signals · ${repo.states?.length||0} state signals</p>`:'';
-  const regressionTimeline=result.memory?.timeline?'<h2>Regression Timeline</h2><pre>'+esc(JSON.stringify(result.memory.timeline,null,2))+'</pre>':'';
-  const baseline=result.baseline?`<h2>Behavior change</h2><pre>${esc(JSON.stringify(result.baseline,null,2))}</pre>`:'';
-  const coverage=result.coverage?`<h2>Coverage</h2><pre>${esc(JSON.stringify(result.coverage,null,2))}</pre>`:'';
-  const businessTruth=result.summary?.businessTruthChecks!==undefined?`<h2>Business Truth Evidence</h2><p><b>Read-only checks:</b> ${esc(result.summary.businessTruthChecks)} · <b>Confirmed contradictions:</b> ${esc(result.summary.businessTruthContradictions||0)}</p><pre>${esc(JSON.stringify(result.businessTruth||[],null,2))}</pre>`:''; const sentinel=result.sentinel?`<h2>Application Sentinel</h2><p><b>Gate:</b> ${esc(result.sentinel.gate?.status)} · <b>Risk:</b> ${esc(result.sentinel.risk?.riskBand)} (${esc(result.sentinel.risk?.riskScore)}) · <b>Unknowns:</b> ${result.sentinel.unknowns?.length||0}</p><pre>${esc(JSON.stringify({risk:result.sentinel.risk,behavior:result.sentinel.behavior,gate:result.sentinel.gate,unknowns:result.sentinel.unknowns},null,2))}</pre>`:'';
-  const html=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WITNESS Report ${esc(result.runId)}</title><style>body{font-family:system-ui,-apple-system,sans-serif;margin:24px;max-width:1280px;color:#171717}header{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;min-width:min(760px,100%)}.kpi{padding:14px;border:1px solid #ddd;border-radius:12px}.finding{border:1px solid #ddd;border-radius:12px;padding:16px;margin:12px 0}.finding span,.finding em{font-size:.75rem;padding:3px 7px;border:1px solid #bbb;border-radius:99px;margin-left:5px;font-style:normal}pre{overflow:auto;background:#f7f7f7;padding:12px;border-radius:8px}ol{line-height:1.6}.status{padding:4px 8px;border-radius:99px;border:1px solid #bbb;font-size:.8rem}</style></head><body><header><div><h1>WITNESS — Application Truth Report</h1><p>Run ${esc(result.runId)} · mode ${esc(result.mode)} · personas ${personaHtml}</p>${repoHtml}<p class="status">Authorization: ${esc(result.authorization?.authorized?'authorized':'not-authorized')} · Destructive actions: blocked by default · AI is not required for deterministic evidence</p></div><div class="grid"><div class="kpi"><b>Personas</b><div>${result.summary.personasExecuted??0}</div></div><div class="kpi"><b>Pages</b><div>${result.summary.pagesVisited}</div></div><div class="kpi"><b>States</b><div>${result.summary.statesObserved??0}</div></div><div class="kpi"><b>Actions</b><div>${result.summary.actionsInventoried??0}</div></div><div class="kpi"><b>Transitions</b><div>${result.summary.safeActionsExecuted??0}</div></div><div class="kpi"><b>Findings</b><div>${result.summary.confirmedFindings}</div></div></div></header><h2>Confirmed findings</h2>${findingHtml}${baseline}${coverage}${regressionTimeline}${businessTruth}${sentinel}<h2>Behavior graph</h2><pre>${esc(JSON.stringify(result.graph,null,2))}</pre><h2>Contract observations</h2><pre>${esc(JSON.stringify(result.contracts||[],null,2))}</pre></body></html>`;
-  await fs.writeFile(path.join(output,'report.html'),html); return html;
+  const summary=result?.summary||{};
+  const repo=result?.repository;
+  const verdict=verdictFor(result);
+
+  const findingsHtml=(result.findings||[]).map(findingCard).join('')
+    || '<div class="empty">No confirmed findings were recorded.</div>';
+
+  const repoHtml=repo
+    ? `<div class="scope-item"><strong>Repository</strong><span>${esc(repo.root)} · ${repo.scannedFiles||0} files · ${repo.routes?.length||0} route candidates · ${repo.api?.length||0} backend candidates</span></div>`
+    : '<div class="scope-item"><strong>Repository</strong><span>Not supplied for this run.</span></div>';
+
+  const auth= result?.authorization?.authorized === true ? 'Authorized' : 'Not authorized / limited';
+  const licensePlan=result?.license?.plan || 'n/a';
+
+  const businessTruthHtml=summary.businessTruthChecks !== undefined
+    ? `<div class="two-col">
+        <div class="mini-card"><strong>Read-only checks</strong><span>${esc(summary.businessTruthChecks)}</span></div>
+        <div class="mini-card"><strong>Contradictions</strong><span>${esc(summary.businessTruthContradictions||0)}</span></div>
+      </div>
+      <details class="json-detail"><summary>Business-truth observations</summary><pre>${pretty(result.businessTruth||[])}</pre></details>`
+    : '<div class="empty">No business-truth contract was applied to this run.</div>';
+
+  const baselineHtml=result?.baseline
+    ? `<details class="json-detail"><summary>Behavior-change comparison</summary><pre>${pretty(result.baseline)}</pre></details>`
+    : '<div class="empty">No baseline comparison was supplied.</div>';
+
+  const coverageHtml=result?.coverage
+    ? `<details class="json-detail"><summary>Coverage evidence</summary><pre>${pretty(result.coverage)}</pre></details>`
+    : '<div class="empty">Coverage output was not present.</div>';
+
+  const memoryHtml=result?.memory?.timeline
+    ? `<details class="json-detail"><summary>Regression timeline</summary><pre>${pretty(result.memory.timeline)}</pre></details>`
+    : '<div class="empty">No regression timeline was attached to this report.</div>';
+
+  const sentinelHtml=result?.sentinel
+    ? `<div class="two-col">
+        <div class="mini-card"><strong>Gate</strong><span>${esc(result.sentinel.gate?.status||'n/a')}</span></div>
+        <div class="mini-card"><strong>Risk</strong><span>${esc(result.sentinel.risk?.riskBand||'n/a')} · ${esc(result.sentinel.risk?.riskScore ?? 'n/a')}</span></div>
+      </div>
+      <details class="json-detail"><summary>Sentinel evidence</summary><pre>${pretty({
+        risk:result.sentinel.risk,
+        behavior:result.sentinel.behavior,
+        gate:result.sentinel.gate,
+        unknowns:result.sentinel.unknowns
+      })}</pre></details>`
+    : '<div class="empty">Application Sentinel output was not present.</div>';
+
+  const evidenceActions=[
+    ['manifest.json','Evidence manifest'],
+    ['evidence.jsonl','Evidence timeline'],
+    ['result.json','Structured run result'],
+    ['report.html','This Behavioral Audit']
+  ];
+
+  const actionLinks=evidenceActions.map(([href,label])=>`<a class="artifact-tile" href="${href}"><strong>${esc(label)}</strong><span>${esc(href)}</span></a>`).join('');
+
+  const html=`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WITNESS Behavioral Audit ${esc(result?.runId||'')}</title>
+<style>
+:root{
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:#15181c;background:#f4f6f8;line-height:1.55;
+}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1220px;margin:0 auto;padding:34px 22px 72px}
+.hero{background:#12161b;color:#fff;border-radius:26px;padding:30px;margin-bottom:18px}
+.eyebrow{font-size:11px;font-weight:850;letter-spacing:.14em;text-transform:uppercase;color:#b8c2ce}
+h1{font-size:clamp(32px,5vw,54px);line-height:1;margin:10px 0 12px;letter-spacing:-.04em}
+.hero p{margin:0;color:#d5dde5}
+.meta-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.meta{padding:7px 11px;border:1px solid #39424d;border-radius:999px;font-size:12px;color:#d5dde5}
+.verdict{background:#fff;border:1px solid #dce2e8;border-radius:22px;padding:22px;margin-bottom:18px}
+.verdict-grid{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start}
+.verdict-badge{min-width:116px;text-align:center;padding:12px 14px;border-radius:16px;font-weight:900;letter-spacing:.08em}
+.verdict-badge.ok{background:#e9f7ee;color:#176b36}.verdict-badge.warn{background:#fff4dc;color:#825b00}.verdict-badge.bad{background:#fde9e9;color:#9d2525}
+.verdict h2{margin:0 0 6px;font-size:22px}.verdict p{margin:0}.fineprint{margin-top:12px;color:#66717c;font-size:13px}
+.section{background:#fff;border:1px solid #dce2e8;border-radius:22px;padding:24px;margin-top:18px}
+.section-heading{display:flex;justify-content:space-between;gap:14px;align-items:end;margin-bottom:14px}
+h2{margin:0;font-size:24px;letter-spacing:-.02em}.muted{color:#66717c}.empty{padding:18px;border:1px dashed #cbd3da;border-radius:14px;color:#66717c}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.kpi{padding:16px;border:1px solid #e0e5ea;border-radius:16px;background:#fbfcfd}.kpi-value{font-size:32px;font-weight:900;letter-spacing:-.04em}.kpi-label{color:#66717c;font-size:13px}
+.scope{display:grid;gap:10px}.scope-item{display:grid;grid-template-columns:180px 1fr;gap:16px;padding:13px 0;border-bottom:1px solid #edf0f2}.scope-item:last-child{border-bottom:0}
+.two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.mini-card{padding:16px;border:1px solid #e0e5ea;border-radius:16px;background:#fbfcfd;display:flex;justify-content:space-between;gap:14px}.mini-card strong{font-size:14px}.mini-card span{font-weight:800}
+.finding{border:1px solid #dce2e8;border-radius:18px;padding:18px;margin-top:12px;background:#fff}.finding-meta{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.pill{font-size:11px;padding:3px 8px;border:1px solid #cbd3da;border-radius:999px;color:#59636d}.finding h3{margin:10px 0 6px;font-size:19px}.finding-links{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.artifact-link{font-size:13px;font-weight:800;text-decoration:none}
+pre{overflow:auto;background:#f6f7f9;padding:14px;border-radius:12px;font-size:12px;line-height:1.5}
+details{margin-top:12px}.json-detail{border-top:1px solid #edf0f2;padding-top:12px}.json-detail summary,.finding summary{cursor:pointer;font-weight:800}
+ol{padding-left:22px}.artifact-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.artifact-tile{padding:15px;border:1px solid #dce2e8;border-radius:16px;text-decoration:none;color:inherit;background:#fbfcfd;display:grid;gap:4px}.artifact-tile span{font-size:12px;color:#66717c}
+.cta{padding:18px;border-radius:16px;background:#f0f3f6}.cta code{background:#15181c;color:#fff;padding:3px 6px;border-radius:6px}
+@media(max-width:950px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.artifact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){main{padding:18px 12px 48px}.hero,.section,.verdict{border-radius:18px}.verdict-grid{grid-template-columns:1fr}.scope-item{grid-template-columns:1fr;gap:5px}.two-col{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.artifact-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<section class="hero">
+  <div class="eyebrow">WITNESS ENGINE · EVIDENCE-FIRST</div>
+  <h1>Behavioral Audit</h1>
+  <p>What WITNESS observed, what it concluded deterministically, and which evidence supports the result.</p>
+  <div class="meta-row">
+    <span class="meta">Run ${esc(result?.runId||'n/a')}</span>
+    <span class="meta">Mode ${esc(result?.mode||'n/a')}</span>
+    <span class="meta">Personas ${esc((result?.personas||[]).join(', ')||'n/a')}</span>
+    <span class="meta">License ${esc(licensePlan)}</span>
+  </div>
+</section>
+
+<section class="verdict" aria-labelledby="verdict-title">
+  <div class="verdict-grid">
+    <div class="verdict-badge ${verdict.tone}">${verdict.label}</div>
+    <div>
+      <h2 id="verdict-title">Executive Verdict</h2>
+      <p><strong>${esc(verdict.title)}</strong></p>
+      <p class="muted">${esc(verdict.detail)}</p>
+      <div class="fineprint">Release recommendation is derived only from observed WITNESS evidence. It is not a substitute for an explicit release gate or human review where required.</div>
+    </div>
+  </div>
+</section>
+
+${section('Evidence at a glance',`<div class="kpis">
+  ${metricCard('Personas',summary.personasExecuted??0)}
+  ${metricCard('Pages',summary.pagesVisited??0)}
+  ${metricCard('States',summary.statesObserved??0)}
+  ${metricCard('Actions',summary.actionsInventoried??0)}
+  ${metricCard('Safe transitions',summary.safeActionsExecuted??0)}
+  ${metricCard('Confirmed findings',summary.confirmedFindings??0)}
+</div>`,'evidence-summary')}
+
+${section('Scope & authorization',`<div class="scope">
+  ${repoHtml}
+  <div class="scope-item"><strong>Authorization</strong><span>${esc(auth)} · destructive actions remain denied by default</span></div>
+  <div class="scope-item"><strong>Browser runtime</strong><span>${esc(result?.browserRuntime||'n/a')}</span></div>
+  <div class="scope-item"><strong>Start URL</strong><span>${esc(result?.startUrl||result?.url||'n/a')}</span></div>
+</div>`,'scope')}
+
+${section('Confirmed findings',findingsHtml,'findings')}
+
+${section('Business Truth',businessTruthHtml,'business-truth')}
+
+${section('Behavior change & regression memory',baselineHtml+memoryHtml,'regression')}
+
+${section('Coverage',coverageHtml,'coverage')}
+
+${section('Application Sentinel',sentinelHtml,'sentinel')}
+
+${section('Evidence chain & reproducibility',`
+  <div class="artifact-grid">${actionLinks}</div>
+  <div class="cta"><strong>Independent verification:</strong> run <code>witness verify --bundle ./witness-run</code>. Use the published evidence public key and <code>--require-evidence-signature</code> when publisher authenticity is required.</div>
+`,'evidence')}
+
+${section('Behavior graph',`<details><summary>Open graph evidence</summary><pre>${pretty(result?.graph||{})}</pre></details>
+  <details><summary>Open contract observations</summary><pre>${pretty(result?.contracts||[])}</pre></details>`,'graph')}
+
+</main>
+</body>
+</html>`;
+
+  await fs.writeFile(path.join(output,'report.html'),html);
+  return html;
 }
