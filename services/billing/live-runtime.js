@@ -4,6 +4,7 @@ import { createPostgresBillingIdempotencyStore } from './postgres-idempotency-st
 import { createLemonSqueezyBillingAdapter, createLemonSqueezySubscriptionResolver } from './lemon-squeezy-adapter.js';
 import { createPostgresLicenseFulfillmentStore } from './postgres-fulfillment-store.js';
 import { createLicenseFulfillmentService } from './fulfillment.js';
+import { createResendLicenseDeliveryProvider } from './resend-delivery.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig } from './live-activation-gate.js';
 
 export async function createLiveBillingRuntime({env = process.env} = {}) {
@@ -16,9 +17,17 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
 
   const idempotencyStore = createPostgresBillingIdempotencyStore({pool});
   const fulfillmentStore = createPostgresLicenseFulfillmentStore({pool});
+  const deliveryProvider = config.secretValues.emailProvider === 'resend'
+    ? createResendLicenseDeliveryProvider({
+        apiKey: config.secretValues.resendApiKey,
+        from: config.secretValues.licenseEmailFrom
+      })
+    : null;
   const fulfillmentService = createLicenseFulfillmentService({
+
     authority,
     store: fulfillmentStore,
+    deliveryProvider,
     variantResolver: async ({provider, plan}) => {
       if (provider !== 'lemon-squeezy') {
         throw new Error('Unsupported fulfillment provider: ' + String(provider));
@@ -50,6 +59,7 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
     idempotencyStore,
     fulfillmentStore,
     fulfillmentService,
+    deliveryProvider,
     leaseOrchestrator,
     subscriptionResolver,
     pool

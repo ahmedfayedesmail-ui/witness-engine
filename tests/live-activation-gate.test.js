@@ -16,6 +16,9 @@ function baseEnv() {
     WITNESS_LEMONSQUEEZY_STORE_ID: '555555',
     WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID: '123456',
     WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID: '654321',
+    WITNESS_EMAIL_PROVIDER: 'resend',
+    WITNESS_RESEND_API_KEY: 'placeholder',
+    WITNESS_LICENSE_EMAIL_FROM: 'WITNESS Engine <licensing@witness-engine.com>',
     WITNESS_AUTHORITY_DATABASE_URL: 'postgres://user:pass@example.invalid/witness',
     WITNESS_AUTHORITY_KEY_FILE: 'C:\\secure\\witness-authority-key.pem',
     WITNESS_AUTHORITY_KEY_ID: 'authority-live-1'
@@ -31,6 +34,8 @@ test('live activation gate accepts explicit Lemon Squeezy configuration and retu
   assert.equal(summary.providers['lemon-squeezy'].storeId, 555555);
   assert.equal(summary.providers['lemon-squeezy'].proVariantId, 123456);
   assert.equal(summary.providers['lemon-squeezy'].enterpriseVariantId, 654321);
+  assert.equal(summary.providers['lemon-squeezy'].emailProvider, 'resend');
+  assert.equal(summary.providers['lemon-squeezy'].resendApiKeyConfigured, true);
 
   const rendered = JSON.stringify(summary);
   assert.equal(rendered.includes('lemon_webhook_secret_example'), false);

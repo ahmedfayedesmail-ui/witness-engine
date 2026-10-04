@@ -146,6 +146,8 @@ pending -> sending -> delivered
 
 A delivery provider must therefore be idempotent because the external email call and the fulfillment-store write cannot share one database transaction.
 
+WITNESS also enforces local single-flight delivery. While a delivery record is `sending`, a second delivery request fails closed with `FULFILLMENT_DELIVERY_IN_FLIGHT` until the first attempt settles. This prevents duplicate provider calls from concurrent WITNESS workers. If the persisted `sendingAt` timestamp is older than the configured delivery recovery threshold (60 seconds by default), the record may be reclaimed for retry with the same `deliveryId`. This makes crash recovery explicit: WITNESS controls the logical delivery operation, while the provider idempotency key protects the external side if the first request was accepted before process failure.
+
 The remaining distributed crash boundary is explicit:
 
 ~~~text

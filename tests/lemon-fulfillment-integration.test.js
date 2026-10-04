@@ -8,7 +8,7 @@ import {
   createLemonSqueezySubscriptionResolver
 } from '../services/billing/lemon-squeezy-adapter.js';
 import {createMemoryBillingIdempotencyStore} from '../services/billing/idempotency-store.js';
-import {createLicenseFulfillmentService, createMemoryLicenseFulfillmentStore} from '../services/billing/fulfillment.js';
+import {createLicenseFulfillmentService, createMemoryLicenseDeliverySink, createMemoryLicenseFulfillmentStore} from '../services/billing/fulfillment.js';
 import {LicenseAuthority, createMemoryAuthorityStore} from '../services/license-authority/core.js';
 import {verifyLicense} from '../src/license.js';
 
@@ -118,9 +118,11 @@ function signed(payload, eventName = 'subscription_payment_success') {
 async function setup() {
   const {authority, publicKey} = createAuthority();
   const fulfillmentStore = createMemoryLicenseFulfillmentStore();
+  const deliverySink = createMemoryLicenseDeliverySink();
   const fulfillment = createLicenseFulfillmentService({
     authority,
     store: fulfillmentStore,
+    deliveryProvider: deliverySink,
     variantResolver: async ({provider, plan}) => {
       assert.equal(provider, 'lemon-squeezy');
       assert.equal(plan, 'pro');
@@ -180,7 +182,7 @@ async function setup() {
     env: ENV
   });
 
-  return {authority, adapter, fulfillmentStore, publicKey};
+  return {authority, adapter, fulfillmentStore, deliverySink, publicKey};
 }
 
 test('live-shaped Lemon payment enriches subscription truth and fulfills the WITNESS license', async () => {
@@ -196,10 +198,12 @@ test('live-shaped Lemon payment enriches subscription truth and fulfills the WIT
   assert.equal(result.authorityEvent, 'payment-succeeded');
   assert.equal(result.authorityState, 'active');
   assert.equal(result.fulfillmentStatus, 'processed');
-  assert.ok(result.lease?.payload);
+  assert.ok(result.license?.payload);
+  assert.equal(result.lease?.payload.licenseId, 'lic_activation_001');
+  assert.equal(result.lease?.payload.generation, 1);
 
   const record = await fulfillmentStore.get('activation_001');
-  assert.equal(record.status, 'fulfilled');
+  assert.equal(record.status, 'delivered');
   assert.equal(record.latestPayment.subscriptionId, '7001');
   assert.equal(record.latestPayment.variantId, '101');
   assert.equal(record.latestPayment.entitlementExpiresAt, '2026-11-04T12:00:00.000Z');
@@ -213,6 +217,104 @@ test('live-shaped Lemon payment enriches subscription truth and fulfills the WIT
   });
   assert.equal(verified.valid, true);
   assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 1);
+});
+
+test('processed payment replay stays duplicate even if subscription later becomes inactive', async () => {
+  const {adapter, authority, publicKey} = await setup();
+  let resolverCalls = 0;
+
+  const originalRequest = signed(invoicePayload({
+    invoiceId: '8010',
+    billingReason: 'initial'
+  }));
+
+  // Rebuild a dedicated adapter so the first call observes an active subscription
+  // and the replay proves the early idempotency guard does not call the resolver again.
+  const fulfillmentStore = createMemoryLicenseFulfillmentStore();
+  const deliverySink = createMemoryLicenseDeliverySink();
+  const fulfillment = createLicenseFulfillmentService({
+    authority,
+    store: fulfillmentStore,
+    deliveryProvider: deliverySink,
+    variantResolver: async () => '101',
+    clock
+  });
+
+  // The activation already exists only in the setup helper's authority/fulfillment store,
+  // so prepare the same deterministic activation in this isolated fulfillment service.
+  await fulfillment.prepareActivation({
+    activationId: 'activation_001',
+    customerId: '5001',
+    customerEmail: 'customer@example.com',
+    plan: 'pro',
+    repoUrl: REPOSITORY,
+    repositoryBinding: {
+      schema: 'witness-repository-binding.v1',
+      status: 'verified',
+      repoUrl: REPOSITORY,
+      method: 'test-proof',
+      proofId: 'repo-proof-001',
+      verifiedAt: '2026-10-04T11:59:00.000Z'
+    }
+  });
+
+  let active = true;
+  const resolver = createLemonSqueezySubscriptionResolver({
+    apiKey: 'test-api-key',
+    fetchImpl: async () => {
+      resolverCalls += 1;
+      if (!active) {
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return subscriptionResponse({renewsAt: '2026-10-03T12:00:00.000Z'});
+          }
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return subscriptionResponse();
+        }
+      };
+    },
+    clock
+  });
+
+  const localAdapter = createLemonSqueezyBillingAdapter({
+    idempotencyStore: createMemoryBillingIdempotencyStore(),
+    authority,
+    signingSecrets: [SECRET],
+    fulfillmentService: fulfillment,
+    subscriptionResolver: resolver,
+    env: ENV
+  });
+
+  const first = await localAdapter.handleWebhook({
+    rawBody: originalRequest.body,
+    signature: originalRequest.signature,
+    eventName: originalRequest.eventName
+  });
+  assert.equal(first.status, 'processed');
+  assert.equal(first.authorityEvent, 'payment-succeeded');
+  assert.equal(first.license?.payload?.licenseId, 'lic_activation_001');
+  assert.equal(resolverCalls, 1);
+
+  active = false;
+
+  const replay = await localAdapter.handleWebhook({
+    rawBody: originalRequest.body,
+    signature: originalRequest.signature,
+    eventName: originalRequest.eventName
+  });
+  assert.equal(replay.status, 'duplicate');
+  assert.equal(replay.authorityEvent, 'payment-succeeded');
+  assert.equal(replay.licenseId, 'lic_activation_001');
+  assert.equal(resolverCalls, 1);
+  assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 1);
+  void publicKey;
 });
 
 test('payment replay does not call fulfillment twice or issue another lease', async () => {
@@ -327,7 +429,7 @@ test('renewal updates the entitlement window through fulfillment', async () => {
   assert.equal(result.authorityEvent, 'renew');
 
   const record = await fulfillmentStore.get('activation_001');
-  assert.equal(record.status, 'fulfilled');
+  assert.equal(record.status, 'delivered');
   assert.equal(record.latestPayment.billingReason, 'renewal');
   assert.equal(record.latestPayment.subscriptionId, '7002');
   assert.equal(record.latestPayment.entitlementExpiresAt, '2026-12-04T12:00:00.000Z');
