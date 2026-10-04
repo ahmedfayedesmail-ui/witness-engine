@@ -18,13 +18,14 @@ import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertVal
 import { createLicenseSupportAuditTuple, WITNESS_SUPPORT_EMAIL } from '../src/license-support.js';
 import { publishPublicProofFromBundle, readPublicProof, verifyPublicProof, writePublicProof } from '../src/public-proof-feed.js';
 import { loadEvidencePublisherPublicKeys } from '../src/evidence-signing.js';
-import { publishCriticalWorkflowProof, readCriticalWorkflowProof, verifyCriticalWorkflowProof } from '../src/critical-workflow-proof.js';
+import { buildCriticalWorkflowProof, publishCriticalWorkflowProof, readCriticalWorkflowProof, verifyCriticalWorkflowProof } from '../src/critical-workflow-proof.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig, assertNoLiveSecretsReturned } from '../services/billing/live-activation-gate.js';
 import { buildFirstRunOnboarding } from '../src/onboarding.js';
 import { buildProtectionEngineProof, signProtectionEngineProof, verifyProtectionEngineProof } from '../src/protection-engine.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 
 function help(){console.log(`
 WITNESS Engine v0.9.1 — Application Truth & Business Evidence Control Plane
@@ -255,8 +256,6 @@ async function main(){
     const output=arg('--output','./witness-protection-proof.json');
     if(!bundle || !workflowFile) throw new Error('protect requires --bundle <witness-run-dir> and --workflow <workflow-config.json>');
 
-    const manifest=JSON.parse(await fs.readFile(new URL('../manifest.json', new URL('file://' + path.resolve(bundle) + '/')).pathname).catch ? '{}' : '{}');
-    void manifest;
     const resolvedBundle=path.resolve(bundle);
     const evidenceManifest=JSON.parse(await fs.readFile(path.join(resolvedBundle,'manifest.json'),'utf8'));
     const evidencePublicKeyFile=arg('--evidence-public-key',null);
@@ -292,7 +291,7 @@ async function main(){
       repoUrl
     });
 
-    const criticalWorkflowProof=(await import('../src/critical-workflow-proof.js')).buildCriticalWorkflowProof({
+    const criticalWorkflowProof=buildCriticalWorkflowProof({
       result,
       workflowConfig
     });
