@@ -747,8 +747,15 @@ export function createLicenseFulfillmentService({
   }
 
   async function fulfillAndDeliverPayment({activationId, payment} = {}) {
-    await fulfillPayment({activationId, payment});
-    return deliverLicense({activationId});
+    const fulfillment = await fulfillPayment({activationId, payment});
+    const delivery = await deliverLicense({activationId});
+    return Object.freeze({
+      status: delivery.status,
+      activation: delivery.activation,
+      delivery: delivery.delivery,
+      license: fulfillment.license,
+      fulfillmentStatus: fulfillment.status
+    });
   }
 
   async function cancelActivation({
