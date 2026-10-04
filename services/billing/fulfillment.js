@@ -671,15 +671,24 @@ export function createLicenseFulfillmentService({
     try {
       result = await deliveryProvider.send(message);
     } catch (error) {
-      await store.put({
-        ...claim.activation,
-        delivery: {
-          ...claim.activation.delivery,
-          status: 'failed',
-          attempts: attempt,
-          lastError: String(error?.message || error).slice(0, 500)
-        },
-        updatedAt: assertClock(clock).toISOString()
+      await store.transaction(async (tx) => {
+        if (typeof tx.lock === 'function') await tx.lock(id);
+
+        const current = await tx.get(id);
+        if (!current || current.status === 'cancelled' || current.delivery?.deliveryId !== message.deliveryId) {
+          return;
+        }
+
+        await tx.put({
+          ...current,
+          delivery: {
+            ...(current.delivery || {}),
+            status: 'failed',
+            attempts: attempt,
+            lastError: String(error?.message || error).slice(0, 500)
+          },
+          updatedAt: assertClock(clock).toISOString()
+        });
       });
       throw error;
     }
