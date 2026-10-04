@@ -10,7 +10,7 @@ Configured plans:
 |---|---:|---|---|
 | Free | $0 | repository | full-scan, auto-generation |
 | Pro | $299 | repository | full-scan, auto-generation |
-| Enterprise Shield | $999 | repository | full-scan, auto-generation, multi-persona-collision, evidence-dashboard, cross-origin-observation |
+| Enterprise Shield | $999 | repository | full-scan, auto-generation, multi-persona-collision, evidence-dashboard, cross-origin-observation, strict-release-gate |
 
 The EGP values in code are display approximations supplied by product configuration. They are not an FX engine and are not billing authority.
 
