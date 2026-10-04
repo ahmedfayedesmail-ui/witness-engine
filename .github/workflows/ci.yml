@@ -117,6 +117,31 @@ jobs:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_billing_test
         run: node ./tests/postgres-fulfillment.integration.mjs
 
+
+  onboarding-preflight:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Run onboarding unit tests
+        run: npm run test:onboarding
+
+      - name: Run onboarding CLI smoke
+        run: node ./bin/witness.js onboarding --url https://example.com --repo . > /tmp/witness-onboarding.json && node -e "const r=require('fs').readFileSync('/tmp/witness-onboarding.json','utf8'); const x=JSON.parse(r); if(x.schema!=='witness-first-run-onboarding.v1'||x.authorization.required!==true) process.exit(1); console.log(JSON.stringify({schema:x.schema,readyForAuthorization:x.readyForAuthorization,readyToScan:x.readyToScan},null,2))"
+
+
   commercial-e2e-gate:
     runs-on: ubuntu-latest
     permissions:

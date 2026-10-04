@@ -20,6 +20,7 @@ import { publishPublicProofFromBundle, readPublicProof, verifyPublicProof, write
 import { loadEvidencePublisherPublicKeys } from '../src/evidence-signing.js';
 import { publishCriticalWorkflowProof, readCriticalWorkflowProof, verifyCriticalWorkflowProof } from '../src/critical-workflow-proof.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig, assertNoLiveSecretsReturned } from '../services/billing/live-activation-gate.js';
+import { buildFirstRunOnboarding } from '../src/onboarding.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import fs from 'node:fs/promises';
@@ -47,6 +48,7 @@ Usage:
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
   witness billing live-preflight --confirm-live
   witness doctor
+  witness onboarding --url <url> [--repo <path>] [--grant <grant.json>] [--local]
   witness setup [--no-browser-install]
   witness personas
   witness serve [--host 127.0.0.1] [--port 4317]
@@ -89,6 +91,22 @@ async function main(){
   if(!command||command==='--help'||command==='-h'){help();return 0;}
   if(command==='personas'){console.log(JSON.stringify(listPersonas(),null,2));return 0;}
   if(command==='doctor'){console.log(JSON.stringify(await doctor(),null,2));return 0;}
+  if(command==='onboarding'){
+    const url=arg('--url',null);
+    const repoPath=arg('--repo',process.cwd());
+    const grantFile=arg('--grant',null);
+    const local=process.argv.includes('--local')||process.argv.includes('--allow-private-origin');
+    if(!url) throw new Error('onboarding requires --url <url>');
+    const result=await buildFirstRunOnboarding({
+      url,
+      repoPath,
+      grantFile,
+      grantPath:grantFile || './witness-grant.json',
+      local
+    });
+    console.log(JSON.stringify(result,null,2));
+    return 0;
+  }
   if(command==='setup'){
     const result=await setupBrowser({install:!process.argv.includes('--no-browser-install')});
     console.log(JSON.stringify(result,null,2));

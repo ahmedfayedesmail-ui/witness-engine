@@ -21,6 +21,7 @@
     "ops:prepare-production-vault": "node ./scripts/prepare-production-vault.mjs",
     "ops:vercel-proof-build": "node ./scripts/build-vercel-public-proof.mjs",
     "ops:post-launch-preflight": "node ./scripts/post-launch-preflight.mjs",
+    "test:onboarding": "node --test tests/onboarding.test.js",
     "test:commercial-e2e-gate": "node --test tests/commercial-e2e-gate.test.js"
   },
   "engines": {
