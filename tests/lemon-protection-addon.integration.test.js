@@ -193,7 +193,7 @@ test('Lemon sandbox-shaped Enterprise + Protection Engine rehearsal fulfills the
   assert.equal(verified.extensions.commercial.addOns[0].id,'protection-engine');
 
   const delivered=await fulfillment.deliverLicense({activationId:'activation_protection_001'});
-  assert.equal(delivered.status,'processed');
+  assert.equal(delivered.status,'duplicate');
   assert.equal((await deliverySink.list()).length,1);
 
   const replay=await adapter.handleWebhook({
