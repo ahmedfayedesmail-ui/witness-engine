@@ -73,7 +73,7 @@ fulfillPayment accepts only an explicitly authenticated payment context:
 
 The provider adapter is responsible for provider-native signature verification. Fulfillment refuses a context unless the adapter marks it authenticated.
 
-For Lemon Squeezy subscription payments, the payment webhook alone is not treated as sufficient for entitlement expiry or variant truth because the subscription invoice object does not carry the subscription's `renews_at` field. The live adapter therefore enriches the signed webhook using the authenticated Lemon Squeezy API and validates the subscription's store, customer, variant, active status, test mode and future `renews_at` before fulfillment. Lemon Squeezy documents `renews_at` as the end of the current billing cycle and next invoice time. citeturn965137search1
+For Lemon Squeezy subscription payments, the payment webhook alone is not treated as sufficient for entitlement expiry or variant truth because the subscription invoice object does not carry the subscription's `renews_at` field. The live adapter therefore enriches the signed webhook using the authenticated Lemon Squeezy API and validates the subscription's store, customer, variant, active status, test mode and future `renews_at` before fulfillment. Lemon Squeezy documents `renews_at` as the end of the current billing cycle and the time when the next invoice will be issued. See: https://docs.lemonsqueezy.com/api/subscriptions/the-subscription-object
 
 Initial payment maps to the existing Authority event payment-succeeded.
 
