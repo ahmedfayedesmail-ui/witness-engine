@@ -23,6 +23,13 @@ function assertEmail(value, name) {
   return email;
 }
 
+function assertContent(value, name, max = 10 * 1024 * 1024) {
+  if (typeof value !== 'string' || !value.trim() || value.length > max) {
+    fail('RESEND_INPUT_INVALID', name + ' must be a non-empty bounded string.');
+  }
+  return value;
+}
+
 function assertAttachments(value) {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length > 10) {
@@ -39,10 +46,9 @@ function assertAttachments(value) {
       'attachments[' + index + '].contentType',
       128
     );
-    const content = assertString(
+    const content = assertContent(
       attachment.content,
-      'attachments[' + index + '].content',
-      10 * 1024 * 1024
+      'attachments[' + index + '].content'
     );
     return Object.freeze({filename, contentType, content});
   });
