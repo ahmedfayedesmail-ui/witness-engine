@@ -361,6 +361,7 @@ export function createLicenseFulfillmentService({
       typeof authority.getLicense !== 'function' ||
       typeof authority.applyEventAndIssueLease !== 'function' ||
       typeof authority.issueLicense !== 'function' ||
+      typeof authority.issueLicenseForLease !== 'function' ||
       typeof authority.applyEvent !== 'function') {
     fail('FULFILLMENT_AUTHORITY_INVALID', 'License fulfillment requires the complete Authority issuance contract.');
   }
@@ -554,7 +555,7 @@ export function createLicenseFulfillmentService({
         }
       );
 
-      const license = await authority.issueLicense(record.licenseId, {
+      const license = await authority.issueLicenseForLease(record.licenseId, authorityResult.lease, {
         expiresAt: checkedPayment.entitlementExpiresAt,
         extensions: {
           billing: {
