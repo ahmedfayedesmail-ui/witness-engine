@@ -499,6 +499,15 @@ export function createLicenseFulfillmentService({
       }
 
       const now = assertClock(clock);
+      const checkoutMetadata = {
+        witness_activation_id: id,
+        witness_license_id: licenseId,
+        witness_customer_id: customer,
+        witness_repository: normalizedRepo,
+        witness_plan: config.plan
+      };
+      if (normalizedAddOnIds.length) checkoutMetadata.witness_addon_ids = JSON.stringify(normalizedAddOnIds);
+
       const record = {
         schema: LICENSE_FULFILLMENT_CONTRACT,
         recordSchema: 'witness-license-fulfillment-record.v1',
@@ -517,14 +526,7 @@ export function createLicenseFulfillmentService({
         delivery: null,
         createdAt: now.toISOString(),
         updatedAt: now.toISOString(),
-        checkoutMetadata: {
-          witness_activation_id: id,
-          witness_license_id: licenseId,
-          witness_customer_id: customer,
-          witness_repository: normalizedRepo,
-          witness_plan: config.plan,
-          witness_addon_ids: normalizedAddOnIds
-        }
+        checkoutMetadata
       };
 
       await tx.put(record);
