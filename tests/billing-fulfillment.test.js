@@ -67,9 +67,10 @@ function createFixture({deliveryProvider = null} = {}) {
     leaseTtlSeconds: 600
   });
 
+  const store = createMemoryLicenseFulfillmentStore();
   const service = createLicenseFulfillmentService({
     authority,
-    store: createMemoryLicenseFulfillmentStore(),
+    store,
     deliveryProvider,
     variantResolver: async ({provider, plan}) => {
       assert.equal(provider, 'lemon-squeezy');
@@ -79,7 +80,7 @@ function createFixture({deliveryProvider = null} = {}) {
     clock
   });
 
-  return {authority, service, publicKey};
+  return {authority, service, publicKey, store};
 }
 
 async function prepared(service) {
@@ -107,6 +108,24 @@ test('activation preparation requires an independently verified repository bindi
     }),
     error => error.code === 'FULFILLMENT_REPOSITORY_BINDING_UNVERIFIED'
   );
+});
+
+test('preparation recovers a matching orphaned pending Authority license after a store write interruption', async () => {
+  const {service, authority, store} = createFixture();
+
+  await authority.createLicense({
+    licenseId: 'lic_activation_001',
+    customerId: 'customer_001',
+    plan: 'pro',
+    repoUrl: 'https://github.com/example/acme-app'
+  });
+
+  const result = await prepared(service);
+
+  assert.equal(result.status, 'prepared');
+  assert.equal(result.activation.licenseId, 'lic_activation_001');
+  assert.equal((await store.get('activation_001')).licenseId, 'lic_activation_001');
+  assert.equal((await authority.getLicense('lic_activation_001')).state, 'pending');
 });
 
 test('preparing the same activation twice is deterministic and returns the same license id', async () => {
@@ -254,6 +273,45 @@ test('16 concurrent identical payments produce one fulfillment mutation', async 
   assert.equal(results.filter(result => result.status === 'processed').length, 1);
   assert.equal(results.filter(result => result.status === 'duplicate').length, 15);
   assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 2);
+});
+
+test('a newer renewal cannot be falsely marked delivered by an older in-flight email attempt', async () => {
+  let serviceRef;
+  const deliveryProvider = {
+    async send(message) {
+      assert.equal(message.deliveryId, 'witness-license:activation_001:evt_initial_001');
+      await serviceRef.fulfillPayment({
+        activationId: 'activation_001',
+        payment: payment({
+          eventId: 'evt_renewal_002',
+          eventHash: 'd'.repeat(64),
+          billingReason: 'renewal',
+          entitlementExpiresAt: '2026-12-04T10:00:00.000Z'
+        })
+      });
+      return {status: 'sent', messageId: 'msg_initial'};
+    }
+  };
+
+  const {service, store} = createFixture({deliveryProvider});
+  serviceRef = service;
+
+  await prepared(service);
+  await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment()
+  });
+
+  await assert.rejects(
+    service.deliverLicense({activationId: 'activation_001'}),
+    error => error.code === 'FULFILLMENT_DELIVERY_SUPERSEDED'
+  );
+
+  const record = await store.get('activation_001');
+  assert.equal(record.status, 'fulfilled');
+  assert.equal(record.latestPayment.eventId, 'evt_renewal_002');
+  assert.equal(record.delivery.deliveryId, 'witness-license:activation_001:evt_renewal_002');
+  assert.equal(record.delivery.status, 'pending');
 });
 
 test('delivery is idempotent and carries the signed license attachment', async () => {
