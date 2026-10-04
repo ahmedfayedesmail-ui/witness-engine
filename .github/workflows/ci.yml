@@ -112,6 +112,11 @@ jobs:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_billing_test
         run: node ./tests/postgres-billing-idempotency.integration.mjs
 
+      - name: Run PostgreSQL fulfillment persistence integration
+        env:
+          WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_billing_test
+        run: node ./tests/postgres-fulfillment.integration.mjs
+
   commercial-e2e-gate:
     runs-on: ubuntu-latest
     permissions:
