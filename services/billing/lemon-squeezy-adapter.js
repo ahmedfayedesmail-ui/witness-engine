@@ -682,6 +682,7 @@ export function createLemonSqueezyBillingAdapter({
                 currency: normalized.currency,
                 amountMinor: normalized.amountMinor,
                 variantId: String(normalized.data.lemonVariantId),
+                addOnIds: normalized.data.witnessAddOnIds || [],
                 subscriptionId: normalized.data.lemonSubscriptionId,
                 entitlementExpiresAt: normalized.data.entitlementExpiresAt
               }
