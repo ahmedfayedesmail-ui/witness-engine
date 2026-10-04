@@ -199,6 +199,8 @@ test('live-shaped Lemon payment enriches subscription truth and fulfills the WIT
   assert.equal(result.authorityState, 'active');
   assert.equal(result.fulfillmentStatus, 'processed');
   assert.ok(result.license?.payload);
+  assert.equal(result.lease?.payload.licenseId, 'lic_activation_001');
+  assert.equal(result.lease?.payload.generation, 1);
 
   const record = await fulfillmentStore.get('activation_001');
   assert.equal(record.status, 'delivered');
