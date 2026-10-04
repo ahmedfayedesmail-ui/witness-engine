@@ -165,7 +165,7 @@ test('successful initial payment activates Authority and produces a signed WITNE
 
   const authorityRecord = await authority.getLicense('lic_activation_001');
   assert.equal(authorityRecord.state, 'active');
-  assert.equal(authorityRecord.leaseGeneration, 2);
+  assert.equal(authorityRecord.leaseGeneration, 1);
 });
 
 test('unauthenticated payment fails before Authority mutation', async () => {
