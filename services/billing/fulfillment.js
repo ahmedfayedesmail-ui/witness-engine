@@ -670,6 +670,12 @@ export function createLicenseFulfillmentService({
     let result;
     try {
       result = await deliveryProvider.send(message);
+      if (!result || !['sent', 'accepted', 'duplicate'].includes(String(result.status || '').toLowerCase())) {
+        fail(
+          'FULFILLMENT_DELIVERY_NOT_ACCEPTED',
+          'Delivery provider did not return an accepted delivery status.'
+        );
+      }
     } catch (error) {
       await store.transaction(async (tx) => {
         if (typeof tx.lock === 'function') await tx.lock(id);
