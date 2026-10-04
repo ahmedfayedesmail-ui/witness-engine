@@ -480,7 +480,7 @@ async function normalizeEvent(payload, eventName, {authority, env, subscriptionR
       normalized,
       authorityMode: eventName === 'subscription_cancelled' ? 'direct' : 'observed'
     };
-  });
+  }
 }
 
 async function recordObservedEvent(idempotencyStore, event, result) {
