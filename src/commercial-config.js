@@ -64,6 +64,24 @@ export const COMMERCIAL_PLANS = Object.freeze({
   })
 });
 
+export const COMMERCIAL_ADDONS = Object.freeze({
+  'protection-engine': Object.freeze({
+    id: 'protection-engine',
+    displayName: 'Protection Engine Add-on',
+    priceUsd: 599,
+    priceEgpApprox: 31150,
+    unit: 'repository',
+    billingInterval: null,
+    billingType: 'one-time',
+    requiresPlans: Object.freeze(['enterprise-shield']),
+    features: Object.freeze([
+      'protection-engine',
+      'critical-workflow-protection',
+      'signed-defense-proof'
+    ])
+  })
+});
+
 export const PLAN_FEATURES = Object.freeze(
   Object.fromEntries(
     Object.entries(COMMERCIAL_PLANS).map(([plan, config]) => [plan, config.features])
