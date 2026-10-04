@@ -198,7 +198,7 @@ test('live-shaped Lemon payment enriches subscription truth and fulfills the WIT
   assert.equal(result.authorityEvent, 'payment-succeeded');
   assert.equal(result.authorityState, 'active');
   assert.equal(result.fulfillmentStatus, 'processed');
-  assert.ok(result.lease?.payload);
+  assert.ok(result.license?.payload);
 
   const record = await fulfillmentStore.get('activation_001');
   assert.equal(record.status, 'delivered');
@@ -329,7 +329,7 @@ test('renewal updates the entitlement window through fulfillment', async () => {
   assert.equal(result.authorityEvent, 'renew');
 
   const record = await fulfillmentStore.get('activation_001');
-  assert.equal(record.status, 'fulfilled');
+  assert.equal(record.status, 'delivered');
   assert.equal(record.latestPayment.billingReason, 'renewal');
   assert.equal(record.latestPayment.subscriptionId, '7002');
   assert.equal(record.latestPayment.entitlementExpiresAt, '2026-12-04T12:00:00.000Z');
