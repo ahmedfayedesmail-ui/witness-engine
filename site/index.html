@@ -53,7 +53,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 .proof-title{margin-top:6px;font-size:21px;font-weight:850;letter-spacing:-.03em}
 .live-pill{white-space:nowrap;display:inline-flex;align-items:center;gap:7px;padding:7px 9px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);font-size:9px;font-weight:850;color:#e2e5e8}
 .live-dot{width:7px;height:7px;border-radius:50%;background:#83d2a0}
-.rule{height:1px;background:rgba(255,255,255,.1);margin:21px 0}
+.hero-result{margin-top:2px}.hero-result-value{font-size:31px;font-weight:900;letter-spacing:-.045em}.hero-result-note{margin-top:7px;color:#b9bec4;font-size:11px;line-height:1.45}.hero-supporting{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:17px;color:#aeb5bd;font-size:10px}.hero-supporting b{color:#fff;font-size:12px}.result-summary{padding:17px 18px;margin-top:18px;border-radius:15px;background:#f5f2ec;border:1px solid #e7e1d7}.result-summary-main{display:flex;justify-content:space-between;align-items:baseline;gap:14px}.result-summary-main span{font-size:21px;font-weight:900;letter-spacing:-.03em}.result-summary-main small{font-size:9px;color:#777e87;font-weight:800;text-transform:uppercase;letter-spacing:.06em}.result-summary-support{display:flex;flex-wrap:wrap;gap:7px 14px;margin-top:9px;color:#6f767f;font-size:10px}.result-summary-support b{color:#30343a}.proof-meaning{margin-top:11px;padding-top:11px;border-top:1px solid #ece8e0;color:#6b727b;font-size:10px;line-height:1.55}.trust-section{padding:58px 0;background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.trust-shell{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:24px;align-items:start}.trust-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.trust-card{display:block;padding:17px 18px;border:1px solid #e2ddd4;border-radius:14px;background:#fbfaf7;text-decoration:none}.trust-card:hover{border-color:#c9c1b4}.trust-card strong{display:block;font-size:12px}.trust-card span{display:block;margin-top:6px;color:#707780;font-size:10px;line-height:1.5}.rule{height:1px;background:rgba(255,255,255,.1);margin:21px 0}
 .hero-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .hero-metric{padding:15px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.045);border-radius:14px;min-height:98px}
 .hero-value{font-size:32px;font-weight:900;letter-spacing:-.045em}
@@ -184,12 +184,11 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
           <span class="live-pill"><span class="live-dot"></span>Authenticated</span>
         </div>
         <div class="rule"></div>
-        <div class="hero-metrics">
-          <div class="hero-metric"><div class="hero-value" data-proof="pagesVisited">—</div><div class="hero-label">Pages explored</div></div>
-          <div class="hero-metric"><div class="hero-value" data-proof="actionsInventoried">—</div><div class="hero-label">Business actions</div></div>
-          <div class="hero-metric"><div class="hero-value" data-proof="safeActionsExecuted">—</div><div class="hero-label">Safe transitions</div></div>
-          <div class="hero-metric"><div class="hero-value" data-proof="confirmedFindings">—</div><div class="hero-label">Confirmed findings</div></div>
+        <div class="hero-result">
+          <div class="hero-result-value"><span data-proof="confirmedFindings">—</span> <span id="findingLabel">confirmed finding</span></div>
+          <div class="hero-result-note" id="findingSeverity">Authenticated runtime result</div>
         </div>
+        <div class="hero-supporting"><span><b data-proof="pagesVisited">—</b> pages</span><span><b data-proof="actionsInventoried">—</b> business actions</span><span><b data-proof="safeActionsExecuted">—</b> safe transitions</span></div>
         <div class="goldline"></div>
         <div class="proof-source"><strong id="runLabel">Loading authenticated proof…</strong><br>Read from the signed public proof feed. No marketing values are hard-coded.</div>
       </div>
@@ -214,16 +213,14 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 
 <section class="proof-band" id="proof">
   <div class="container">
-    <div class="section-head"><div class="section-kicker">Proof, not theater</div><h2 class="section-title">A result you can inspect.</h2><p class="section-copy">The page exposes only the authenticated summary. The evidence boundary remains behind the product.</p></div>
+    <div class="section-head"><div class="section-kicker">Proof, not theater</div><h2 class="section-title">Start with the result. Then inspect the evidence.</h2><p class="section-copy">The headline tells a visitor what happened; the supporting counts show the scope of the recorded run. Everything is read from the authenticated public proof feed.</p></div>
     <div class="proof-summary">
       <section class="light-card" aria-labelledby="audit-title">
         <div class="section-kicker">Authenticated runtime proof</div>
         <h3 id="audit-title" style="margin:7px 0 0;font-size:23px;letter-spacing:-.03em">Behavioral audit</h3>
-        <div class="metric-grid">
-          <div class="metric"><div class="metric-value" data-proof="pagesVisited">—</div><div class="metric-label">Pages</div></div>
-          <div class="metric"><div class="metric-value" data-proof="actionsInventoried">—</div><div class="metric-label">Actions</div></div>
-          <div class="metric"><div class="metric-value" data-proof="safeActionsExecuted">—</div><div class="metric-label">Transitions</div></div>
-          <div class="metric"><div class="metric-value" data-proof="confirmedFindings">—</div><div class="metric-label">Findings</div></div>
+        <div class="result-summary">
+          <div class="result-summary-main"><span id="proofResultHeadline">— confirmed finding</span><small id="proofSeverity">Severity pending</small></div>
+          <div class="result-summary-support"><span><b data-proof="pagesVisited">—</b> pages explored</span><span><b data-proof="actionsInventoried">—</b> business actions inventoried</span><span><b data-proof="safeActionsExecuted">—</b> safe transitions recorded</span></div>
         </div>
         <div class="audit">
           <div class="audit-row"><div class="audit-label">Confirmed findings</div><div class="audit-value"><span data-proof="confirmedFindings">—</span> total · <span data-proof="medium">—</span> Medium · <span data-proof="low">—</span> Low · <span data-proof="high">—</span> High</div></div>
@@ -231,6 +228,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
           <div class="audit-row"><div class="audit-label">Business-truth contradictions</div><div class="audit-value" data-proof="businessTruthContradictions">—</div></div>
         </div>
         <div class="small-note" id="truthNote">The wording above reflects the authenticated run.</div>
+        <div class="proof-meaning" id="proofMeaning">This public summary is evidence from one authenticated run, not a claim that every business-truth path was tested.</div>
         <div class="status" id="status">Waiting for public proof feed.</div>
       </section>
       <aside class="dark-card" aria-labelledby="prov-title">
@@ -244,6 +242,22 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
         </ul>
         <div class="provenance-foot">Publisher signature verification occurs during the Vercel build before the public artifact is deployed.</div>
       </aside>
+    </div>
+  </div>
+</section>
+
+<section class="trust-section" aria-labelledby="trust-title">
+  <div class="container trust-shell">
+    <div class="section-head">
+      <div class="section-kicker">Trust & purchase confidence</div>
+      <h2 class="section-title" id="trust-title">Built to be checked, not merely believed.</h2>
+      <p class="section-copy">WITNESS is an independent software product operated under the WITNESS brand. Public product code, package distribution, legal policies, and support are easy to inspect before you buy.</p>
+    </div>
+    <div class="trust-grid">
+      <a class="trust-card" href="https://github.com/ahmedfayedesmail-ui/witness-engine" target="_blank" rel="noopener"><strong>Public repository</strong><span>Review source, history, and implementation.</span></a>
+      <a class="trust-card" href="https://www.npmjs.com/package/@witness-engine/cli" target="_blank" rel="noopener"><strong>Published CLI</strong><span>Install the current WITNESS Engine package.</span></a>
+      <a class="trust-card" href="/terms.html"><strong>Terms & policies</strong><span>Review commercial, use, refund, and privacy terms.</span></a>
+      <a class="trust-card" href="mailto:support@witness-engine.com"><strong>Direct support</strong><span>Ask about activation, technical use, or enterprise scope.</span></a>
     </div>
   </div>
 </section>
@@ -325,6 +339,25 @@ const modalBody=document.querySelector('#modalBody');
 
 function setStatus(message,kind){const node=document.querySelector('#status');node.textContent=message;node.className='status '+(kind||'');}
 function writeProofValue(key,value){document.querySelectorAll('[data-proof="'+key+'"]').forEach(node=>node.textContent=value.toLocaleString());}
+function setResultCopy(proof){
+  const metrics=proof.metrics||{};
+  const findings=Number(metrics.confirmedFindings||0);
+  const medium=Number(metrics.medium||0);
+  const low=Number(metrics.low||0);
+  const high=Number(metrics.high||0);
+  const findingLabel=findings===1?'confirmed finding':'confirmed findings';
+  const severity=high>0?'High':medium>0?'Medium':low>0?'Low':'No severity-ranked findings';
+  const severityText=findings===0?'No confirmed findings in this authenticated run.':severity+' severity recorded in this authenticated run.';
+  document.querySelector('#findingLabel').textContent=findingLabel;
+  document.querySelector('#findingSeverity').textContent=severityText;
+  document.querySelector('#proofResultHeadline').textContent=findings.toLocaleString()+' '+findingLabel;
+  document.querySelector('#proofSeverity').textContent=severityText;
+  document.querySelector('#proofMeaning').textContent=findings===1
+    ? '1 actionable finding was confirmed in this authenticated run, supported by '+Number(metrics.pagesVisited||0).toLocaleString()+' pages, '+Number(metrics.actionsInventoried||0).toLocaleString()+' business actions, and '+Number(metrics.safeActionsExecuted||0).toLocaleString()+' safe transitions.'
+    : findings>1
+      ? findings.toLocaleString()+' findings were confirmed in this authenticated run. The supporting scope is shown below.'
+      : 'No confirmed findings were recorded in this authenticated run. This is a bounded evidence snapshot, not a guarantee that no issue exists.';
+}
 async function loadProof(){
   try{
     const response=await fetch('/witness-public-proof.json',{cache:'no-store'});
@@ -336,6 +369,7 @@ async function loadProof(){
       if(!Number.isSafeInteger(value)||value<0)throw new Error('Invalid metric: '+key);
       writeProofValue(key,value);
     }
+    setResultCopy(proof);
     document.querySelector('#runLabel').textContent='Source run: '+String((proof.source&&proof.source.runId)||'unknown');
     const checks=Number((proof.metrics&&proof.metrics.businessTruthChecks)||0);
     const contradictions=Number((proof.metrics&&proof.metrics.businessTruthContradictions)||0);
