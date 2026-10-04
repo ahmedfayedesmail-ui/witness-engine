@@ -87,10 +87,10 @@ Free issuance uses `--free` and a validity window:
 witness-auth issue   --customer <id>   --repo https://github.com/OWNER/REPO   --free   --expires +30d   --owner-auth ./owner-grant.json   --owner-public-key ./owner-public.pem   --output ./license.json
 ~~~
 
-The developer perpetual path is intentionally restricted:
+The developer perpetual path is intentionally restricted. When `--addon protection-engine` is present, the signed license carries the exact Protection Engine add-on entitlement:
 
 ~~~bash
-witness-auth issue   --customer owner:ahmed   --repo https://github.com/OWNER/REPO   --plan enterprise-shield   --perpetual   --owner-auth ./owner-grant.json   --owner-public-key ./owner-public.pem   --output ./license.json
+witness-auth issue   --customer owner:ahmed   --repo https://github.com/OWNER/REPO   --plan enterprise-shield   --perpetual   --addon protection-engine   --owner-auth ./owner-grant.json   --owner-public-key ./owner-public.pem   --output ./license.json
 ~~~
 
 The deployment must provide:
