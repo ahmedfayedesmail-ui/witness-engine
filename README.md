@@ -406,7 +406,7 @@ Production billing has an explicit fail-closed activation gate. Provider credent
 witness billing live-preflight --confirm-live
 ```
 
-The preflight validates the live Stripe/Paymob configuration shape and the production Authority boundary without creating a charge. See `docs/live-billing-activation.md` for the production secret contract and provider webhook gates.
+The preflight validates the live Lemon Squeezy configuration shape and the production Authority boundary without creating a charge. See `docs/live-billing-activation.md` for the production secret contract and provider webhook gates.
 
 ### Operational Launch Preparation
 
