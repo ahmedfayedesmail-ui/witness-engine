@@ -1,0 +1,818 @@
+import crypto from 'node:crypto';
+import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS } from '../../src/commercial-config.js';
+import { normalizeRepositoryUrl } from '../../src/license.js';
+import { LicenseAuthorityError } from '../../src/license-authority.js';
+
+export const LICENSE_FULFILLMENT_CONTRACT = 'witness-billing-fulfillment.v1';
+export const REPOSITORY_BINDING_SCHEMA = 'witness-repository-binding.v1';
+export const LICENSE_DELIVERY_CONTRACT = 'witness-license-delivery.v1';
+
+const STATES = new Set(['prepared', 'fulfilled', 'delivered', 'cancelled']);
+const BILLING_REASONS = new Set(['initial', 'renewal']);
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function fail(code, message, details = {}) {
+  throw new LicenseAuthorityError(code, message, details);
+}
+
+function assertString(value, name, max = 512) {
+  if (typeof value !== 'string' || !value.trim() || value.length > max) {
+    fail('FULFILLMENT_INPUT_INVALID', name + ' must be a non-empty bounded string.');
+  }
+  return value.trim();
+}
+
+function assertEmail(value) {
+  const email = assertString(value, 'customerEmail', 320).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    fail('FULFILLMENT_EMAIL_INVALID', 'customerEmail is not a valid email address.');
+  }
+  return email;
+}
+
+function parseIso(value, name) {
+  const text = assertString(value, name, 128);
+  const time = Date.parse(text);
+  if (!Number.isFinite(time)) fail('FULFILLMENT_TIMESTAMP_INVALID', name + ' must be ISO-8601.');
+  return new Date(time);
+}
+
+function assertClock(clock) {
+  const now = clock();
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    fail('FULFILLMENT_CLOCK_INVALID', 'Fulfillment clock must return a valid Date.');
+  }
+  return now;
+}
+
+function assertPlan(plan) {
+  if (!plan || !COMMERCIAL_PLANS[plan]) {
+    fail('FULFILLMENT_PLAN_UNSUPPORTED', 'Unsupported WITNESS commercial plan: ' + String(plan));
+  }
+  return COMMERCIAL_PLANS[plan];
+}
+
+function assertCustomerId(value) {
+  return assertString(String(value ?? ''), 'customerId', 256);
+}
+
+function assertActivationId(value) {
+  const activationId = assertString(value, 'activationId', 128);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(activationId)) {
+    fail('FULFILLMENT_ACTIVATION_ID_INVALID', 'activationId contains unsupported characters.');
+  }
+  return activationId;
+}
+
+function assertEventHash(value) {
+  const hash = assertString(value, 'payment.eventHash', 128).toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(hash)) {
+    fail('FULFILLMENT_EVENT_HASH_INVALID', 'payment.eventHash must be a SHA-256 hex digest.');
+  }
+  return hash;
+}
+
+function validateRepositoryBinding(binding, repoUrl, now) {
+  if (!binding || typeof binding !== 'object' || Array.isArray(binding)) {
+    fail('FULFILLMENT_REPOSITORY_BINDING_REQUIRED', 'A verified repository binding assertion is required.');
+  }
+  if (binding.schema !== REPOSITORY_BINDING_SCHEMA || binding.status !== 'verified') {
+    fail('FULFILLMENT_REPOSITORY_BINDING_UNVERIFIED', 'Repository binding must be a verified witness-repository-binding.v1 assertion.');
+  }
+
+  let boundRepo;
+  try {
+    boundRepo = normalizeRepositoryUrl(binding.repoUrl);
+  } catch {
+    fail('FULFILLMENT_REPOSITORY_BINDING_INVALID', 'Repository binding repoUrl is not a valid GitHub repository URL.');
+  }
+
+  if (boundRepo !== repoUrl) {
+    fail('FULFILLMENT_REPOSITORY_BINDING_MISMATCH', 'Verified repository binding does not match the requested repository.');
+  }
+
+  assertString(binding.method, 'repositoryBinding.method', 128);
+  assertString(binding.proofId, 'repositoryBinding.proofId', 256);
+  const verifiedAt = parseIso(binding.verifiedAt, 'repositoryBinding.verifiedAt');
+
+  if (verifiedAt.getTime() > now.getTime() + 300_000) {
+    fail('FULFILLMENT_REPOSITORY_BINDING_TIME_INVALID', 'Repository binding cannot be verified materially in the future.');
+  }
+
+  return Object.freeze({
+    schema: REPOSITORY_BINDING_SCHEMA,
+    status: 'verified',
+    repoUrl,
+    method: binding.method.trim(),
+    proofId: binding.proofId.trim(),
+    verifiedAt: verifiedAt.toISOString()
+  });
+}
+
+async function validatePayment(record, payment, now, variantResolver) {
+  if (!payment || typeof payment !== 'object' || Array.isArray(payment)) {
+    fail('FULFILLMENT_PAYMENT_INVALID', 'Authenticated payment context is required.');
+  }
+  if (payment.authenticated !== true) {
+    fail('FULFILLMENT_PAYMENT_UNAUTHENTICATED', 'Fulfillment accepts only provider-authenticated payment events.');
+  }
+
+  const provider = assertString(payment.provider, 'payment.provider', 128);
+  const eventId = assertString(payment.eventId, 'payment.eventId', 256);
+  const eventHash = assertEventHash(payment.eventHash);
+  const billingReason = assertString(payment.billingReason, 'payment.billingReason', 64).toLowerCase();
+
+  if (!BILLING_REASONS.has(billingReason)) {
+    fail('FULFILLMENT_BILLING_REASON_INVALID', 'Only initial and renewal payments can fulfill a license.');
+  }
+
+  const status = assertString(payment.status, 'payment.status', 64).toLowerCase();
+  if (status !== 'paid') {
+    fail('FULFILLMENT_PAYMENT_NOT_FINAL', 'Only paid provider events can fulfill a WITNESS license.');
+  }
+
+  const plan = assertString(payment.plan, 'payment.plan', 128);
+  if (plan !== record.plan) {
+    fail('FULFILLMENT_PLAN_MISMATCH', 'Payment plan does not match the prepared activation.', {
+      activationPlan: record.plan,
+      paymentPlan: plan
+    });
+  }
+
+  const customerId = assertCustomerId(payment.customerId);
+  if (customerId !== record.customerId) {
+    fail('FULFILLMENT_CUSTOMER_MISMATCH', 'Payment customer does not match the prepared activation.');
+  }
+
+  let repository;
+  try {
+    repository = normalizeRepositoryUrl(assertString(payment.repository, 'payment.repository', 512));
+  } catch {
+    fail('FULFILLMENT_REPOSITORY_INVALID', 'Payment repository is not a valid GitHub repository URL.');
+  }
+
+  if (repository !== record.repoUrl) {
+    fail('FULFILLMENT_REPOSITORY_MISMATCH', 'Payment repository does not match the prepared activation.');
+  }
+
+  const currency = assertString(payment.currency, 'payment.currency', 8).toUpperCase();
+  if (currency !== COMMERCIAL_CURRENCY) {
+    fail('FULFILLMENT_CURRENCY_UNSUPPORTED', 'Payment currency does not match the WITNESS commercial contract.', {
+      expectedCurrency: COMMERCIAL_CURRENCY,
+      receivedCurrency: currency
+    });
+  }
+
+  const amountMinor = payment.amountMinor;
+  if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) {
+    fail('FULFILLMENT_AMOUNT_INVALID', 'payment.amountMinor must be a non-negative integer in minor currency units.');
+  }
+
+  const variantId = assertString(String(payment.variantId ?? ''), 'payment.variantId', 128);
+  if (record.plan !== 'free') {
+    if (typeof variantResolver !== 'function') {
+      fail('FULFILLMENT_VARIANT_RESOLVER_REQUIRED', 'Paid-plan fulfillment requires a configured provider variant resolver.');
+    }
+    const expectedVariantId = await variantResolver({provider, plan: record.plan});
+    const expectedText = assertString(String(expectedVariantId ?? ''), 'expectedVariantId', 128);
+    if (variantId !== expectedText) {
+      fail('FULFILLMENT_PAYMENT_VARIANT_MISMATCH', 'Payment variant does not match the configured provider variant.', {
+        provider,
+        plan: record.plan,
+        expectedVariantId: expectedText,
+        receivedVariantId: variantId
+      });
+    }
+  }
+
+  const entitlementExpiresAt = parseIso(payment.entitlementExpiresAt, 'payment.entitlementExpiresAt');
+  if (entitlementExpiresAt.getTime() <= now.getTime()) {
+    fail('FULFILLMENT_ENTITLEMENT_EXPIRY_INVALID', 'payment.entitlementExpiresAt must be after the Authority clock.');
+  }
+
+  return Object.freeze({
+    provider,
+    eventId,
+    eventHash,
+    billingReason,
+    status,
+    plan,
+    customerId,
+    repository,
+    currency,
+    amountMinor,
+    variantId,
+    entitlementExpiresAt: entitlementExpiresAt.toISOString(),
+    subscriptionId: payment.subscriptionId ? assertString(payment.subscriptionId, 'payment.subscriptionId', 256) : null
+  });
+}
+
+export function createMemoryLicenseFulfillmentStore() {
+  const records = new Map();
+  let transactionTail = Promise.resolve();
+
+  const api = {
+    async get(activationId) {
+      return records.has(activationId) ? clone(records.get(activationId)) : null;
+    },
+
+    async put(record) {
+      if (!record || typeof record !== 'object') {
+        fail('FULFILLMENT_STORE_RECORD_INVALID', 'Fulfillment store record must be an object.');
+      }
+      if (!STATES.has(record.status)) {
+        fail('FULFILLMENT_STORE_STATE_INVALID', 'Fulfillment record has an unsupported state.');
+      }
+      records.set(record.activationId, clone(record));
+      return clone(record);
+    },
+
+    async transaction(work) {
+      if (typeof work !== 'function') {
+        fail('FULFILLMENT_TRANSACTION_INVALID', 'Fulfillment transaction callback must be a function.');
+      }
+
+      const execute = transactionTail.then(async () => {
+        const before = new Map([...records.entries()].map(([key, value]) => [key, clone(value)]));
+        const tx = Object.freeze({
+          get: api.get,
+          put: api.put,
+          async lock() {}
+        });
+
+        try {
+          return await work(tx);
+        } catch (error) {
+          records.clear();
+          for (const [key, value] of before.entries()) records.set(key, value);
+          throw error;
+        }
+      });
+
+      transactionTail = execute.catch(() => {});
+      return execute;
+    },
+
+    async list() {
+      return [...records.values()].map(clone);
+    }
+  };
+
+  return Object.freeze(api);
+}
+
+export function assertLicenseDeliveryBoundary(provider) {
+  if (!provider || typeof provider !== 'object' || typeof provider.send !== 'function') {
+    fail(
+      'FULFILLMENT_DELIVERY_PROVIDER_INVALID',
+      'License delivery provider must implement send({deliveryId,to,subject,text,license,activationId}).'
+    );
+  }
+  return provider;
+}
+
+export function createMemoryLicenseDeliverySink() {
+  const sent = new Map();
+  return Object.freeze({
+    async send(message) {
+      assertString(message?.deliveryId, 'deliveryId', 256);
+      assertEmail(message?.to);
+      assertString(message?.subject, 'subject', 256);
+      assertString(message?.text, 'text', 20000);
+
+      if (!message.license || typeof message.license !== 'object') {
+        fail('FULFILLMENT_DELIVERY_LICENSE_REQUIRED', 'Delivery message requires the signed WITNESS license.');
+      }
+
+      if (sent.has(message.deliveryId)) {
+        return Object.freeze({status: 'duplicate', messageId: sent.get(message.deliveryId).messageId});
+      }
+
+      const messageId = 'msg_' + crypto.randomUUID();
+      sent.set(message.deliveryId, {
+        messageId,
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+        license: clone(message.license),
+        attachments: clone(message.attachments || [])
+      });
+
+      return Object.freeze({status: 'sent', messageId});
+    },
+
+    async list() {
+      return [...sent.entries()].map(([deliveryId, message]) => ({
+        deliveryId,
+        ...clone(message)
+      }));
+    }
+  });
+}
+
+function buildDeliveryMessage(record) {
+  const deliveryId = 'witness-license:' + record.activationId + ':' + record.latestPayment.eventId;
+  const licenseText = JSON.stringify(record.license, null, 2) + '\n';
+  const expiry = record.license.payload.expiresAt;
+
+  const text = [
+    'Your WITNESS Engine license is ready.',
+    '',
+    'Plan: ' + record.plan,
+    'Repository: ' + record.repoUrl,
+    'License ID: ' + record.license.payload.licenseId,
+    'Valid until: ' + expiry,
+    '',
+    'The signed license is attached as witness-license.json.',
+    'WITNESS verifies the license locally using the trusted Ed25519 public key.',
+    '',
+    'Keep this file private. Do not modify it after delivery.'
+  ].join('\n');
+
+  return Object.freeze({
+    deliveryId,
+    activationId: record.activationId,
+    to: record.customerEmail,
+    subject: 'Your WITNESS ' + record.plan + ' license',
+    text,
+    license: clone(record.license),
+    attachments: Object.freeze([
+      Object.freeze({
+        filename: 'witness-license.json',
+        contentType: 'application/json',
+        content: licenseText
+      })
+    ])
+  });
+}
+
+export function createLicenseFulfillmentService({
+  authority,
+  store = createMemoryLicenseFulfillmentStore(),
+  deliveryProvider = null,
+  variantResolver = null,
+  clock = () => new Date()
+} = {}) {
+  if (!authority ||
+      typeof authority.createLicense !== 'function' ||
+      typeof authority.getLicense !== 'function' ||
+      typeof authority.applyEventAndIssueLease !== 'function' ||
+      typeof authority.issueLicense !== 'function' ||
+      typeof authority.applyEvent !== 'function') {
+    fail('FULFILLMENT_AUTHORITY_INVALID', 'License fulfillment requires the complete Authority issuance contract.');
+  }
+
+  if (!store ||
+      typeof store.get !== 'function' ||
+      typeof store.put !== 'function' ||
+      typeof store.transaction !== 'function') {
+    fail('FULFILLMENT_STORE_INVALID', 'License fulfillment store must provide get(), put() and transaction().');
+  }
+
+  const initialClock = assertClock(clock);
+
+  if (deliveryProvider !== null) assertLicenseDeliveryBoundary(deliveryProvider);
+  void initialClock;
+
+  async function prepareActivation({
+    activationId,
+    customerId,
+    customerEmail,
+    plan,
+    repoUrl,
+    repositoryBinding
+  } = {}) {
+    const id = assertActivationId(activationId);
+    const customer = assertCustomerId(customerId);
+    const email = assertEmail(customerEmail);
+    const config = assertPlan(plan);
+
+    let normalizedRepo;
+    try {
+      normalizedRepo = normalizeRepositoryUrl(assertString(repoUrl, 'repoUrl', 512));
+    } catch {
+      fail('FULFILLMENT_REPOSITORY_INVALID', 'repoUrl is not a valid GitHub repository URL.');
+    }
+
+    const binding = validateRepositoryBinding(repositoryBinding, normalizedRepo, assertClock(clock));
+
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+
+      const existing = await tx.get(id);
+      if (existing) {
+        const sameRequest =
+          existing.customerId === customer &&
+          existing.customerEmail === email &&
+          existing.plan === config.plan &&
+          existing.repoUrl === normalizedRepo &&
+          JSON.stringify(existing.repositoryBinding) === JSON.stringify(binding);
+
+        if (!sameRequest) {
+          fail('FULFILLMENT_ACTIVATION_CONFLICT', 'activationId is already bound to different customer, plan or repository data.');
+        }
+
+        return Object.freeze({
+          status: 'duplicate',
+          activation: existing,
+          checkoutMetadata: clone(existing.checkoutMetadata)
+        });
+      }
+
+      const licenseId = 'lic_' + id;
+      let created;
+      try {
+        created = await authority.createLicense({
+          licenseId,
+          customerId: customer,
+          plan: config.plan,
+          repoUrl: normalizedRepo
+        });
+      } catch (error) {
+        if (error?.code !== 'LICENSE_ALREADY_EXISTS') throw error;
+        created = await authority.getLicense(licenseId);
+        const existingMatches =
+          created &&
+          created.customerId === customer &&
+          created.plan === config.plan &&
+          created.repoUrl === normalizedRepo &&
+          JSON.stringify(created.features) === JSON.stringify(config.features) &&
+          ['pending', 'active'].includes(created.state);
+        if (!existingMatches || created.state !== 'pending') {
+          fail(
+            'FULFILLMENT_AUTHORITY_CONFLICT',
+            'A deterministic Authority license id already exists with incompatible state or binding.',
+            {licenseId}
+          );
+        }
+      }
+
+      const now = assertClock(clock);
+      const record = {
+        schema: LICENSE_FULFILLMENT_CONTRACT,
+        recordSchema: 'witness-license-fulfillment-record.v1',
+        activationId: id,
+        licenseId,
+        customerId: customer,
+        customerEmail: email,
+        plan: config.plan,
+        repoUrl: normalizedRepo,
+        repositoryBinding: binding,
+        status: 'prepared',
+        paymentHistory: [],
+        latestPayment: null,
+        license: null,
+        delivery: null,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+        checkoutMetadata: {
+          witness_activation_id: id,
+          witness_license_id: licenseId,
+          witness_customer_id: customer,
+          witness_repository: normalizedRepo,
+          witness_plan: config.plan
+        }
+      };
+
+      await tx.put(record);
+      return Object.freeze({
+        status: 'prepared',
+        activation: clone(record),
+        checkoutMetadata: clone(record.checkoutMetadata)
+      });
+    });
+  }
+
+  async function fulfillPayment({activationId, payment} = {}) {
+    const id = assertActivationId(activationId);
+
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+
+      const record = await tx.get(id);
+      if (!record) fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
+
+      const now = assertClock(clock);
+      const checkedPayment = await validatePayment(record, payment, now, variantResolver);
+
+      const prior = record.paymentHistory.find((entry) => entry.eventId === checkedPayment.eventId);
+      if (prior) {
+        if (prior.eventHash !== checkedPayment.eventHash) {
+          fail('FULFILLMENT_IDEMPOTENCY_CONFLICT', 'Payment event id was reused with different authenticated content.');
+        }
+
+        return Object.freeze({
+          status: 'duplicate',
+          activation: clone(record),
+          license: clone(record.license),
+          delivery: clone(record.delivery)
+        });
+      }
+
+      if (record.status === 'cancelled') {
+        fail('FULFILLMENT_ACTIVATION_CANCELLED', 'Cancelled activations cannot be fulfilled again.');
+      }
+
+      if (checkedPayment.billingReason === 'initial' && record.paymentHistory.length > 0) {
+        fail('FULFILLMENT_INITIAL_PAYMENT_ALREADY_PROCESSED', 'An activation may have only one initial payment.');
+      }
+
+      if (checkedPayment.billingReason === 'renewal' && record.paymentHistory.length === 0) {
+        fail('FULFILLMENT_RENEWAL_BEFORE_INITIAL', 'A renewal cannot be processed before the initial payment.');
+      }
+
+      if (checkedPayment.billingReason === 'initial' && record.status !== 'prepared') {
+        fail('FULFILLMENT_INITIAL_STATE_INVALID', 'Initial payment requires a prepared activation.');
+      }
+
+      if (checkedPayment.billingReason === 'renewal' && !['fulfilled', 'delivered'].includes(record.status)) {
+        fail('FULFILLMENT_RENEWAL_STATE_INVALID', 'Renewal requires an already fulfilled activation.');
+      }
+
+      const authorityEvent = checkedPayment.billingReason === 'initial'
+        ? 'payment-succeeded'
+        : 'renew';
+
+      const operationKey =
+        'fulfillment:' + id + ':payment:' + checkedPayment.provider + ':' + checkedPayment.eventId;
+
+      const authorityResult = await authority.applyEventAndIssueLease(
+        record.licenseId,
+        authorityEvent,
+        {
+          operationKey,
+          metadata: {
+            billingProvider: checkedPayment.provider,
+            billingEventId: checkedPayment.eventId,
+            billingEventHash: checkedPayment.eventHash,
+            idempotencyKey: operationKey,
+            activationId: id
+          }
+        }
+      );
+
+      const license = await authority.issueLicense(record.licenseId, {
+        expiresAt: checkedPayment.entitlementExpiresAt,
+        extensions: {
+          billing: {
+            provider: checkedPayment.provider,
+            eventId: checkedPayment.eventId,
+            eventHash: checkedPayment.eventHash,
+            billingReason: checkedPayment.billingReason,
+            subscriptionId: checkedPayment.subscriptionId,
+            variantId: checkedPayment.variantId
+          },
+          fulfillment: {
+            activationId: id
+          }
+        }
+      });
+
+      const updated = {
+        ...record,
+        status: 'fulfilled',
+        paymentHistory: [
+          ...record.paymentHistory,
+          {
+            provider: checkedPayment.provider,
+            eventId: checkedPayment.eventId,
+            eventHash: checkedPayment.eventHash,
+            billingReason: checkedPayment.billingReason,
+            occurredAt: now.toISOString()
+          }
+        ],
+        latestPayment: checkedPayment,
+        license,
+        delivery: {
+          schema: LICENSE_DELIVERY_CONTRACT,
+          deliveryId: 'witness-license:' + id + ':' + checkedPayment.eventId,
+          status: 'pending',
+          attempts: 0
+        },
+        updatedAt: now.toISOString()
+      };
+
+      await tx.put(updated);
+
+      return Object.freeze({
+        status: 'processed',
+        activation: clone(updated),
+        license: clone(license),
+        lease: clone(authorityResult.lease)
+      });
+    });
+  }
+
+  async function deliverLicense({activationId} = {}) {
+    const id = assertActivationId(activationId);
+
+    if (!deliveryProvider) {
+      fail('FULFILLMENT_DELIVERY_PROVIDER_REQUIRED', 'No live license delivery provider is configured.');
+    }
+
+    assertLicenseDeliveryBoundary(deliveryProvider);
+
+    let message;
+    let attempt;
+
+    const claim = await store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+
+      const current = await tx.get(id);
+      if (!current) {
+        fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
+      }
+
+      if (current.status === 'cancelled') {
+        fail('FULFILLMENT_DELIVERY_CANCELLED', 'Cancelled activations cannot deliver a license.');
+      }
+
+      if (!current.license || !current.latestPayment) {
+        fail('FULFILLMENT_LICENSE_NOT_READY', 'A signed WITNESS license must exist before delivery.');
+      }
+
+      if (current.delivery?.status === 'delivered') {
+        return Object.freeze({
+          status: 'duplicate',
+          activation: clone(current),
+          delivery: clone(current.delivery)
+        });
+      }
+
+      message = buildDeliveryMessage(current);
+      const priorAttempts = Number.isSafeInteger(current.delivery?.attempts)
+        ? current.delivery.attempts
+        : 0;
+      attempt = priorAttempts + 1;
+
+      const sending = {
+        ...current,
+        delivery: {
+          ...(current.delivery || {}),
+          schema: LICENSE_DELIVERY_CONTRACT,
+          deliveryId: message.deliveryId,
+          status: 'sending',
+          attempts: attempt,
+          sendingAt: assertClock(clock).toISOString()
+        },
+        updatedAt: assertClock(clock).toISOString()
+      };
+
+      await tx.put(sending);
+      return Object.freeze({status: 'claimed', activation: clone(sending), delivery: clone(sending.delivery)});
+    });
+
+    if (claim.status === 'duplicate') return claim;
+
+    let result;
+    try {
+      result = await deliveryProvider.send(message);
+      if (!result || !['sent', 'accepted', 'duplicate'].includes(String(result.status || '').toLowerCase())) {
+        fail(
+          'FULFILLMENT_DELIVERY_NOT_ACCEPTED',
+          'Delivery provider did not return an accepted delivery status.'
+        );
+      }
+    } catch (error) {
+      await store.transaction(async (tx) => {
+        if (typeof tx.lock === 'function') await tx.lock(id);
+
+        const current = await tx.get(id);
+        if (!current || current.status === 'cancelled' || current.delivery?.deliveryId !== message.deliveryId) {
+          return;
+        }
+
+        await tx.put({
+          ...current,
+          delivery: {
+            ...(current.delivery || {}),
+            status: 'failed',
+            attempts: attempt,
+            lastError: String(error?.message || error).slice(0, 500)
+          },
+          updatedAt: assertClock(clock).toISOString()
+        });
+      });
+      throw error;
+    }
+
+    const deliveredAt = assertClock(clock);
+    const delivered = await store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+
+      const current = await tx.get(id);
+      if (!current) {
+        fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'Fulfillment record disappeared during delivery.');
+      }
+
+      if (current.delivery?.deliveryId !== message.deliveryId) {
+        fail(
+          'FULFILLMENT_DELIVERY_SUPERSEDED',
+          'The delivery attempt was superseded by a newer license delivery state.'
+        );
+      }
+
+      if (current.status === 'cancelled') {
+        fail('FULFILLMENT_DELIVERY_CANCELLED', 'Activation was cancelled during delivery.');
+      }
+
+      const updated = {
+        ...current,
+        status: 'delivered',
+        delivery: {
+          ...(current.delivery || {}),
+          schema: LICENSE_DELIVERY_CONTRACT,
+          deliveryId: message.deliveryId,
+          status: 'delivered',
+          attempts: attempt,
+          messageId: result?.messageId || null,
+          deliveredAt: deliveredAt.toISOString()
+        },
+        updatedAt: deliveredAt.toISOString()
+      };
+
+      await tx.put(updated);
+      return updated;
+    });
+
+    return Object.freeze({
+      status: 'processed',
+      activation: clone(delivered),
+      delivery: clone(delivered.delivery)
+    });
+  }
+
+  async function fulfillAndDeliverPayment({activationId, payment} = {}) {
+    await fulfillPayment({activationId, payment});
+    return deliverLicense({activationId});
+  }
+
+  async function cancelActivation({
+    activationId,
+    provider = 'unknown',
+    reason = 'subscription-cancelled'
+  } = {}) {
+    const id = assertActivationId(activationId);
+    const providerName = assertString(provider, 'provider', 128);
+    const cancellationReason = assertString(reason, 'reason', 128);
+
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+
+      const record = await tx.get(id);
+      if (!record) {
+        fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
+      }
+
+      if (record.status === 'cancelled') {
+        return Object.freeze({status: 'duplicate', activation: clone(record)});
+      }
+
+      const authorityRecord = await authority.getLicense(record.licenseId);
+      if (!authorityRecord) {
+        fail('FULFILLMENT_LICENSE_NOT_FOUND', 'Authority license does not exist for the fulfillment record.');
+      }
+
+      if (!['pending', 'active'].includes(authorityRecord.state)) {
+        fail('FULFILLMENT_CANCEL_STATE_INVALID', 'Only pending or active Authority records can be cancelled.', {
+          state: authorityRecord.state
+        });
+      }
+
+      const updatedAuthority = await authority.applyEvent(record.licenseId, 'cancel', {
+        metadata: {
+          billingProvider: providerName,
+          reason: cancellationReason,
+          activationId: id
+        }
+      });
+
+      const updatedAt = assertClock(clock);
+      const updated = {
+        ...record,
+        status: 'cancelled',
+        updatedAt: updatedAt.toISOString(),
+        cancellation: {
+          reason: cancellationReason,
+          provider: providerName,
+          authorityState: updatedAuthority.state,
+          cancelledAt: updatedAt.toISOString()
+        }
+      };
+
+      await tx.put(updated);
+      return Object.freeze({status: 'processed', activation: clone(updated)});
+    });
+  }
+
+  return Object.freeze({
+    prepareActivation,
+    fulfillPayment,
+    fulfillAndDeliverPayment,
+    deliverLicense,
+    cancelActivation
+  });
+}
