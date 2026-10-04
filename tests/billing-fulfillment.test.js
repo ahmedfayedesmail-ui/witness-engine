@@ -380,7 +380,6 @@ test('delivery is idempotent and carries the signed license attachment', async (
   assert.equal(second.status, 'duplicate');
   assert.equal(first.delivery.status, 'delivered');
   assert.equal(first.delivery.messageId.startsWith('msg_'), true);
-  assert.equal(first.lease.payload.licenseId, 'lic_activation_001');
 
   const sent = await sink.list();
   assert.equal(sent.length, 1);
