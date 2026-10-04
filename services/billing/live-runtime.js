@@ -18,7 +18,15 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
   const fulfillmentStore = createPostgresLicenseFulfillmentStore({pool});
   const fulfillmentService = createLicenseFulfillmentService({
     authority,
-    store: fulfillmentStore
+    store: fulfillmentStore,
+    variantResolver: async ({provider, plan}) => {
+      if (provider !== 'lemon-squeezy') {
+        throw new Error('Unsupported fulfillment provider: ' + String(provider));
+      }
+      if (plan === 'pro') return String(env.WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID);
+      if (plan === 'enterprise-shield') return String(env.WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID);
+      throw new Error('Unsupported paid WITNESS plan: ' + String(plan));
+    }
   });
   const leaseOrchestrator = createLeaseOrchestrator({authority});
   const subscriptionResolver = createLemonSqueezySubscriptionResolver({
