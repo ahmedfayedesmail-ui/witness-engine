@@ -8,6 +8,7 @@ const REQUIRED_LIVE_ENV = Object.freeze([
   'WITNESS_BILLING_MODE',
   'WITNESS_LIVE_ACTIVATION_CONFIRM',
   'WITNESS_LEMONSQUEEZY_WEBHOOK_SECRET',
+  'WITNESS_LEMONSQUEEZY_API_KEY',
   'WITNESS_LEMONSQUEEZY_STORE_ID',
   'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID',
   'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID',
@@ -57,6 +58,7 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
 
 
   const webhookSecret = required(env, 'WITNESS_LEMONSQUEEZY_WEBHOOK_SECRET');
+  const apiKey = required(env, 'WITNESS_LEMONSQUEEZY_API_KEY');
   const storeId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_STORE_ID'), 'WITNESS_LEMONSQUEEZY_STORE_ID');
   const proVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID');
   const enterpriseVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID');
@@ -72,6 +74,7 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
       [LEMON_SQUEEZY_PROVIDER]: Object.freeze({
         configured: true,
         webhookSecretConfigured: Boolean(webhookSecret),
+        apiKeyConfigured: Boolean(apiKey),
         storeId,
         proVariantId,
         enterpriseVariantId
@@ -84,6 +87,7 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
     }),
     secretValues: Object.freeze({
       lemonSqueezyWebhookSecret: webhookSecret,
+      lemonSqueezyApiKey: apiKey,
       lemonSqueezyStoreId: String(storeId),
       lemonSqueezyProVariantId: String(proVariantId),
       lemonSqueezyEnterpriseVariantId: String(enterpriseVariantId),
@@ -102,6 +106,7 @@ export function createSafeLiveActivationSummary(config) {
       [LEMON_SQUEEZY_PROVIDER]: {
         configured: config.providers[LEMON_SQUEEZY_PROVIDER].configured,
         webhookSecretConfigured: config.providers[LEMON_SQUEEZY_PROVIDER].webhookSecretConfigured,
+        apiKeyConfigured: config.providers[LEMON_SQUEEZY_PROVIDER].apiKeyConfigured,
         storeId: config.providers[LEMON_SQUEEZY_PROVIDER].storeId,
         proVariantId: config.providers[LEMON_SQUEEZY_PROVIDER].proVariantId,
         enterpriseVariantId: config.providers[LEMON_SQUEEZY_PROVIDER].enterpriseVariantId

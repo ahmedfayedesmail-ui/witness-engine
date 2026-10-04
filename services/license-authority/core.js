@@ -538,6 +538,137 @@ export class LicenseAuthority {
     });
   }
 
+  async issueLicenseForLease(licenseId, lease, {expiresAt, extensions = {}} = {}) {
+    assertString(licenseId, 'licenseId');
+
+    if (!lease || typeof lease !== 'object') {
+      throw new LicenseAuthorityError('LICENSE_LEASE_REQUIRED', 'A signed active lease is required for deterministic license issuance.');
+    }
+
+    const checkedLease = validateLicenseLeaseEnvelope(lease);
+    if (checkedLease.payload.licenseId !== licenseId) {
+      throw new LicenseAuthorityError('LICENSE_LEASE_LICENSE_MISMATCH', 'Lease licenseId does not match the requested Authority license.', {
+        leaseLicenseId: checkedLease.payload.licenseId,
+        licenseId
+      });
+    }
+
+    if (checkedLease.payload.status !== 'active') {
+      throw new LicenseAuthorityError('LICENSE_LEASE_NOT_ACTIVE', 'Only an active lease can anchor deterministic license issuance.');
+    }
+
+    if (!Number.isFinite(Date.parse(checkedLease.payload.expiresAt))) {
+      throw new LicenseAuthorityError('LICENSE_LEASE_WINDOW_INVALID', 'Lease expiry must be a valid timestamp.');
+    }
+
+    if (expiresAt === undefined || expiresAt === null) {
+      throw new LicenseAuthorityError('LICENSE_EXPIRY_REQUIRED', 'Deterministic license issuance requires an explicit entitlement expiry.');
+    }
+
+    const requestedExpiry = new Date(expiresAt);
+    const issuedAt = new Date(checkedLease.payload.issuedAt);
+    if (Number.isNaN(requestedExpiry.getTime()) || requestedExpiry.getTime() < issuedAt.getTime()) {
+      throw new LicenseAuthorityError('LICENSE_EXPIRY_INVALID', 'Signed license expiry must be at or after the lease issuance time.');
+    }
+
+    return this.store.transaction(async (tx) => {
+      const record = await tx.getLicense(licenseId);
+      if (!record) {
+        throw new LicenseAuthorityError('LICENSE_NOT_FOUND', 'License "' + licenseId + '" was not found.');
+      }
+      if (record.state !== 'active') {
+        throw new LicenseAuthorityError('LICENSE_NOT_ACTIVE', 'Only active Authority records can issue signed licenses.', {
+          licenseId,
+          state: record.state
+        });
+      }
+      if (record.leaseGeneration !== checkedLease.payload.generation) {
+        throw new LicenseAuthorityError(
+          'LICENSE_LEASE_GENERATION_MISMATCH',
+          'Deterministic license issuance must use the current Authority lease generation.',
+          {
+            licenseId,
+            authorityGeneration: record.leaseGeneration,
+            leaseGeneration: checkedLease.payload.generation
+          }
+        );
+      }
+      if (record.customerId !== checkedLease.payload.customerId ||
+          record.plan !== checkedLease.payload.plan ||
+          record.repoUrl !== checkedLease.payload.repoUrl) {
+        throw new LicenseAuthorityError(
+          'LICENSE_LEASE_BINDING_MISMATCH',
+          'Lease binding does not match the current Authority license record.',
+          {licenseId}
+        );
+      }
+
+      const signer = await resolveLeaseSigner(this.keyProvider);
+      if (signer.kid !== checkedLease.kid) {
+        throw new LicenseAuthorityError(
+          'LICENSE_LEASE_SIGNER_ROTATED',
+          'The configured Authority signing key does not match the lease key id; deterministic recovery cannot continue safely.',
+          {
+            leaseKid: checkedLease.kid,
+            configuredKid: signer.kid
+          }
+        );
+      }
+
+      const payload = {
+        licenseId: record.licenseId,
+        customerId: record.customerId,
+        plan: record.plan,
+        repoUrl: record.repoUrl,
+        issuedAt: checkedLease.payload.issuedAt,
+        notBefore: checkedLease.payload.notBefore,
+        expiresAt: requestedExpiry.toISOString(),
+        features: [...record.features],
+        status: 'active',
+        extensions: {
+          ...extensions,
+          authority: {
+            ...(extensions.authority || {}),
+            generation: checkedLease.payload.generation,
+            kid: signer.kid
+          }
+        }
+      };
+
+      const envelope = {
+        schema: 'witness-license.v1',
+        kid: signer.kid,
+        payload,
+        signature: ''
+      };
+
+      const rawSignature = await signer.sign(createLicenseSigningBytes(envelope));
+      const signed = {
+        ...envelope,
+        signature: assertSignatureText(rawSignature)
+      };
+
+      validateLicenseEnvelope(signed);
+
+      await tx.appendAudit({
+        schema: AUTHORITY_AUDIT_SCHEMA,
+        licenseId,
+        event: 'license.issued.deterministic',
+        previousState: record.state,
+        state: record.state,
+        changedAt: issuedAt.toISOString(),
+        metadata: {
+          generation: checkedLease.payload.generation,
+          artifactSchema: 'witness-license.v1',
+          kid: signed.kid,
+          leaseId: checkedLease.payload.leaseId
+        }
+      });
+
+      return clone(signed);
+    });
+  }
+
   async issueLicense(licenseId, {expiresAt = null, extensions = {}} = {}) {
     assertString(licenseId, 'licenseId');
 

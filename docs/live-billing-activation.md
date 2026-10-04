@@ -19,6 +19,7 @@ WITNESS_BILLING_MODE=live
 WITNESS_LIVE_ACTIVATION_CONFIRM=ENABLE_LIVE_BILLING
 
 WITNESS_LEMONSQUEEZY_WEBHOOK_SECRET=<Lemon Squeezy webhook signing secret>
+WITNESS_LEMONSQUEEZY_API_KEY=<Lemon Squeezy live API key>
 WITNESS_LEMONSQUEEZY_STORE_ID=<Lemon Squeezy store id>
 WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID=<Lemon Squeezy Pro variant id>
 WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID=<Lemon Squeezy Enterprise variant id>
@@ -49,7 +50,7 @@ Lemon Squeezy documents that `subscription_created` accompanies an initial order
 
 The live Lemon Squeezy adapter preserves the WITNESS defense order:
 
-`raw body → HMAC verification → JSON parse → exact event-name check → resource/schema validation → store/plan/customer/variant binding → idempotency → Authority/lease transition → audit`
+`raw body → HMAC verification → JSON parse → exact event-name check → resource/schema validation → store/plan/customer/repository binding → authoritative subscription enrichment → idempotency → fulfillment/Authority transition → signed license → audit`
 
 Additional safety rules:
 
@@ -83,3 +84,15 @@ The current adapter does not use an undocumented provider timestamp freshness ru
 ## What this change deliberately does not claim
 
 This change does not claim that production Lemon Squeezy credentials, products, variants, or webhooks have already been registered. Those require the actual Lemon Squeezy store and deployment environment.
+
+
+## Entitlement truth
+
+A successful `subscription_payment_success` webhook is authenticated by its raw-body HMAC, but the subscription invoice object does not itself expose the subscription `renews_at` field. WITNESS therefore performs an authenticated Lemon Squeezy API lookup of the referenced subscription before issuing the WITNESS license. The lookup verifies the live store, customer, configured variant, active status, non-test mode and future `renews_at` value. Lemon Squeezy documents `renews_at` as the end of the current billing cycle and when the next invoice will be issued.
+
+API authentication remains server-side with a live API key. The API key is never returned by the safe preflight summary and must not be stored in source control.
+
+Sources:
+- https://docs.lemonsqueezy.com/guides/developer-guide/getting-started
+- https://docs.lemonsqueezy.com/api/subscriptions/the-subscription-object
+- https://docs.lemonsqueezy.com/api/subscription-invoices/the-subscription-invoice-object

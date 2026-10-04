@@ -1,7 +1,9 @@
 import { createConfiguredAuthority } from '../license-authority/runtime.js';
 import { createLeaseOrchestrator } from '../license-authority/lease-orchestrator.js';
 import { createPostgresBillingIdempotencyStore } from './postgres-idempotency-store.js';
-import { createLemonSqueezyBillingAdapter } from './lemon-squeezy-adapter.js';
+import { createLemonSqueezyBillingAdapter, createLemonSqueezySubscriptionResolver } from './lemon-squeezy-adapter.js';
+import { createPostgresLicenseFulfillmentStore } from './postgres-fulfillment-store.js';
+import { createLicenseFulfillmentService } from './fulfillment.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig } from './live-activation-gate.js';
 
 export async function createLiveBillingRuntime({env = process.env} = {}) {
@@ -13,13 +15,31 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
   });
 
   const idempotencyStore = createPostgresBillingIdempotencyStore({pool});
+  const fulfillmentStore = createPostgresLicenseFulfillmentStore({pool});
+  const fulfillmentService = createLicenseFulfillmentService({
+    authority,
+    store: fulfillmentStore,
+    variantResolver: async ({provider, plan}) => {
+      if (provider !== 'lemon-squeezy') {
+        throw new Error('Unsupported fulfillment provider: ' + String(provider));
+      }
+      if (plan === 'pro') return String(env.WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID);
+      if (plan === 'enterprise-shield') return String(env.WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID);
+      throw new Error('Unsupported paid WITNESS plan: ' + String(plan));
+    }
+  });
   const leaseOrchestrator = createLeaseOrchestrator({authority});
+  const subscriptionResolver = createLemonSqueezySubscriptionResolver({
+    apiKey: config.secretValues.lemonSqueezyApiKey
+  });
 
   const lemonSqueezy = createLemonSqueezyBillingAdapter({
     idempotencyStore,
     authority,
     signingSecrets: [config.secretValues.lemonSqueezyWebhookSecret],
     leaseOrchestrator,
+    fulfillmentService,
+    subscriptionResolver,
     env
   });
 
@@ -28,7 +48,10 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
     providers: Object.freeze({lemonSqueezy}),
     authority,
     idempotencyStore,
+    fulfillmentStore,
+    fulfillmentService,
     leaseOrchestrator,
+    subscriptionResolver,
     pool
   });
 }
