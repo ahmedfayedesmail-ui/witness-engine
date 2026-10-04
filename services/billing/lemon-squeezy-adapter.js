@@ -178,6 +178,139 @@ function assertTestMode(attributes) {
   }
 }
 
+function assertProviderSubscription(result, {
+  subscriptionId,
+  customerId,
+  expectedStoreId,
+  expectedVariantId,
+  clock
+}) {
+  assertPlainObject(result, 'Lemon Squeezy subscription response');
+  const data = result.data;
+  assertPlainObject(data, 'Lemon Squeezy subscription data');
+  if (data.type !== 'subscriptions' || String(data.id) !== String(subscriptionId)) {
+    fail('LEMON_SUBSCRIPTION_RESOURCE_MISMATCH', 'Subscription lookup returned an unexpected resource.', {
+      expectedSubscriptionId: String(subscriptionId),
+      receivedType: data.type,
+      receivedId: data.id
+    });
+  }
+
+  const attributes = data.attributes;
+  assertPlainObject(attributes, 'Lemon Squeezy subscription attributes');
+
+  if (attributes.test_mode !== false) {
+    fail('LEMON_SUBSCRIPTION_TEST_MODE_UNSAFE', 'Subscription lookup returned a test-mode object.');
+  }
+
+  if (!Number.isSafeInteger(Number(attributes.store_id)) || Number(attributes.store_id) !== Number(expectedStoreId)) {
+    fail('LEMON_SUBSCRIPTION_STORE_MISMATCH', 'Subscription store id does not match the configured live store.');
+  }
+
+  if (!Number.isSafeInteger(Number(attributes.customer_id)) || String(attributes.customer_id) !== String(customerId)) {
+    fail('LEMON_SUBSCRIPTION_CUSTOMER_MISMATCH', 'Subscription customer id does not match the WITNESS customer.');
+  }
+
+  if (!Number.isSafeInteger(Number(attributes.variant_id)) || Number(attributes.variant_id) !== Number(expectedVariantId)) {
+    fail('LEMON_SUBSCRIPTION_VARIANT_MISMATCH', 'Subscription variant id does not match the configured WITNESS plan variant.');
+  }
+
+  if (String(attributes.status || '').toLowerCase() !== 'active') {
+    fail('LEMON_SUBSCRIPTION_NOT_ACTIVE', 'A paid WITNESS entitlement requires an active Lemon Squeezy subscription.', {
+      status: attributes.status
+    });
+  }
+
+  const renewsAt = parseIso(attributes.renews_at, 'subscription.renews_at');
+  const now = typeof clock === 'function' ? clock() : new Date();
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    fail('LEMON_CLOCK_INVALID', 'Lemon Squeezy subscription resolver clock must return a valid Date.');
+  }
+  if (renewsAt.getTime() <= now.getTime()) {
+    fail('LEMON_SUBSCRIPTION_RENEWAL_WINDOW_INVALID', 'Subscription renews_at must be in the future for a successful payment.');
+  }
+
+  return Object.freeze({
+    subscriptionId: String(subscriptionId),
+    customerId: String(attributes.customer_id),
+    storeId: Number(attributes.store_id),
+    variantId: Number(attributes.variant_id),
+    status: String(attributes.status),
+    entitlementExpiresAt: renewsAt.toISOString()
+  });
+}
+
+export function createLemonSqueezySubscriptionResolver({
+  apiKey,
+  baseUrl = 'https://api.lemonsqueezy.com/v1',
+  fetchImpl = globalThis.fetch,
+  clock = () => new Date(),
+  timeoutMs = 8000
+} = {}) {
+  if (typeof apiKey !== 'string' || !apiKey.trim()) {
+    fail('LEMON_API_KEY_REQUIRED', 'A live Lemon Squeezy API key is required for authoritative subscription enrichment.');
+  }
+  if (typeof fetchImpl !== 'function') {
+    fail('LEMON_FETCH_UNAVAILABLE', 'A fetch implementation is required for Lemon Squeezy subscription enrichment.');
+  }
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 30000) {
+    fail('LEMON_FETCH_TIMEOUT_INVALID', 'Subscription lookup timeout must be between 1000 and 30000 milliseconds.');
+  }
+
+  return Object.freeze(async ({
+    subscriptionId,
+    customerId,
+    expectedStoreId,
+    expectedVariantId
+  } = {}) => {
+    const id = assertString(String(subscriptionId ?? ''), 'subscriptionId', 256);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      let response;
+      try {
+        response = await fetchImpl(baseUrl.replace(/\\/$/, '') + '/subscriptions/' + encodeURIComponent(id), {
+          method: 'GET',
+          headers: {
+            'Accept': 'application/vnd.api+json',
+            'Content-Type': 'application/vnd.api+json',
+            'Authorization': 'Bearer ' + apiKey.trim()
+          },
+          signal: controller.signal
+        });
+      } catch (error) {
+        fail('LEMON_SUBSCRIPTION_LOOKUP_FAILED', 'Authoritative subscription lookup failed.', {
+          reason: error?.name === 'AbortError' ? 'timeout' : 'network'
+        });
+      }
+
+      if (!response || response.ok !== true) {
+        fail('LEMON_SUBSCRIPTION_LOOKUP_FAILED', 'Authoritative subscription lookup returned a non-success response.', {
+          status: response?.status ?? null
+        });
+      }
+
+      let payload;
+      try {
+        payload = await response.json();
+      } catch {
+        fail('LEMON_SUBSCRIPTION_RESPONSE_INVALID', 'Authoritative subscription lookup returned invalid JSON.');
+      }
+
+      return assertProviderSubscription(payload, {
+        subscriptionId: id,
+        customerId,
+        expectedStoreId,
+        expectedVariantId,
+        clock
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+}
+
 function assertCommercialAlignment(record, payload, attributes, env) {
   const planConfig = COMMERCIAL_PLANS[record.plan];
   if (!planConfig) fail('LEMON_PLAN_UNSUPPORTED', 'Authority license plan is not present in the WITNESS commercial contract.', {plan: record.plan});
@@ -227,10 +360,12 @@ function assertCommercialAlignment(record, payload, attributes, env) {
   return Object.freeze({plan: record.plan, configuredVariant});
 }
 
-function normalizeEvent(payload, eventName, {authority, env} = {}) {
+async function normalizeEvent(payload, eventName, {authority, env, subscriptionResolver = null, fulfillmentService = null} = {}) {
   const {type, id, attributes} = eventData(payload, eventName);
   const licenseId = resolveLicenseId(payload);
-  return authority.getLicense(licenseId).then((record) => {
+  const record = await authority.getLicense(licenseId);
+  {
+
     if (!record) fail('LICENSE_NOT_FOUND', 'Authority license referenced by Lemon Squeezy webhook does not exist.', {licenseId});
     const commercial = assertCommercialAlignment(record, payload, attributes, env);
 
@@ -239,13 +374,8 @@ function normalizeEvent(payload, eventName, {authority, env} = {}) {
       if (status !== 'paid') {
         fail('LEMON_PAYMENT_NOT_FINAL', 'subscription_payment_success requires status=paid.', {status});
       }
-      const billingReason = assertString(attributes.billing_reason, 'attributes.billing_reason', 64);
-      const authorityType = billingReason === 'initial'
-        ? 'payment.succeeded'
-        : billingReason === 'renewal'
-          ? 'subscription.renewed'
-          : null;
-      if (!authorityType) {
+      const billingReason = assertString(attributes.billing_reason, 'attributes.billing_reason', 64).toLowerCase();
+      if (!['initial', 'renewal'].includes(billingReason)) {
         fail('LEMON_BILLING_REASON_UNSUPPORTED', 'Only initial and renewal invoice reasons are automatically mapped.', {billingReason});
       }
       if (!Number.isSafeInteger(attributes.total) || attributes.total < 0) {
@@ -258,6 +388,28 @@ function normalizeEvent(payload, eventName, {authority, env} = {}) {
           receivedCurrency: currency
         });
       }
+      const subscriptionId = assertString(String(attributes.subscription_id ?? ''), 'attributes.subscription_id', 256);
+      const configuredVariant = commercial.configuredVariant;
+
+      if (fulfillmentService && typeof subscriptionResolver !== 'function') {
+        fail('LEMON_SUBSCRIPTION_RESOLVER_REQUIRED', 'Fulfillment-backed Lemon billing requires authoritative subscription enrichment.');
+      }
+
+      const subscription = subscriptionResolver
+        ? await subscriptionResolver({
+            subscriptionId,
+            customerId: record.customerId,
+            expectedStoreId: Number(env.WITNESS_LEMONSQUEEZY_STORE_ID),
+            expectedVariantId: configuredVariant
+          })
+        : null;
+
+      const custom = customData(payload);
+      const activationId = fulfillmentService ? requiredCustomString(payload, 'witness_activation_id') : null;
+      if (activationId && 'lic_' + activationId !== record.licenseId) {
+        fail('LEMON_ACTIVATION_LICENSE_MISMATCH', 'Webhook activation id does not match the Authority license id.');
+      }
+
       const occurredAt = parseIso(attributes.updated_at || attributes.created_at, 'attributes.updated_at');
       return {
         normalized: Object.freeze({
@@ -265,7 +417,7 @@ function normalizeEvent(payload, eventName, {authority, env} = {}) {
           eventId: id,
           idempotencyKey: 'lemon:' + eventName + ':' + id,
           provider: LEMON_SQUEEZY_PROVIDER,
-          type: authorityType,
+          type: billingReason === 'initial' ? 'payment.succeeded' : 'subscription.renewed',
           customerId: record.customerId,
           repository: record.repoUrl,
           currency,
@@ -273,16 +425,18 @@ function normalizeEvent(payload, eventName, {authority, env} = {}) {
           occurredAt: occurredAt.toISOString(),
           data: {
             licenseId: record.licenseId,
+            activationId,
             plan: record.plan,
             lemonEventName: eventName,
             lemonResourceType: type,
             lemonResourceId: id,
             lemonCustomerId: String(attributes.customer_id ?? record.customerId),
-            lemonSubscriptionId: String(attributes.subscription_id ?? ''),
+            lemonSubscriptionId: subscriptionId,
             lemonBillingReason: billingReason,
-            lemonVariantId: commercial.configuredVariant,
+            lemonVariantId: subscription?.variantId ?? configuredVariant,
             lemonStatus: status,
-            lemonTestMode: Boolean(attributes.test_mode)
+            lemonTestMode: Boolean(attributes.test_mode),
+            entitlementExpiresAt: subscription?.entitlementExpiresAt ?? null
           }
         }),
         authorityMode: 'lease'
@@ -340,6 +494,8 @@ export function createLemonSqueezyBillingAdapter({
   authority,
   signingSecrets,
   leaseOrchestrator = null,
+  fulfillmentService = null,
+  subscriptionResolver = null,
   env = process.env
 } = {}) {
   if (!authority || typeof authority.getLicense !== 'function' || typeof authority.applyEvent !== 'function') {
@@ -350,6 +506,13 @@ export function createLemonSqueezyBillingAdapter({
   }
   if (leaseOrchestrator !== null && (!leaseOrchestrator || typeof leaseOrchestrator.apply !== 'function')) {
     throw new LicenseAuthorityError('LEMON_LEASE_ORCHESTRATOR_INVALID', 'Lemon Squeezy lease orchestration must provide apply().');
+  }
+
+  if (fulfillmentService !== null && (!fulfillmentService || typeof fulfillmentService.fulfillPayment !== 'function' || typeof fulfillmentService.cancelActivation !== 'function')) {
+    throw new LicenseAuthorityError('LEMON_FULFILLMENT_INVALID', 'Lemon Squeezy fulfillment integration requires fulfillPayment() and cancelActivation().');
+  }
+  if (subscriptionResolver !== null && typeof subscriptionResolver !== 'function') {
+    throw new LicenseAuthorityError('LEMON_SUBSCRIPTION_RESOLVER_INVALID', 'Lemon Squeezy subscription resolver must be a function.');
   }
 
   return Object.freeze({
@@ -366,7 +529,7 @@ export function createLemonSqueezyBillingAdapter({
 
       const payload = parseJsonAfterSignature(body);
       const resolvedEventName = eventNameFrom(payload, eventName);
-      const {normalized, authorityMode} = await normalizeEvent(payload, resolvedEventName, {authority, env});
+      const {normalized, authorityMode} = await normalizeEvent(payload, resolvedEventName, {authority, env, subscriptionResolver, fulfillmentService});
 
       if (authorityMode === 'observed') {
         const recorded = await recordObservedEvent(idempotencyStore, normalized, {
@@ -417,47 +580,84 @@ export function createLemonSqueezyBillingAdapter({
       };
 
       try {
-        let updated;
-        let authorityEvent;
-        if (normalized.type === 'payment.succeeded') {
-          authorityEvent = 'payment-succeeded';
-          const orchestrator = leaseOrchestrator;
-          if (!orchestrator) {
-            updated = await authority.applyEvent(normalized.data.licenseId, authorityEvent, {metadata});
-          } else {
-            updated = await orchestrator.apply({
-              licenseId: normalized.data.licenseId,
-              authorityEvent,
-              operationKey: normalized.idempotencyKey,
-              metadata
+        let updated = null;
+        let authorityEvent = null;
+        let fulfillmentResult = null;
+
+        if (normalized.type === 'payment.succeeded' || normalized.type === 'subscription.renewed') {
+          authorityEvent = normalized.type === 'payment.succeeded' ? 'payment-succeeded' : 'renew';
+
+          if (fulfillmentService) {
+            fulfillmentResult = await fulfillmentService.fulfillPayment({
+              activationId: normalized.data.activationId,
+              payment: {
+                authenticated: true,
+                provider: LEMON_SQUEEZY_PROVIDER,
+                eventId: normalized.eventId,
+                eventHash,
+                billingReason: normalized.data.lemonBillingReason,
+                status: normalized.data.lemonStatus,
+                plan: normalized.data.plan,
+                customerId: normalized.customerId,
+                repository: normalized.repository,
+                currency: normalized.currency,
+                amountMinor: normalized.amountMinor,
+                variantId: String(normalized.data.lemonVariantId),
+                subscriptionId: normalized.data.lemonSubscriptionId,
+                entitlementExpiresAt: normalized.data.entitlementExpiresAt
+              }
             });
-          }
-        } else if (normalized.type === 'subscription.renewed') {
-          authorityEvent = 'renew';
-          const orchestrator = leaseOrchestrator;
-          if (!orchestrator) {
-            updated = await authority.applyEvent(normalized.data.licenseId, authorityEvent, {metadata});
+            updated = {
+              state: fulfillmentResult.activation?.status === 'fulfilled' || fulfillmentResult.status === 'processed'
+                ? 'active'
+                : null,
+              authorityState: 'active',
+              lease: fulfillmentResult.lease
+            };
           } else {
-            updated = await orchestrator.apply({
-              licenseId: normalized.data.licenseId,
-              authorityEvent,
-              operationKey: normalized.idempotencyKey,
-              metadata
-            });
+            const orchestrator = leaseOrchestrator;
+            if (!orchestrator) {
+              updated = await authority.applyEvent(normalized.data.licenseId, authorityEvent, {metadata});
+            } else {
+              updated = await orchestrator.apply({
+                licenseId: normalized.data.licenseId,
+                authorityEvent,
+                operationKey: normalized.idempotencyKey,
+                metadata
+              });
+            }
           }
         } else if (normalized.type === 'subscription.cancelled') {
           authorityEvent = 'cancel';
-          updated = await authority.applyEvent(normalized.data.licenseId, authorityEvent, {metadata});
+          if (fulfillmentService) {
+            fulfillmentResult = await fulfillmentService.cancelActivation({
+              activationId: normalized.data.activationId,
+              provider: LEMON_SQUEEZY_PROVIDER,
+              reason: 'subscription-cancelled'
+            });
+            updated = {
+              state: fulfillmentResult.activation?.cancellation?.authorityState || 'cancelled',
+              authorityState: fulfillmentResult.activation?.cancellation?.authorityState || 'cancelled'
+            };
+          } else {
+            updated = await authority.applyEvent(normalized.data.licenseId, authorityEvent, {metadata});
+          }
         } else {
           fail('LEMON_AUTHORITY_EVENT_UNMAPPED', 'No automatic Authority mapping exists for this Lemon Squeezy event.');
         }
 
-        const authorityState = updated.state || updated.authorityState;
+        const authorityState = updated?.state || updated?.authorityState;
         if (typeof authorityState !== 'string' || !authorityState) {
           throw new Error('Lemon Squeezy Authority handler must return state or authorityState.');
         }
 
-        const billingResult = {authorityState, authorityEvent, licenseId: normalized.data.licenseId, ...(updated.lease ? {lease: updated.lease} : {})};
+        const billingResult = {
+          authorityState,
+          authorityEvent,
+          licenseId: normalized.data.licenseId,
+          ...(updated?.lease ? {lease: updated.lease} : {}),
+          ...(fulfillmentResult ? {fulfillmentStatus: fulfillmentResult.status} : {})
+        };
         await idempotencyStore.put({
           ...(recorded.record || {}),
           status: 'processed',
@@ -471,7 +671,8 @@ export function createLemonSqueezyBillingAdapter({
           authorityEvent,
           licenseId: normalized.data.licenseId,
           authorityState,
-          ...(updated.lease ? {lease: updated.lease} : {})
+          ...(updated?.lease ? {lease: updated.lease} : {}),
+          ...(fulfillmentResult ? {fulfillmentStatus: fulfillmentResult.status} : {})
         });
       } catch (error) {
         await idempotencyStore.put({
