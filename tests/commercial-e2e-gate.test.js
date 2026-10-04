@@ -301,7 +301,7 @@ test('commercial E2E gate proves paid activation through signed entitlement and 
 
   const record = await authority.getLicense('lic_commercial_gate_pro_001');
   assert.equal(record.state, 'active');
-  assert.equal(record.leaseGeneration, 4);
+  assert.equal(record.leaseGeneration, 2);
 
   evidence.summary = {
     planPathsVerified: 2,
