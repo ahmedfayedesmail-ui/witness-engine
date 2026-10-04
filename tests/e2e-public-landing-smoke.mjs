@@ -103,6 +103,8 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     await page.getByRole('button', {name:'Close'}).click();
 
     await page.locator('#addons').scrollIntoViewIfNeeded();
+    assert.equal(await page.locator('.addon-band').count(), 0);
+    assert.equal(await page.locator('#addons').locator('..').locator('..').evaluate(el => el.classList.contains('price-card')), true);
     const addonToggle = page.locator('#enterpriseAddonToggle');
     assert.equal(await addonToggle.isChecked(), false);
     await expectText(page.locator('#addonCount'), 'Add-on not selected');
