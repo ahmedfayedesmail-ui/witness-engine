@@ -8,7 +8,7 @@ import {
   createLemonSqueezySubscriptionResolver
 } from '../services/billing/lemon-squeezy-adapter.js';
 import {createMemoryBillingIdempotencyStore} from '../services/billing/idempotency-store.js';
-import {createLicenseFulfillmentService, createMemoryLicenseFulfillmentStore} from '../services/billing/fulfillment.js';
+import {createLicenseFulfillmentService, createMemoryLicenseDeliverySink, createMemoryLicenseFulfillmentStore} from '../services/billing/fulfillment.js';
 import {LicenseAuthority, createMemoryAuthorityStore} from '../services/license-authority/core.js';
 import {verifyLicense} from '../src/license.js';
 
@@ -118,9 +118,11 @@ function signed(payload, eventName = 'subscription_payment_success') {
 async function setup() {
   const {authority, publicKey} = createAuthority();
   const fulfillmentStore = createMemoryLicenseFulfillmentStore();
+  const deliverySink = createMemoryLicenseDeliverySink();
   const fulfillment = createLicenseFulfillmentService({
     authority,
     store: fulfillmentStore,
+    deliveryProvider: deliverySink,
     variantResolver: async ({provider, plan}) => {
       assert.equal(provider, 'lemon-squeezy');
       assert.equal(plan, 'pro');
@@ -180,7 +182,7 @@ async function setup() {
     env: ENV
   });
 
-  return {authority, adapter, fulfillmentStore, publicKey};
+  return {authority, adapter, fulfillmentStore, deliverySink, publicKey};
 }
 
 test('live-shaped Lemon payment enriches subscription truth and fulfills the WITNESS license', async () => {
@@ -199,7 +201,7 @@ test('live-shaped Lemon payment enriches subscription truth and fulfills the WIT
   assert.ok(result.lease?.payload);
 
   const record = await fulfillmentStore.get('activation_001');
-  assert.equal(record.status, 'fulfilled');
+  assert.equal(record.status, 'delivered');
   assert.equal(record.latestPayment.subscriptionId, '7001');
   assert.equal(record.latestPayment.variantId, '101');
   assert.equal(record.latestPayment.entitlementExpiresAt, '2026-11-04T12:00:00.000Z');
