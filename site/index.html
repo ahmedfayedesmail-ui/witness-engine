@@ -20,7 +20,7 @@ button{font:inherit}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:900;letter-spacing:.11em}
 .brand-mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(145deg,#0c0d0f,#292c31);color:#f3e5c6;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 8px 20px rgba(17,18,20,.16);font-size:16px}
 .brand-name{font-size:14px}
-.nav-links{display:flex;gap:22px;color:#5e646d;font-size:13px;font-weight:750}
+.nav-links{display:none}
 .nav-links a{text-decoration:none}
 .nav-links a:hover{color:var(--ink)}
 .nav-actions{display:flex;align-items:center;gap:10px}
@@ -28,7 +28,12 @@ button{font:inherit}
 .nav-cta,.btn-primary{background:var(--dark);color:#fff;box-shadow:0 12px 26px rgba(17,18,20,.12)}
 .btn-secondary{background:rgba(255,255,255,.6);border-color:#d9d5cd}
 .btn-ghost{background:transparent;border-color:#d9d5cd}
-.menu-btn{display:none;width:40px;height:40px;border:1px solid #d9d5cd;background:#fff;border-radius:10px}
+.menu-btn{display:grid;place-items:center;width:40px;height:40px;border:1px solid #d9d5cd;background:#fff;border-radius:10px}
+.mobile-links{display:none;padding:0 0 14px}
+.mobile-links.open{display:grid;gap:10px}
+.mobile-links a{text-decoration:none;padding:8px 0;color:#5e646d;font-size:13px;font-weight:750}
+.mobile-links .legal-group{display:flex;flex-wrap:wrap;gap:8px 16px;padding-top:6px;border-top:1px solid var(--line)}
+.mobile-links .legal-group a{padding:4px 0;font-size:11px;color:#767d86}
 .hero{padding:68px 0 48px}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1.03fr) minmax(360px,.97fr);gap:44px;align-items:center}
 .kicker,.section-kicker{display:inline-flex;align-items:center;gap:8px;color:#777d86;font-size:10px;font-weight:900;letter-spacing:.15em;text-transform:uppercase}
@@ -101,6 +106,23 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 .addon-shell{display:flex;justify-content:space-between;align-items:center;gap:20px}
 .addon-shell h2{margin:7px 0 4px;font-size:25px;letter-spacing:-.03em}
 .addon-shell p{margin:0;color:#717881;font-size:12px;line-height:1.5}
+.addon-builder{margin-top:24px;padding:18px;border:1px solid var(--line);background:#fff;border-radius:20px;box-shadow:0 18px 45px rgba(17,18,20,.07)}
+.addon-base{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding:18px;border-radius:15px;background:var(--dark);color:#fff}
+.addon-base-title{margin-top:10px;font-size:34px;font-weight:900;letter-spacing:-.045em}
+.addon-base-title span{font-size:11px;font-weight:700;letter-spacing:0;color:#aeb5bd}
+.addon-base-copy{margin-top:7px;max-width:670px;color:#b9c0c7;font-size:11px;line-height:1.55}
+.addon-base-tag{padding:7px 9px;border:1px solid rgba(255,255,255,.16);border-radius:999px;font-size:9px;font-weight:850;letter-spacing:.1em;color:#d9dfe4;white-space:nowrap}
+.addon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.addon-option{display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:10px;padding:15px;border:1px solid #dfdbd3;border-radius:14px;cursor:pointer;background:#fff;transition:border-color .15s,box-shadow .15s,transform .15s}
+.addon-option:hover{transform:translateY(-1px);box-shadow:0 10px 25px rgba(17,18,20,.06)}
+.addon-option:has(input:checked){border-color:#bca16d;box-shadow:0 12px 30px rgba(17,18,20,.08);background:#fcfaf5}
+.addon-option input{width:16px;height:16px;margin-top:2px;accent-color:#15171a}
+.addon-option strong{display:block;font-size:12px}
+.addon-option small{display:block;margin-top:5px;color:#727983;font-size:10px;line-height:1.45}
+.addon-option em{font-style:normal;font-size:10px;font-weight:850;color:#7d7464}
+.addon-total{margin-top:10px;padding:14px 15px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:14px}
+.addon-total span{display:block;color:#767d86;font-size:10px}
+.addon-total strong{display:block;margin-top:4px;font-size:16px;letter-spacing:-.02em}
 .final-cta{padding:60px 0}
 .final-shell{border-radius:24px;padding:29px;background:linear-gradient(135deg,#17191c,#26292e);color:#fff;display:flex;justify-content:space-between;align-items:flex-end;gap:20px;box-shadow:var(--shadow)}
 .final-shell h2{margin:7px 0 0;max-width:690px;font-size:clamp(35px,5vw,55px);line-height:1;letter-spacing:-.05em}
@@ -126,8 +148,8 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 .option{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;border:1px solid #e2ded6;border-radius:12px}
 .dark .option{border-color:#34383e}.option strong{font-size:12px}.option span{font-size:10px;color:#7b828b}.dark .option span{color:#aab0b7}
 @media(max-width:900px){.hero-grid,.proof-summary{grid-template-columns:1fr}.proof-card{max-width:680px}.value-row{grid-template-columns:1fr}.pricing-grid{grid-template-columns:1fr}.price-card{min-height:0}.addon-shell,.final-shell{flex-direction:column;align-items:flex-start}}
-@media(max-width:700px){.container{width:min(100% - 24px,1120px)}.nav-links{display:none}.menu-btn{display:block}.nav-cta{display:none}.mobile-links{display:none;padding:0 0 14px}.mobile-links.open{display:grid;gap:10px}.mobile-links a{text-decoration:none;padding:8px 0;color:#5e646d;font-size:13px;font-weight:750}.hero{padding:48px 0 34px}h1{font-size:clamp(46px,14vw,68px)}.hero-metrics{grid-template-columns:1fr 1fr}.metric-grid{grid-template-columns:1fr 1fr}.audit-row{grid-template-columns:1fr;gap:4px}.footer-row{flex-direction:column}}
-@media(max-width:430px){.hero-metrics{grid-template-columns:1fr}.actions .btn{width:100%}.proof-inner{padding:20px}.modal{padding:19px}}
+@media(max-width:700px){.container{width:min(100% - 24px,1120px)}.hero{padding:48px 0 34px}h1{font-size:clamp(46px,14vw,68px)}.hero-metrics{grid-template-columns:1fr 1fr}.metric-grid{grid-template-columns:1fr 1fr}.audit-row{grid-template-columns:1fr;gap:4px}.footer-row{flex-direction:column}.addon-grid{grid-template-columns:1fr}.addon-total{flex-direction:column;align-items:stretch}.addon-total .btn{width:100%}}
+@media(max-width:430px){.hero-metrics{grid-template-columns:1fr}.actions .btn{width:100%}.proof-inner{padding:20px}.modal{padding:19px}.addon-base{flex-direction:column}.addon-base-title{font-size:29px}}
 </style>
 </head>
 <body>
@@ -135,12 +157,14 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 <header class="topbar">
   <div class="container nav">
     <a class="brand" href="#top" aria-label="WITNESS home"><span class="brand-mark">W</span><span class="brand-name">WITNESS</span></a>
-    <nav class="nav-links" aria-label="Primary">
-      <a href="#product">Product</a><a href="#proof">Proof</a><a href="#pricing">Pricing</a><a href="#addons">Add-ons</a>
-    </nav>
-    <div class="nav-actions"><a class="nav-cta" href="#pricing">Get WITNESS</a><button class="menu-btn" id="menuButton" aria-label="Open menu" aria-expanded="false">☰</button></div>
+    <div class="nav-actions">
+      <button class="menu-btn" id="menuButton" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="mobileLinks">☰</button>
+    </div>
   </div>
-  <div class="container mobile-links" id="mobileLinks"><a href="#product">Product</a><a href="#proof">Proof</a><a href="#pricing">Pricing</a><a href="#addons">Add-ons</a></div>
+  <div class="container mobile-links" id="mobileLinks">
+    <a href="#product">Product</a><a href="#proof">Proof</a><a href="#pricing">Pricing</a><a href="#addons">Add-ons</a>
+    <div class="legal-group" aria-label="Legal"><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/refund-policy.html">Refunds</a><a href="mailto:support@witness-engine.com">Support</a></div>
+  </div>
 </header>
 
 <main id="top">
@@ -257,9 +281,21 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 </section>
 
 <section class="addon-band" id="addons">
-  <div class="container addon-shell">
-    <div><div class="section-kicker">Extensions</div><h2>Add-ons, without fake SKUs.</h2><p>WITNESS already has extension-grade capabilities. This panel keeps them discoverable now and ready for paid SKU wiring when billing is live.</p></div>
-    <button class="btn btn-ghost" type="button" data-modal="addons">Explore add-ons</button>
+  <div class="container">
+    <div class="section-head"><div class="section-kicker">Enterprise extensions</div><h2 class="section-title" style="font-size:clamp(30px,4.2vw,46px)">Build your Enterprise stack.</h2><p class="section-copy">Enterprise Shield starts at $999 per repository / month. Optional extensions can be selected for the same customer journey; the final commercial total is the Enterprise base plus the selected extension prices.</p></div>
+    <div class="addon-builder">
+      <div class="addon-base">
+        <div><div class="price-name">Enterprise Shield</div><div class="addon-base-title">$999 <span>/ repository / month</span></div><div class="addon-base-copy">Base control surface: collision analysis, Evidence Dashboard, cross-origin observation and strict release gate.</div></div>
+        <div class="addon-base-tag">BASE PLAN</div>
+      </div>
+      <div class="addon-grid">
+        <label class="addon-option"><input type="checkbox" data-addon="private-runner"><span><strong>Private Runner</strong><small>Isolated execution environment for enterprise-controlled runs.</small></span><em>Custom</em></label>
+        <label class="addon-option"><input type="checkbox" data-addon="ci-orchestration"><span><strong>CI Orchestration</strong><small>Enterprise workflow orchestration around recurring evidence runs.</small></span><em>Custom</em></label>
+        <label class="addon-option"><input type="checkbox" data-addon="audit-export"><span><strong>Audit Export</strong><small>Structured evidence exports for security and audit workflows.</small></span><em>Custom</em></label>
+      </div>
+      <div class="addon-total"><div><span id="addonCount">0 extensions selected</span><strong id="addonFormula">$999 base + 0 extensions</strong></div><button class="btn btn-primary" type="button" data-modal="enterprise-quote">Configure Enterprise</button></div>
+      <div class="small-note">Extension prices are intentionally shown as <strong>Custom</strong> until standalone SKU pricing and entitlement mapping are approved. We do not invent a price in the customer-facing site.</div>
+    </div>
   </div>
 </section>
 
@@ -336,9 +372,14 @@ function openModal(type){
       body:'<div class="option-grid"><div class="option"><strong>Multi-persona collision</strong><span>Included</span></div><div class="option"><strong>Evidence Dashboard</strong><span>Included</span></div><div class="option"><strong>Cross-origin observation</strong><span>Included</span></div><div class="option"><strong>Strict release gate</strong><span>Included</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20Shield&body=I%20want%20to%20discuss%20Enterprise%20Shield." data-mail>Contact support</a><button class="btn btn-secondary" data-copy="Enterprise Shield — $999/month per repository" data-copy-label="Copy plan details">Copy plan details</button><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine" target="_blank" rel="noopener">Review product</a></div><div class="small-note">When the sales channel is confirmed, this CTA can be wired to it without inventing a destination.</div>'
     },
     addons:{
-      title:'WITNESS add-ons',
-      copy:'These are real capability extensions already represented in the product. Today they are part of Enterprise Shield; separate paid add-on SKUs should only appear after billing and entitlement mapping exist.',
-      body:'<div class="option-grid"><div class="option"><strong>Multi-persona collision</strong><span>Enterprise Shield</span></div><div class="option"><strong>Evidence Dashboard</strong><span>Enterprise Shield</span></div><div class="option"><strong>Cross-origin observation</strong><span>Enterprise Shield</span></div><div class="option"><strong>Strict release gate</strong><span>Enterprise Shield</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20add-on%20request&body=I%20am%20interested%20in%20WITNESS%20add-ons." data-mail>Contact support</a><button class="btn btn-secondary" data-copy="WITNESS add-on interest — please contact me when standalone add-on SKUs are available" data-copy-label="Copy add-on request">Copy add-on request</button></div><div class="small-note">This keeps the button useful now without claiming a standalone price or entitlement that does not yet exist in the commercial configuration.</div>'
+      title:'Enterprise extensions',
+      copy:'Select the extensions you want to discuss. WITNESS keeps the Enterprise base at $999/month and never invents an extension price before the SKU and entitlement are approved.',
+      body:'<div class="option-grid"><div class="option"><strong>Private Runner</strong><span>Custom extension</span></div><div class="option"><strong>CI Orchestration</strong><span>Custom extension</span></div><div class="option"><strong>Audit Export</strong><span>Custom extension</span></div></div><div class="small-note">Commercial total is calculated as <strong>$999 Enterprise base + selected extension prices</strong>. Exact extension prices are not published until the commercial configuration is approved.</div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20extensions&body=I%20would%20like%20to%20configure%20Enterprise%20Shield%20extensions." data-mail>Request configuration</a><button class="btn btn-secondary" data-copy="WITNESS Enterprise Shield — $999/month + selected extensions" data-copy-label="Copy configuration summary">Copy summary</button></div>'
+    },
+    'enterprise-quote':{
+      title:'Configure Enterprise',
+      copy:'Choose the extensions you want on top of Enterprise Shield. This prepares the commercial request without pretending a price is live before the SKU exists.',
+      body:'<div class="option-grid"><div class="option"><strong>Enterprise Shield</strong><span>$999 / repository / month</span></div><div class="option"><strong>Private Runner</strong><span>Custom</span></div><div class="option"><strong>CI Orchestration</strong><span>Custom</span></div><div class="option"><strong>Audit Export</strong><span>Custom</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20configuration&body=Please%20send%20me%20an%20Enterprise%20Shield%20configuration%20for%20the%20selected%20extensions." data-mail>Request configuration</a><button class="btn btn-secondary" data-copy="Enterprise Shield $999/month + selected extensions" data-copy-label="Copy pricing formula">Copy pricing formula</button></div><div class="small-note">Final total = Enterprise Shield base + selected extension prices. Extension prices remain custom until commercial SKU/entitlement mapping is approved.</div>'
     }
   };
   const c=configs[type]; if(!c)return;
@@ -364,6 +405,14 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape')closeModal()
 const menuButton=document.querySelector('#menuButton'); const mobileLinks=document.querySelector('#mobileLinks');
 menuButton.addEventListener('click',()=>{const open=mobileLinks.classList.toggle('open');menuButton.setAttribute('aria-expanded',String(open));});
 mobileLinks.addEventListener('click',event=>{if(event.target.closest('a')){mobileLinks.classList.remove('open');menuButton.setAttribute('aria-expanded','false');}});
+document.querySelectorAll('[data-addon]').forEach(input=>{
+  input.addEventListener('change',()=>{
+    const selected=[...document.querySelectorAll('[data-addon]:checked')];
+    const count=selected.length;
+    document.querySelector('#addonCount').textContent=count===0?'0 extensions selected':count===1?'1 extension selected':count+' extensions selected';
+    document.querySelector('#addonFormula').textContent=count===0?'$999 base + 0 extensions':'$999 base + '+count+' selected extensions';
+  });
+});
 loadProof();
 </script>
 </body>
