@@ -411,7 +411,7 @@ const enterpriseAddonToggle=document.querySelector('#enterpriseAddonToggle');
 enterpriseAddonToggle?.addEventListener('change',()=>{
   const selected=Boolean(enterpriseAddonToggle.checked);
   document.querySelector('#addonCount').textContent=selected?'Enterprise Add-on selected':'Add-on not selected';
-  document.querySelector('#addonFormula').textContent=selected?'$1,598 / repository / month':'$999 / repository / month';
+  document.querySelector('#addonFormula').textContent=selected?'$1,598 initial payment':'$999 / repository / month';
 });
 loadProof();
 </script>
