@@ -63,10 +63,11 @@ The script:
 - checks the public site over HTTPS when configured;
 - verifies the signed public proof when configured;
 - checks the configured billing health endpoint;
-- checks the configured Stripe webhook health endpoint;
-- checks the configured Paymob webhook health endpoint.
+- checks the configured Lemon Squeezy webhook health endpoint.
 
 The strict mode requires all public/billing/webhook URLs and public-proof inputs needed to perform those checks.
+
+The live Lemon configuration also requires the Enterprise + Protection Engine variant when that add-on is part of the commercial activation contract.
 
 ## Important evidence boundary
 
@@ -75,12 +76,15 @@ A healthy HTTP endpoint proves reachability, not provider-delivered webhook evid
 The final provider gate requires an actual provider-side event and application-side evidence of:
 
 ```text
-provider event
-→ signed callback received
-→ Paymob HMAC verified
+Lemon Squeezy provider event
+→ X-Signature HMAC verified over raw body
+→ exact event/resource validation
+→ store/plan/customer/repository binding
+→ authoritative subscription enrichment
 → idempotency accepted
 → Authority transition applied
 → lease orchestration completed
+→ signed entitlement/license delivery
 ```
 
 The preflight intentionally does not create a charge or move real money.
