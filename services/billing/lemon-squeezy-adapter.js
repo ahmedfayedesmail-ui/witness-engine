@@ -460,9 +460,9 @@ async function normalizeEvent(payload, eventName, {authority, env, subscriptionR
         lemonBillingReason: billingReason,
         lemonVariantId: subscription?.variantId ?? configuredVariant,
         lemonStatus: status,
-        witnessAddOnIds: commercial.addOnIds,
         lemonTestMode: Boolean(attributes.test_mode)
       };
+      if (commercial.addOnIds.length) normalizedData.witnessAddOnIds = commercial.addOnIds;
       if (fulfillmentService) {
         normalizedData.activationId = activationId;
         normalizedData.entitlementExpiresAt = subscription?.entitlementExpiresAt ?? null;
