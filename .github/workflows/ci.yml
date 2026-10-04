@@ -135,6 +135,9 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Run public landing page browser smoke
+        run: node ./tests/e2e-public-landing-smoke.mjs
+
       - name: Start fixture
         run: |
           node ./fixtures/reentry-app/server.mjs > /tmp/witness-fixture.log 2>&1 &
