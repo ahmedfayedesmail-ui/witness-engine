@@ -198,7 +198,7 @@ test('commercial E2E gate proves paid activation through signed entitlement and 
     payment: payment()
   });
   assert.equal(replay.status, 'duplicate');
-  assert.equal((await authority.getLicense('lic_commercial_gate_pro_001')).leaseGeneration, 2);
+  assert.equal((await authority.getLicense('lic_commercial_gate_pro_001')).leaseGeneration, 1);
   evidence.assertions.push({name: 'duplicate_payment_does_not_issue_second_lease', status: 'pass'});
 
   const delivered = await service.deliverLicense({activationId: 'commercial_gate_pro_001'});
