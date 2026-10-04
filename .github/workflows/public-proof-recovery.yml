@@ -1,0 +1,136 @@
+name: WITNESS Public Proof Recovery
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  public-proof-recovery:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact current main
+        uses: actions/checkout@v6
+        with:
+          ref: 3251a7f2a4d689c1839b09b494af7b5c29056b00
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Create ephemeral evidence publisher key
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs/promises';
+          const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+          await fs.writeFile('/tmp/witness-proof-private.pem', privateKey.export({type:'pkcs8',format:'pem'}), {mode:0o600});
+          await fs.writeFile('/tmp/witness-proof-public.pem', publicKey.export({type:'spki',format:'pem'}), {mode:0o644});
+          NODE
+
+      - name: Create ephemeral Enterprise license
+        run: node ./tests/create-ci-license.mjs /tmp/witness-license
+
+      - name: Start WITNESS fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          node ./fixtures/reentry-app/server.mjs > /tmp/witness-fixture.log 2>&1 &
+          echo $! > /tmp/witness-fixture.pid
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8787/ >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/witness-fixture.log
+          exit 1
+
+      - name: Authorize fixture locally
+        run: node ./bin/witness.js target authorize-local --url http://127.0.0.1:8787 --repo . --output /tmp/witness-grant.json
+
+      - name: Produce signed evidence bundle
+        id: scan
+        shell: bash
+        env:
+          WITNESS_EVIDENCE_SIGNING_KEY_FILE: /tmp/witness-proof-private.pem
+          WITNESS_EVIDENCE_SIGNING_KEY_ID: ci-public-proof-20261004
+          WITNESS_EVIDENCE_REQUIRE_SIGNATURE: "1"
+        run: |
+          set +e
+          node ./bin/witness.js scan             --url http://127.0.0.1:8787             --grant /tmp/witness-grant.json             --license /tmp/witness-license/license.json             --license-public-key /tmp/witness-license/public.pem             --allow-private-origin             --personas guest             --explore             --max-pages 3             --max-actions 3             --output ./runs/public-proof
+          code=$?
+          set -e
+          test "$code" -eq 10
+
+      - name: Verify signed evidence bundle
+        env:
+          WITNESS_EVIDENCE_REQUIRE_SIGNATURE: "1"
+        run: node ./bin/witness.js verify --bundle ./runs/public-proof --evidence-public-key /tmp/witness-proof-public.pem --require-evidence-signature
+
+      - name: Publish authenticated public proof
+        env:
+          WITNESS_EVIDENCE_SIGNING_KEY_FILE: /tmp/witness-proof-private.pem
+          WITNESS_EVIDENCE_SIGNING_KEY_ID: ci-public-proof-20261004
+        run: node ./bin/witness.js proof publish --bundle ./runs/public-proof --evidence-public-key /tmp/witness-proof-public.pem --output ./runs/public-proof/witness-public-proof.json
+
+      - name: Independently verify public proof and metric binding
+        run: |
+          set -euo pipefail
+          node ./bin/witness.js proof verify --input ./runs/public-proof/witness-public-proof.json --evidence-public-key /tmp/witness-proof-public.pem
+          node <<'NODE'
+          import fs from 'node:fs/promises';
+          const proof = JSON.parse(await fs.readFile('./runs/public-proof/witness-public-proof.json','utf8'));
+          const result = JSON.parse(await fs.readFile('./runs/public-proof/result.json','utf8'));
+          if (proof.schema !== 'witness-public-proof.v1') throw new Error('unexpected public proof schema');
+          if (proof.source.runId !== result.runId) throw new Error('source run mismatch');
+          for (const key of [
+            'pagesVisited','statesObserved','actionsInventoried','safeActionsExecuted',
+            'confirmedFindings','businessTruthChecks','businessTruthContradictions',
+            'high','medium','low'
+          ]) {
+            if (proof.metrics[key] !== result.summary[key]) throw new Error('metric mismatch: ' + key);
+          }
+          console.log(JSON.stringify({
+            verified: true,
+            sourceRunId: proof.source.runId,
+            evidenceSha256: proof.source.evidenceSha256,
+            publisherSignature: proof.publisherSignature,
+            metrics: proof.metrics
+          }, null, 2));
+          NODE
+
+      - name: Upload proof evidence (no private key)
+        uses: actions/upload-artifact@v4
+        with:
+          name: witness-public-proof-recovery
+          path: |
+            runs/public-proof/manifest.json
+            runs/public-proof/evidence.jsonl
+            runs/public-proof/result.json
+            runs/public-proof/witness-public-proof.json
+            /tmp/witness-proof-public.pem
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Stop fixture
+        if: always()
+        shell: bash
+        run: |
+          if [ -f /tmp/witness-fixture.pid ]; then
+            kill "$(cat /tmp/witness-fixture.pid)" || true
+          fi
+          cat /tmp/witness-fixture.log || true
