@@ -15,7 +15,7 @@ jobs:
       - name: Checkout exact current main
         uses: actions/checkout@v6
         with:
-          ref: 3251a7f2a4d689c1839b09b494af7b5c29056b00
+          ref: 2644dae55b3b14163812a7942f647f9eee36d0c5
 
       - name: Setup Node
         uses: actions/setup-node@v6
