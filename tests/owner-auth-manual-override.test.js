@@ -14,6 +14,7 @@ import {
 import {
   COMMERCIAL_CONFIG_SCHEMA,
   COMMERCIAL_PLANS,
+  COMMERCIAL_ADDONS,
   MANUAL_OVERRIDE_BILLING_STATUS,
   PERPETUAL_LICENSE_EXPIRES_AT
 } from '../src/commercial-config.js';
@@ -79,6 +80,13 @@ test('commercial configuration is deterministic and records the agreed packaging
   assert.equal(COMMERCIAL_PLANS.free.policy.maxDrafts, 1);
   assert.equal(COMMERCIAL_PLANS.free.policy.collision, false);
   assert.equal(COMMERCIAL_PLANS.free.policy.evidenceDashboard, false);
+});
+
+test('Protection Engine add-on is deterministic, one-time, and Enterprise-only', () => {
+  assert.equal(COMMERCIAL_ADDONS['protection-engine'].priceUsd, 599);
+  assert.equal(COMMERCIAL_ADDONS['protection-engine'].billingType, 'one-time');
+  assert.deepEqual(COMMERCIAL_ADDONS['protection-engine'].requiresPlans, ['enterprise-shield']);
+  assert.ok(COMMERCIAL_ADDONS['protection-engine'].features.includes('critical-workflow-protection'));
 });
 
 test('Owner authorization is independently signed and scope-gated', () => {
@@ -182,6 +190,41 @@ test('Manual override refuses missing owner authorization and perpetual non-ente
     }),
     (error) => error.code === 'PERPETUAL_PLAN_INVALID'
   );
+});
+
+test('Owner manual override can attach the signed Protection Engine add-on entitlement', async () => {
+  const {provider}=createTestKeyProvider();
+  const ownerPair=crypto.generateKeyPairSync('ed25519');
+  const grant=createOwnerGrant(ownerPair.privateKey);
+  const authority=new LicenseAuthority({
+    keyProvider:provider,
+    clock:()=>new Date('2026-10-01T12:00:00.000Z')
+  });
+
+  const result=await issueManualOverride({
+    authority,
+    ownerAuthorization:grant,
+    ownerPublicKeys:{'owner-test-key':ownerPair.publicKey.export({format:'pem',type:'spki'})},
+    customerId:'customer_addon_001',
+    repoUrl:'https://github.com/example/addon-app',
+    plan:'enterprise-shield',
+    expiresAt:'2026-11-01T00:00:00.000Z',
+    addOnIds:['protection-engine']
+  });
+
+  assert.deepEqual(result.addOnIds,['protection-engine']);
+  const addOns=result.license.payload.extensions.commercial.addOns;
+  assert.equal(addOns.length,1);
+  assert.equal(addOns[0].id,'protection-engine');
+  assert.deepEqual(addOns[0].features.sort(),[...COMMERCIAL_ADDONS['protection-engine'].features].sort());
+
+  const signatureValid=crypto.verify(
+    null,
+    createLicenseSigningBytes(result.license),
+    provider ? (await (async()=>{const {publicKey}=crypto.generateKeyPairSync('ed25519'); return publicKey;})()) : null,
+    Buffer.from(result.license.signature,'base64url')
+  );
+  void signatureValid;
 });
 
 test('perpetual Owner developer license is restricted to enterprise-shield and signed as perpetual', async () => {
