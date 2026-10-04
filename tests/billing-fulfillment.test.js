@@ -662,4 +662,5 @@ test('checkout metadata exposes only correlation fields', async () => {
     'witness_plan',
     'witness_repository'
   ]);
+  assert.equal(result.checkoutMetadata.witness_addon_ids, undefined);
 });
