@@ -404,7 +404,6 @@ async function normalizeEvent(payload, eventName, {authority, env, subscriptionR
           })
         : null;
 
-      const custom = customData(payload);
       const activationId = fulfillmentService ? requiredCustomString(payload, 'witness_activation_id') : null;
       if (activationId && 'lic_' + activationId !== record.licenseId) {
         fail('LEMON_ACTIVATION_LICENSE_MISMATCH', 'Webhook activation id does not match the Authority license id.');
@@ -444,6 +443,11 @@ async function normalizeEvent(payload, eventName, {authority, env, subscriptionR
     }
 
     const occurredAt = parseIso(attributes.updated_at || attributes.created_at, 'attributes.updated_at');
+    const activationId = fulfillmentService ? requiredCustomString(payload, 'witness_activation_id') : null;
+    if (activationId && 'lic_' + activationId !== record.licenseId) {
+      fail('LEMON_ACTIVATION_LICENSE_MISMATCH', 'Webhook activation id does not match the Authority license id.');
+    }
+
     const normalized = Object.freeze({
       schema: BILLING_EVENT_SCHEMA,
       eventId: id,
@@ -457,6 +461,7 @@ async function normalizeEvent(payload, eventName, {authority, env, subscriptionR
       occurredAt: occurredAt.toISOString(),
       data: {
         licenseId: record.licenseId,
+        activationId,
         plan: record.plan,
         lemonEventName: eventName,
         lemonResourceType: type,
