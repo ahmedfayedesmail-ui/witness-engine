@@ -596,7 +596,7 @@ export function createLemonSqueezyBillingAdapter({
           authorityEvent = normalized.type === 'payment.succeeded' ? 'payment-succeeded' : 'renew';
 
           if (fulfillmentService) {
-            fulfillmentResult = await fulfillmentService.fulfillPayment({
+            fulfillmentResult = await fulfillmentService.fulfillAndDeliverPayment({
               activationId: normalized.data.activationId,
               payment: {
                 authenticated: true,
