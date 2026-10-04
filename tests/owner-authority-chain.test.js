@@ -133,9 +133,9 @@ test('Owner -> Authority -> signed perpetual Enterprise license forms a complete
     repoUrl
   });
 
-  assert.equal(verified.payload.licenseId, result.license.payload.licenseId);
-  assert.equal(verified.payload.customerId, 'customer-chain-proof');
-  assert.equal(verified.payload.plan, 'enterprise-shield');
+  assert.equal(verified.licenseId, result.license.payload.licenseId);
+  assert.equal(verified.customerId, 'customer-chain-proof');
+  assert.equal(verified.plan, 'enterprise-shield');
   assertCommercialPlanEntitlements(verified);
 
   const authorityRecord = await authority.getLicense(result.licenseId);
