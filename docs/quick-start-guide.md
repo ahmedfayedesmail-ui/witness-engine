@@ -4,6 +4,16 @@ This guide is the launch-facing CLI contract for WITNESS 0.9.1.
 
 WITNESS is local-first. A URL is not permission: deep scanning requires an explicit authorization grant, and destructive/commercial actions remain denied by default.
 
+## 0. First-run preflight
+
+Before the first scan, run the deterministic onboarding check:
+
+```bash
+witness onboarding --url https://staging.example --repo .
+```
+
+The command checks the local runtime, repository and bounded target reachability, then gives the exact authorization step. It never treats URL reachability as permission.
+
 ## 0. Five-minute first scan path
 
 For the fastest useful first run, follow this sequence:
