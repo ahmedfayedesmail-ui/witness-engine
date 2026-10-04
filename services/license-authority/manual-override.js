@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { WitnessLicenseError } from '../../src/license.js';
 import { verifyOwnerAuthorization, OWNER_AUTH_AUDIENCE } from '../../src/owner-authorization.js';
-import { COMMERCIAL_PLANS, MANUAL_OVERRIDE_BILLING_STATUS, PERPETUAL_LICENSE_EXPIRES_AT } from '../../src/commercial-config.js';
+import { COMMERCIAL_PLANS, COMMERCIAL_ADDONS, MANUAL_OVERRIDE_BILLING_STATUS, PERPETUAL_LICENSE_EXPIRES_AT } from '../../src/commercial-config.js';
 
 function assertString(value, name, max = 256) {
   if (typeof value !== 'string' || !value.trim() || value.length > max) {
@@ -33,7 +33,8 @@ export async function issueManualOverride({
   plan = 'free',
   expiresAt,
   free = false,
-  perpetual = false
+  perpetual = false,
+  addOnIds = []
 } = {}) {
   if (!authority || typeof authority.createLicense !== 'function' ||
       typeof authority.applyEvent !== 'function' || typeof authority.issueLicense !== 'function') {
@@ -52,6 +53,22 @@ export async function issueManualOverride({
   if (!ownerAuthorization) throw new WitnessLicenseError('OWNER_AUTH_REQUIRED', 'An authenticated owner authorization grant is required.');
 
   const owner = verifyOwnerAuthorization(ownerAuthorization, {publicKeys: ownerPublicKeys, requiredScopes});
+
+  if (!Array.isArray(addOnIds) || addOnIds.some((id) => typeof id !== 'string' || !COMMERCIAL_ADDONS[id])) {
+    throw new WitnessLicenseError(
+      'MANUAL_OVERRIDE_ADDON_INVALID',
+      'Manual override addOnIds must contain only supported WITNESS commercial add-ons.'
+    );
+  }
+  const uniqueAddOnIds = [...new Set(addOnIds)];
+  for (const addOnId of uniqueAddOnIds) {
+    if (!COMMERCIAL_ADDONS[addOnId].requiresPlans.includes(requestedPlan)) {
+      throw new WitnessLicenseError(
+        'LICENSE_ADDON_PLAN_INVALID',
+        'Add-on "' + addOnId + '" is not eligible for plan "' + requestedPlan + '".'
+      );
+    }
+  }
 
   if (perpetual && requestedPlan !== 'enterprise-shield') {
     throw new WitnessLicenseError('PERPETUAL_PLAN_INVALID', 'Perpetual licenses are restricted to enterprise-shield.');
@@ -97,6 +114,15 @@ export async function issueManualOverride({
     extensions.commercial.developerLicense = true;
   }
 
+  if (uniqueAddOnIds.length) {
+    extensions.commercial.addOns = uniqueAddOnIds.map((id) => ({
+      id,
+      features: [...COMMERCIAL_ADDONS[id].features],
+      billingType: COMMERCIAL_ADDONS[id].billingType,
+      issuance: 'manual-override'
+    }));
+  }
+
   if (requestedPlan === 'free') {
     extensions.commercial.freeTier = true;
     extensions.commercial.policy = config.policy;
@@ -112,6 +138,7 @@ export async function issueManualOverride({
     billingStatus: MANUAL_OVERRIDE_BILLING_STATUS,
     licenseId,
     plan: requestedPlan,
+    addOnIds: uniqueAddOnIds,
     repoUrl: license.payload.repoUrl,
     expiresAt: license.payload.expiresAt,
     license

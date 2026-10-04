@@ -35,6 +35,16 @@ function signedLicense({privateKey, repoUrl, plan='pro', expiresAt, features=PLA
   return envelope;
 }
 
+test('0.9.1 CLI help exposes the Protection Engine surface', async () => {
+  const result = await execFileAsync(
+    process.execPath,
+    ['./bin/witness.js', '--help'],
+    {cwd:path.resolve('.')}
+  );
+  assert.match(result.stdout, /witness protect --bundle <witness-run-dir>/);
+  assert.match(result.stdout, /--decision-public-key <pem>/);
+});
+
 test('0.9.1 CLI help exposes the local-target contract', async () => {
   const result = await execFileAsync(process.execPath, ['./bin/witness.js', '--help'], {cwd:path.resolve('.')});
   assert.match(result.stdout, /WITNESS Engine v0\.9\.1/);

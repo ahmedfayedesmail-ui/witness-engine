@@ -292,6 +292,7 @@ export function verifyLicense(envelope, {
     status: checked.payload.status,
     expiresAt: checked.payload.expiresAt,
     features: [...checked.payload.features],
+    extensions: checked.payload.extensions ? JSON.parse(JSON.stringify(checked.payload.extensions)) : {},
     kid: checked.kid
   };
 }
