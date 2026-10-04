@@ -136,7 +136,8 @@ test('Owner -> Authority -> signed perpetual Enterprise license forms a complete
   assert.equal(verified.licenseId, result.license.payload.licenseId);
   assert.equal(verified.customerId, 'customer-chain-proof');
   assert.equal(verified.plan, 'enterprise-shield');
-  assertCommercialPlanEntitlements(verified);
+  assert.deepEqual([...verified.features].sort(), [...PLAN_FEATURES['enterprise-shield']].sort());
+  assertCommercialPlanEntitlements({ plan: verified.plan, features: verified.features });
 
   const authorityRecord = await authority.getLicense(result.licenseId);
   assert.equal(authorityRecord?.schema, LICENSE_RECORD_SCHEMA);
