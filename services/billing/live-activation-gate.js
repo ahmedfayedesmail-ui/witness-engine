@@ -12,6 +12,9 @@ const REQUIRED_LIVE_ENV = Object.freeze([
   'WITNESS_LEMONSQUEEZY_STORE_ID',
   'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID',
   'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID',
+  'WITNESS_EMAIL_PROVIDER',
+  'WITNESS_RESEND_API_KEY',
+  'WITNESS_LICENSE_EMAIL_FROM',
   'WITNESS_AUTHORITY_DATABASE_URL',
   'WITNESS_AUTHORITY_KEY_FILE',
   'WITNESS_AUTHORITY_KEY_ID'
@@ -62,6 +65,14 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
   const storeId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_STORE_ID'), 'WITNESS_LEMONSQUEEZY_STORE_ID');
   const proVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID');
   const enterpriseVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID');
+  const emailProvider = required(env, 'WITNESS_EMAIL_PROVIDER').toLowerCase();
+  if (emailProvider !== 'resend') {
+    fail('LIVE_EMAIL_PROVIDER_UNSUPPORTED', 'Only the explicitly configured Resend delivery provider is supported by the live activation gate.', {
+      received: emailProvider
+    });
+  }
+  const resendApiKey = required(env, 'WITNESS_RESEND_API_KEY');
+  const licenseEmailFrom = required(env, 'WITNESS_LICENSE_EMAIL_FROM');
 
   const authorityDatabaseUrl = required(env, 'WITNESS_AUTHORITY_DATABASE_URL');
   const authorityKeyFile = required(env, 'WITNESS_AUTHORITY_KEY_FILE');
@@ -77,7 +88,10 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
         apiKeyConfigured: Boolean(apiKey),
         storeId,
         proVariantId,
-        enterpriseVariantId
+        enterpriseVariantId,
+        emailProvider,
+        resendApiKeyConfigured: Boolean(resendApiKey),
+        licenseEmailFrom
       })
     }),
     authority: Object.freeze({
@@ -91,6 +105,9 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
       lemonSqueezyStoreId: String(storeId),
       lemonSqueezyProVariantId: String(proVariantId),
       lemonSqueezyEnterpriseVariantId: String(enterpriseVariantId),
+      emailProvider,
+      resendApiKey,
+      licenseEmailFrom,
       authorityDatabaseUrl,
       authorityKeyFile,
       authorityKeyId
@@ -109,7 +126,10 @@ export function createSafeLiveActivationSummary(config) {
         apiKeyConfigured: config.providers[LEMON_SQUEEZY_PROVIDER].apiKeyConfigured,
         storeId: config.providers[LEMON_SQUEEZY_PROVIDER].storeId,
         proVariantId: config.providers[LEMON_SQUEEZY_PROVIDER].proVariantId,
-        enterpriseVariantId: config.providers[LEMON_SQUEEZY_PROVIDER].enterpriseVariantId
+        enterpriseVariantId: config.providers[LEMON_SQUEEZY_PROVIDER].enterpriseVariantId,
+        emailProvider: config.providers[LEMON_SQUEEZY_PROVIDER].emailProvider,
+        resendApiKeyConfigured: config.providers[LEMON_SQUEEZY_PROVIDER].resendApiKeyConfigured,
+        licenseEmailFrom: config.providers[LEMON_SQUEEZY_PROVIDER].licenseEmailFrom
       }
     },
     authority: {
