@@ -43,6 +43,8 @@ The engine is fail-closed: missing or invalid source evidence, missing add-on en
 
 ## CLI
 
+The Authority control CLI accepts `--addon protection-engine` for signed Owner issuance; the public scanner CLI does not mint licenses.
+
 ~~~bash
 witness protect \
   --bundle ./witness-run \
