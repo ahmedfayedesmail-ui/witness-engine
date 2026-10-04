@@ -423,12 +423,32 @@ export function createLicenseFulfillmentService({
       }
 
       const licenseId = 'lic_' + id;
-      const created = await authority.createLicense({
-        licenseId,
-        customerId: customer,
-        plan: config.plan,
-        repoUrl: normalizedRepo
-      });
+      let created;
+      try {
+        created = await authority.createLicense({
+          licenseId,
+          customerId: customer,
+          plan: config.plan,
+          repoUrl: normalizedRepo
+        });
+      } catch (error) {
+        if (error?.code !== 'LICENSE_ALREADY_EXISTS') throw error;
+        created = await authority.getLicense(licenseId);
+        const existingMatches =
+          created &&
+          created.customerId === customer &&
+          created.plan === config.plan &&
+          created.repoUrl === normalizedRepo &&
+          JSON.stringify(created.features) === JSON.stringify(config.features) &&
+          ['pending', 'active'].includes(created.state);
+        if (!existingMatches || created.state !== 'pending') {
+          fail(
+            'FULFILLMENT_AUTHORITY_CONFLICT',
+            'A deterministic Authority license id already exists with incompatible state or binding.',
+            {licenseId}
+          );
+        }
+      }
 
       const now = assertClock(clock);
       const record = {
@@ -673,6 +693,13 @@ export function createLicenseFulfillmentService({
         fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'Fulfillment record disappeared during delivery.');
       }
 
+      if (current.delivery?.deliveryId !== message.deliveryId) {
+        fail(
+          'FULFILLMENT_DELIVERY_SUPERSEDED',
+          'The delivery attempt was superseded by a newer license delivery state.'
+        );
+      }
+
       if (current.status === 'cancelled') {
         fail('FULFILLMENT_DELIVERY_CANCELLED', 'Activation was cancelled during delivery.');
       }
@@ -714,50 +741,56 @@ export function createLicenseFulfillmentService({
     reason = 'subscription-cancelled'
   } = {}) {
     const id = assertActivationId(activationId);
-    const record = await store.get(id);
+    const providerName = assertString(provider, 'provider', 128);
+    const cancellationReason = assertString(reason, 'reason', 128);
 
-    if (!record) {
-      fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
-    }
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
 
-    if (record.status === 'cancelled') {
-      return Object.freeze({status: 'duplicate', activation: clone(record)});
-    }
+      const record = await tx.get(id);
+      if (!record) {
+        fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
+      }
 
-    const authorityRecord = await authority.getLicense(record.licenseId);
-    if (!authorityRecord) {
-      fail('FULFILLMENT_LICENSE_NOT_FOUND', 'Authority license does not exist for the fulfillment record.');
-    }
+      if (record.status === 'cancelled') {
+        return Object.freeze({status: 'duplicate', activation: clone(record)});
+      }
 
-    if (!['pending', 'active'].includes(authorityRecord.state)) {
-      fail('FULFILLMENT_CANCEL_STATE_INVALID', 'Only pending or active Authority records can be cancelled.', {
-        state: authorityRecord.state
+      const authorityRecord = await authority.getLicense(record.licenseId);
+      if (!authorityRecord) {
+        fail('FULFILLMENT_LICENSE_NOT_FOUND', 'Authority license does not exist for the fulfillment record.');
+      }
+
+      if (!['pending', 'active'].includes(authorityRecord.state)) {
+        fail('FULFILLMENT_CANCEL_STATE_INVALID', 'Only pending or active Authority records can be cancelled.', {
+          state: authorityRecord.state
+        });
+      }
+
+      const updatedAuthority = await authority.applyEvent(record.licenseId, 'cancel', {
+        metadata: {
+          billingProvider: providerName,
+          reason: cancellationReason,
+          activationId: id
+        }
       });
-    }
 
-    const updatedAuthority = await authority.applyEvent(record.licenseId, 'cancel', {
-      metadata: {
-        billingProvider: assertString(provider, 'provider', 128),
-        reason: assertString(reason, 'reason', 128),
-        activationId: id
-      }
+      const updatedAt = assertClock(clock);
+      const updated = {
+        ...record,
+        status: 'cancelled',
+        updatedAt: updatedAt.toISOString(),
+        cancellation: {
+          reason: cancellationReason,
+          provider: providerName,
+          authorityState: updatedAuthority.state,
+          cancelledAt: updatedAt.toISOString()
+        }
+      };
+
+      await tx.put(updated);
+      return Object.freeze({status: 'processed', activation: clone(updated)});
     });
-
-    const updatedAt = assertClock(clock);
-    const updated = {
-      ...record,
-      status: 'cancelled',
-      updatedAt: updatedAt.toISOString(),
-      cancellation: {
-        reason: assertString(reason, 'reason', 128),
-        provider: assertString(provider, 'provider', 128),
-        authorityState: updatedAuthority.state,
-        cancelledAt: updatedAt.toISOString()
-      }
-    };
-
-    await store.put(updated);
-    return Object.freeze({status: 'processed', activation: clone(updated)});
   }
 
   return Object.freeze({
