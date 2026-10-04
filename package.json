@@ -20,7 +20,8 @@
     "release:check": "npm test && npm run pack:check && node ./bin/witness.js doctor",
     "ops:prepare-production-vault": "node ./scripts/prepare-production-vault.mjs",
     "ops:vercel-proof-build": "node ./scripts/build-vercel-public-proof.mjs",
-    "ops:post-launch-preflight": "node ./scripts/post-launch-preflight.mjs"
+    "ops:post-launch-preflight": "node ./scripts/post-launch-preflight.mjs",
+    "test:commercial-e2e-gate": "node --test tests/commercial-e2e-gate.test.js"
   },
   "engines": {
     "node": ">=20"
