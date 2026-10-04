@@ -193,7 +193,7 @@ test('Manual override refuses missing owner authorization and perpetual non-ente
 });
 
 test('Owner manual override can attach the signed Protection Engine add-on entitlement', async () => {
-  const {provider}=createTestKeyProvider();
+  const {provider,publicKey}=createTestKeyProvider();
   const ownerPair=crypto.generateKeyPairSync('ed25519');
   const grant=createOwnerGrant(ownerPair.privateKey);
   const authority=new LicenseAuthority({
@@ -221,10 +221,10 @@ test('Owner manual override can attach the signed Protection Engine add-on entit
   const signatureValid=crypto.verify(
     null,
     createLicenseSigningBytes(result.license),
-    provider ? (await (async()=>{const {publicKey}=crypto.generateKeyPairSync('ed25519'); return publicKey;})()) : null,
+    publicKey,
     Buffer.from(result.license.signature,'base64url')
   );
-  void signatureValid;
+  assert.equal(signatureValid,true);
 });
 
 test('perpetual Owner developer license is restricted to enterprise-shield and signed as perpetual', async () => {
