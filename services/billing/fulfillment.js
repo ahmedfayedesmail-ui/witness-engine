@@ -754,6 +754,7 @@ export function createLicenseFulfillmentService({
       activation: delivery.activation,
       delivery: delivery.delivery,
       license: fulfillment.license,
+      lease: fulfillment.lease,
       fulfillmentStatus: fulfillment.status
     });
   }
@@ -777,6 +778,13 @@ export function createLicenseFulfillmentService({
 
       if (record.status === 'cancelled') {
         return Object.freeze({status: 'duplicate', activation: clone(record)});
+      }
+
+      if (record.delivery?.status === 'sending') {
+        fail(
+          'FULFILLMENT_CANCELLATION_DURING_DELIVERY',
+          'Cancellation cannot finalize while license delivery is in flight; retry cancellation after the delivery attempt settles.'
+        );
       }
 
       const authorityRecord = await authority.getLicense(record.licenseId);
