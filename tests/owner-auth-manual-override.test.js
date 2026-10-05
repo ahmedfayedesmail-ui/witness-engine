@@ -167,6 +167,45 @@ test('Manual override issues an ACTIVE signed license with separate billing stat
   assert.deepEqual(audits.map((entry) => entry.event), ['created', 'activate', 'license.issued']);
 });
 
+test('Manual override rolls back the entire issuance when signing fails', async () => {
+  const ownerPair = crypto.generateKeyPairSync('ed25519');
+  const ownerGrant = createOwnerGrant(ownerPair.privateKey);
+  const store = createMemoryAuthorityStore();
+  const failingProvider = Object.freeze({
+    async getSigner() {
+      return Object.freeze({
+        kid: 'authority-failure-key',
+        async sign() {
+          throw new Error('forced authority signing failure');
+        }
+      });
+    }
+  });
+  const authority = new LicenseAuthority({
+    store,
+    keyProvider: failingProvider,
+    clock: () => new Date('2026-10-01T12:00:00.000Z')
+  });
+
+  await assert.rejects(
+    issueManualOverride({
+      authority,
+      ownerAuthorization: ownerGrant,
+      ownerPublicKeys: {
+        'owner-test-key': ownerPair.publicKey.export({format: 'pem', type: 'spki'})
+      },
+      customerId: 'customer_atomicity_001',
+      repoUrl: 'https://github.com/example/atomicity-app',
+      plan: 'enterprise-shield',
+      expiresAt: '2026-11-01T00:00:00.000Z'
+    }),
+    /forced authority signing failure/
+  );
+
+  assert.deepEqual(await store.listLicenses(), []);
+  assert.deepEqual(await store.listAudit(), []);
+});
+
 test('Manual override refuses missing owner authorization and perpetual non-enterprise plans', async () => {
   const { provider } = createTestKeyProvider();
   const authority = new LicenseAuthority({keyProvider:provider});

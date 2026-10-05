@@ -208,7 +208,7 @@ async function issueLeaseInTransaction(authority, tx, record, issuedAt) {
   return Object.freeze({updated: clone(updated), lease: clone(signed)});
 }
 
-async function issueSignedAuthorityArtifact(authority, licenseId, {
+async function issueSignedAuthorityArtifactInTransaction(authority, tx, record, licenseId, {
   schema,
   expiresAt = null,
   buildPayload,
@@ -216,11 +216,9 @@ async function issueSignedAuthorityArtifact(authority, licenseId, {
   auditEvent,
   auditMetadata = {}
 }) {
-  return authority.store.transaction(async (tx) => {
-    const record = await tx.getLicense(licenseId);
-    if (!record) {
-      throw new LicenseAuthorityError('LICENSE_NOT_FOUND', 'License "' + licenseId + '" was not found.');
-    }
+  if (!record) {
+    throw new LicenseAuthorityError('LICENSE_NOT_FOUND', 'License "' + licenseId + '" was not found.');
+  }
     if (record.state !== 'active') {
       throw new LicenseAuthorityError(
         'LICENSE_NOT_ACTIVE',
@@ -293,7 +291,13 @@ async function issueSignedAuthorityArtifact(authority, licenseId, {
       }
     });
 
-    return clone(signed);
+  return clone(signed);
+}
+
+async function issueSignedAuthorityArtifact(authority, licenseId, options) {
+  return authority.store.transaction(async (tx) => {
+    const record = await tx.getLicense(licenseId);
+    return issueSignedAuthorityArtifactInTransaction(authority, tx, record, licenseId, options);
   });
 }
 
@@ -367,6 +371,121 @@ export class LicenseAuthority {
       });
 
       return clone(record);
+    });
+  }
+
+  async createAndIssueLicense({
+    licenseId,
+    customerId,
+    plan,
+    repoUrl,
+    features = PLAN_FEATURES[plan] || [],
+    expiresAt = null,
+    extensions = {},
+    activationMetadata = {}
+  } = {}) {
+    assertString(licenseId, 'licenseId');
+    assertString(customerId, 'customerId');
+    assertString(plan, 'plan', 128);
+    const normalizedRepo = normalizeRepositoryUrl(repoUrl);
+    const exactFeatures = exactPlanFeatures(plan, features);
+
+    if (!extensions || typeof extensions !== 'object' || Array.isArray(extensions)) {
+      throw new LicenseAuthorityError(
+        'LICENSE_EXTENSIONS_INVALID',
+        'License extensions must be an object.'
+      );
+    }
+    if (!activationMetadata || typeof activationMetadata !== 'object' || Array.isArray(activationMetadata)) {
+      throw new LicenseAuthorityError(
+        'AUTHORITY_METADATA_INVALID',
+        'Activation metadata must be an object.'
+      );
+    }
+
+    return this.store.transaction(async (tx) => {
+      if (await tx.getLicense(licenseId)) {
+        throw new LicenseAuthorityError('LICENSE_ALREADY_EXISTS', 'License "' + licenseId + '" already exists.');
+      }
+
+      const now = this.clock();
+      assertClock(now);
+
+      const pending = {
+        schema: LICENSE_RECORD_SCHEMA,
+        authoritySchema: LICENSE_AUTHORITY_SCHEMA,
+        licenseId,
+        customerId,
+        plan,
+        repoUrl: normalizedRepo,
+        features: exactFeatures,
+        state: 'pending',
+        leaseGeneration: 0,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString()
+      };
+
+      await tx.putLicense(pending);
+      await tx.appendAudit({
+        schema: AUTHORITY_AUDIT_SCHEMA,
+        licenseId,
+        event: 'created',
+        previousState: null,
+        state: 'pending',
+        changedAt: now.toISOString(),
+        metadata: {}
+      });
+
+      const transition = transitionLicenseState('pending', 'activate', {
+        now,
+        metadata: activationMetadata
+      });
+
+      const active = {
+        ...pending,
+        state: transition.state,
+        updatedAt: transition.changedAt
+      };
+
+      await tx.putLicense(active);
+      await tx.appendAudit({
+        schema: AUTHORITY_AUDIT_SCHEMA,
+        licenseId,
+        event: transition.event,
+        previousState: transition.previousState,
+        state: transition.state,
+        changedAt: transition.changedAt,
+        metadata: transition.metadata
+      });
+
+      return issueSignedAuthorityArtifactInTransaction(this, tx, active, licenseId, {
+        schema: 'witness-license.v1',
+        expiresAt,
+        auditEvent: 'license.issued',
+        auditMetadata: {
+          extensionsKeys: Object.keys(extensions).sort()
+        },
+        buildPayload: async ({record, signer, issuedAt, expiresAt: resolvedExpiry, generation}) => ({
+          licenseId: record.licenseId,
+          customerId: record.customerId,
+          plan: record.plan,
+          repoUrl: record.repoUrl,
+          issuedAt: issuedAt.toISOString(),
+          notBefore: issuedAt.toISOString(),
+          expiresAt: resolvedExpiry.toISOString(),
+          features: [...record.features],
+          status: 'active',
+          extensions: {
+            ...extensions,
+            authority: {
+              ...(extensions.authority || {}),
+              generation,
+              kid: signer.kid
+            }
+          }
+        }),
+        validateEnvelope: validateLicenseEnvelope
+      });
     });
   }
 

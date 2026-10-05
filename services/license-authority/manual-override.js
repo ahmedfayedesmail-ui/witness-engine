@@ -80,23 +80,6 @@ export async function issueManualOverride({
 
   const licenseId = 'lic_manual_' + crypto.randomUUID();
 
-  await authority.createLicense({
-    licenseId,
-    customerId,
-    plan: requestedPlan,
-    repoUrl
-  });
-
-  await authority.applyEvent(licenseId, 'activate', {
-    metadata: {
-      billingStatus: MANUAL_OVERRIDE_BILLING_STATUS,
-      issuance: 'manual-override',
-      ownerSubject: owner.subject,
-      ownerGrantId: owner.grantId,
-      plan: requestedPlan
-    }
-  });
-
   const extensions = {
     commercial: {
       billingStatus: MANUAL_OVERRIDE_BILLING_STATUS,
@@ -128,9 +111,20 @@ export async function issueManualOverride({
     extensions.commercial.policy = config.policy;
   }
 
-  const license = await authority.issueLicense(licenseId, {
+  const license = await authority.createAndIssueLicense({
+    licenseId,
+    customerId,
+    plan: requestedPlan,
+    repoUrl,
     expiresAt: normalizedExpiry,
-    extensions
+    extensions,
+    activationMetadata: {
+      billingStatus: MANUAL_OVERRIDE_BILLING_STATUS,
+      issuance: 'manual-override',
+      ownerSubject: owner.subject,
+      ownerGrantId: owner.grantId,
+      plan: requestedPlan
+    }
   });
 
   return {
