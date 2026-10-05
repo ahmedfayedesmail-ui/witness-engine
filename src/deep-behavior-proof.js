@@ -114,7 +114,7 @@ export function buildDeepBehaviorProof({
           invariant: invariant ? structuredClone(invariant) : null,
           transitionId: String(proofCandidate.transitionId),
           stateDigest: digest(proofCandidate.state),
-          evidenceRefs: unique(proofCandidate.evidenceRefs || []),
+          evidenceRefs: evidenceRefsForCandidate(invalidCandidates, proofCandidate),
           path: proofCandidate.path ? structuredClone(proofCandidate.path) : null
         }
       : null,
