@@ -353,6 +353,10 @@ test('deep behavior case CLI is repeatable and can emit verifier-backed E5 from 
       order: {status: 'draft'},
       payment: {status: 'pending'}
     };
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+    const license = signedEnterpriseLicense(privateKey);
+    await fs.writeFile(files.license, JSON.stringify(license));
+    await fs.writeFile(files.publicKey, publicKey.export({type:'spki',format:'pem'}));
     await fs.writeFile(files.historicalWindow, JSON.stringify(makeHistoricalWindow()));
     await fs.writeFile(files.counterfactualExecution, JSON.stringify(makeExecution()));
     await fs.writeFile(files.replayEvidence, JSON.stringify(replayEvidence));
