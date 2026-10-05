@@ -13,7 +13,14 @@ export const COMMERCIAL_PLANS = Object.freeze({
     priceEgpApprox: 0,
     unit: 'repository',
     billingInterval: null,
-    features: Object.freeze(['full-scan', 'auto-generation']),
+    features: Object.freeze([
+      'full-scan',
+      'auto-generation',
+      'behavioral-causality',
+      'behavioral-archaeology',
+      'counterfactual-basic',
+      'impossible-state-basic'
+    ]),
     policy: Object.freeze({
       requiresSignedLicense: true,
       repositoryVisibility: 'public',
@@ -49,6 +56,10 @@ export const COMMERCIAL_PLANS = Object.freeze({
     features: Object.freeze([
       'full-scan',
       'auto-generation',
+      'behavioral-causality-full',
+      'behavioral-archaeology-deep',
+      'counterfactual-full',
+      'impossible-state-full',
       'multi-persona-collision',
       'evidence-dashboard',
       'cross-origin-observation',
