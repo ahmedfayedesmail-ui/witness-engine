@@ -139,10 +139,19 @@ function matchesForbiddenState(state, forbiddenState = {}) {
 
 export function findReachableInvalidStates({ initialState = {}, transitions = [], invariants = [] } = {}) {
   const reachable = [];
+  const startState = structuredClone(initialState);
   let state = structuredClone(initialState);
+  const path = [];
 
   for (const transition of transitions) {
     state = transition.afterState && typeof transition.afterState === 'object' ? structuredClone(transition.afterState) : state;
+    path.push({
+      eventId: String(transition.id),
+      state: structuredClone(state),
+      stateDigest: behaviorDigest(state),
+      evidenceRefs: Array.isArray(transition.evidenceRefs) ? [...new Set(transition.evidenceRefs.map(String))] : []
+    });
+
     const violated = invariants.filter((invariant) =>
       invariant &&
       invariant.type === 'forbidden-state' &&
@@ -155,7 +164,12 @@ export function findReachableInvalidStates({ initialState = {}, transitions = []
         transitionId: String(transition.id),
         state: structuredClone(state),
         classification: 'REACHED',
-        evidenceRefs: Array.isArray(transition.evidenceRefs) ? [...transition.evidenceRefs] : []
+        evidenceRefs: Array.isArray(transition.evidenceRefs) ? [...transition.evidenceRefs] : [],
+        path: {
+          startState: structuredClone(startState),
+          startStateDigest: behaviorDigest(startState),
+          events: structuredClone(path)
+        }
       });
     }
   }
