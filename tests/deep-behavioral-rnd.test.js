@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDeepBehaviorProof, verifyDeepBehaviorProof } from '../src/deep-behavior-proof.js';
 import { buildDeepBehaviorScanSurface } from '../src/scanner.js';
-import { areEventsCommutable, planCounterfactualExploration, validateIntervention } from '../src/counterfactual-planner.js';
+import { areEventsCommutable, executeCounterfactualPlan, planCounterfactualExploration, validateIntervention } from '../src/counterfactual-planner.js';
 import {
   analyzeCounterfactual,
   behaviorDigest,
@@ -344,6 +344,64 @@ test('counterfactual planner is deterministic, bounded, and fixture-only for dup
   assert.equal(first.candidates.some(c => c.intervention.type === 'duplicate-event-replay'), true);
   assert.deepEqual(first, second);
   assert.match(first.candidates[0].branchId, /^cf:[a-f0-9]{20}$/);
+});
+
+test('counterfactual execution is explicit, fixture-only, digest-bound, and fail-closed', async () => {
+  const events = [{
+    id: 'safe-read',
+    sequence: 1,
+    kind: 'read',
+    semantics: { safeForReplay: true, sideEffect: 'read-only' }
+  }];
+  const plan = planCounterfactualExploration({
+    events,
+    environment: 'fixture',
+    maxBranches: 4,
+    maxDepth: 2,
+    maxInterventionsPerBranch: 1,
+    delayBuckets: [100]
+  });
+  const candidate = plan.candidates[0];
+
+  const result = await executeCounterfactualPlan({
+    plan,
+    branchId: candidate.branchId,
+    events,
+    environment: 'fixture',
+    execute: async ({ intervention, baselineEvents }) => ({
+      counterfactualEvents: baselineEvents.map(event =>
+        event.id === intervention.eventId
+          ? { ...event, semantics: { ...event.semantics, delayed: intervention.delayMs } }
+          : event
+      ),
+      evidenceRefs: ['fixture:execution']
+    })
+  });
+
+  assert.equal(result.execution, 'completed');
+  assert.equal(result.valid, true);
+  assert.equal(result.baselineDigest, plan.baselineDigest);
+  assert.equal(result.executorEvidenceRefs[0], 'fixture:execution');
+
+  const blocked = await executeCounterfactualPlan({
+    plan,
+    branchId: candidate.branchId,
+    events,
+    environment: 'production',
+    execute: async () => ({ counterfactualEvents: events })
+  });
+  assert.equal(blocked.execution, 'blocked');
+  assert.equal(blocked.reason, 'FIXTURE_EXECUTION_ONLY');
+
+  const tamperedBaseline = await executeCounterfactualPlan({
+    plan,
+    branchId: candidate.branchId,
+    events: [{ ...events[0], semantics: { safeForReplay: true, sideEffect: 'read-only', changed: true } }],
+    environment: 'fixture',
+    execute: async () => ({ counterfactualEvents: events })
+  });
+  assert.equal(tamperedBaseline.execution, 'blocked');
+  assert.equal(tamperedBaseline.reason, 'BASELINE_DIGEST_MISMATCH');
 });
 
 test('counterfactual planner refuses to generate a fixture duplicate from an unknown runtime', () => {

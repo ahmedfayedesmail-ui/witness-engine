@@ -108,6 +108,92 @@ function addCandidate(candidates, pruned, intervention, events, environment) {
   });
 }
 
+export async function executeCounterfactualPlan({
+  plan = null,
+  branchId = null,
+  events = [],
+  environment = 'unknown',
+  execute = null
+} = {}) {
+  if (!plan || plan.schema !== 'witness-counterfactual-plan.v1') {
+    return { execution: 'blocked', valid: false, reason: 'INVALID_PLAN' };
+  }
+  if (plan.execution !== 'not-run' || plan.safety !== 'fail-closed') {
+    return { execution: 'blocked', valid: false, reason: 'PLAN_NOT_EXECUTABLE' };
+  }
+  if (environment !== 'fixture') {
+    return { execution: 'blocked', valid: false, reason: 'FIXTURE_EXECUTION_ONLY' };
+  }
+  if (typeof execute !== 'function') {
+    return { execution: 'blocked', valid: false, reason: 'EXECUTOR_REQUIRED' };
+  }
+
+  const candidate = (plan.candidates || []).find((item) => item.branchId === branchId);
+  if (!candidate) {
+    return { execution: 'blocked', valid: false, reason: 'CANDIDATE_NOT_FOUND' };
+  }
+
+  const validation = validateIntervention(candidate.intervention, { events, environment });
+  if (!validation.valid) {
+    return {
+      execution: 'blocked',
+      valid: false,
+      reason: 'INTERVENTION_BLOCKED',
+      errors: validation.errors
+    };
+  }
+
+  const normalized = normalizeBehaviorTimeline(events);
+  const baselineDigest = behaviorDigest(normalized);
+  if (baselineDigest !== plan.baselineDigest) {
+    return {
+      execution: 'blocked',
+      valid: false,
+      reason: 'BASELINE_DIGEST_MISMATCH',
+      expected: plan.baselineDigest,
+      actual: baselineDigest
+    };
+  }
+
+  let output;
+  try {
+    output = await execute({
+      branchId: candidate.branchId,
+      intervention: structuredClone(candidate.intervention),
+      baselineEvents: structuredClone(normalized)
+    });
+  } catch (error) {
+    return {
+      execution: 'failed',
+      valid: false,
+      reason: 'EXECUTOR_FAILED',
+      error: String(error?.message || error || 'unknown error').slice(0, 1200)
+    };
+  }
+
+  const counterfactualEvents = Array.isArray(output?.counterfactualEvents)
+    ? normalizeBehaviorTimeline(output.counterfactualEvents)
+    : null;
+  if (!counterfactualEvents) {
+    return { execution: 'failed', valid: false, reason: 'COUNTERFACTUAL_EVENTS_MISSING' };
+  }
+
+  return {
+    schema: 'witness-counterfactual-execution.v1',
+    execution: 'completed',
+    valid: true,
+    branchId: candidate.branchId,
+    intervention: structuredClone(candidate.intervention),
+    baselineDigest,
+    counterfactualDigest: behaviorDigest(counterfactualEvents),
+    baselineEvents: normalized,
+    counterfactualEvents,
+    executorEvidenceRefs: Array.isArray(output.evidenceRefs)
+      ? [...new Set(output.evidenceRefs.map(String))]
+      : []
+  };
+}
+
 export function planCounterfactualExploration({
   events = [],
   environment = 'unknown',
