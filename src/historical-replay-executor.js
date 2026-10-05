@@ -91,7 +91,7 @@ export async function executeHistoricalReplayPlan({
       result = blocked('HISTORICAL_WORKTREE_NOT_CLEAN', {
         revision: resolvedRevision
       });
-      return result;
+      return;
     }
 
     try {
@@ -120,7 +120,7 @@ export async function executeHistoricalReplayPlan({
         evidenceRefs: [],
         error: executionError
       };
-      return result;
+      return;
     }
 
     result = {
