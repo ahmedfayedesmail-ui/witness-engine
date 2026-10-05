@@ -537,6 +537,12 @@ async function main(){
         targetUrl:arg('--target-url',null),
         outputDir
       });
+      const evidencePublicKeyFile=arg('--evidence-public-key',null);
+      const evidenceSigningKeyFile=arg('--evidence-signing-key',null);
+      const evidenceSigningKeyId=arg('--evidence-signing-key-id',null);
+      if(!evidenceSigningKeyFile || !evidenceSigningKeyId || !evidencePublicKeyFile){
+        throw new Error('proof execute requires --evidence-signing-key, --evidence-signing-key-id and --evidence-public-key for authenticated proof evidence.');
+      }
       const profilesFile=arg('--profiles',null);
       const personaProfiles=profilesFile?JSON.parse(await fs.readFile(path.resolve(profilesFile),'utf8')):{};
       const personasRaw=arg('--personas',null);
@@ -561,12 +567,6 @@ async function main(){
         licensePublicKeyFile:arg('--license-public-key',null),
         licenseRepoUrl:arg('--repo-url',null)
       });
-      const evidencePublicKeyFile=arg('--evidence-public-key',null);
-      const evidenceSigningKeyFile=arg('--evidence-signing-key',null);
-      const evidenceSigningKeyId=arg('--evidence-signing-key-id',null);
-      if(!evidenceSigningKeyFile || !evidenceSigningKeyId || !evidencePublicKeyFile){
-        throw new Error('proof execute requires --evidence-signing-key, --evidence-signing-key-id and --evidence-public-key for authenticated proof evidence.');
-      }
       const evidencePublicKeys=await loadEvidencePublisherPublicKeys({
         filePath:evidencePublicKeyFile,
         kid:evidenceSigningKeyId
