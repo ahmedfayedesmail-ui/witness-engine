@@ -267,7 +267,7 @@ async function main(){
       const monthlyPriceUsd=configuredPrice===null ? getCommercialPlan(plan).priceUsd : Number(configuredPrice);
       if(!Number.isFinite(monthlyPriceUsd)||monthlyPriceUsd<0) throw new Error('price must be a non-negative number');
       const proof=buildValueProof({result,baselineResult:baseline,customerOutcome:outcome,monthlyPriceUsd});
-      await fs.writeFile(output,JSON.stringify(proof,null,2)+'\\n',{mode:0o644});
+      await fs.writeFile(output,JSON.stringify(proof,null,2)+'\n',{mode:0o644});
       console.log(JSON.stringify({output,schema:VALUE_PROOF_SCHEMA,status:proof.status,runId:proof.evidence.runId,measurableValueUsd:proof.economics.measurableValueUsd,monthlyNetValueUsd:proof.economics.monthlyNetValueUsd,customerConfirmed:proof.status==='CUSTOMER_CONFIRMED',fingerprint:proof.fingerprint},null,2));
       return 0;
     }
