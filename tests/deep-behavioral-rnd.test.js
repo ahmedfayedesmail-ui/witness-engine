@@ -187,8 +187,17 @@ test('builds and verifies a full causal proof only from independently replayed b
   assert.equal(proof.claim.canUseWordCause, true);
   assert.match(proof.proofId, /^proof:[a-f0-9]{24}$/);
   assert.equal(verifyDeepBehaviorProof(proof).valid, true);
+  assert.deepEqual(proof.invalidState.path.events.map((event) => event.eventId), ['e1', 'e3b', 'e4b']);
+  assert.ok(proof.invalidState.path.startStateDigest);
 
   const tampered = structuredClone(proof);
   tampered.invalidState.stateDigest = 'tampered';
   assert.equal(verifyDeepBehaviorProof(tampered).valid, false);
+
+  const invalidClaim = structuredClone(proof);
+  invalidClaim.claim.canUseWordCause = false;
+  invalidClaim.proofHash = behaviorDigest({...invalidClaim, proofHash: undefined, proofId: undefined});
+  delete invalidClaim.proofId;
+  invalidClaim.proofId = 'proof:' + invalidClaim.proofHash.slice(0, 24);
+  assert.equal(verifyDeepBehaviorProof(invalidClaim).valid, false);
 });
