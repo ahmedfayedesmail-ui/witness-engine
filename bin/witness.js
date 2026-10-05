@@ -18,6 +18,7 @@ import { authorizeFeatures, authorizeAddOn } from '../src/entitlements.js';
 import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
 import { getGitRevisionHistory } from '../src/repository.js';
 import { planHistoricalReplay } from '../src/historical-replay-planner.js';
+import { compareHistoricalReplay } from '../src/historical-replay-comparison.js';
 import { createLicenseSupportAuditTuple, WITNESS_SUPPORT_EMAIL } from '../src/license-support.js';
 import { publishPublicProofFromBundle, readPublicProof, verifyPublicProof, writePublicProof } from '../src/public-proof-feed.js';
 import { loadEvidencePublisherPublicKeys } from '../src/evidence-signing.js';
@@ -47,6 +48,7 @@ Usage:
   witness gate (default) = Reporting Only; --strict is the Enterprise Shield blocking mode.
   witness collisions analyze --input <result.json> [--output <collisions.json>]
   witness archaeology --repo <path> --memory <memory.json> [--max-revisions <n>] [--output <archaeology.json>] [--replay-plan <plan.json>] [--max-replays <n>] [--max-history-distance <n>]
+  witness archaeology compare --archaeology <archaeology.json> --execution <execution.json> [--replay-id <id>] [--output <comparison.json>]
   witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof workflow --bundle <witness-run-dir> --workflow <workflow-config.json> --output <critical-workflow-proof.json>
   witness proof workflow-verify --input <critical-workflow-proof.json> [--evidence-public-key <pem|json>]
@@ -243,6 +245,20 @@ async function main(){
     help(); return 2;
   }
   if(command==='archaeology'){
+    const action=process.argv[3];
+    if(action==='compare'){
+      const archaeologyPath=arg('--archaeology',null);
+      const executionPath=arg('--execution',null);
+      const replayId=arg('--replay-id',null);
+      const output=arg('--output',null);
+      if(!archaeologyPath||!executionPath) throw new Error('archaeology compare requires --archaeology and --execution');
+      const archaeology=JSON.parse(await fs.readFile(archaeologyPath,'utf8'));
+      const execution=JSON.parse(await fs.readFile(executionPath,'utf8'));
+      const comparison=compareHistoricalReplay({archaeology,execution,replayId});
+      if(output) await fs.writeFile(output,JSON.stringify(comparison,null,2),{mode:0o644});
+      console.log(JSON.stringify({output:output||null,...comparison},null,2));
+      return comparison.status==='blocked'||comparison.status==='insufficient-evidence'?12:0;
+    }
     const repoPath=arg('--repo',process.cwd());
     const memoryPath=arg('--memory',null);
     const maxRevisions=Number(arg('--max-revisions','50'));
