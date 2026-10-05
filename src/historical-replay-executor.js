@@ -77,6 +77,7 @@ export async function executeHistoricalReplayPlan({
   let executionError = null;
   let resolvedRevision = null;
   let cleanupError = null;
+  let result = null;
 
   try {
     await runGit(sourceTop, ['worktree', 'add', '--detach', worktreePath, candidate.sha]);
@@ -87,9 +88,10 @@ export async function executeHistoricalReplayPlan({
 
     const { stdout: status } = await runGit(worktreePath, ['status', '--porcelain']);
     if (status.trim()) {
-      return blocked('HISTORICAL_WORKTREE_NOT_CLEAN', {
+      result = blocked('HISTORICAL_WORKTREE_NOT_CLEAN', {
         revision: resolvedRevision
       });
+      return result;
     }
 
     try {
@@ -104,7 +106,7 @@ export async function executeHistoricalReplayPlan({
     }
 
     if (executionError) {
-      return {
+      result = {
         schema: HISTORICAL_REPLAY_EXECUTION_SCHEMA,
         execution: 'failed',
         valid: false,
@@ -118,9 +120,10 @@ export async function executeHistoricalReplayPlan({
         evidenceRefs: [],
         error: executionError
       };
+      return result;
     }
 
-    return {
+    result = {
       schema: HISTORICAL_REPLAY_EXECUTION_SCHEMA,
       execution: 'completed',
       valid: true,
@@ -136,8 +139,9 @@ export async function executeHistoricalReplayPlan({
         : [],
       limitation: 'Historical replay executed in an isolated local worktree. Replay completion does not by itself establish commit causality.'
     };
+    return result;
   } catch (error) {
-    return {
+    result = {
       schema: HISTORICAL_REPLAY_EXECUTION_SCHEMA,
       execution: 'failed',
       valid: false,
@@ -162,8 +166,16 @@ export async function executeHistoricalReplayPlan({
     try {
       await fs.rm(worktreePath, { recursive: true, force: true });
     } catch {}
-    if (cleanupError) {
-      executionError = cleanupError;
+    if (cleanupError && result) {
+      result = {
+        ...result,
+        execution: 'failed',
+        valid: false,
+        reason: 'WORKTREE_CLEANUP_FAILED',
+        cleanupError
+      };
     }
   }
+
+  return result;
 }
