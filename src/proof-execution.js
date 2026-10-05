@@ -93,6 +93,15 @@ export function prepareProofExecution({
   };
 }
 
+export function assertAuthenticatedProofEvidence(verification) {
+  if (!verification || verification.valid !== true || verification.chainValid !== true ||
+      verification.evidenceDigestValid !== true || verification.publisherSignature?.valid !== true ||
+      verification.authenticated !== true) {
+    throw new Error('proof execution requires a valid chain, evidence digest, and publisher-authenticated evidence bundle.');
+  }
+  return verification;
+}
+
 export function buildProofExecutionRecord({
   plan,
   applicationCard,
