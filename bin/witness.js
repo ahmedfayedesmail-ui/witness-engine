@@ -18,6 +18,7 @@ import { authorizeFeatures, authorizeAddOn } from '../src/entitlements.js';
 import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
 import { getGitRevisionHistory } from '../src/repository.js';
 import { planHistoricalReplay } from '../src/historical-replay-planner.js';
+import { buildDeepBehaviorCaseFromFiles } from '../src/deep-behavior-case.js';
 import { compareHistoricalReplay } from '../src/historical-replay-comparison.js';
 import { createLicenseSupportAuditTuple, WITNESS_SUPPORT_EMAIL } from '../src/license-support.js';
 import { publishPublicProofFromBundle, readPublicProof, verifyPublicProof, writePublicProof } from '../src/public-proof-feed.js';
@@ -49,6 +50,7 @@ Usage:
   witness collisions analyze --input <result.json> [--output <collisions.json>]
   witness archaeology --repo <path> --memory <memory.json> [--max-revisions <n>] [--output <archaeology.json>] [--replay-plan <plan.json>] [--max-replays <n>] [--max-history-distance <n>]
   witness archaeology compare --archaeology <archaeology.json> --execution <execution.json> [--replay-id <id>] [--output <comparison.json>]
+  witness deep case --historical-window <window.json> --counterfactual-execution <execution.json> [--replay-evidence <replay.json>] [--invalid-state-evidence <invalid-state.json>] [--invariant <invariant.json>] [--initial-state <state.json>] [--output <case.json>]
   witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof workflow --bundle <witness-run-dir> --workflow <workflow-config.json> --output <critical-workflow-proof.json>
   witness proof workflow-verify --input <critical-workflow-proof.json> [--evidence-public-key <pem|json>]
@@ -241,6 +243,43 @@ async function main(){
       const promoted=await promoteBusinessTruthDrafts(input,output,{ids});
       console.log(JSON.stringify({output,schema:promoted.schema,checks:promoted.checks.length,sourceDraftIds:promoted.promotion.sourceDraftIds},null,2));
       return 0;
+    }
+    help(); return 2;
+  }
+  if(command==='deep'){
+    const action=process.argv[3];
+    if(action==='case'){
+      const historicalWindowFile=arg('--historical-window',null);
+      const counterfactualExecutionFile=arg('--counterfactual-execution',null);
+      const replayEvidenceFile=arg('--replay-evidence',null);
+      const invalidStateEvidenceFile=arg('--invalid-state-evidence',null);
+      const invariantFile=arg('--invariant',null);
+      const initialStateFile=arg('--initial-state',null);
+      const output=arg('--output','./witness-deep-behavior-case.json');
+      if(!historicalWindowFile || !counterfactualExecutionFile){
+        throw new Error('deep case requires --historical-window and --counterfactual-execution');
+      }
+      const result=await buildDeepBehaviorCaseFromFiles({
+        historicalWindowFile,
+        counterfactualExecutionFile,
+        replayEvidenceFile,
+        invalidStateEvidenceFile,
+        invariantFile,
+        initialStateFile
+      });
+      await fs.writeFile(output,JSON.stringify(result,null,2)+'\\n',{mode:0o644});
+      console.log(JSON.stringify({
+        output,
+        schema:result.schema,
+        status:result.status,
+        execution:result.execution,
+        causal:result.causal,
+        causalClaim:result.causalClaim,
+        evidenceRefs:result.evidenceRefs.length,
+        fingerprint:result.fingerprint,
+        nextAction:result.nextAction
+      },null,2));
+      return result.status==='blocked'?12:0;
     }
     help(); return 2;
   }
