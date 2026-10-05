@@ -183,6 +183,14 @@ export async function executeCounterfactualPlan({
     execution: 'completed',
     valid: true,
     branchId: candidate.branchId,
+    planId: plan.planId || null,
+    planLimits: plan.summary ? {
+      maxBranches: plan.summary.maxBranches ?? null,
+      maxDepth: plan.summary.maxDepth ?? null,
+      maxInterventionsPerBranch: plan.summary.maxInterventionsPerBranch ?? null,
+      budgetExhausted: Boolean(plan.summary.budgetExhausted),
+      exhaustiveWithinBounds: Boolean(plan.exhaustiveWithinBounds)
+    } : null,
     intervention: structuredClone(candidate.intervention),
     baselineDigest,
     counterfactualDigest: behaviorDigest(counterfactualEvents),
