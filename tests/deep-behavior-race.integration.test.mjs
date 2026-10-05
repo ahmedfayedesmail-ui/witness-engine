@@ -39,7 +39,8 @@ function replayFixture(events) {
 function replayDuplicateRetry(events) {
   let state = {
     order: { exists: false, status: 'new', payment: 'unpaid', fulfillmentCount: 0 },
-    eventSeen: false
+    checkA: false,
+    checkB: false
   };
   let invalidSeen = false;
 
@@ -49,14 +50,15 @@ function replayDuplicateRetry(events) {
     } else if (event.name === 'authorize-payment' && state.order.exists) {
       state.order.payment = 'authorized';
     } else if (event.name === 'check-event-unseen-A' && state.order.payment === 'authorized') {
-      state.eventSeen = false;
+      state.checkA = true;
     } else if (event.name === 'check-event-unseen-B' && state.order.payment === 'authorized') {
-      state.eventSeen = false;
-    } else if (event.name === 'fulfill-order-A' && state.order.payment === 'authorized') {
+      state.checkB = true;
+    } else if (event.name === 'fulfill-order-A' && state.order.payment === 'authorized' && state.checkA) {
       state.order = { ...state.order, payment: 'paid', status: 'fulfilled', fulfillmentCount: state.order.fulfillmentCount + 1 };
-      state.eventSeen = true;
-    } else if (event.name === 'fulfill-order-B' && state.order.payment === 'paid') {
+      state.checkA = false;
+    } else if (event.name === 'fulfill-order-B' && state.order.payment === 'paid' && state.checkB) {
       state.order = { ...state.order, fulfillmentCount: state.order.fulfillmentCount + 1 };
+      state.checkB = false;
       if (state.order.fulfillmentCount > 1) invalidSeen = true;
     }
   }
