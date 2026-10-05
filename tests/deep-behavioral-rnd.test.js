@@ -202,3 +202,55 @@ test('builds and verifies a full causal proof only from independently replayed b
   invalidClaim.proofId = 'proof:' + invalidClaim.proofHash.slice(0, 24);
   assert.equal(verifyDeepBehaviorProof(invalidClaim).valid, false);
 });
+
+
+test('causal proof refuses to upgrade when replay is not independently reproduced', () => {
+  const reachability = findReachableInvalidStates({
+    initialState: { order: { status: 'draft', payment: 'unpaid' } },
+    transitions: [
+      { id: 'e1', afterState: { order: { status: 'draft', payment: 'unpaid' } }, evidenceRefs: ['ev1'] },
+      { id: 'e3b', afterState: { order: { status: 'draft', payment: 'authorized' } }, evidenceRefs: ['ev3b'] },
+      { id: 'e4b', afterState: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['ev4b'] }
+    ],
+    invariants: [{
+      id: 'paid-order-must-not-be-pending',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'pending',
+        'order.payment': 'paid'
+      }
+    }]
+  });
+
+  const minimized = minimizePath(counterfactual, (candidate) =>
+    candidate.some((event) => event.id === 'e1') &&
+    candidate.some((event) => event.id === 'e3b') &&
+    candidate.some((event) => event.id === 'e4b')
+  );
+
+  const proof = buildDeepBehaviorProof({
+    baseline,
+    counterfactual,
+    intervention: { type: 'reorder', bounded: true, safe: true, safeFixtureOnly: true },
+    invariant: { id: 'paid-order-must-not-be-pending', type: 'forbidden-state', forbiddenState: {
+      'order.status': 'pending',
+      'order.payment': 'paid'
+    } },
+    reachability,
+    minimizedPath: minimized,
+    replayEvidence: {
+      status: 'reproduced',
+      independent: false,
+      baselineEvents: baseline,
+      counterfactualEvents: counterfactual,
+      minimizedEvents: minimized.events,
+      minimizedInvalid: true,
+      invariantId: 'paid-order-must-not-be-pending',
+      evidenceRefs: ['replay:non-independent']
+    }
+  });
+
+  assert.notEqual(proof.claim.level, 'full-causal-proof');
+  assert.equal(proof.claim.canUseWordCause, false);
+  assert.equal(verifyDeepBehaviorProof(proof).valid, true);
+});
