@@ -30,7 +30,8 @@ import { buildProtectionEngineProof, signProtectionEngineProof, verifyProtection
 import { buildValueProof, VALUE_PROOF_SCHEMA } from '../src/value-proof.js';
 import { buildApplicationCard, buildProofEngagement, verifyApplicationCard, verifyProofEngagement, APPLICATION_CARD_SCHEMA, PROOF_ENGAGEMENT_SCHEMA } from '../src/proof-engagement.js';
 import { buildProofFriction, verifyProofFriction, PROOF_FRICTION_SCHEMA } from '../src/proof-friction.js';
-import { buildProofIntake } from '../src/proof-intake.js';
+import { buildProofIntake, verifyCriticalWorkflowsArtifact } from '../src/proof-intake.js';
+import { prepareProofExecution, buildProofExecutionRecord } from '../src/proof-execution.js';
 import {buildProofReport,verifyProofReport,PROOF_REPORT_SCHEMA} from '../src/proof-report.js';
 import { getCommercialPlan } from '../src/commercial-config.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
@@ -64,6 +65,7 @@ Usage:
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof application init --input <application-card-input.json> --output <application-card.json>
   witness proof init --name <name> --domain <domain> --target-url <url> --environment <type> --grant <grant.json> --authorized-by <principal> --authorization-reference <ref> --workflow-name <name> --workflow-persona <persona> --workflow-route <route> [--workflow-action <text>] [--workflow-destination <route>] [--output-dir <dir>]
+  witness proof execute --application-card <application-card.json> --engagement <engagement.json> --grant <grant.json> --workflow <critical-workflows.json> [--target-url <url>] [--repo <path>] [--repo-url <url>] [--license <file>] [--license-public-key <file>] [--output-dir <dir>] [--personas <csv>] [--profiles <profiles.json>] [--max-pages <n>] [--max-actions <n>] [--headed] [--evidence-signing-key <pem>] [--evidence-signing-key-id <kid>] [--evidence-class <class>] [--repeat-of-run-id <run-id>]
   witness proof application verify --input <application-card.json>
   witness proof engagement init --application-card <application-card.json> --input <engagement-input.json> --output <engagement.json>
   witness proof engagement verify --input <engagement.json>
@@ -513,6 +515,71 @@ async function main(){
   }
   if(command==='proof'){
     const action=process.argv[3];
+    if(action==='execute'){
+      const applicationCardFile=arg('--application-card');
+      const engagementFile=arg('--engagement');
+      const grantFile=arg('--grant');
+      const workflowFile=arg('--workflow');
+      const outputDir=path.resolve(arg('--output-dir','./witness-proof-execution'));
+      if(!applicationCardFile||!engagementFile||!grantFile||!workflowFile){
+        throw new Error('proof execute requires --application-card, --engagement, --grant and --workflow');
+      }
+      const applicationCard=JSON.parse(await fs.readFile(path.resolve(applicationCardFile),'utf8'));
+      const engagement=JSON.parse(await fs.readFile(path.resolve(engagementFile),'utf8'));
+      const authorization=await readAuthorization(path.resolve(grantFile));
+      const criticalWorkflows=JSON.parse(await fs.readFile(path.resolve(workflowFile),'utf8'));
+      if(!verifyCriticalWorkflowsArtifact(criticalWorkflows)) throw new Error('workflow must be a valid witness-critical-workflows.v1 artifact.');
+      const plan=prepareProofExecution({
+        applicationCard,
+        engagement,
+        authorization,
+        criticalWorkflows,
+        targetUrl:arg('--target-url',null),
+        outputDir
+      });
+      const profilesFile=arg('--profiles',null);
+      const personaProfiles=profilesFile?JSON.parse(await fs.readFile(path.resolve(profilesFile),'utf8')):{};
+      const personasRaw=arg('--personas',null);
+      const personas=(personasRaw?personasRaw.split(',').map(v=>v.trim()).filter(Boolean):applicationCard.personas).slice(0,32);
+      const repoPath=arg('--repo',authorization.repo?.root || null);
+      const result=await scanApplication({
+        url:plan.targetUrl,
+        output:outputDir,
+        repo:repoPath,
+        maxPages:Number(arg('--max-pages','30')),
+        maxActionsPerPage:Number(arg('--max-actions','6')),
+        headed:process.argv.includes('--headed'),
+        personas,
+        personaProfiles,
+        allowSafeActions:true,
+        authorization,
+        allowPrivate:authorization.authorizationType==='local-repository',
+        workflowConfig:criticalWorkflows,
+        evidenceSigningKeyFile:arg('--evidence-signing-key',null),
+        evidenceSigningKeyId:arg('--evidence-signing-key-id',null),
+        licenseFile:arg('--license',null),
+        licensePublicKeyFile:arg('--license-public-key',null),
+        licenseRepoUrl:arg('--repo-url',null)
+      });
+      const record=buildProofExecutionRecord({
+        plan,applicationCard,engagement,authorization,criticalWorkflows,result,
+        evidenceClass:arg('--evidence-class','OWNER_CONTROLLED_VALIDATION'),
+        repeatOfRunId:arg('--repeat-of-run-id',null)
+      });
+      const recordPath=path.join(outputDir,'witness-real-world-execution.v1.json');
+      await fs.writeFile(recordPath,JSON.stringify(record,null,2)+'\\n',{mode:0o644});
+      console.log(JSON.stringify({
+        outputDir,
+        executionRecord:recordPath,
+        schema:record.schema,
+        fingerprint:record.fingerprint,
+        runId:record.execution.runId,
+        outcomeStatus:record.execution.outcomeStatus,
+        repeatOfRunId:record.execution.repeatOfRunId,
+        summary:record.execution.summary
+      },null,2));
+      return 0;
+    }
     if(action==='init'){
       const result=await buildProofIntake({
         name:arg('--name'),
