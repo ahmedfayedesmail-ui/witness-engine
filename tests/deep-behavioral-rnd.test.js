@@ -1,10 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { buildDeepBehaviorProof, buildDeepBehaviorProofFromExecution, verifyDeepBehaviorProof } from '../src/deep-behavior-proof.js';
 import { getGitRevisionHistory } from '../src/repository.js';
 import { buildDeepBehaviorScanSurface } from '../src/scanner.js';
 import { areEventsCommutable, executeCounterfactualPlan, planCounterfactualExploration, validateIntervention } from '../src/counterfactual-planner.js';
 import { HISTORICAL_REPLAY_PLAN_SCHEMA, planHistoricalReplay } from '../src/historical-replay-planner.js';
+import { HISTORICAL_REPLAY_EXECUTION_SCHEMA, executeHistoricalReplayPlan } from '../src/historical-replay-executor.js';
 import {
   analyzeCounterfactual,
   behaviorDigest,
@@ -707,4 +713,109 @@ test('historical replay planning fails closed when there is no behavioral observ
   assert.equal(result.candidates.length, 0);
   assert.equal(result.execution, 'not-run');
   assert.equal(result.causal, false);
+});
+
+const execFileAsync = promisify(execFile);
+
+test('historical replay executor replays a real local revision in an isolated worktree without mutating the source', async () => {
+  const repoDir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-historical-replay-fixture-'));
+  try {
+    const git = async (...args) => execFileAsync('git', args, { cwd: repoDir, maxBuffer: 1024 * 1024 });
+    await git('init', '-b', 'main');
+    await git('config', 'user.email', 'witness-test@example.invalid');
+    await git('config', 'user.name', 'WITNESS Test');
+
+    await fs.writeFile(path.join(repoDir, 'behavior.txt'), 'good\n', 'utf8');
+    await git('add', 'behavior.txt');
+    await git('commit', '-m', 'known good behavior');
+    const { stdout: goodShaRaw } = await git('rev-parse', 'HEAD');
+    const goodSha = goodShaRaw.trim();
+
+    await fs.writeFile(path.join(repoDir, 'behavior.txt'), 'bad\n', 'utf8');
+    await git('add', 'behavior.txt');
+    await git('commit', '-m', 'known bad behavior');
+    const { stdout: badShaRaw } = await git('rev-parse', 'HEAD');
+    const badSha = badShaRaw.trim();
+
+    const archaeology = {
+      schema: 'witness-behavior-archaeology.v1',
+      firstKnownBadRevision: badSha,
+      introductionWindow: { lastKnownGood: goodSha, firstKnownBad: badSha },
+      history: [
+        { sha: badSha, behaviorObserved: true, badObserved: true, behaviorDigests: ['bad'], observedRuns: ['run-bad'] },
+        { sha: goodSha, behaviorObserved: true, badObserved: false, behaviorDigests: ['good'], observedRuns: ['run-good'] }
+      ]
+    };
+    const plan = planHistoricalReplay({
+      archaeology,
+      maxReplays: 2,
+      maxHistoryDistance: 1
+    });
+    const badCandidate = plan.candidates.find(candidate => candidate.revision === badSha);
+    assert.ok(badCandidate);
+
+    const result = await executeHistoricalReplayPlan({
+      plan,
+      replayId: badCandidate.replayId,
+      repo: repoDir,
+      execute: async ({ worktreePath, revision, candidate }) => {
+        const content = await fs.readFile(path.join(worktreePath, 'behavior.txt'), 'utf8');
+        return {
+          revision,
+          candidateRevision: candidate.revision,
+          observedBehavior: content.trim(),
+          evidenceRefs: ['fixture:' + candidate.revision]
+        };
+      }
+    });
+
+    assert.equal(result.schema, HISTORICAL_REPLAY_EXECUTION_SCHEMA);
+    assert.equal(result.execution, 'completed');
+    assert.equal(result.valid, true);
+    assert.equal(result.safety, 'fail-closed');
+    assert.equal(result.causal, false);
+    assert.equal(result.requestedRevision, badSha);
+    assert.equal(result.resolvedRevision, badSha);
+    assert.equal(result.observation.observedBehavior, 'bad');
+    assert.deepEqual(result.evidenceRefs, ['fixture:' + badSha]);
+
+    const sourceContent = await fs.readFile(path.join(repoDir, 'behavior.txt'), 'utf8');
+    assert.equal(sourceContent.trim(), 'bad');
+    const { stdout: sourceStatus } = await git('status', '--porcelain');
+    assert.equal(sourceStatus.trim(), '');
+    const { stdout: worktrees } = await git('worktree', 'list', '--porcelain');
+    assert.equal((worktrees.match(/worktree /g) || []).length, 1);
+  } finally {
+    await fs.rm(repoDir, { recursive: true, force: true });
+  }
+});
+
+test('historical replay executor fails closed without an explicit executor or for a non-commit revision', async () => {
+  const blocked = await executeHistoricalReplayPlan({
+    plan: {
+      schema: HISTORICAL_REPLAY_PLAN_SCHEMA,
+      execution: 'not-run',
+      safety: 'fail-closed',
+      candidates: [{ replayId: 'hist:test', revision: 'HEAD', sha: 'HEAD', execution: 'not-run' }]
+    },
+    replayId: 'hist:test',
+    repo: process.cwd()
+  });
+  assert.equal(blocked.execution, 'blocked');
+  assert.equal(blocked.reason, 'EXECUTOR_REQUIRED');
+
+  const nonCommitPlan = {
+    schema: HISTORICAL_REPLAY_PLAN_SCHEMA,
+    execution: 'not-run',
+    safety: 'fail-closed',
+    candidates: [{ replayId: 'hist:test-tree', revision: 'refs/heads', sha: 'refs/heads', execution: 'not-run' }]
+  };
+  const nonCommit = await executeHistoricalReplayPlan({
+    plan: nonCommitPlan,
+    replayId: 'hist:test-tree',
+    repo: process.cwd(),
+    execute: async () => ({})
+  });
+  assert.equal(nonCommit.execution, 'blocked');
+  assert.equal(nonCommit.reason === 'REVISION_NOT_A_COMMIT' || nonCommit.reason === 'LOCAL_GIT_REPOSITORY_REQUIRED', true);
 });
