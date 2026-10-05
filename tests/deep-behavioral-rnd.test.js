@@ -540,6 +540,50 @@ test('causal proof refuses to upgrade when replay is not independently reproduce
   assert.equal(verifyDeepBehaviorProof(proof).valid, true);
 });
 
+test('causal proof pipeline blocks E5 when the initial state already violates the target invariant', () => {
+  const execution = {
+    schema: 'witness-counterfactual-execution.v1',
+    execution: 'completed',
+    valid: true,
+    baselineEvents: baseline,
+    counterfactualEvents: counterfactual,
+    intervention: { type: 'reorder', bounded: true, safe: true },
+    stateSnapshots: [
+      { eventId: 'e1', state: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['snap:e1'] },
+      { eventId: 'e3b', state: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['snap:e3b'] },
+      { eventId: 'e4b', state: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['snap:e4b'] },
+      { eventId: 'e2b', state: { order: { status: 'confirmed', payment: 'paid' } }, evidenceRefs: ['snap:e2b'] }
+    ]
+  };
+
+  const result = buildDeepBehaviorProofFromExecution({
+    execution,
+    invariant: {
+      id: 'paid-order-must-not-be-pending',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'pending',
+        'order.payment': 'paid'
+      }
+    },
+    initialState: {
+      order: { status: 'pending', payment: 'paid' }
+    },
+    replayEvidence: {
+      status: 'reproduced',
+      independent: true,
+      baselineEvents: baseline,
+      counterfactualEvents: counterfactual,
+      minimizedEvents: counterfactual,
+      minimizedInvalid: true,
+      invariantId: 'paid-order-must-not-be-pending',
+      evidenceRefs: ['replay:e5']
+    }
+  });
+
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.reason, 'INITIAL_STATE_ALREADY_INVALID');
+});
 test('counterfactual planner rejects unsafe or production interventions fail-closed', () => {
   const events = [{
     id: 'safe-read',
