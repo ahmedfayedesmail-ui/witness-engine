@@ -30,6 +30,7 @@ import { buildProtectionEngineProof, signProtectionEngineProof, verifyProtection
 import { buildValueProof, VALUE_PROOF_SCHEMA } from '../src/value-proof.js';
 import { buildApplicationCard, buildProofEngagement, verifyApplicationCard, verifyProofEngagement, APPLICATION_CARD_SCHEMA, PROOF_ENGAGEMENT_SCHEMA } from '../src/proof-engagement.js';
 import { buildProofFriction, verifyProofFriction, PROOF_FRICTION_SCHEMA } from '../src/proof-friction.js';
+import { buildProofIntake } from '../src/proof-intake.js';
 import {buildProofReport,verifyProofReport,PROOF_REPORT_SCHEMA} from '../src/proof-report.js';
 import { getCommercialPlan } from '../src/commercial-config.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
@@ -62,6 +63,7 @@ Usage:
   witness proof decision-verify --input <release-decision.json> [--decision-public-key <pem|json>]
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof application init --input <application-card-input.json> --output <application-card.json>
+  witness proof init --name <name> --domain <domain> --target-url <url> --environment <type> --grant <grant.json> --authorized-by <principal> --authorization-reference <ref> --workflow-name <name> --workflow-persona <persona> --workflow-route <route> [--workflow-action <text>] [--workflow-destination <route>] [--output-dir <dir>]
   witness proof application verify --input <application-card.json>
   witness proof engagement init --application-card <application-card.json> --input <engagement-input.json> --output <engagement.json>
   witness proof engagement verify --input <engagement.json>
@@ -511,6 +513,26 @@ async function main(){
   }
   if(command==='proof'){
     const action=process.argv[3];
+    if(action==='init'){
+      const result=await buildProofIntake({
+        name:arg('--name'),
+        domain:arg('--domain'),
+        targetUrl:arg('--target-url'),
+        environment:arg('--environment'),
+        authorizationFile:arg('--grant'),
+        authorizedBy:arg('--authorized-by'),
+        authorizationReference:arg('--authorization-reference'),
+        workflowName:arg('--workflow-name'),
+        workflowPersona:arg('--workflow-persona'),
+        workflowRoute:arg('--workflow-route'),
+        workflowAction:arg('--workflow-action',null),
+        workflowDestination:arg('--workflow-destination',null),
+        objective:arg('--objective',null),
+        outputDir:arg('--output-dir','./witness-proof-intake')
+      });
+      console.log(JSON.stringify(result,null,2));
+      return 0;
+    }
     if(action==='application'){
       const subaction=process.argv[4];
       if(subaction==='init'){
