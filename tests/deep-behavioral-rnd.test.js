@@ -11,6 +11,7 @@ import { buildDeepBehaviorScanSurface } from '../src/scanner.js';
 import { areEventsCommutable, executeCounterfactualPlan, planCounterfactualExploration, validateIntervention } from '../src/counterfactual-planner.js';
 import { HISTORICAL_REPLAY_PLAN_SCHEMA, planHistoricalReplay } from '../src/historical-replay-planner.js';
 import { HISTORICAL_REPLAY_EXECUTION_SCHEMA, executeHistoricalReplayPlan } from '../src/historical-replay-executor.js';
+import { HISTORICAL_REPLAY_COMPARISON_SCHEMA, compareHistoricalReplay } from '../src/historical-replay-comparison.js';
 import {
   analyzeCounterfactual,
   behaviorDigest,
@@ -818,4 +819,84 @@ test('historical replay executor fails closed without an explicit executor or fo
   });
   assert.equal(nonCommit.execution, 'blocked');
   assert.equal(nonCommit.reason === 'REVISION_NOT_A_COMMIT' || nonCommit.reason === 'LOCAL_GIT_REPOSITORY_REQUIRED', true);
+});
+
+test('historical replay comparison classifies an evidence-backed known-bad behavior without claiming causality', () => {
+  const badDigest = behaviorDigest(normalizeBehaviorTimeline([
+    { id: 'e1', sequence: 1, kind: 'order-created', name: 'create-order', afterState: 'S1' },
+    { id: 'e2', sequence: 2, kind: 'payment-paid', name: 'payment-webhook', afterState: 'Sbad' }
+  ]));
+  const result = compareHistoricalReplay({
+    archaeology: {
+      schema: 'witness-behavior-archaeology.v1',
+      history: [{
+        revision: 'badsha',
+        sha: 'badsha',
+        behaviorObserved: true,
+        badObserved: true,
+        behaviorDigests: [badDigest],
+        observedRuns: ['run-bad']
+      }]
+    },
+    execution: {
+      schema: 'witness-historical-replay-execution.v1',
+      execution: 'completed',
+      valid: true,
+      replayId: 'hist:bad',
+      requestedRevision: 'badsha',
+      resolvedRevision: 'badsha',
+      observation: {
+        behaviorEvents: [
+          { id: 'e1', sequence: 1, kind: 'order-created', name: 'create-order', afterState: 'S1' },
+          { id: 'e2', sequence: 2, kind: 'payment-paid', name: 'payment-webhook', afterState: 'Sbad' }
+        ]
+      },
+      evidenceRefs: ['replay:historical:bad']
+    },
+    replayId: 'hist:bad'
+  });
+  assert.equal(result.schema, HISTORICAL_REPLAY_COMPARISON_SCHEMA);
+  assert.equal(result.status, 'reproduced-known-bad-behavior');
+  assert.equal(result.digestMatchedKnownBehavior, true);
+  assert.equal(result.causal, false);
+  assert.equal(result.causalClaim, 'historical-correlation-only');
+});
+
+test('historical replay comparison distinguishes non-reproduction and missing evidence', () => {
+  const expectedDigest = behaviorDigest(normalizeBehaviorTimeline([
+    { id: 'e1', sequence: 1, kind: 'good', name: 'known', afterState: 'good' }
+  ]));
+  const mismatch = compareHistoricalReplay({
+    archaeology: {
+      schema: 'witness-behavior-archaeology.v1',
+      history: [{ revision: 'sha1', behaviorDigests: [expectedDigest], behaviorObserved: true, badObserved: false }]
+    },
+    execution: {
+      schema: 'witness-historical-replay-execution.v1',
+      execution: 'completed',
+      valid: true,
+      requestedRevision: 'sha1',
+      resolvedRevision: 'sha1',
+      observation: { behaviorEvents: [{ id: 'e1', sequence: 1, kind: 'different', name: 'different', afterState: 'bad' }] },
+      evidenceRefs: ['replay:mismatch']
+    }
+  });
+  assert.equal(mismatch.status, 'not-reproduced');
+
+  const missingEvidence = compareHistoricalReplay({
+    archaeology: {
+      schema: 'witness-behavior-archaeology.v1',
+      history: [{ revision: 'sha1', behaviorDigests: [expectedDigest], behaviorObserved: true, badObserved: false }]
+    },
+    execution: {
+      schema: 'witness-historical-replay-execution.v1',
+      execution: 'completed',
+      valid: true,
+      requestedRevision: 'sha1',
+      resolvedRevision: 'sha1',
+      observation: { behaviorEvents: [{ id: 'e1', sequence: 1, kind: 'good', name: 'known', afterState: 'good' }] },
+      evidenceRefs: []
+    }
+  });
+  assert.equal(missingEvidence.status, 'insufficient-evidence');
 });
