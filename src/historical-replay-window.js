@@ -276,7 +276,9 @@ export async function runHistoricalReplayWindow({
     });
   }
 
+  const selectedIdSet = new Set(selectedIds);
   const selectedCandidates = windowPlan.candidates
+    .filter((candidate) => selectedIdSet.has(candidate.replayId))
     .map((candidate) =>
       (Array.isArray(plan.candidates) ? plan.candidates : [])
         .find((source) => source.replayId === candidate.replayId)
