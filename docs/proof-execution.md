@@ -50,3 +50,13 @@ Customer value is not inferred. ROI and purchase decisions remain separate custo
 ## Safety boundary
 
 Do not run against a target without explicit authorization. A URL is a locator, not permission. Keep the engagement inside the authorized environment and workflow.
+
+## Independent execution-record verification
+
+After a proof run, verify the record integrity separately:
+
+```
+witness proof execution-verify --input ./witness-real-world-execution.v1.json
+```
+
+This verifies the record schema/fingerprint. It does **not** replace verification of the underlying signed evidence bundle; use `witness verify --bundle ... --require-evidence-signature` for that evidence boundary.
