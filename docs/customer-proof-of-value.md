@@ -60,3 +60,17 @@ Never lower the permanent list price merely because early conversion is uncertai
 ## Early business target
 
 An operating target of 4–5 paying customers per month is reasonable as an early business goal, but it is not a product-quality metric. Product quality remains evidence-first and independent of sales volume.
+
+## From verified execution evidence to the PoV report
+
+After `witness proof execute` produces and verifies a `witness-real-world-execution.v1` record, generate the customer-facing technical proof report without manually editing the engagement:
+
+```
+witness proof report from-execution \
+  --application-card ./witness-application-card.v1.json \
+  --engagement ./witness-proof-engagement.v1.json \
+  --execution ./witness-real-world-execution.v1.json \
+  --output ./witness-proof-report.json
+```
+
+The command creates a derived report and does not modify the source engagement. Customer outcome, economics and commercial decisions remain whatever the engagement and customer-supplied value evidence establish.
