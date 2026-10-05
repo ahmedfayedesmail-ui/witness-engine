@@ -24,7 +24,8 @@
         "stateful web application",
         "local controlled target"
       ],
-      "workflow": "one bounded non-destructive guest workflow"
+      "workflow": "one bounded non-destructive guest workflow",
+      "evidenceNote": "Candidate metadata is planning-only; architecture is verified again from the checked-out target before execution and is never treated as measured until WITNESS evidence exists."
     },
     {
       "id": "twenty",
@@ -54,7 +55,8 @@
         "GraphQL + REST",
         "multi-service stateful application"
       ],
-      "workflow": "select one bounded non-destructive workflow after controlled deployment"
+      "workflow": "select one bounded non-destructive workflow after controlled deployment",
+      "evidenceNote": "Candidate metadata is planning-only; architecture is verified again from the checked-out target before execution and is never treated as measured until WITNESS evidence exists."
     },
     {
       "id": "appsmith",
@@ -78,7 +80,138 @@
         "API-heavy application",
         "Dockerized multi-service deployment"
       ],
-      "workflow": "select one bounded non-destructive workflow after controlled deployment"
+      "workflow": "select one bounded non-destructive workflow after controlled deployment",
+      "evidenceNote": "Candidate metadata is planning-only; architecture is verified again from the checked-out target before execution and is never treated as measured until WITNESS evidence exists."
+    },
+    {
+      "id": "payloadcms",
+      "name": "Payload",
+      "status": "PLANNED",
+      "source": "https://github.com/payloadcms/payload",
+      "architecture": {
+        "frontend": "Next.js + React",
+        "backend": "Next.js/Node.js",
+        "data": [
+          "Postgres",
+          "MongoDB",
+          "SQLite"
+        ],
+        "api": [
+          "REST",
+          "GraphQL"
+        ]
+      },
+      "deployment": {
+        "mode": "self-hosted"
+      },
+      "corpusContribution": [
+        "Next.js native",
+        "fullstack TypeScript",
+        "admin/auth",
+        "database-adapter variation"
+      ],
+      "workflow": "one bounded non-destructive admin/content workflow",
+      "evidenceNote": "Candidate metadata is planning-only; architecture is verified again from the checked-out target before execution and is never treated as measured until WITNESS evidence exists."
+    },
+    {
+      "id": "directus",
+      "name": "Directus",
+      "status": "PLANNED",
+      "source": "https://github.com/directus/directus",
+      "architecture": {
+        "type": "headless data platform",
+        "api": [
+          "REST",
+          "GraphQL"
+        ],
+        "data": "SQL database",
+        "ui": "Visual Studio"
+      },
+      "deployment": {
+        "mode": "self-hosted"
+      },
+      "corpusContribution": [
+        "schema-driven API",
+        "admin/data studio",
+        "REST + GraphQL",
+        "SQL-backed behavior"
+      ],
+      "workflow": "one bounded read-only studio/API workflow",
+      "evidenceNote": "Candidate metadata is planning-only; architecture is verified again from the checked-out target before execution and is never treated as measured until WITNESS evidence exists."
+    },
+    {
+      "id": "saleor",
+      "name": "Saleor",
+      "status": "PLANNED",
+      "source": "https://github.com/saleor/saleor",
+      "architecture": {
+        "backend": "Django",
+        "api": "GraphQL",
+        "data": "PostgreSQL",
+        "services": [
+          "Celery",
+          "Redis"
+        ],
+        "frontend": "separate dashboard"
+      },
+      "deployment": {
+        "mode": "self-hosted",
+        "recommended": "Docker Compose"
+      },
+      "corpusContribution": [
+        "Python/Django",
+        "GraphQL",
+        "multi-service ecommerce",
+        "separate dashboard"
+      ],
+      "workflow": "one bounded non-destructive catalog/dashboard workflow",
+      "evidenceNote": "Candidate metadata is planning-only; architecture is verified again from the checked-out target before execution and is never treated as measured until WITNESS evidence exists."
+    },
+    {
+      "id": "medusa",
+      "name": "Medusa",
+      "status": "PLANNED",
+      "source": "https://github.com/medusajs/medusa",
+      "architecture": {
+        "backend": "Node.js/TypeScript",
+        "api": "HTTP APIs",
+        "frontend": "React/Next.js ecosystem",
+        "data": "PostgreSQL"
+      },
+      "deployment": {
+        "mode": "self-hosted"
+      },
+      "corpusContribution": [
+        "headless commerce",
+        "TypeScript backend",
+        "API-heavy ecommerce",
+        "separate storefront"
+      ],
+      "workflow": "one bounded non-destructive catalog workflow",
+      "evidenceNote": "Candidate metadata is planning-only; architecture is verified again from the checked-out target before execution and is never treated as measured until WITNESS evidence exists."
+    },
+    {
+      "id": "cal-com",
+      "name": "Cal.com",
+      "status": "PLANNED",
+      "source": "https://github.com/calcom/cal.com",
+      "architecture": {
+        "frontend": "Next.js/React",
+        "backend": "Next.js/TypeScript",
+        "data": "PostgreSQL + Prisma",
+        "api": "tRPC"
+      },
+      "deployment": {
+        "mode": "self-hosted"
+      },
+      "corpusContribution": [
+        "booking-like workflow",
+        "Next.js App Router",
+        "Prisma/PostgreSQL",
+        "authenticated scheduling"
+      ],
+      "workflow": "one bounded non-destructive scheduling workflow",
+      "evidenceNote": "Candidate metadata is planning-only; architecture is verified again from the checked-out target before execution and is never treated as measured until WITNESS evidence exists."
     }
   ],
   "policy": {
