@@ -169,6 +169,26 @@ export function buildDeepBehaviorProofFromExecution({
     };
   }
 
+  const missingEvidenceEventIds = execution.counterfactualEvents
+    .map((event) => ({
+      eventId: String(event.id),
+      refs: [
+        ...(event.evidenceRefs || []),
+        ...(snapshots.get(String(event.id)).evidenceRefs || [])
+      ]
+    }))
+    .filter(({ refs }) => refs.length === 0)
+    .map(({ eventId }) => eventId);
+
+  if (missingEvidenceEventIds.length) {
+    return {
+      schema: 'witness-causal-proof-pipeline.v1',
+      status: 'blocked',
+      reason: 'STATE_EVIDENCE_MISSING',
+      missingEventIds: missingEvidenceEventIds
+    };
+  }
+
   const transitions = execution.counterfactualEvents.map((event) => {
     const snapshot = snapshots.get(String(event.id));
     return {

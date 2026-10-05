@@ -368,6 +368,38 @@ test('counterfactual planner is deterministic, bounded, and fixture-only for dup
   assert.match(first.candidates[0].branchId, /^cf:[a-f0-9]{20}$/);
 });
 
+test('proof pipeline blocks execution evidence when a counterfactual state has no evidence reference', async () => {
+  const execution = {
+    schema: 'witness-counterfactual-execution.v1',
+    execution: 'completed',
+    valid: true,
+    intervention: { type: 'delay-event', bounded: true, safe: true },
+    baselineEvents: [
+      { id: 'e1', sequence: 1, kind: 'a', evidenceRefs: ['ev:a'] }
+    ],
+    counterfactualEvents: [
+      { id: 'e1', sequence: 1, kind: 'a', evidenceRefs: [] }
+    ],
+    stateSnapshots: [
+      { eventId: 'e1', state: { status: 'invalid' }, evidenceRefs: [] }
+    ]
+  };
+
+  const result = buildDeepBehaviorProofFromExecution({
+    execution,
+    invariant: {
+      id: 'status-must-not-be-invalid',
+      type: 'forbidden-state',
+      forbiddenState: { status: 'invalid' }
+    },
+    initialState: { status: 'queued' }
+  });
+
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.reason, 'STATE_EVIDENCE_MISSING');
+  assert.deepEqual(result.missingEventIds, ['e1']);
+});
+
 test('executed counterfactual flows through reachability, minimization, and proof verification as one pipeline', async () => {
   const events = [
     {
