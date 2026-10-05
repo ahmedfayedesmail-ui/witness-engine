@@ -260,3 +260,88 @@ export function buildBehavioralArchaeology(revisions = []) {
     limitation: firstBadIndex >= 0 ? 'historical localization is not by itself causal proof' : null
   };
 }
+
+
+export function buildBehaviorTimelineFromScan(result = {}) {
+  const events = [];
+  let sequence = 0;
+
+  for (const page of Array.isArray(result.pages) ? result.pages : []) {
+    const persona = String(page.persona || 'unknown');
+    for (const transition of Array.isArray(page.transitions) ? page.transitions : []) {
+      const action = transition.action || {};
+      events.push({
+        id: 'scan-event:' + (++sequence),
+        sequence,
+        kind: 'interaction',
+        actor: persona,
+        source: 'browser',
+        name: String(action.text || action.aria || action.kind || 'interaction'),
+        beforeState: transition.before?.textHash ? 'browser:' + transition.before.textHash : null,
+        afterState: transition.after?.textHash ? 'browser:' + transition.after.textHash : null,
+        semantics: {
+          routeBefore: transition.before?.url || null,
+          routeAfter: transition.after?.url || null,
+          status: transition.status || null,
+          error: transition.error || null,
+          actionKind: action.kind || null
+        },
+        evidenceRefs: Array.isArray(transition.evidenceRefs) ? transition.evidenceRefs : []
+      });
+
+      for (const network of Array.isArray(transition.network) ? transition.network : []) {
+        events.push({
+          id: 'scan-event:' + (++sequence),
+          sequence,
+          kind: Number(network.status) >= 400 || network.error ? 'network-failure' : 'network-response',
+          actor: persona,
+          source: 'network',
+          name: String(network.method || 'GET') + ' ' + String(network.url || ''),
+          beforeState: null,
+          afterState: null,
+          semantics: {
+            url: network.url || null,
+            method: network.method || null,
+            status: network.status ?? null,
+            error: network.error || null,
+            resourceType: network.resourceType || null
+          },
+          evidenceRefs: Array.isArray(transition.evidenceRefs) ? transition.evidenceRefs : []
+        });
+      }
+
+      events.push({
+        id: 'scan-event:' + (++sequence),
+        sequence,
+        kind: 'state-transition',
+        actor: persona,
+        source: 'state',
+        name: 'browser-state-transition',
+        beforeState: transition.before?.textHash ? 'browser:' + transition.before.textHash : null,
+        afterState: transition.after?.textHash ? 'browser:' + transition.after.textHash : null,
+        semantics: {
+          fromUrl: transition.before?.url || null,
+          toUrl: transition.after?.url || null,
+          beforeSemanticState: transition.before?.state || null,
+          afterSemanticState: transition.after?.state || null
+        },
+        evidenceRefs: Array.isArray(transition.evidenceRefs) ? transition.evidenceRefs : []
+      });
+    }
+  }
+
+  return normalizeBehaviorTimeline(events);
+}
+
+export function deriveSequenceEdges(events = []) {
+  const timeline = normalizeBehaviorTimeline(events);
+  return timeline.slice(1).map((event, index) => ({
+    from: timeline[index].id,
+    to: event.id,
+    relation: 'sequence',
+    evidenceRefs: [...new Set([
+      ...(timeline[index].evidenceRefs || []),
+      ...(event.evidenceRefs || [])
+    ])]
+  }));
+}
