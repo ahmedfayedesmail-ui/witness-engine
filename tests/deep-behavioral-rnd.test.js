@@ -128,3 +128,61 @@ test('behavioral archaeology localizes a bounded introduction window without cla
   assert.deepEqual(result.introductionWindow, { lastKnownGood: 'b2', firstKnownBad: 'c3' });
   assert.match(result.limitation, /not.*causal proof/i);
 });
+
+
+test('builds and verifies a full causal proof only from independently replayed bounded evidence', () => {
+  const reachability = findReachableInvalidStates({
+    initialState: { order: { status: 'draft', payment: 'unpaid' } },
+    transitions: [
+      { id: 'e1', afterState: { order: { status: 'draft', payment: 'unpaid' } }, evidenceRefs: ['ev1'] },
+      { id: 'e3b', afterState: { order: { status: 'draft', payment: 'authorized' } }, evidenceRefs: ['ev3b'] },
+      { id: 'e4b', afterState: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['ev4b'] },
+      { id: 'e2b', afterState: { order: { status: 'confirmed', payment: 'paid' } }, evidenceRefs: ['ev2b'] }
+    ],
+    invariants: [{
+      id: 'paid-order-must-not-be-pending',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'pending',
+        'order.payment': 'paid'
+      }
+    }]
+  });
+
+  const minimized = minimizePath(counterfactual, (candidate) => candidate.some((event) => event.id === 'e4b'));
+  const replayEvidence = {
+    status: 'reproduced',
+    baselineEvents: baseline,
+    counterfactualEvents: counterfactual,
+    minimizedEvents: minimized.events,
+    minimizedInvalid: true,
+    invariantId: 'paid-order-must-not-be-pending',
+    evidenceRefs: ['replay:baseline', 'replay:counterfactual', 'replay:minimized']
+  };
+
+  const proof = buildDeepBehaviorProof({
+    baseline,
+    counterfactual,
+    intervention: { type: 'reorder', bounded: true, safeFixtureOnly: true },
+    invariant: {
+      id: 'paid-order-must-not-be-pending',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'pending',
+        'order.payment': 'paid'
+      }
+    },
+    reachability,
+    minimizedPath: minimized,
+    replayEvidence
+  });
+
+  assert.equal(proof.claim.level, 'full-causal-proof');
+  assert.equal(proof.claim.canUseWordCause, true);
+  assert.match(proof.proofId, /^proof:[a-f0-9]{24}$/);
+  assert.equal(verifyDeepBehaviorProof(proof).valid, true);
+
+  const tampered = structuredClone(proof);
+  tampered.invalidState.stateDigest = 'tampered';
+  assert.equal(verifyDeepBehaviorProof(tampered).valid, false);
+});
