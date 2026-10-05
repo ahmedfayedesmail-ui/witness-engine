@@ -32,13 +32,66 @@ export function assertCommercialPlanEntitlements(verifiedLicense) {
   return verifiedLicense;
 }
 
-export function requiredFeaturesForScan({ personas = [], businessTruth = [] } = {}) {
+const DEEP_BEHAVIOR_PLAN_FEATURES = Object.freeze({
+  free: Object.freeze([]),
+  pro: Object.freeze([
+    'behavioral-causality',
+    'behavioral-archaeology',
+    'counterfactual-basic',
+    'impossible-state-basic'
+  ]),
+  'enterprise-shield': Object.freeze([
+    'behavioral-causality-full',
+    'behavioral-archaeology-deep',
+    'counterfactual-full',
+    'impossible-state-full'
+  ])
+});
+
+export function requiredFeaturesForScan({ plan = null, personas = [], businessTruth = [] } = {}) {
   const required = new Set(['full-scan']);
+  for (const feature of DEEP_BEHAVIOR_PLAN_FEATURES[plan] || []) required.add(feature);
   if (Array.isArray(personas) && personas.length > 1) required.add('multi-persona-collision');
   if (Array.isArray(businessTruth) && businessTruth.some((check) =>
     String(check?.api?.observation?.mode || 'same-origin').toLowerCase() === 'cross-origin'
   )) required.add('cross-origin-observation');
   return [...required];
+}
+
+export async function authorizeDeepCapability({
+  licenseFile = null,
+  publicKeyFile = null,
+  repoPath = process.cwd(),
+  repoUrl = null
+} = {}) {
+  const core = await authorizeFeatures({
+    features: ['full-scan'],
+    licenseFile,
+    publicKeyFile,
+    repoPath,
+    repoUrl
+  });
+
+  const deepFeatures = DEEP_BEHAVIOR_PLAN_FEATURES[core.plan] || [];
+  if (!deepFeatures.length) {
+    throw new WitnessLicenseError(
+      'LICENSE_FEATURE_NOT_ENTITLED',
+      'The selected plan does not include Deep Behavioral Intelligence.'
+    );
+  }
+
+  const verified = await authorizeFeatures({
+    features: deepFeatures,
+    licenseFile,
+    publicKeyFile,
+    repoPath,
+    repoUrl
+  });
+
+  return {
+    ...verified,
+    deepFeatures: [...deepFeatures]
+  };
 }
 
 export function assertCommercialPolicy(verifiedLicense, { operation = 'scan', repositoryVisibility = null } = {}) {
