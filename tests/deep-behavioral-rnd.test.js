@@ -196,8 +196,9 @@ test('builds and verifies a full causal proof only from independently replayed b
 
   const invalidClaim = structuredClone(proof);
   invalidClaim.claim.canUseWordCause = false;
-  invalidClaim.proofHash = behaviorDigest({...invalidClaim, proofHash: undefined, proofId: undefined});
+  delete invalidClaim.proofHash;
   delete invalidClaim.proofId;
+  invalidClaim.proofHash = behaviorDigest(invalidClaim);
   invalidClaim.proofId = 'proof:' + invalidClaim.proofHash.slice(0, 24);
   assert.equal(verifyDeepBehaviorProof(invalidClaim).valid, false);
 });
