@@ -271,3 +271,40 @@ jobs:
         env:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
         run: node ./tests/postgres-lease-orchestration.integration.mjs
+
+  compatibility-matrix:
+    runs-on: [self-hosted, linux, x64]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Install Chromium
+        run: npx playwright install chromium
+
+      - name: Run measured compatibility matrix
+        env:
+          WITNESS_COMPATIBILITY_OUTPUT: runs/compatibility-matrix.json
+        run: npm run test:compatibility
+
+      - name: Print compatibility evidence
+        if: always()
+        run: cat runs/compatibility-matrix.json
+
+      - name: Upload compatibility evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: witness-compatibility-matrix
+          path: runs/compatibility-matrix.json
+          if-no-files-found: error

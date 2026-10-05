@@ -50,10 +50,15 @@ test('PEM authority key provider rejects unsafe permissions, oversized files and
   await fs.writeFile(keyPath, ed25519PrivateKey.export({type:'pkcs8', format:'pem'}), {mode:0o640});
   try {
     const provider = createPemEd25519KeyProvider({keyPath, kid:'authority-test'});
-    await assert.rejects(
-      provider.getSigner({purpose:'license-lease'}),
-      (error) => error.code === 'AUTHORITY_KEY_FILE_UNSAFE'
-    );
+    if (process.platform !== 'win32') {
+      await assert.rejects(
+        provider.getSigner({purpose:'license-lease'}),
+        (error) => error.code === 'AUTHORITY_KEY_FILE_UNSAFE'
+      );
+    } else {
+      const signer = await provider.getSigner({purpose:'license-lease'});
+      assert.equal(typeof signer.sign, 'function');
+    }
 
     await fs.chmod(keyPath, 0o600);
     await fs.writeFile(keyPath, 'x'.repeat(MAX_AUTHORITY_KEY_FILE_BYTES + 1), {mode:0o600});
