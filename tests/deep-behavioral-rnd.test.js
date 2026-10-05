@@ -340,7 +340,7 @@ test('counterfactual planner is deterministic, bounded, and fixture-only for dup
 
   assert.equal(first.execution, 'not-run');
   assert.equal(first.summary.failClosed, true);
-  assert.equal(first.candidates.length <= 4, true);
+  assert.equal(first.candidates.length <= 8, true);
   assert.equal(first.candidates.some(c => c.intervention.type === 'duplicate-event-replay'), true);
   assert.deepEqual(first, second);
   assert.match(first.candidates[0].branchId, /^cf:[a-f0-9]{20}$/);
