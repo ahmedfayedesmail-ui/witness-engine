@@ -87,3 +87,25 @@ test('real-world execution preserves measured architecture evidence from the rep
   assert.equal(verifyRealWorldExecutionRecord(record),true);
   assert.equal(record.architecture.backendArchitecture.value,'Express');
 });
+
+
+test('legacy real-world execution records remain verifiable when architecture evidence is absent', () => {
+  // Reuse the integrity shape of a minimal record; this models artifacts produced before architecture evidence existed.
+  const record = {
+    schema:'witness-real-world-execution.v1',
+    version:1,
+    evidenceClass:'OWNER_CONTROLLED_VALIDATION',
+    application:{applicationId:'legacy-app',fingerprint:'legacy-card',environment:{type:'local',baseUrl:'http://127.0.0.1:3000'},targetOrigin:'http://127.0.0.1:3000'},
+    authorization:{authorizationType:'local-repository',targetOrigin:'http://127.0.0.1:3000',scopes:['read','safe-exploration'],fingerprint:'legacy-auth'},
+    criticalWorkflow:{workflowId:'workflow-legacy'},
+    execution:{runId:'legacy-run',repositoryHead:'abc',repeatOfRunId:null,outcomeStatus:'MEASURED',summary:{runId:'legacy-run',repositoryHead:'abc',pagesObserved:1,routesObserved:1,statesObserved:null,actionsInventoried:null,safeActionsExecuted:null,confirmedFindings:null,blockedCount:0}},
+    evidence:{bundleReference:'./legacy',evidenceChainRequired:true},
+    friction:null,
+    customerValue:{status:'NOT_CLAIMED'},
+    notes:null
+  };
+  const unsigned={...record};
+  const canonical=value=>value&&typeof value==='object'&&!Array.isArray(value)?'{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}':(Array.isArray(value)?'['+value.map(canonical).join(',')+']':JSON.stringify(value));
+  record.fingerprint=crypto.createHash('sha256').update(canonical(unsigned)).digest('hex');
+  assert.equal(verifyRealWorldExecutionRecord(record),true);
+});
