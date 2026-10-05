@@ -36,6 +36,10 @@ Owner identity is represented by a separately signed, short-lived Ed25519 author
 
 The owner authorization key is separate from the license-signing key. Possession of a license signing key is never treated as proof of Owner identity.
 
+Owner authorization validity is capped at 15 minutes from `issuedAt` to `expiresAt`. Longer windows are rejected before Authority mutation.
+
+Each Owner grant (`grantId`) is one-time-use. Authority serializes first use on the grant id, records a safe `owner.authorization.used` audit event, and rejects later reuse with `OWNER_AUTH_REPLAYED`. The replay marker is part of the same transaction as create ? activate ? sign ? audit, so signing failure rolls it back.
+
 Required scopes for manual issuance are:
 
 - `license:issue`
@@ -149,6 +153,8 @@ Every manual issuance is associated with the Authority audit event chain for the
 - Invalid signature: fail closed.
 - Unknown Owner key id: fail closed.
 - Expired Owner grant: fail closed.
+- Owner authorization TTL above 15 minutes: fail closed.
+- Reused Owner grant id: fail closed with `OWNER_AUTH_REPLAYED`.
 - Missing scope: fail closed.
 - Perpetual issuance without `perpetual-license`: fail closed.
 - Pro/Free/Enterprise features are exact and deterministic.

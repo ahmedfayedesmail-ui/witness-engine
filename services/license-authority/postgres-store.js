@@ -64,6 +64,14 @@ const PUT_LEASE_OPERATION_SQL = [
 ].join('\n');
 
 const LOCK_OPERATION_SQL = 'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))';
+const LOCK_OWNER_AUTH_SQL = 'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))';
+const GET_OWNER_AUTH_USE_SQL = [
+  'SELECT entry',
+  'FROM ' + POSTGRES_AUTHORITY_AUDIT_TABLE,
+  "WHERE event = 'owner.authorization.used' AND metadata->>'grantId' = $1",
+  'ORDER BY audit_id',
+  'LIMIT 1'
+].join('\n');
 
 function isObject(value, name) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -201,6 +209,18 @@ function createTransactionApi(client) {
     async getLeaseOperation(operationKey) {
       const result = await client.query(GET_LEASE_OPERATION_SQL + ' FOR UPDATE', [operationKey]);
       return result.rows[0] ? clone(result.rows[0]) : null;
+    },
+
+    async lockOwnerAuthorization(grantId) {
+      if (typeof grantId !== 'string' || !grantId.trim()) {
+        throw new LicenseAuthorityError('AUTHORITY_ADAPTER_INPUT_INVALID', 'Owner authorization grantId must be a non-empty string.');
+      }
+      await client.query(LOCK_OWNER_AUTH_SQL, ['owner-authorization:' + grantId]);
+    },
+
+    async getOwnerAuthorizationUse(grantId) {
+      const result = await client.query(GET_OWNER_AUTH_USE_SQL, [grantId]);
+      return result.rows[0]?.entry ? clone(result.rows[0].entry) : null;
     },
 
     async putLeaseOperation(record) {

@@ -44,6 +44,11 @@ function createFakePool() {
     }
     if (sql.includes('pg_advisory_xact_lock')) return { rows: [] };
 
+    if (sql.startsWith('SELECT entry\nFROM witness_license_authority_audit')) {
+      const entry = audits.find((candidate) => candidate.event === 'owner.authorization.used' && candidate.metadata?.grantId === params[0]);
+      return { rows: entry ? [{ entry: structuredClone(entry) }] : [] };
+    }
+
     if (sql.startsWith('SELECT record FROM witness_license_authority_records')) {
       const record = records.get(params[0]);
       return { rows: record ? [{ record: structuredClone(record) }] : [] };
@@ -172,6 +177,13 @@ test('PostgreSQL adapter rolls back and releases the client on failure', async (
   assert.equal(sqls.at(-1), 'RELEASE');
   assert.equal(fake.records.size, 0);
   assert.equal(fake.audits.length, 0);
+});
+
+test('PostgreSQL transaction exposes Owner authorization replay lock and lookup', async () => {
+  const fake=createFakePool(); const store=createPostgresAuthorityStore({pool:fake.pool});
+  const found=await store.transaction(async(tx)=>{await tx.lockOwnerAuthorization('grant_001'); await tx.putLicense(sampleRecord({licenseId:'lic_owner_replay'})); await tx.appendAudit({schema:'witness-license-authority-audit.v1',licenseId:'lic_owner_replay',event:'owner.authorization.used',previousState:'active',state:'active',changedAt:'2026-10-01T00:00:00.000Z',metadata:{grantId:'grant_001',nonce:'nonce_001',subject:'owner:ahmed',kid:'owner-test-key'}}); return tx.getOwnerAuthorizationUse('grant_001');});
+  assert.equal(found?.metadata?.grantId,'grant_001');
+  assert.ok(fake.calls.some(c=>c.sql.includes('pg_advisory_xact_lock')&&c.params[0]==='owner-authorization:grant_001'));
 });
 
 test('PostgreSQL adapter uses a per-license database advisory transaction lock', async () => {

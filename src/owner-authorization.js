@@ -7,6 +7,8 @@ import { createLicenseSigningBytes, WitnessLicenseError } from './license.js';
 export const OWNER_AUTH_SCHEMA = 'witness-owner-authorization.v1';
 export const OWNER_AUTH_AUDIENCE = 'witness-authority';
 export const OWNER_AUTH_EXIT_CODE = 14;
+export const DEFAULT_OWNER_AUTH_TTL_SECONDS = 15 * 60;
+export const MAX_OWNER_AUTH_TTL_SECONDS = DEFAULT_OWNER_AUTH_TTL_SECONDS;
 export const OWNER_AUTH_SCOPES = Object.freeze([
   'license:issue',
   'manual-override',
@@ -64,6 +66,13 @@ export function validateOwnerAuthorization(envelope) {
   const expiresAt = Date.parse(payload.expiresAt);
   if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt) || issuedAt > expiresAt) {
     throw new WitnessLicenseError('OWNER_AUTH_WINDOW_INVALID', 'Owner authorization validity window is invalid.');
+  }
+  const ttlSeconds = (expiresAt - issuedAt) / 1000;
+  if (ttlSeconds > MAX_OWNER_AUTH_TTL_SECONDS) {
+    throw new WitnessLicenseError(
+      'OWNER_AUTH_TTL_EXCEEDED',
+      'Owner authorization validity window must not exceed ' + MAX_OWNER_AUTH_TTL_SECONDS + ' seconds.'
+    );
   }
 
   if (!Array.isArray(payload.scopes) || payload.scopes.length < 1 ||
@@ -156,6 +165,7 @@ export function verifyOwnerAuthorization(envelope, {
     grantId: checked.payload.grantId,
     kid: checked.kid,
     scopes: [...checked.payload.scopes],
+    nonce: checked.payload.nonce,
     expiresAt: checked.payload.expiresAt
   };
 }

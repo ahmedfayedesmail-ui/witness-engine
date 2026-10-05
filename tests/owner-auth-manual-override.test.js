@@ -50,8 +50,8 @@ function createOwnerGrant(privateKey, overrides = {}) {
       grantId: 'owner_grant_001',
       subject: 'owner:ahmed',
       audience: 'witness-authority',
-      issuedAt: '2026-10-01T00:00:00.000Z',
-      expiresAt: '2099-01-01T00:00:00.000Z',
+      issuedAt: new Date(Date.now() - 60_000).toISOString(),
+      expiresAt: new Date(Date.now() + 839_000).toISOString(),
       scopes: ['license:issue', 'manual-override', 'perpetual-license'],
       nonce: 'owner-nonce-001',
       ...overrides
@@ -96,9 +96,15 @@ test('Protection Engine add-on is deterministic, one-time, and Enterprise-only',
   assert.ok(COMMERCIAL_ADDONS['protection-engine'].features.includes('critical-workflow-protection'));
 });
 
+test('Owner authorization rejects grants longer than the hard 15-minute TTL', () => {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+  const grant = createOwnerGrant(privateKey, { issuedAt: '2026-10-01T00:00:00.000Z', expiresAt: '2026-10-01T00:15:01.000Z' });
+  assert.throws(() => verifyOwnerAuthorization(grant, { publicKeys: {'owner-test-key': publicKey.export({format:'pem',type:'spki'})}, now: new Date('2026-10-01T00:05:00.000Z') }), error => error?.code === 'OWNER_AUTH_TTL_EXCEEDED');
+});
+
 test('Owner authorization is independently signed and scope-gated', () => {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
-  const grant = createOwnerGrant(privateKey);
+  const grant = createOwnerGrant(privateKey, { issuedAt: '2026-10-01T11:59:00.000Z', expiresAt: '2026-10-01T12:14:00.000Z' });
   const result = verifyOwnerAuthorization(grant, {
     publicKeys: {'owner-test-key': publicKey.export({format:'pem',type:'spki'})},
     requiredScopes: ['license:issue', 'manual-override'],
@@ -190,7 +196,41 @@ test('Manual override issues an ACTIVE signed license with separate billing stat
   assert.equal(signatureValid, true);
 
   const audits = await store.listAudit();
-  assert.deepEqual(audits.map((entry) => entry.event), ['created', 'activate', 'license.issued']);
+  assert.deepEqual(audits.map((entry) => entry.event), ['created', 'activate', 'license.issued', 'owner.authorization.used']);
+});
+
+test('Owner authorization is one-time and rejects exact replay', async () => {
+  const { provider } = createTestKeyProvider();
+  const ownerPair = crypto.generateKeyPairSync('ed25519');
+  const grant = createOwnerGrant(ownerPair.privateKey);
+  const ownerKeys = {'owner-test-key': ownerPair.publicKey.export({format:'pem',type:'spki'})};
+  const authority = new LicenseAuthority({store:createMemoryAuthorityStore(),keyProvider:provider,clock:()=>new Date('2026-10-01T12:00:00.000Z')});
+  await issueManualOverride({authority,ownerAuthorization:grant,ownerPublicKeys:ownerKeys,customerId:'customer_replay_001',repoUrl:'https://github.com/example/replay-app',plan:'enterprise-shield',expiresAt:'2026-11-01T00:00:00.000Z'});
+  await assert.rejects(issueManualOverride({authority,ownerAuthorization:grant,ownerPublicKeys:ownerKeys,customerId:'customer_replay_002',repoUrl:'https://github.com/example/replay-app-2',plan:'enterprise-shield',expiresAt:'2026-11-01T00:00:00.000Z'}),error=>error?.code==='OWNER_AUTH_REPLAYED');
+  assert.equal((await authority.store.listLicenses()).length,1);
+  const used=await authority.store.listAudit();
+  assert.equal(used.filter(x=>x.event==='owner.authorization.used').length,1);
+});
+
+test('Concurrent manual overrides with the same Owner grant serialize to one issuance', async () => {
+  const { provider } = createTestKeyProvider();
+  const ownerPair = crypto.generateKeyPairSync('ed25519');
+  const grant = createOwnerGrant(ownerPair.privateKey);
+  const ownerKeys = {'owner-test-key': ownerPair.publicKey.export({format:'pem',type:'spki'})};
+  const authority = new LicenseAuthority({store:createMemoryAuthorityStore(),keyProvider:provider});
+  const results = await Promise.allSettled(Array.from({length:8}, (_, index) => issueManualOverride({
+    authority,
+    ownerAuthorization:grant,
+    ownerPublicKeys:ownerKeys,
+    customerId:'customer_concurrent_owner_'+index,
+    repoUrl:'https://github.com/example/concurrent-owner-'+index,
+    plan:'enterprise-shield',
+    expiresAt:'2026-11-01T00:00:00.000Z'
+  })));
+  assert.equal(results.filter(result => result.status === 'fulfilled').length,1);
+  assert.equal(results.filter(result => result.status === 'rejected' && result.reason?.code === 'OWNER_AUTH_REPLAYED').length,7);
+  assert.equal((await authority.store.listLicenses()).length,1);
+  assert.equal((await authority.store.listAudit()).filter(entry => entry.event === 'owner.authorization.used').length,1);
 });
 
 test('Manual override rolls back the entire issuance when signing fails', async () => {
@@ -230,6 +270,17 @@ test('Manual override rolls back the entire issuance when signing fails', async 
 
   assert.deepEqual(await store.listLicenses(), []);
   assert.deepEqual(await store.listAudit(), []);
+});
+
+test('Owner authorization use marker rolls back when signing fails', async () => {
+  const ownerPair = crypto.generateKeyPairSync('ed25519');
+  const ownerGrant = createOwnerGrant(ownerPair.privateKey);
+  const store = createMemoryAuthorityStore();
+  const failingProvider = Object.freeze({async getSigner(){return Object.freeze({kid:'authority-failure-key',async sign(){throw new Error('forced authority signing failure');}});}});
+  const authority = new LicenseAuthority({store,keyProvider:failingProvider});
+  const ownerKeys={'owner-test-key':ownerPair.publicKey.export({format:'pem',type:'spki'})};
+  await assert.rejects(issueManualOverride({authority,ownerAuthorization:ownerGrant,ownerPublicKeys:ownerKeys,customerId:'customer_replay_rollback',repoUrl:'https://github.com/example/replay-rollback-app',plan:'enterprise-shield',expiresAt:'2026-11-01T00:00:00.000Z'}),/forced authority signing failure/);
+  assert.deepEqual(await store.listLicenses(),[]); assert.deepEqual(await store.listAudit(),[]);
 });
 
 test('Manual override refuses missing owner authorization and perpetual non-enterprise plans', async () => {

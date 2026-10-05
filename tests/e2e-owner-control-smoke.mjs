@@ -34,7 +34,7 @@ function createOwnerGrant(privateKey) {
       subject: 'owner:ci',
       audience: 'witness-authority',
       issuedAt: new Date(Date.now() - 60_000).toISOString(),
-      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      expiresAt: new Date(Date.now() + 839_000).toISOString(),
       scopes: ['license:issue', 'manual-override', 'perpetual-license'],
       nonce: 'ci-owner-nonce'
     },
@@ -65,7 +65,7 @@ async function main() {
       repoUrl:'https://github.com/example/witness-engine',
       issuedAt:new Date(Date.now()-60_000).toISOString(),
       notBefore:new Date(Date.now()-60_000).toISOString(),
-      expiresAt:new Date(Date.now()+3_600_000).toISOString(),
+      expiresAt:new Date(Date.now()+839_000).toISOString(),
       features:[...PLAN_FEATURES['enterprise-shield']],
       status:'active'
     },
