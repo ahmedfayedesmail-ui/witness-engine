@@ -14,7 +14,7 @@ import { inferContractCandidates, writeContractCandidates, loadContracts } from 
 import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessTruthDrafts } from '../src/business-truth-drafts.js';
 import { analyzePersonaCollisions } from '../src/persona-collision.js';
 import { buildBehavioralArchaeologyFromMemory } from '../src/deep-behavioral.js';
-import { authorizeFeatures, authorizeAddOn } from '../src/entitlements.js';
+import { authorizeFeatures, authorizeAddOn, authorizeDeepCapability } from '../src/entitlements.js';
 import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
 import { getGitRevisionHistory } from '../src/repository.js';
 import { planHistoricalReplay } from '../src/historical-replay-planner.js';
@@ -48,9 +48,9 @@ Usage:
   witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>] [--strict --license <file> --license-public-key <file>] [--decision-proof <file>] [--decision-signing-key <file> --decision-signing-key-id <kid>]
   witness gate (default) = Reporting Only; --strict is the Enterprise Shield blocking mode.
   witness collisions analyze --input <result.json> [--output <collisions.json>]
-  witness archaeology --repo <path> --memory <memory.json> [--max-revisions <n>] [--output <archaeology.json>] [--replay-plan <plan.json>] [--max-replays <n>] [--max-history-distance <n>]
+  witness archaeology --repo <path> --memory <memory.json> --license <file> --license-public-key <file> [--max-revisions <n>] [--output <archaeology.json>] [--replay-plan <plan.json>] [--max-replays <n>] [--max-history-distance <n>]
   witness archaeology compare --archaeology <archaeology.json> --execution <execution.json> [--replay-id <id>] [--output <comparison.json>]
-  witness deep case --historical-window <window.json> --counterfactual-execution <execution.json> [--replay-evidence <replay.json>] [--invalid-state-evidence <invalid-state.json>] [--invariant <invariant.json>] [--initial-state <state.json>] [--output <case.json>]
+  witness deep case --license <file> --license-public-key <file> --historical-window <window.json> --counterfactual-execution <execution.json> [--replay-evidence <replay.json>] [--invalid-state-evidence <invalid-state.json>] [--invariant <invariant.json>] [--initial-state <state.json>] [--repo <path>] [--repo-url <url>] [--output <case.json>]
   witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof workflow --bundle <witness-run-dir> --workflow <workflow-config.json> --output <critical-workflow-proof.json>
   witness proof workflow-verify --input <critical-workflow-proof.json> [--evidence-public-key <pem|json>]
@@ -251,6 +251,14 @@ async function main(){
     if(action==='case'){
       const historicalWindowFile=arg('--historical-window',null);
       const counterfactualExecutionFile=arg('--counterfactual-execution',null);
+      const repoPath=arg('--repo',process.cwd());
+      const entitlement=await authorizeDeepCapability({
+        licenseFile: arg('--license',null),
+        publicKeyFile: arg('--license-public-key',null),
+        repoPath,
+        repoUrl: arg('--repo-url',null)
+      });
+      const commercialDepth=entitlement.plan==='enterprise-shield' ? 'full' : 'basic';
       const replayEvidenceFile=arg('--replay-evidence',null);
       const invalidStateEvidenceFile=arg('--invalid-state-evidence',null);
       const invariantFile=arg('--invariant',null);
@@ -265,7 +273,8 @@ async function main(){
         replayEvidenceFile,
         invalidStateEvidenceFile,
         invariantFile,
-        initialStateFile
+        initialStateFile,
+        commercialDepth
       });
       await fs.writeFile(output,JSON.stringify(result,null,2)+'\n',{mode:0o644});
       console.log(JSON.stringify({
@@ -299,6 +308,12 @@ async function main(){
       return comparison.status==='blocked'||comparison.status==='insufficient-evidence'?12:0;
     }
     const repoPath=arg('--repo',process.cwd());
+    await authorizeDeepCapability({
+      licenseFile: arg('--license',null),
+      publicKeyFile: arg('--license-public-key',null),
+      repoPath,
+      repoUrl: arg('--repo-url',null)
+    });
     const memoryPath=arg('--memory',null);
     const maxRevisions=Number(arg('--max-revisions','50'));
     const output=arg('--output',null);

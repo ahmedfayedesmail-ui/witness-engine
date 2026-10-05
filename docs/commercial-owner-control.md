@@ -9,8 +9,8 @@ Configured plans:
 | Plan | Monthly price | Unit | Features |
 |---|---:|---|---|
 | Free | $0 | repository | full-scan, auto-generation |
-| Pro | $299 | repository | full-scan, auto-generation |
-| Enterprise Shield | $999 | repository | full-scan, auto-generation, multi-persona-collision, evidence-dashboard, cross-origin-observation, strict-release-gate |
+| Pro | $499 | repository | full-scan, auto-generation; Deep Behavioral core (bounded counterfactuals, reachable invalid-state analysis, behavioral causality/archaeology evidence) |
+| Enterprise Shield | $1,499 | repository | full-scan, auto-generation, multi-persona-collision, evidence-dashboard, cross-origin-observation, strict-release-gate; Deep Behavioral full proof depth |
 
 The EGP values in code are display approximations supplied by product configuration. They are not an FX engine and are not billing authority.
 
@@ -115,12 +115,12 @@ The license download contains only the signed license envelope. Private signing 
 
 ## Billing boundary
 
-Stripe and Paymob remain outside this gate.
+Lemon Squeezy is the sole live billing provider / Merchant of Record. It remains outside this gate.
 
 The target architecture is:
 
 ~~~text
-Stripe / Paymob
+Lemon Squeezy
       |
 verified billing adapter
       |

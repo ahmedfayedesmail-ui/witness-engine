@@ -115,7 +115,15 @@ export async function scanApplication({
   const personaMatrix=choosePersonas({requested:personas,repository});
   const activeContracts = Array.isArray(contracts) ? contracts : defaultContracts({repository});
   const activeBusinessTruth = Array.isArray(businessTruth) ? loadBusinessTruthContractsObject({schema:'witness-business-truth.v1',checks:businessTruth}) : (businessTruth?.checks ? loadBusinessTruthContractsObject(businessTruth) : []);
+  const coreLicense = await authorizeFeatures({
+    features: ['full-scan'],
+    licenseFile,
+    publicKeyFile: licensePublicKeyFile,
+    repoPath: repo || process.cwd(),
+    repoUrl: licenseRepoUrl
+  });
   const requiredCommercialFeatures = requiredFeaturesForScan({
+    plan: coreLicense.plan,
     personas: personaMatrix.map(p => p.id),
     businessTruth: activeBusinessTruth
   });

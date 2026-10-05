@@ -50,7 +50,7 @@ function signedLicense(privateKey, {addOns = []} = {}) {
 }
 
 test('Protection Engine add-on contract is one-time and Enterprise-only', () => {
-  assert.equal(COMMERCIAL_ADDONS[PROTECTION_ENGINE_ADDON_ID].priceUsd, 599);
+  assert.equal(COMMERCIAL_ADDONS[PROTECTION_ENGINE_ADDON_ID].priceUsd, 999);
   assert.equal(COMMERCIAL_ADDONS[PROTECTION_ENGINE_ADDON_ID].billingType, 'one-time');
   assert.deepEqual(
     COMMERCIAL_ADDONS[PROTECTION_ENGINE_ADDON_ID].requiresPlans,

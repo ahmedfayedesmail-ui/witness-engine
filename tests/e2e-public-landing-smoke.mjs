@@ -108,11 +108,11 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     const addonToggle = page.locator('#enterpriseAddonToggle');
     assert.equal(await addonToggle.isChecked(), false);
     await expectText(page.locator('#addonCount'), 'Add-on not selected');
-    await expectText(page.locator('#addonFormula'), '$999 / repository / month');
+    await expectText(page.locator('#addonFormula'), '$1,499 / repository / month');
     await addonToggle.check();
     assert.equal(await addonToggle.isChecked(), true);
     await expectText(page.locator('#addonCount'), 'Add-on selected');
-    await expectText(page.locator('#addonFormula'), '$1,598 initial payment');
+    await expectText(page.locator('#addonFormula'), '$2,498 initial payment');
     await page.getByRole('button', {name:'Configure Enterprise'}).click();
     await expectText(page.locator('#modalTitle'), 'Configure Enterprise');
     assert.match(await page.locator('#modal a[data-mail]').first().getAttribute('href'), /^mailto:support@witness-engine.com\?/);

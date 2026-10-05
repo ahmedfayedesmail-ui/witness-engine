@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { behaviorDigest } from './deep-behavioral.js';
+import { behaviorDigest, findReachableInvalidStates } from './deep-behavioral.js';
 import { buildAlignedCausalProof } from './aligned-causal-proof.js';
 
 export const DEEP_BEHAVIOR_CASE_SCHEMA = 'witness-deep-behavior-case.v1';
@@ -81,13 +81,105 @@ export function buildDeepBehaviorCase({
   invariant = null,
   initialState = {},
   minimizeReplay = null,
-  inputFiles = {}
+  inputFiles = {},
+  commercialDepth = 'full'
 } = {}) {
   if (!historicalWindow || historicalWindow.schema !== 'witness-historical-replay-window.v1') {
     return blocked('HISTORICAL_WINDOW_REQUIRED');
   }
   if (!counterfactualExecution || counterfactualExecution.schema !== 'witness-counterfactual-execution.v1') {
     return blocked('COUNTERFACTUAL_EXECUTION_REQUIRED');
+  }
+
+  if (commercialDepth === 'basic') {
+    if (!invariant?.id || invariant.type !== 'forbidden-state') {
+      return blocked('BASIC_REACHABILITY_INPUTS_REQUIRED', {
+        commercialDepth: 'basic'
+      });
+    }
+
+    const snapshots = new Map(
+      (Array.isArray(counterfactualExecution.stateSnapshots) ? counterfactualExecution.stateSnapshots : [])
+        .map(snapshot => [String(snapshot.eventId), snapshot])
+    );
+    const transitions = (Array.isArray(counterfactualExecution.counterfactualEvents)
+      ? counterfactualExecution.counterfactualEvents
+      : []
+    ).map(event => ({
+      id: String(event.id),
+      afterState: snapshots.get(String(event.id))?.state,
+      evidenceRefs: [
+        ...(event.evidenceRefs || []),
+        ...(snapshots.get(String(event.id))?.evidenceRefs || [])
+      ]
+    }));
+
+    const reachability = findReachableInvalidStates({
+      initialState,
+      transitions,
+      invariants: [invariant]
+    });
+
+    const evidenceRefs = unique([
+      ...(historicalWindow.evidenceRefs || []),
+      ...(counterfactualExecution.executorEvidenceRefs || []),
+      ...(invalidStateEvidence?.evidenceRefs || []),
+      ...(reachability.reachableInvalidStates || []).flatMap(candidate => candidate.evidenceRefs || [])
+    ]);
+
+    return {
+      schema: DEEP_BEHAVIOR_CASE_SCHEMA,
+      status: 'evidence-aligned',
+      execution: 'analysis-only',
+      safety: 'fail-closed',
+      causal: false,
+      causalClaim: 'intervention-supported',
+      inputs: [
+        summarizeInput('historicalWindow', historicalWindow, inputFiles.historicalWindow),
+        summarizeInput('counterfactualExecution', counterfactualExecution, inputFiles.counterfactualExecution),
+        summarizeInput('replayEvidence', replayEvidence, inputFiles.replayEvidence),
+        summarizeInput('invalidStateEvidence', invalidStateEvidence, inputFiles.invalidStateEvidence),
+        summarizeInput('invariant', invariant, inputFiles.invariant),
+        summarizeInput('initialState', initialState, inputFiles.initialState)
+      ],
+      historical: {
+        planId: historicalWindow.planId || null,
+        status: historicalWindow.status || null,
+        anchors: clone(historicalWindow.anchors || null),
+        transition: clone(historicalWindow.transition || null),
+        fingerprint: historicalWindow.fingerprint || null
+      },
+      counterfactual: {
+        execution: counterfactualExecution.execution || null,
+        valid: counterfactualExecution.valid === true,
+        planId: counterfactualExecution.planId || null,
+        planLimits: clone(counterfactualExecution.planLimits || null),
+        intervention: clone(counterfactualExecution.intervention || null),
+        baselineDigest: counterfactualExecution.baselineDigest || null,
+        counterfactualDigest: counterfactualExecution.counterfactualDigest || null
+      },
+      reachability: {
+        summary: clone(reachability.summary || null),
+        reachableInvalidStates: clone(reachability.reachableInvalidStates || [])
+      },
+      bridge: null,
+      proof: null,
+      verification: null,
+      proofPipeline: null,
+      evidenceRefs,
+      nextAction: reachability.summary?.reachableInvalidStates
+        ? 'Use Enterprise Shield full deep behavior proof for independent replay, minimized-path verification, and causal proof handoff.'
+        : 'No reachable invalid state was established by the supplied invariant and transition evidence.',
+      fingerprint: sha({
+        schema: DEEP_BEHAVIOR_CASE_SCHEMA,
+        commercialDepth: 'basic',
+        historical: historicalWindow.fingerprint || null,
+        counterfactual: counterfactualExecution.counterfactualDigest || null,
+        reachability: reachability.summary || null,
+        evidenceRefs
+      }),
+      limitation: 'Pro Deep Behavioral analysis is bounded and evidence-backed. It can plan/analyze interventions and establish reachable invalid states from explicit invariants, but it does not expose Enterprise full causal-proof promotion.'
+    };
   }
 
   const aligned = buildAlignedCausalProof({
@@ -191,6 +283,7 @@ export async function buildDeepBehaviorCaseFromFiles(options = {}) {
       invariant: options.invariantFile,
       initialState: options.initialStateFile
     },
-    minimizeReplay: options.minimizeReplay || null
+    minimizeReplay: options.minimizeReplay || null,
+    commercialDepth: options.commercialDepth || 'full'
   });
 }

@@ -43,10 +43,21 @@ async function tempLicense({plan='enterprise-shield', features=PLAN_FEATURES[pla
 }
 
 test('commercial plan mapping is exact and deterministic', () => {
-  assert.deepEqual(PLAN_FEATURES.pro, ['full-scan', 'auto-generation']);
+  assert.deepEqual(PLAN_FEATURES.pro, [
+    'full-scan',
+    'auto-generation',
+    'behavioral-causality',
+    'behavioral-archaeology',
+    'counterfactual-basic',
+    'impossible-state-basic'
+  ]);
   assert.deepEqual(PLAN_FEATURES['enterprise-shield'], [
     'full-scan',
     'auto-generation',
+    'behavioral-causality-full',
+    'behavioral-archaeology-deep',
+    'counterfactual-full',
+    'impossible-state-full',
     'multi-persona-collision',
     'evidence-dashboard',
     'cross-origin-observation',
@@ -66,9 +77,34 @@ test('pro license cannot claim enterprise feature entitlements', () => {
 
 test('scan feature derivation stays deterministic', () => {
   assert.deepEqual(requiredFeaturesForScan({
+    plan:'free',
     personas:['guest'],
     businessTruth:[]
   }), ['full-scan']);
+
+  assert.deepEqual(requiredFeaturesForScan({
+    plan:'pro',
+    personas:['guest'],
+    businessTruth:[]
+  }), [
+    'full-scan',
+    'behavioral-causality',
+    'behavioral-archaeology',
+    'counterfactual-basic',
+    'impossible-state-basic'
+  ]);
+
+  assert.deepEqual(requiredFeaturesForScan({
+    plan:'enterprise-shield',
+    personas:['guest'],
+    businessTruth:[]
+  }), [
+    'full-scan',
+    'behavioral-causality-full',
+    'behavioral-archaeology-deep',
+    'counterfactual-full',
+    'impossible-state-full'
+  ]);
 
   assert.deepEqual(requiredFeaturesForScan({
     personas:['guest','seller'],

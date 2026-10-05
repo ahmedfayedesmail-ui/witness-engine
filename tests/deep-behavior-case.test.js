@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,6 +11,8 @@ import {
   behaviorDigest,
   normalizeBehaviorTimeline
 } from '../src/deep-behavioral.js';
+import { createLicenseSigningBytes } from '../src/license.js';
+import { PLAN_FEATURES } from '../src/entitlements.js';
 import {
   buildDeepBehaviorCase,
   buildDeepBehaviorCaseFromFiles,
@@ -18,6 +21,24 @@ import {
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+
+function signedEnterpriseLicense(privateKey) {
+  const now = new Date('2026-10-01T00:00:00.000Z');
+  const payload = {
+    licenseId: 'lic_deep_case_cli_contract',
+    customerId: 'customer_deep_case_cli_contract',
+    plan: 'enterprise-shield',
+    repoUrl: 'https://github.com/ahmedfayedesmail-ui/witness-engine',
+    issuedAt: new Date(now.getTime() - 60_000).toISOString(),
+    notBefore: new Date(now.getTime() - 60_000).toISOString(),
+    expiresAt: new Date(now.getTime() + 30 * 86_400_000).toISOString(),
+    features: [...PLAN_FEATURES['enterprise-shield']],
+    status: 'active'
+  };
+  const envelope = {schema: 'witness-license.v1', kid: 'deep-case-cli-test', payload, signature: ''};
+  envelope.signature = crypto.sign(null, createLicenseSigningBytes(envelope), privateKey).toString('base64url');
+  return envelope;
+}
 
 const baselineEvents = normalizeBehaviorTimeline([
   {
@@ -305,7 +326,9 @@ test('deep behavior case CLI is repeatable and can emit verifier-backed E5 from 
       replayEvidence: path.join(dir, 'replay-evidence.json'),
       invalidStateEvidence: path.join(dir, 'invalid-state.json'),
       invariant: path.join(dir, 'invariant.json'),
-      initialState: path.join(dir, 'initial-state.json')
+      initialState: path.join(dir, 'initial-state.json'),
+      license: path.join(dir, 'license.json'),
+      publicKey: path.join(dir, 'public.pem')
     };
     const replayEvidence = {
       status: 'reproduced',
@@ -330,6 +353,10 @@ test('deep behavior case CLI is repeatable and can emit verifier-backed E5 from 
       order: {status: 'draft'},
       payment: {status: 'pending'}
     };
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+    const license = signedEnterpriseLicense(privateKey);
+    await fs.writeFile(files.license, JSON.stringify(license));
+    await fs.writeFile(files.publicKey, publicKey.export({type:'spki',format:'pem'}));
     await fs.writeFile(files.historicalWindow, JSON.stringify(makeHistoricalWindow()));
     await fs.writeFile(files.counterfactualExecution, JSON.stringify(makeExecution()));
     await fs.writeFile(files.replayEvidence, JSON.stringify(replayEvidence));
@@ -344,6 +371,9 @@ test('deep behavior case CLI is repeatable and can emit verifier-backed E5 from 
         path.join(ROOT, 'bin/witness.js'),
         'deep',
         'case',
+        '--license', files.license,
+        '--license-public-key', files.publicKey,
+        '--repo-url', 'https://github.com/ahmedfayedesmail-ui/witness-engine',
         '--historical-window', files.historicalWindow,
         '--counterfactual-execution', files.counterfactualExecution,
         '--replay-evidence', files.replayEvidence,

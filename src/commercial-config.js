@@ -27,11 +27,18 @@ export const COMMERCIAL_PLANS = Object.freeze({
   pro: Object.freeze({
     plan: 'pro',
     displayName: 'Pro',
-    priceUsd: 299,
-    priceEgpApprox: 15550,
+    priceUsd: 499,
+    priceEgpApprox: 25950,
     unit: 'repository',
     billingInterval: COMMERCIAL_BILLING_INTERVAL,
-    features: Object.freeze(['full-scan', 'auto-generation']),
+    features: Object.freeze([
+      'full-scan',
+      'auto-generation',
+      'behavioral-causality',
+      'behavioral-archaeology',
+      'counterfactual-basic',
+      'impossible-state-basic'
+    ]),
     policy: Object.freeze({
       requiresSignedLicense: true,
       repositoryVisibility: 'any',
@@ -42,13 +49,17 @@ export const COMMERCIAL_PLANS = Object.freeze({
   'enterprise-shield': Object.freeze({
     plan: 'enterprise-shield',
     displayName: 'Enterprise Shield',
-    priceUsd: 999,
-    priceEgpApprox: 52000,
+    priceUsd: 1499,
+    priceEgpApprox: 77950,
     unit: 'repository',
     billingInterval: COMMERCIAL_BILLING_INTERVAL,
     features: Object.freeze([
       'full-scan',
       'auto-generation',
+      'behavioral-causality-full',
+      'behavioral-archaeology-deep',
+      'counterfactual-full',
+      'impossible-state-full',
       'multi-persona-collision',
       'evidence-dashboard',
       'cross-origin-observation',
@@ -68,8 +79,8 @@ export const COMMERCIAL_ADDONS = Object.freeze({
   'protection-engine': Object.freeze({
     id: 'protection-engine',
     displayName: 'Protection Engine Add-on',
-    priceUsd: 599,
-    priceEgpApprox: 31150,
+    priceUsd: 999,
+    priceEgpApprox: 51950,
     unit: 'repository',
     billingInterval: null,
     billingType: 'one-time',
