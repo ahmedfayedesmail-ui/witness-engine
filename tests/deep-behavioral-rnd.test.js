@@ -86,7 +86,9 @@ test('greedily minimizes a failing event path without claiming global minimality
 test('causal claim levels preserve uncertainty', () => {
   assert.equal(classifyCausalClaim({ observed: true }).canUseWordCause, false);
   assert.equal(classifyCausalClaim({ observed: true, repeated: true }).level, 'repeated');
-  assert.equal(classifyCausalClaim({ observed: true, interventionChangedOutcome: true }).level, 'intervention-supported');
+  const interventionClaim = classifyCausalClaim({ observed: true, interventionChangedOutcome: true });
+  assert.equal(interventionClaim.level, 'intervention-supported');
+  assert.equal(interventionClaim.canUseWordCause, false);
   assert.equal(classifyCausalClaim({ fullProof: true }).level, 'full-causal-proof');
 });
 
