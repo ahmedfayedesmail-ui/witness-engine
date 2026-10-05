@@ -157,6 +157,7 @@ test('builds and verifies a full causal proof only from independently replayed b
   );
   const replayEvidence = {
     status: 'reproduced',
+    independent: true,
     baselineEvents: baseline,
     counterfactualEvents: counterfactual,
     minimizedEvents: minimized.events,
@@ -168,7 +169,7 @@ test('builds and verifies a full causal proof only from independently replayed b
   const proof = buildDeepBehaviorProof({
     baseline,
     counterfactual,
-    intervention: { type: 'reorder', bounded: true, safeFixtureOnly: true },
+    intervention: { type: 'reorder', bounded: true, safe: true, safeFixtureOnly: true },
     invariant: {
       id: 'paid-order-must-not-be-pending',
       type: 'forbidden-state',
