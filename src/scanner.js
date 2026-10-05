@@ -29,6 +29,7 @@ import { authorizeFeatures, requiredFeaturesForScan } from './entitlements.js';
 import { printLicenseExpiryWarning } from './license-support.js';
 import { behaviorDigest, buildBehaviorTimelineFromScan, deriveSequenceEdges } from './deep-behavioral.js';
 import { planCounterfactualExploration } from './counterfactual-planner.js';
+import { loadEvidencePublisherSigner } from './evidence-signing.js';
 
 function absUrl(base, href){try{return new URL(href,base).href.split('#')[0];}catch{return null;}}
 function sameOrigin(a,b){try{return new URL(a).origin===new URL(b).origin;}catch{return false;}}
@@ -102,6 +103,8 @@ export function buildSeededRoutes({url,repository,changedFiles=[],mode='full',fo
 export async function scanApplication({
   url, output, repo=null, maxPages=30, focus=null, headed=false, mode='full', personas=['guest'],
   allowSafeActions=false, maxActionsPerPage=6, changeBase='HEAD~1', personaProfiles={}, baseline=null, authorization=null, allowPrivate=false, discoveryOnly=false, memoryFile=null, contracts=null, businessTruth=null,
+  workflowConfig=null,
+  evidenceSigningKeyFile=null, evidenceSigningKeyId=null,
   licenseFile=null, licensePublicKeyFile=null, licenseRepoUrl=null
 }){
   if(!isHttp(url)) throw new Error('WITNESS supports http/https start URLs only.');
@@ -138,7 +141,10 @@ export async function scanApplication({
   const targetAuthorization=await assertScanTarget({url,authorization,repo,mode,allowPrivate,discoveryOnly:false});
   let webDiscovery={schema:'witness-web-discovery.v1',origin:new URL(url).origin,robotsFound:false,sitemapsChecked:[],routes:[]};
   try{webDiscovery=await discoverWebRoutes(url,{maxRoutes:250,allowPrivate:Boolean(allowPrivate || authorization?.authorizationType==='local-repository')});}catch(e){webDiscovery={...webDiscovery,error:safeError(e)};}
-  const evidence=await createEvidenceStore(output,{runId,startUrl:url,focus,maxPages,mode,personas:personaMatrix.map(p=>p.id),allowSafeActions,maxActionsPerPage,authorization:targetAuthorization});
+  const evidencePublisherSigner = evidenceSigningKeyFile || evidenceSigningKeyId
+    ? await loadEvidencePublisherSigner({filePath:evidenceSigningKeyFile,kid:evidenceSigningKeyId})
+    : null;
+  const evidence=await createEvidenceStore(output,{runId,startUrl:url,focus,maxPages,mode,personas:personaMatrix.map(p=>p.id),allowSafeActions,maxActionsPerPage,authorization:targetAuthorization},{publisherSigner:evidencePublisherSigner});
   await evidence.append('license.verified',{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,requiredFeatures:requiredCommercialFeatures});
 
   if(repository){
@@ -183,6 +189,9 @@ export async function scanApplication({
   const blocked=[];
   const seededRoutes=buildSeededRoutes({url,repository,changedFiles,mode,focus,discoveredRoutes:webDiscovery.routes}).slice(0,maxPages*3);
   await evidence.append('discovery.seeded',{count:seededRoutes.length,urls:seededRoutes.slice(0,100)});
+  if(workflowConfig){
+    await evidence.append('workflow.execution-configured',{schema:'witness-critical-workflows.v1',workflowCount:Array.isArray(workflowConfig)?workflowConfig.length:(workflowConfig.workflows||[]).length});
+  }
 
   for(const persona of personaMatrix){
     await evidence.append('persona.started',{id:persona.id,label:persona.label,locale:persona.locale,viewport:persona.viewport,profileProvided:Boolean(personaProfiles?.[persona.id])});
@@ -249,6 +258,7 @@ export async function scanApplication({
             output,
             saveScreenshot,
             writeReplay: writeReplayScript,
+            workflowConfig,
             onStep: async ({transition,before,after,action,status,actionUrl}) => {
               const visibleNetwork=uniqueBy(actionNetwork,v=>[v.method||'',v.url||'',v.status||'',v.error||''].join('|')).slice(0,40);
               const contradictions=detectContradictions({before,after,network:visibleNetwork});
@@ -339,7 +349,7 @@ export async function scanApplication({
   const businessTruthObservations=pages.flatMap(p=>(p.transitions||[]).flatMap(t=>t.businessTruth||[]));
   const result={schema:'witness-scan.v5',runId,browserRuntime,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,requiredFeatures:requiredCommercialFeatures},businessTruth:businessTruthObservations,personaCollisions,
     summary:{pagesVisited:pages.length,routesDiscovered:routeNodes.length,personasExecuted:personaMatrix.length,statesObserved:observedStateCount,actionsInventoried:pages.reduce((n,p)=>n+p.actions.length,0),safeActionsExecuted:pages.reduce((n,p)=>n+p.transitions.length,0),contractsObserved:observations.length,businessTruthChecks:pages.reduce((n,p)=>n+p.transitions.reduce((m,t)=>m+(t.businessTruth?.length||0),0),0),businessTruthContradictions:uniqueFindings.filter(f=>f.code==='BUSINESS-TRUTH-001').length,confirmedFindings:uniqueFindings.length,high:uniqueFindings.filter(f=>f.severity==='high').length,medium:uniqueFindings.filter(f=>f.severity==='medium').length,low:uniqueFindings.filter(f=>f.severity==='low').length,blocked:[...blocked]},
-    pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
+    pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,workflowConfigApplied:Boolean(workflowConfig),safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
   };
   if(baseline){try{result.baseline=await compareToBaseline(result,baseline);await fs.writeFile(path.join(output,'baseline-diff.json'),JSON.stringify(result.baseline,null,2));await evidence.append('baseline.compared',result.baseline);}catch(e){result.baseline={schema:'witness-baseline-diff.v1',error:safeError(e),path:baseline};await evidence.append('baseline.failed',result.baseline);}}
   result.deepBehavioral=buildDeepBehaviorScanSurface(result);

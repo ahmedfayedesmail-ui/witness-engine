@@ -17,9 +17,21 @@ export function choosePersonas({ requested = ['guest'], repository = null } = {}
   return [...new Set(names)].map(resolvePersona);
 }
 
-export function prioritizeActions(actions = []) {
+function actionMatchesPreferred(action, preferred) {
+  if (!preferred) return false;
+  const text = String(action.text || action.aria || action.href || '').trim().toLowerCase();
+  const expected = String(preferred.text || '').trim().toLowerCase();
+  if (!expected) return false;
+  const textMatch = preferred.match === 'exact' ? text === expected : text.includes(expected);
+  const kindMatch = !preferred.kind || String(action.kind || '') === preferred.kind;
+  const hrefMatch = !preferred.href || String(action.href || '') === String(preferred.href);
+  return textMatch && kindMatch && hrefMatch;
+}
+
+export function prioritizeActions(actions = [], {preferredActions = []} = {}) {
   const score = (action) => {
     let value = 0;
+    if (preferredActions.some(preferred => actionMatchesPreferred(action, preferred))) value += 1000;
     if (action.kind === 'safe-candidate') value += 50;
     if (action.kind === 'link-navigation') value += 40;
     if (action.selector) value += 10;
