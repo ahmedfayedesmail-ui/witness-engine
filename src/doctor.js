@@ -5,13 +5,38 @@ import { promisify } from 'node:util';
 const run=promisify(execFile);
 
 function commandCandidates(cmd) {
-  return cmd === 'npm' ? ['npm', 'npm.cmd'] : [cmd];
+  if (cmd !== 'npm') return [cmd];
+  const candidates = ['npm', 'npm.cmd'];
+  if (process.platform === 'win32') {
+    candidates.push(path.join(path.dirname(process.execPath), 'npm.cmd'));
+  }
+  return [...new Set(candidates)];
+}
+
+function commandInvocation(candidate,args) {
+  if (process.platform === 'win32' && candidate.toLowerCase().endsWith('.cmd')) {
+    const command = [candidate, ...args].map(value => {
+      const text = String(value);
+      return /\s/.test(text) ? '"' + text.replaceAll('"','""') + '"' : text;
+    }).join(' ');
+    return {
+      executable: process.env.ComSpec || 'cmd.exe',
+      args: ['/d','/s','/c', '"' + command.replaceAll('"','""') + '"'],
+      options: {timeout:5000, windowsVerbatimArguments:true}
+    };
+  }
+  return {
+    executable: candidate,
+    args,
+    options: {timeout:5000}
+  };
 }
 
 async function commandExists(cmd,args=['--version'],execFileFn=run){
   for (const candidate of commandCandidates(cmd)) {
     try{
-      const r=await execFileFn(candidate,args,{timeout:5000});
+      const invocation=commandInvocation(candidate,args);
+      const r=await execFileFn(invocation.executable,invocation.args,invocation.options);
       return {
         available:true,
         command:candidate,

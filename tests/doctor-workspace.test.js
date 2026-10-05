@@ -17,21 +17,37 @@ test('doctor checks write access in the requested workspace, not a hard-coded PO
   }
 });
 
-test('doctor falls back to npm.cmd when npm is exposed through the Windows command shim', async () => {
+test('doctor resolves the npm.cmd Windows shim without relying on shell=true', async () => {
   const calls = [];
-  const fakeExec = async (command) => {
-    calls.push(command);
+  const fakeExec = async (command, args = [], options = {}) => {
+    calls.push({command, args, options});
     if (command === 'npm') {
       const error = new Error('spawn npm ENOENT');
       error.code = 'ENOENT';
       throw error;
     }
-    return {stdout: command === 'npm.cmd' ? '11.6.2\n' : 'git version 2.55.0\n', stderr: ''};
+    if (process.platform === 'win32' && String(command).toLowerCase().endsWith('cmd.exe')) {
+      assert.equal(options.windowsVerbatimArguments, true);
+      return {stdout: '11.19.0\n', stderr: ''};
+    }
+    if (command === 'npm.cmd') {
+      return {stdout: '11.19.0\n', stderr: ''};
+    }
+    return {stdout: 'git version 2.55.0\n', stderr: ''};
   };
   const result = await doctor({workspacePath: process.cwd(), execFileFn: fakeExec});
   assert.equal(result.npm.available, true);
   assert.equal(result.npm.command, 'npm.cmd');
-  assert.deepEqual(calls.filter(command => command.startsWith('npm')), ['npm', 'npm.cmd']);
+  const npmCalls = calls.filter(call =>
+    call.command === 'npm' ||
+    call.command === 'npm.cmd' ||
+    String(call.command).toLowerCase().endsWith('cmd.exe')
+  );
+  assert.equal(npmCalls[0].command, 'npm');
+  assert.ok(npmCalls.some(call =>
+    call.command === 'npm.cmd' ||
+    String(call.command).toLowerCase().endsWith('cmd.exe')
+  ));
 });
 
 test('onboarding passes the repository path to doctor as the workspace under test', async () => {
