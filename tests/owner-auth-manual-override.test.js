@@ -76,10 +76,10 @@ test('commercial configuration is deterministic and records the agreed packaging
     'counterfactual-basic',
     'impossible-state-basic'
   ]);
-  assert.equal(COMMERCIAL_PLANS.pro.priceUsd, 299);
-  assert.equal(COMMERCIAL_PLANS.pro.priceEgpApprox, 15550);
-  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceUsd, 999);
-  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceEgpApprox, 52000);
+  assert.equal(COMMERCIAL_PLANS.pro.priceUsd, 499);
+  assert.equal(COMMERCIAL_PLANS.pro.priceEgpApprox, 25950);
+  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceUsd, 1499);
+  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceEgpApprox, 77950);
   assert.equal(COMMERCIAL_PLANS.free.policy.requiresSignedLicense, true);
   assert.equal(COMMERCIAL_PLANS.free.policy.repositoryVisibility, 'public');
   assert.equal(COMMERCIAL_PLANS.free.policy.maxRepositories, 1);
