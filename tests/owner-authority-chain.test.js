@@ -44,7 +44,7 @@ function createKeyProvider(privateKey, kid = 'ci-authority-key') {
 
 function createOwnerGrant(privateKey, {
   scopes = ['license:issue', 'manual-override', 'perpetual-license'],
-  expiresAt = new Date(Date.now() + 3_600_000).toISOString(),
+  expiresAt = new Date(Date.now() + 839_000).toISOString(),
   issuedAt = new Date(Date.now() - 60_000).toISOString()
 } = {}) {
   const grant = {

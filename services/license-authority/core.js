@@ -108,6 +108,16 @@ export function createMemoryAuthorityStore() {
       return clone(record);
     },
 
+    async lockOwnerAuthorization() {},
+
+    async getOwnerAuthorizationUse(grantId) {
+      const entry = audits.find((candidate) =>
+        candidate.event === 'owner.authorization.used' &&
+        candidate.metadata?.grantId === grantId
+      );
+      return entry ? clone(entry) : null;
+    },
+
     async transaction(work) {
       if (typeof work !== 'function') {
         throw new LicenseAuthorityError('AUTHORITY_TRANSACTION_INVALID', 'Persistence transaction callback must be a function.');
@@ -121,6 +131,8 @@ export function createMemoryAuthorityStore() {
           appendAudit: api.appendAudit,
           lockLeaseOperation: async () => {},
           getLeaseOperation: api.getLeaseOperation,
+          lockOwnerAuthorization: api.lockOwnerAuthorization,
+          getOwnerAuthorizationUse: api.getOwnerAuthorizationUse,
           putLeaseOperation: api.putLeaseOperation
         });
 
@@ -382,7 +394,8 @@ export class LicenseAuthority {
     features = PLAN_FEATURES[plan] || [],
     expiresAt = null,
     extensions = {},
-    activationMetadata = {}
+    activationMetadata = {},
+    ownerAuthorizationUse = null
   } = {}) {
     assertString(licenseId, 'licenseId');
     assertString(customerId, 'customerId');
@@ -402,8 +415,34 @@ export class LicenseAuthority {
         'Activation metadata must be an object.'
       );
     }
+    if (ownerAuthorizationUse !== null) {
+      if (typeof ownerAuthorizationUse !== 'object' || Array.isArray(ownerAuthorizationUse)) {
+        throw new LicenseAuthorityError('OWNER_AUTH_USE_INVALID', 'Owner authorization use must be an object.');
+      }
+      for (const field of ['grantId', 'nonce', 'subject', 'kid']) {
+        assertString(ownerAuthorizationUse[field], 'ownerAuthorizationUse.' + field, 256);
+      }
+    }
 
     return this.store.transaction(async (tx) => {
+      if (ownerAuthorizationUse !== null) {
+        if (typeof tx.lockOwnerAuthorization !== 'function' || typeof tx.getOwnerAuthorizationUse !== 'function') {
+          throw new LicenseAuthorityError(
+            'OWNER_AUTH_REPLAY_PERSISTENCE_UNSUPPORTED',
+            'Owner authorization replay protection requires transactional persistence support.'
+          );
+        }
+        await tx.lockOwnerAuthorization(ownerAuthorizationUse.grantId);
+        const previousUse = await tx.getOwnerAuthorizationUse(ownerAuthorizationUse.grantId);
+        if (previousUse) {
+          throw new LicenseAuthorityError(
+            'OWNER_AUTH_REPLAYED',
+            'Owner authorization grant has already been used.',
+            {grantId: ownerAuthorizationUse.grantId, firstLicenseId: previousUse.licenseId}
+          );
+        }
+      }
+
       if (await tx.getLicense(licenseId)) {
         throw new LicenseAuthorityError('LICENSE_ALREADY_EXISTS', 'License "' + licenseId + '" already exists.');
       }
@@ -458,7 +497,7 @@ export class LicenseAuthority {
         metadata: transition.metadata
       });
 
-      return issueSignedAuthorityArtifactInTransaction(this, tx, active, licenseId, {
+      const signedLicense = await issueSignedAuthorityArtifactInTransaction(this, tx, active, licenseId, {
         schema: 'witness-license.v1',
         expiresAt,
         auditEvent: 'license.issued',
@@ -486,6 +525,25 @@ export class LicenseAuthority {
         }),
         validateEnvelope: validateLicenseEnvelope
       });
+
+      if (ownerAuthorizationUse !== null) {
+        await tx.appendAudit({
+          schema: AUTHORITY_AUDIT_SCHEMA,
+          licenseId,
+          event: 'owner.authorization.used',
+          previousState: active.state,
+          state: active.state,
+          changedAt: signedLicense.payload.issuedAt,
+          metadata: {
+            grantId: ownerAuthorizationUse.grantId,
+            nonce: ownerAuthorizationUse.nonce,
+            subject: ownerAuthorizationUse.subject,
+            kid: ownerAuthorizationUse.kid
+          }
+        });
+      }
+
+      return signedLicense;
     });
   }
 

@@ -123,6 +123,12 @@ export async function issueManualOverride({
       ownerSubject: owner.subject,
       ownerGrantId: owner.grantId,
       plan: requestedPlan
+    },
+    ownerAuthorizationUse: {
+      grantId: owner.grantId,
+      nonce: owner.nonce,
+      subject: owner.subject,
+      kid: owner.kid
     }
   });
 
