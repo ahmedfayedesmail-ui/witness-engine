@@ -230,10 +230,10 @@ export function buildCausalEvidenceBridge({
   }
 
   const evidenceRefs = unique([
-    ...counterfactualExecution.executorEvidenceRefs,
-    ...historicalWindow.evidenceRefs,
-    ...good.evidenceRefs,
-    ...bad.evidenceRefs,
+    ...(counterfactualExecution.executorEvidenceRefs || []),
+    ...(historicalWindow.evidenceRefs || []),
+    ...(good.evidenceRefs || []),
+    ...(bad.evidenceRefs || []),
     ...(replay.evidenceRefs || []),
     ...(invalidStateEvidence?.evidenceRefs || [])
   ]);
