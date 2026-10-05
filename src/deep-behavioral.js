@@ -367,6 +367,7 @@ export function buildBehavioralArchaeologyFromMemory({
 
   return {
     ...archaeology,
+    introductionWindow,
     history: observedByCommit,
     knownBehaviorRevisions,
     unknownBehaviorRevisions,
