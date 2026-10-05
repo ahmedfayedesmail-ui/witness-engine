@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { evaluateReleaseGate } from './release-gate.js';
+import { behaviorDigest, buildBehaviorTimelineFromScan } from './deep-behavioral.js';
 import {
   buildRegressionSnapshot,
   compareRegressionRuns,
@@ -129,11 +130,15 @@ export async function updateBehaviorMemory(file, { result, stateModel, sentinel,
     else memory.knownFindings[f.key]=f;
   }
 
+  const behaviorFingerprint = result.deepBehavioral?.behaviorDigest
+    || behaviorDigest(buildBehaviorTimelineFromScan(result));
+
   const runRecord = {
     runId:result.runId,
     createdAt:new Date().toISOString(),
     mode:result.mode,
     repositoryHead:result.repository?.git?.head || null,
+    behaviorDigest:behaviorFingerprint,
     stateSignature,
     stateCount:stateModel?.summary?.states || 0,
     transitionCount:stateModel?.summary?.transitions || 0,

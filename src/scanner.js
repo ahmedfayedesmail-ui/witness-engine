@@ -27,6 +27,8 @@ import { ensurePlaywrightChromium } from './browser-setup.js';
 import { analyzePersonaCollisions } from './persona-collision.js';
 import { authorizeFeatures, requiredFeaturesForScan } from './entitlements.js';
 import { printLicenseExpiryWarning } from './license-support.js';
+import { behaviorDigest, buildBehaviorTimelineFromScan, deriveSequenceEdges } from './deep-behavioral.js';
+import { planCounterfactualExploration } from './counterfactual-planner.js';
 
 function absUrl(base, href){try{return new URL(href,base).href.split('#')[0];}catch{return null;}}
 function sameOrigin(a,b){try{return new URL(a).origin===new URL(b).origin;}catch{return false;}}
@@ -34,6 +36,36 @@ function focusMatch(value,focus){if(!focus)return true; return String(value||'')
 function uniqueBy(items,keyFn){return [...new Map(items.map(v=>[keyFn(v),v])).values()];}
 function isHttp(value){try{return ['http:','https:'].includes(new URL(value).protocol);}catch{return false;}}
 function safeError(e){return String(e?.message||e||'unknown error').slice(0,1200);}
+
+export function buildDeepBehaviorScanSurface(result = {}){
+  const timeline = buildBehaviorTimelineFromScan(result);
+  const sequenceEdges = deriveSequenceEdges(timeline);
+  const behaviorFingerprint = behaviorDigest(timeline);
+  const counterfactualPlan = planCounterfactualExploration({
+    events: timeline,
+    environment: 'unknown',
+    maxBranches: 24,
+    maxDepth: 4,
+    maxInterventionsPerBranch: 1
+  });
+  const sourceCounts = timeline.reduce((counts,event) => {
+    counts[event.source] = (counts[event.source] || 0) + 1;
+    return counts;
+  }, {});
+  return {
+    schema: 'witness-deep-behavior-scan.v1',
+    timeline,
+    sequenceEdges,
+    behaviorDigest: behaviorFingerprint,
+    summary: { events: timeline.length, sequenceEdges: sequenceEdges.length, sourceCounts },
+    counterfactualPlan,
+    counterfactualReady: {
+      interventionRequired: true,
+      executionNotRun: true,
+      failClosed: true
+    }
+  };
+}
 
 async function loadPlaywright(){
   try {
@@ -120,6 +152,9 @@ export async function scanApplication({
     const stateModel=buildStateModel({pages:[],repository,changedFiles});
     const result={schema:'witness-scan.v5',runId,browserRuntime,mode:'static-only-blocked',focus,personas:personaMatrix.map(p=>p.id),authorization:targetAuthorization,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,requiredFeatures:requiredCommercialFeatures},businessTruth:[],summary:{pagesVisited:0,routesDiscovered:repository?.routes.length||0,personasExecuted:0,statesObserved:0,actionsInventoried:0,safeActionsExecuted:0,businessTruthChecks:0,businessTruthContradictions:0,confirmedFindings:0,high:0,medium:0,low:0,blocked:['PLAYWRIGHT_NOT_INSTALLED']},repository,changedFiles,pages:[],findings:[],contracts:[],graph:{nodes:[],edges:[]},stateModel,stateDiff:null,coverage,policy:defaultSafetyPolicy()};
     result.sentinel=buildApplicationSentinel({result,stateModel,previousStateModel:null});
+    result.deepBehavioral=buildDeepBehaviorScanSurface(result);
+    await fs.writeFile(path.join(output,'deep-behavior.json'),JSON.stringify(result.deepBehavioral,null,2));
+    await evidence.append('deep.behavior.timeline',result.deepBehavioral.summary);
     await evidence.append('run.blocked',result); await evidence.append('sentinel.evaluated',{status:result.sentinel.gate.status,riskBand:result.sentinel.risk.riskBand}); await evidence.finalize({status:'blocked',summary:result.summary});
     if(memoryFile){ try { result.memory=await updateBehaviorMemory(memoryFile,{result,stateModel,sentinel:result.sentinel}); } catch(e) { result.memory={enabled:false,error:safeError(e),file:memoryFile}; } }
     await fs.writeFile(path.join(output,'result.json'),JSON.stringify(result,null,2));
@@ -299,6 +334,9 @@ export async function scanApplication({
     pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
   };
   if(baseline){try{result.baseline=await compareToBaseline(result,baseline);await fs.writeFile(path.join(output,'baseline-diff.json'),JSON.stringify(result.baseline,null,2));await evidence.append('baseline.compared',result.baseline);}catch(e){result.baseline={schema:'witness-baseline-diff.v1',error:safeError(e),path:baseline};await evidence.append('baseline.failed',result.baseline);}}
+  result.deepBehavioral=buildDeepBehaviorScanSurface(result);
+  await fs.writeFile(path.join(output,'deep-behavior.json'),JSON.stringify(result.deepBehavioral,null,2));
+  await evidence.append('deep.behavior.timeline',result.deepBehavioral.summary);
   result.sentinel=buildApplicationSentinel({result,stateModel,previousStateModel:baselineJson?.stateModel||null});
   if(memoryFile){ try { result.memory=await updateBehaviorMemory(memoryFile,{result,stateModel,sentinel:result.sentinel}); } catch(e) { result.memory={enabled:false,error:safeError(e),file:memoryFile}; } }
   if (result.memory?.timeline) {

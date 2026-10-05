@@ -101,6 +101,32 @@ export async function inspectRepository(root, { maxFiles = 5000 } = {}) {
   };
 }
 
+export async function getGitRevisionHistory(repo, { maxRevisions = 50 } = {}) {
+  const limit = Math.max(1, Math.min(500, Math.floor(maxRevisions)));
+  try {
+    const { stdout } = await execFileAsync(
+      'git',
+      ['log', '-n', String(limit), '--format=%H%x1f%cI%x1f%s'],
+      { cwd: path.resolve(repo), maxBuffer: 4 * 1024 * 1024 }
+    );
+    return stdout
+      .split('\n')
+      .map(line => line.trim())
+      .filter(Boolean)
+      .map(line => {
+        const [sha, timestamp, message] = line.split('\x1f');
+        return {
+          sha: sha || null,
+          timestamp: timestamp || null,
+          message: message || null
+        };
+      })
+      .filter(item => item.sha);
+  } catch {
+    return [];
+  }
+}
+
 export async function getChangedFiles(repo, base = 'HEAD~1') {
   try {
     const { stdout } = await execFileAsync('git', ['diff', '--name-only', `${base}...HEAD`], { cwd: path.resolve(repo) });
