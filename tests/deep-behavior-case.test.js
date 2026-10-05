@@ -254,9 +254,6 @@ test('deep behavior case file loader resolves JSON inputs deterministically', as
       replayEvidence: path.join(dir, 'replay-evidence.json')
     };
 
-    const keys = crypto.generateKeyPairSync('ed25519');
-    await fs.writeFile(files.license, JSON.stringify(signedEnterpriseLicense(keys.privateKey), null, 2));
-    await fs.writeFile(files.publicKey, keys.publicKey.export({type:'spki', format:'pem'}));
     await fs.writeFile(files.historicalWindow, JSON.stringify(makeHistoricalWindow()));
     await fs.writeFile(files.counterfactualExecution, JSON.stringify(makeExecution()));
     await fs.writeFile(files.replayEvidence, JSON.stringify({
