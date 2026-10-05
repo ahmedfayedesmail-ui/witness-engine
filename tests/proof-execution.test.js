@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { buildApplicationCard, buildProofEngagement } from '../src/proof-engagement.js';
 import { buildCriticalWorkflowsArtifact } from '../src/proof-intake.js';
-import { prepareProofExecution, buildProofExecutionRecord, PROOF_EXECUTION_SCHEMA } from '../src/proof-execution.js';
+import { prepareProofExecution, assertAuthenticatedProofEvidence, buildProofExecutionRecord, PROOF_EXECUTION_SCHEMA } from '../src/proof-execution.js';
 
 function keys() { return crypto.generateKeyPairSync('ed25519'); }
 
@@ -123,4 +123,24 @@ test('proof execution record binds the generated run to the execution output dir
   assert.equal(record.execution.runId,'run-001');
   assert.equal(record.evidence.bundleReference,'./proof-run-001');
   assert.equal(record.criticalWorkflow.workflowId,engagement.criticalWorkflowId);
+});
+
+
+test('proof execution requires authenticated publisher evidence before record creation', () => {
+  assert.throws(() => assertAuthenticatedProofEvidence({
+    valid:true,
+    chainValid:true,
+    evidenceDigestValid:true,
+    authenticated:false,
+    publisherSignature:{valid:false}
+  }), /publisher-authenticated evidence bundle/);
+
+  const verification = assertAuthenticatedProofEvidence({
+    valid:true,
+    chainValid:true,
+    evidenceDigestValid:true,
+    authenticated:true,
+    publisherSignature:{valid:true,kid:'test'}
+  });
+  assert.equal(verification.authenticated, true);
 });
