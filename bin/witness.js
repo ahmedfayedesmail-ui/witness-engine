@@ -31,7 +31,7 @@ import { buildValueProof, VALUE_PROOF_SCHEMA } from '../src/value-proof.js';
 import { buildApplicationCard, buildProofEngagement, verifyApplicationCard, verifyProofEngagement, APPLICATION_CARD_SCHEMA, PROOF_ENGAGEMENT_SCHEMA } from '../src/proof-engagement.js';
 import { buildProofFriction, verifyProofFriction, PROOF_FRICTION_SCHEMA } from '../src/proof-friction.js';
 import { buildProofIntake, verifyCriticalWorkflowsArtifact } from '../src/proof-intake.js';
-import { prepareProofExecution, buildProofExecutionRecord } from '../src/proof-execution.js';
+import { prepareProofExecution, assertAuthenticatedProofEvidence, buildProofExecutionRecord } from '../src/proof-execution.js';
 import {buildProofReport,verifyProofReport,PROOF_REPORT_SCHEMA} from '../src/proof-report.js';
 import { getCommercialPlan } from '../src/commercial-config.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
@@ -65,7 +65,7 @@ Usage:
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof application init --input <application-card-input.json> --output <application-card.json>
   witness proof init --name <name> --domain <domain> --target-url <url> --environment <type> --grant <grant.json> --authorized-by <principal> --authorization-reference <ref> --workflow-name <name> --workflow-persona <persona> --workflow-route <route> [--workflow-action <text>] [--workflow-destination <route>] [--output-dir <dir>]
-  witness proof execute --application-card <application-card.json> --engagement <engagement.json> --grant <grant.json> --workflow <critical-workflows.json> [--target-url <url>] [--repo <path>] [--repo-url <url>] [--license <file>] [--license-public-key <file>] [--output-dir <dir>] [--personas <csv>] [--profiles <profiles.json>] [--max-pages <n>] [--max-actions <n>] [--headed] [--evidence-signing-key <pem>] [--evidence-signing-key-id <kid>] [--evidence-class <class>] [--repeat-of-run-id <run-id>]
+  witness proof execute --application-card <application-card.json> --engagement <engagement.json> --grant <grant.json> --workflow <critical-workflows.json> [--target-url <url>] [--repo <path>] [--repo-url <url>] [--license <file>] [--license-public-key <file>] [--output-dir <dir>] [--personas <csv>] [--profiles <profiles.json>] [--max-pages <n>] [--max-actions <n>] --evidence-signing-key <pem> --evidence-signing-key-id <kid> --evidence-public-key <pem|json> [--evidence-class <class>] [--repeat-of-run-id <run-id>]
   witness proof application verify --input <application-card.json>
   witness proof engagement init --application-card <application-card.json> --input <engagement-input.json> --output <engagement.json>
   witness proof engagement verify --input <engagement.json>
@@ -561,6 +561,22 @@ async function main(){
         licensePublicKeyFile:arg('--license-public-key',null),
         licenseRepoUrl:arg('--repo-url',null)
       });
+      const evidencePublicKeyFile=arg('--evidence-public-key',null);
+      const evidenceSigningKeyFile=arg('--evidence-signing-key',null);
+      const evidenceSigningKeyId=arg('--evidence-signing-key-id',null);
+      if(!evidenceSigningKeyFile || !evidenceSigningKeyId || !evidencePublicKeyFile){
+        throw new Error('proof execute requires --evidence-signing-key, --evidence-signing-key-id and --evidence-public-key for authenticated proof evidence.');
+      }
+      const evidencePublicKeys=await loadEvidencePublisherPublicKeys({
+        filePath:evidencePublicKeyFile,
+        kid:evidenceSigningKeyId
+      });
+      const evidenceVerification=await verifyEvidenceBundle(outputDir,{
+        publicKeys:evidencePublicKeys,
+        requireSignature:true
+      });
+      assertAuthenticatedProofEvidence(evidenceVerification);
+
       const record=buildProofExecutionRecord({
         plan,applicationCard,engagement,authorization,criticalWorkflows,result,
         evidenceClass:arg('--evidence-class','OWNER_CONTROLLED_VALIDATION'),
