@@ -1,0 +1,90 @@
+{
+  "schema": "witness-real-world-target-candidates.v1",
+  "version": 1,
+  "purpose": "Planning metadata only; candidate targets are not measured compatibility evidence.",
+  "candidates": [
+    {
+      "id": "owasp-juice-shop",
+      "name": "OWASP Juice Shop",
+      "status": "CONTROLLED_FIRST_TARGET_PENDING_EXECUTION",
+      "source": "https://owasp.org/projects/juice-shop",
+      "architecture": {
+        "frontend": "Angular",
+        "backend": "Node.js + Express",
+        "api": "REST",
+        "stateful": true
+      },
+      "deployment": {
+        "mode": "local-source",
+        "publicDemoForbidden": true
+      },
+      "corpusContribution": [
+        "JavaScript-heavy frontend",
+        "REST API",
+        "stateful web application",
+        "local controlled target"
+      ],
+      "workflow": "one bounded non-destructive guest workflow"
+    },
+    {
+      "id": "twenty",
+      "name": "Twenty",
+      "status": "PLANNED",
+      "source": "https://github.com/twentyhq/twenty",
+      "architecture": {
+        "frontend": "React + TypeScript",
+        "backend": "NestJS",
+        "data": [
+          "PostgreSQL",
+          "Redis"
+        ],
+        "api": [
+          "GraphQL",
+          "REST"
+        ],
+        "monorepo": "Nx"
+      },
+      "deployment": {
+        "mode": "self-hosted",
+        "recommended": "Docker Compose"
+      },
+      "corpusContribution": [
+        "role-heavy B2B",
+        "CRM/admin workflow",
+        "GraphQL + REST",
+        "multi-service stateful application"
+      ],
+      "workflow": "select one bounded non-destructive workflow after controlled deployment"
+    },
+    {
+      "id": "appsmith",
+      "name": "Appsmith",
+      "status": "PLANNED",
+      "source": "https://github.com/appsmithorg/appsmith",
+      "architecture": {
+        "type": "open-source internal-tools platform",
+        "deployment": "Docker",
+        "integrations": [
+          "databases",
+          "REST APIs"
+        ]
+      },
+      "deployment": {
+        "mode": "self-hosted",
+        "recommended": "Docker"
+      },
+      "corpusContribution": [
+        "dashboard/admin",
+        "API-heavy application",
+        "Dockerized multi-service deployment"
+      ],
+      "workflow": "select one bounded non-destructive workflow after controlled deployment"
+    }
+  ],
+  "policy": {
+    "candidatesAreNotMeasured": true,
+    "realTargetRequiresExplicitAuthorization": true,
+    "publicDemoScanningForbidden": true,
+    "customerRoiMustBeCustomerSupplied": true
+  }
+}
