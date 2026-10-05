@@ -34,95 +34,133 @@ function classifyFile(relative, content) {
   return [...new Set(tags)];
 }
 
-export function inferArchitectureEvidence(manifest = null) {
-  const dependencies = {
-    ...(manifest?.dependencies && typeof manifest.dependencies === 'object' ? manifest.dependencies : {}),
-    ...(manifest?.devDependencies && typeof manifest.devDependencies === 'object' ? manifest.devDependencies : {})
-  };
-  const has = (name) => Object.prototype.hasOwnProperty.call(dependencies, name);
+export function inferArchitectureEvidence(input = null) {
+  const entries = Array.isArray(input)
+    ? input.filter(item => item && item.manifest && typeof item.manifest === 'object')
+    : (input && typeof input === 'object' && input.manifest
+      ? [input]
+      : (input && typeof input === 'object' ? [{path:'package.json', manifest:input}] : []));
+
+  const manifests = entries.map(item => ({
+    path: String(item.path || 'package.json'),
+    manifest: item.manifest
+  }));
+
+  const packages = [];
+  for (const {path: manifestPath, manifest} of manifests) {
+    const deps = {
+      ...(manifest?.dependencies && typeof manifest.dependencies === 'object' ? manifest.dependencies : {}),
+      ...(manifest?.devDependencies && typeof manifest.devDependencies === 'object' ? manifest.devDependencies : {})
+    };
+    packages.push({path:manifestPath,manifest,deps});
+  }
 
   const makeUnknown = () => ({status:'UNKNOWN', value:null, signals:[]});
-  const pick = (candidates) => {
-    for (const item of candidates) {
-      if (item.match()) {
-        return {
-          status:'INFERRED',
-          value:item.value,
-          signals:[item.signal]
-        };
+  const findPackage = (names) => {
+    for (const pkg of packages) {
+      for (const name of names) {
+        if (Object.prototype.hasOwnProperty.call(pkg.deps,name)) {
+          return {
+            path:pkg.path,
+            name,
+            manifest:pkg.manifest,
+            signal:pkg.path + ' dependency ' + name
+          };
+        }
       }
+    }
+    return null;
+  };
+  const inferSingle = (candidates) => {
+    for (const item of candidates) {
+      const match = findPackage(item.names);
+      if (match) return {
+        status:'INFERRED',
+        value:item.value,
+        signals:[match.signal]
+      };
     }
     return makeUnknown();
   };
 
-  const frontendFramework = pick([
-    {value:'Angular', signal:'package.json dependency @angular/core', match:()=>has('@angular/core')},
-    {value:'React', signal:'package.json dependency react', match:()=>has('react')},
-    {value:'Vue', signal:'package.json dependency vue', match:()=>has('vue')},
-    {value:'Svelte', signal:'package.json dependency svelte', match:()=>has('svelte')},
-    {value:'Next.js', signal:'package.json dependency next', match:()=>has('next')},
-    {value:'Nuxt', signal:'package.json dependency nuxt', match:()=>has('nuxt')}
+  const frontendFramework = inferSingle([
+    {value:'Angular',names:['@angular/core']},
+    {value:'React',names:['react']},
+    {value:'Vue',names:['vue']},
+    {value:'Svelte',names:['svelte']},
+    {value:'Next.js',names:['next']},
+    {value:'Nuxt',names:['nuxt']}
   ]);
 
-  const backendFramework = pick([
-    {value:'NestJS', signal:'package.json dependency @nestjs/core', match:()=>has('@nestjs/core')},
-    {value:'Express', signal:'package.json dependency express', match:()=>has('express')},
-    {value:'Fastify', signal:'package.json dependency fastify', match:()=>has('fastify')},
-    {value:'Koa', signal:'package.json dependency koa', match:()=>has('koa')}
+  const backendFramework = inferSingle([
+    {value:'NestJS',names:['@nestjs/core']},
+    {value:'Express',names:['express']},
+    {value:'Fastify',names:['fastify']},
+    {value:'Koa',names:['koa']}
   ]);
 
-  const runtime = manifest?.engines?.node
-    ? {status:'OBSERVED', value:'Node.js', signals:[`package.json engines.node=${manifest.engines.node}`]}
+  const enginePkg = packages.find(pkg => pkg.manifest?.engines?.node);
+  const runtime = enginePkg
+    ? {status:'OBSERVED',value:'Node.js',signals:[enginePkg.path + ' engines.node=' + enginePkg.manifest.engines.node]}
     : (frontendFramework.value || backendFramework.value)
-      ? {status:'INFERRED', value:'Node.js', signals:['JavaScript package manifest contains server/runtime framework dependencies']}
+      ? {status:'INFERRED',value:'Node.js',signals:['JavaScript package manifest contains explicit framework/runtime dependencies']}
       : makeUnknown();
 
-  const bundler = pick([
-    {value:'Vite', signal:'package.json dependency vite', match:()=>has('vite')},
-    {value:'Webpack', signal:'package.json dependency webpack', match:()=>has('webpack')},
-    {value:'Angular CLI', signal:'package.json dependency @angular/cli', match:()=>has('@angular/cli')}
+  const bundler = inferSingle([
+    {value:'Vite',names:['vite']},
+    {value:'Webpack',names:['webpack']},
+    {value:'Angular CLI',names:['@angular/cli']}
   ]);
 
-  const apiStyle = pick([
-    {value:'GraphQL', signal:'package.json dependency graphql', match:()=>has('graphql')},
-    {value:'REST-like', signal:'package.json dependency express/fastify/koa', match:()=>has('express') || has('fastify') || has('koa')}
+  const apiStyle = inferSingle([
+    {value:'GraphQL',names:['graphql']},
+    {value:'REST-like',names:['express','fastify','koa']}
   ]);
 
   const dataSignals = [];
-  const addData=(value,signal)=>{if(!dataSignals.some(x=>x.value===value)) dataSignals.push({value,signal});};
-  if(has('pg') || has('postgres')) addData('PostgreSQL', has('pg') ? 'package.json dependency pg' : 'package.json dependency postgres');
-  if(has('mysql2') || has('mysql')) addData('MySQL-compatible', has('mysql2') ? 'package.json dependency mysql2' : 'package.json dependency mysql');
-  if(has('mongoose') || has('mongodb')) addData('MongoDB', has('mongoose') ? 'package.json dependency mongoose' : 'package.json dependency mongodb');
-  if(has('ioredis') || has('redis')) addData('Redis', has('ioredis') ? 'package.json dependency ioredis' : 'package.json dependency redis');
-  if(has('@supabase/supabase-js')) addData('Supabase', 'package.json dependency @supabase/supabase-js');
+  const addData=(value,signal)=>{if(!dataSignals.some(x=>x.value===value&&x.signal===signal)) dataSignals.push({value,signal});};
+  for (const pkg of packages) {
+    if (pkg.deps.pg || pkg.deps.postgres) addData('PostgreSQL',(pkg.deps.pg ? pkg.path + ' dependency pg' : pkg.path + ' dependency postgres'));
+    if (pkg.deps.mysql2 || pkg.deps.mysql) addData('MySQL-compatible',(pkg.deps.mysql2 ? pkg.path + ' dependency mysql2' : pkg.path + ' dependency mysql'));
+    if (pkg.deps.mongoose || pkg.deps.mongodb) addData('MongoDB',(pkg.deps.mongoose ? pkg.path + ' dependency mongoose' : pkg.path + ' dependency mongodb'));
+    if (pkg.deps.ioredis || pkg.deps.redis) addData('Redis',(pkg.deps.ioredis ? pkg.path + ' dependency ioredis' : pkg.path + ' dependency redis'));
+    if (pkg.deps['@supabase/supabase-js']) addData('Supabase',pkg.path + ' dependency @supabase/supabase-js');
+  }
 
-  const workspace = manifest?.workspaces;
-  const repoShape = has('nx')
-    ? {status:'INFERRED',value:'Nx monorepo',signals:['package.json dependency nx']}
-    : has('turbo')
-      ? {status:'INFERRED',value:'Turborepo workspace',signals:['package.json dependency turbo']}
-      : workspace
-        ? {status:'INFERRED',value:'npm/yarn/pnpm workspaces',signals:['package.json workspaces declaration']}
-        : manifest
-          ? {status:'INFERRED',value:'single-package repository',signals:['package.json has no workspace declaration']}
-          : makeUnknown();
+  const workspacePkg = packages.find(pkg => pkg.manifest?.workspaces);
+  const nxPkg = findPackage(['nx']);
+  const turboPkg = findPackage(['turbo']);
+  const repoShape = nxPkg
+    ? {status:'INFERRED',value:'Nx monorepo',signals:[nxPkg.signal]}
+    : turboPkg
+      ? {status:'INFERRED',value:'Turborepo workspace',signals:[turboPkg.signal]}
+      : workspacePkg
+        ? {status:'INFERRED',value:'npm/yarn/pnpm workspaces',signals:[workspacePkg.path + ' workspaces declaration']}
+        : manifests.length > 1
+          ? {status:'INFERRED',value:'multi-package repository',signals:[manifests.map(item=>item.path).join(', ')]}
+          : manifests.length === 1
+            ? {status:'INFERRED',value:'single-package repository',signals:[manifests[0].path + ' has no workspace declaration']}
+            : makeUnknown();
 
+  const manifestsSignal = manifests.map(item => item.path).sort();
   return {
     schema:'witness-architecture-evidence.v1',
     version:1,
-    framework: frontendFramework,
-    frontendArchitecture: frontendFramework.value
-      ? {...frontendFramework}
-      : makeUnknown(),
-    backendArchitecture: backendFramework,
+    framework:frontendFramework,
+    frontendArchitecture:{...frontendFramework},
+    backendArchitecture,
     runtime,
     bundler,
     apiStyle,
-    dataLayer: dataSignals.length
-      ? {status:'INFERRED',value:dataSignals.map(x=>x.value),signals:dataSignals.map(x=>x.signal)}
+    dataLayer:dataSignals.length
+      ? {status:'INFERRED',value:[...new Set(dataSignals.map(x=>x.value))],signals:dataSignals.map(x=>x.signal)}
       : makeUnknown(),
-    repositoryShape: repoShape,
-    source:{manifestPath:'package.json',available:Boolean(manifest)}
+    repositoryShape:repoShape,
+    source:{
+      manifestPath:manifests.length === 1 ? manifests[0].path : (manifests.find(item => item.path === 'package.json')?.path || null),
+      manifests:manifestsSignal,
+      available:manifests.length > 0
+    }
   };
 }
 
@@ -149,7 +187,7 @@ export async function inspectRepository(root, { maxFiles = 5000 } = {}) {
   const states = new Set();
   const actions = new Set();
   const riskFiles = [];
-  let packageManifest = null;
+  const packageManifests = [];
 
   for (const file of selected) {
     const relative = path.relative(resolved, file).replaceAll(path.sep, '/');
@@ -158,8 +196,11 @@ export async function inspectRepository(root, { maxFiles = 5000 } = {}) {
       const info = await fs.stat(file);
       if (info.size <= MAX_FILE_BYTES) content = await fs.readFile(file, 'utf8');
     } catch {}
-    if (relative === 'package.json' && content) {
-      try { packageManifest = JSON.parse(content); } catch {}
+    if (path.posix.basename(relative) === 'package.json' && content) {
+      try {
+        const parsed = JSON.parse(content);
+        if (packageManifests.length < 64) packageManifests.push({path:relative,manifest:parsed});
+      } catch {}
     }
     const patterns = discoverPatterns(content);
     patterns.routes.forEach(v => routes.add(v));
@@ -193,7 +234,8 @@ export async function inspectRepository(root, { maxFiles = 5000 } = {}) {
     states: [...states].sort(),
     candidateActions: [...actions].sort(),
     riskFiles,
-    architectureEvidence: inferArchitectureEvidence(packageManifest),
+    architectureEvidence: inferArchitectureEvidence(packageManifests),
+    packageManifests: packageManifests.map(item => ({path:item.path, name:item.manifest?.name || null, version:item.manifest?.version || null})),
     git
   };
 }
