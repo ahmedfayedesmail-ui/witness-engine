@@ -1,5 +1,11 @@
 ## Unreleased
 
+- Closed the Deep Behavioral product integration surface across bounded counterfactual analysis, reachable invalid-state evidence, verifier-backed causal proof, and behavioral archaeology.
+- Added serialized minimized-replay evidence binding so the unified deep case can reach E5 from persisted evidence without an in-process minimizer; foreign minimized events fail closed.
+- Added repeated fixture-backed end-to-end closure validation plus deterministic CLI repeatability checks.
+- Documented Deep Behavioral artifacts, CLI entry points, safety/evidence boundaries, claim levels, historical-correlation limits, and public product wording.
+
+
 - Added an explicit production live-billing activation gate for Stripe/Paymob and Authority runtime configuration.
 - Added `witness billing live-preflight --confirm-live` with secret-safe output.
 - Added provider-neutral runtime wiring that consumes deployment secrets without committing or printing credentials.
