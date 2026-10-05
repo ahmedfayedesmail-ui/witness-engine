@@ -22,10 +22,10 @@ const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
 function stateForEvent(event) {
-  if (event.id === 'e4-cf') return {order: {status: 'pending'}, payment: {status: 'paid'}};
-  if (event.id === 'e2-cf') return {order: {status: 'confirmed'}, payment: {status: 'paid'}};
-  if (event.id === 'e3-cf') return {order: {status: 'draft'}, payment: {status: 'authorized'}};
-  return {order: {status: 'draft'}, payment: {status: 'unpaid'}};
+  if (event.id === 'e4-cf') return {order: {status: 'pending', payment: 'paid'}};
+  if (event.id === 'e2-cf') return {order: {status: 'confirmed', payment: 'paid'}};
+  if (event.id === 'e3-cf') return {order: {status: 'draft', payment: 'authorized'}};
+  return {order: {status: 'draft', payment: 'unpaid'}};
 }
 
 function makeExecution(baseline, counterfactual, intervention) {
@@ -147,8 +147,7 @@ async function buildClosureRun() {
 
     const reachability = findReachableInvalidStates({
       initialState: {
-        order: {status: 'draft'},
-        payment: {status: 'unpaid'}
+        order: {status: 'draft', payment: 'unpaid'}
       },
       transitions: counterfactual.map(event => ({
         id: event.id,
