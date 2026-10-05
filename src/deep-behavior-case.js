@@ -153,6 +153,8 @@ export function buildDeepBehaviorCase({
     counterfactual: {
       execution: counterfactualExecution.execution || null,
       valid: counterfactualExecution.valid === true,
+      planId: counterfactualExecution.planId || null,
+      planLimits: clone(counterfactualExecution.planLimits || null),
       intervention: clone(counterfactualExecution.intervention || null),
       baselineDigest: counterfactualExecution.baselineDigest || null,
       counterfactualDigest: counterfactualExecution.counterfactualDigest || null
