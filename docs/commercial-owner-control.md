@@ -73,6 +73,8 @@ The issued license records:
 
 The owner grant itself is not copied into the license. Only safe identifiers are persisted in audit/license metadata.
 
+Manual issuance is a single Authority transaction covering license creation, activation, signed license generation, and the associated audit events. A signing or validation failure rolls the whole issuance back rather than leaving an active partial record.
+
 ## CLI
 
 The internal Authority control entrypoint is:
