@@ -270,9 +270,33 @@ export function buildDeepBehaviorProofFromExecution({
     invariants: [invariant]
   });
 
+  const suppliedMinimizedEvents = Array.isArray(replayEvidence?.minimizedEvents)
+    ? replayEvidence.minimizedEvents
+    : null;
+  const suppliedMinimizedPath = suppliedMinimizedEvents?.length
+    ? minimizedPathBoundToEvents(suppliedMinimizedEvents, execution.counterfactualEvents)
+      ? {
+          events: structuredClone(suppliedMinimizedEvents),
+          originalLength: execution.counterfactualEvents.length,
+          minimizedLength: suppliedMinimizedEvents.length,
+          minimality: replayEvidence?.minimality || 'evidence-supplied'
+        }
+      : { invalid: true }
+    : null;
+
+  if (suppliedMinimizedPath?.invalid) {
+    return {
+      schema: 'witness-causal-proof-pipeline.v1',
+      status: 'blocked',
+      reason: 'MINIMIZED_REPLAY_EVENT_NOT_IN_EXECUTION'
+    };
+  }
+
   const minimizedPath = typeof minimizeReplay === 'function'
     ? minimizePath(execution.counterfactualEvents, minimizeReplay)
-    : null;
+    : suppliedMinimizedPath && !suppliedMinimizedPath.invalid
+      ? suppliedMinimizedPath
+      : null;
 
   const effectiveReplayEvidence = replayEvidence
     ? {
