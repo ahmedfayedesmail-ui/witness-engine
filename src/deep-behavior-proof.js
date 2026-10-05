@@ -32,6 +32,14 @@ function replayDigest(events) {
  * own. Full causal proof requires an independent replay record whose baseline,
  * counterfactual, and minimized traces all match the supplied traces.
  */
+function evidenceRefsForCandidate(candidates, candidate) {
+  if (!candidate) return [];
+  return unique([
+    ...(candidate.evidenceRefs || []),
+    ...(candidate.path?.events || []).flatMap((event) => event.evidenceRefs || [])
+  ]);
+}
+
 export function buildDeepBehaviorProof({
   baseline = [],
   counterfactual = [],
@@ -56,7 +64,7 @@ export function buildDeepBehaviorProof({
     && minimizedPath
     && replayDigest(minimizedReplay) === replayDigest(minimizedPath.events || [])
     && Boolean(replayEvidence?.minimizedInvalid)
-    && (replayEvidence?.invariantId == null || String(replayEvidence.invariantId) === String(invariant?.id || ''));
+    && String(replayEvidence?.invariantId || '') === String(invariant?.id || '');
 
   const proofCandidate = invalidCandidates.find((candidate) =>
     !invariant || String(candidate.invariantId) === String(invariant.id)
@@ -78,6 +86,7 @@ export function buildDeepBehaviorProof({
     && minimizedPath?.events?.length
     && replayMatches
     && evidenceRefs.length
+    && evidenceRefsForCandidate(invalidCandidates, proofCandidate).length
     && intervention?.bounded
     && intervention?.safe === true
   );
@@ -271,19 +280,66 @@ export function verifyDeepBehaviorProof(proof) {
   const claimLevel = String(proof.claim?.level || 'unknown');
   const canUseWordCause = Boolean(proof.claim?.canUseWordCause);
   const causeAllowed = ['replay-proven', 'full-causal-proof'].includes(claimLevel);
-  if (canUseWordCause !== causeAllowed) {
+  const expectedRank = {
+    hypothesis: 0,
+    observed: 1,
+    repeated: 2,
+    'intervention-supported': 3,
+    'replay-proven': 4,
+    'full-causal-proof': 5
+  }[claimLevel];
+  if (canUseWordCause !== causeAllowed || proof.claim?.rank !== expectedRank) {
     return { valid: false, reason: 'claim-level-inconsistent' };
   }
 
   if (claimLevel === 'full-causal-proof') {
-    if (!proof.invalidState?.path?.startStateDigest || !Array.isArray(proof.invalidState.path.events) || !proof.invalidState.path.events.length) {
+    const path = proof.invalidState?.path;
+    const pathEvents = Array.isArray(path?.events) ? path.events : [];
+    if (!path?.startStateDigest || !path?.startState || !pathEvents.length) {
       return { valid: false, reason: 'causal-path-missing' };
     }
-    if (!Array.isArray(proof.minimizedPath?.eventIds) || !proof.minimizedPath.eventIds.length) {
-      return { valid: false, reason: 'minimized-path-missing' };
+    if (behaviorDigest(path.startState) !== path.startStateDigest) {
+      return { valid: false, reason: 'causal-path-start-digest-mismatch' };
     }
+    if (pathEvents.some((event) =>
+      !event ||
+      !event.eventId ||
+      !event.state ||
+      !event.stateDigest ||
+      behaviorDigest(event.state) !== event.stateDigest ||
+      !unique(event.evidenceRefs).length
+    )) {
+      return { valid: false, reason: 'causal-path-state-evidence-invalid' };
+    }
+    const lastPathEvent = pathEvents[pathEvents.length - 1];
+    if (String(lastPathEvent.eventId) !== String(proof.invalidState.transitionId)) {
+      return { valid: false, reason: 'invalid-state-transition-mismatch' };
+    }
+    if (behaviorDigest(lastPathEvent.state) !== String(proof.invalidState.stateDigest || '')) {
+      return { valid: false, reason: 'invalid-state-digest-mismatch' };
+    }
+    if (!unique(proof.invalidState.evidenceRefs).length) {
+      return { valid: false, reason: 'invalid-state-evidence-missing' };
+    }
+
+    const pathEventIds = new Set(pathEvents.map((event) => String(event.eventId)));
+    const minimizedEventIds = unique(proof.minimizedPath?.eventIds);
+    if (!minimizedEventIds.length || minimizedEventIds.some((eventId) => !pathEventIds.has(eventId))) {
+      return { valid: false, reason: 'minimized-path-invalid' };
+    }
+    if (
+      proof.minimizedPath?.minimizedLength !== minimizedEventIds.length ||
+      !Number.isInteger(proof.minimizedPath?.originalLength) ||
+      proof.minimizedPath.originalLength < proof.minimizedPath.minimizedLength
+    ) {
+      return { valid: false, reason: 'minimized-path-length-invalid' };
+    }
+
     if (proof.replay?.status !== 'reproduced' || proof.replay?.independent !== true || proof.replay?.minimizedInvalid !== true) {
       return { valid: false, reason: 'replay-proof-missing' };
+    }
+    if (String(proof.replay.invariantId || '') !== String(proof.invalidState.invariantId || '')) {
+      return { valid: false, reason: 'replay-invariant-mismatch' };
     }
     if (proof.intervention?.bounded !== true || proof.intervention?.safe !== true) {
       return { valid: false, reason: 'unsafe-intervention' };
