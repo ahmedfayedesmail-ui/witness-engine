@@ -32,6 +32,53 @@ function replayDigest(events) {
  * own. Full causal proof requires an independent replay record whose baseline,
  * counterfactual, and minimized traces all match the supplied traces.
  */
+function counterfactualPathBoundToEvents(pathEvents, counterfactualEvents) {
+  const pathIds = requireArray(pathEvents).map((event) => String(event?.eventId || event?.id || ''));
+  const counterfactualIds = normalizeBehaviorTimeline(counterfactualEvents).map((event) => event.id);
+  return pathIds.length > 0
+    && pathIds.every((eventId, index) => eventId === counterfactualIds[index]);
+}
+
+function minimizedPathBoundToEvents(minimizedEvents, counterfactualEvents) {
+  const minimizedIds = requireArray(minimizedEvents).map((event) => String(event?.id || event));
+  const counterfactualIds = new Set(normalizeBehaviorTimeline(counterfactualEvents).map((event) => event.id));
+  return minimizedIds.length > 0 && minimizedIds.every((eventId) => counterfactualIds.has(eventId));
+}
+
+function stateMatchesForbiddenInvariant(state, invariant) {
+  if (!invariant || invariant.type !== 'forbidden-state' || !state || typeof state !== 'object') {
+    return false;
+  }
+  const get = (object, path) => {
+    let current = object;
+    for (const part of String(path || '').split('.').filter(Boolean)) {
+      if (current == null || typeof current !== 'object' || !(part in current)) {
+        return { found: false, value: undefined };
+      }
+      current = current[part];
+    }
+    return { found: true, value: current };
+  };
+  const equal = (left, right) => {
+    if (left === null || typeof left !== 'object' || right === null || typeof right !== 'object') {
+      return left === right;
+    }
+    return digest(left) === digest(right);
+  };
+  return Object.entries(invariant.forbiddenState || {}).every(([path, expected]) => {
+    const actual = get(state, path);
+    return actual.found && equal(actual.value, expected);
+  });
+}
+
+function evidenceRefsForCandidate(candidates, candidate) {
+  if (!candidate) return [];
+  return unique([
+    ...(candidate.evidenceRefs || []),
+    ...(candidate.path?.events || []).flatMap((event) => event.evidenceRefs || [])
+  ]);
+}
+
 export function buildDeepBehaviorProof({
   baseline = [],
   counterfactual = [],
@@ -78,6 +125,10 @@ export function buildDeepBehaviorProof({
     && minimizedPath?.events?.length
     && replayMatches
     && evidenceRefs.length
+    && evidenceRefsForCandidate(invalidCandidates, proofCandidate).length
+    && String(replayEvidence?.invariantId || '') === String(invariant?.id || '')
+    && counterfactualPathBoundToEvents(proofCandidate?.path?.events || [], normalizeBehaviorTimeline(counterfactual))
+    && minimizedPathBoundToEvents(minimizedPath?.events || [], normalizeBehaviorTimeline(counterfactual))
     && intervention?.bounded
     && intervention?.safe === true
   );
@@ -96,14 +147,17 @@ export function buildDeepBehaviorProof({
     claim,
     baselineDigest: comparison.baselineDigest,
     counterfactualDigest: comparison.counterfactualDigest,
+    baselineEventIds: normalizeBehaviorTimeline(baseline).map((event) => event.id),
+    counterfactualEventIds: normalizeBehaviorTimeline(counterfactual).map((event) => event.id),
     divergence,
     intervention: intervention ? structuredClone(intervention) : null,
     invalidState: hasReachabilityProof
       ? {
           invariantId: String(proofCandidate.invariantId),
+          invariant: invariant ? structuredClone(invariant) : null,
           transitionId: String(proofCandidate.transitionId),
           stateDigest: digest(proofCandidate.state),
-          evidenceRefs: unique(proofCandidate.evidenceRefs || []),
+          evidenceRefs: evidenceRefsForCandidate(invalidCandidates, proofCandidate),
           path: proofCandidate.path ? structuredClone(proofCandidate.path) : null
         }
       : null,
@@ -150,6 +204,15 @@ export function buildDeepBehaviorProofFromExecution({
   }
   if (!invariant?.id || invariant.type !== 'forbidden-state') {
     return { schema: 'witness-causal-proof-pipeline.v1', status: 'blocked', reason: 'INVALID_INVARIANT' };
+  }
+
+  if (stateMatchesForbiddenInvariant(initialState, invariant)) {
+    return {
+      schema: 'witness-causal-proof-pipeline.v1',
+      status: 'blocked',
+      reason: 'INITIAL_STATE_ALREADY_INVALID',
+      invariantId: String(invariant.id)
+    };
   }
 
   const snapshots = new Map(
@@ -271,19 +334,104 @@ export function verifyDeepBehaviorProof(proof) {
   const claimLevel = String(proof.claim?.level || 'unknown');
   const canUseWordCause = Boolean(proof.claim?.canUseWordCause);
   const causeAllowed = ['replay-proven', 'full-causal-proof'].includes(claimLevel);
-  if (canUseWordCause !== causeAllowed) {
+  const expectedRank = {
+    hypothesis: 0,
+    observed: 1,
+    repeated: 2,
+    'intervention-supported': 3,
+    'replay-proven': 4,
+    'full-causal-proof': 5
+  }[claimLevel];
+  if (canUseWordCause !== causeAllowed || proof.claim?.rank !== expectedRank) {
     return { valid: false, reason: 'claim-level-inconsistent' };
   }
 
   if (claimLevel === 'full-causal-proof') {
-    if (!proof.invalidState?.path?.startStateDigest || !Array.isArray(proof.invalidState.path.events) || !proof.invalidState.path.events.length) {
+    const path = proof.invalidState?.path;
+    const pathEvents = Array.isArray(path?.events) ? path.events : [];
+    if (!path?.startStateDigest || !path?.startState || !pathEvents.length) {
       return { valid: false, reason: 'causal-path-missing' };
     }
-    if (!Array.isArray(proof.minimizedPath?.eventIds) || !proof.minimizedPath.eventIds.length) {
-      return { valid: false, reason: 'minimized-path-missing' };
+    if (behaviorDigest(path.startState) !== path.startStateDigest) {
+      return { valid: false, reason: 'causal-path-start-digest-mismatch' };
     }
+    if (pathEvents.some((event) =>
+      !event ||
+      !event.eventId ||
+      !event.state ||
+      !event.stateDigest ||
+      behaviorDigest(event.state) !== event.stateDigest ||
+      !unique(event.evidenceRefs).length
+    )) {
+      return { valid: false, reason: 'causal-path-state-evidence-invalid' };
+    }
+    const lastPathEvent = pathEvents[pathEvents.length - 1];
+    if (String(lastPathEvent.eventId) !== String(proof.invalidState.transitionId)) {
+      return { valid: false, reason: 'invalid-state-transition-mismatch' };
+    }
+    if (behaviorDigest(lastPathEvent.state) !== String(proof.invalidState.stateDigest || '')) {
+      return { valid: false, reason: 'invalid-state-digest-mismatch' };
+    }
+    if (!unique(proof.invalidState.evidenceRefs).length) {
+      return { valid: false, reason: 'invalid-state-evidence-missing' };
+    }
+
+    if (
+      !proof.invalidState.invariant ||
+      proof.invalidState.invariant.type !== 'forbidden-state' ||
+      String(proof.invalidState.invariant.id || '') !== String(proof.invalidState.invariantId || '')
+    ) {
+      return { valid: false, reason: 'invalid-state-invariant-missing' };
+    }
+
+    const verifiedReachability = findReachableInvalidStates({
+      initialState: path.startState,
+      transitions: pathEvents.map((event) => ({
+        id: event.eventId,
+        afterState: event.state,
+        evidenceRefs: unique(event.evidenceRefs)
+      })),
+      invariants: [proof.invalidState.invariant]
+    });
+
+    const reachedMatch = verifiedReachability.reachableInvalidStates.find((candidate) =>
+      String(candidate.transitionId) === String(proof.invalidState.transitionId) &&
+      String(candidate.invariantId) === String(proof.invalidState.invariantId) &&
+      behaviorDigest(candidate.state) === String(proof.invalidState.stateDigest)
+    );
+
+    if (!reachedMatch) {
+      return { valid: false, reason: 'invalid-state-invariant-not-reached' };
+    }
+
+    const counterfactualEventIds = unique(proof.counterfactualEventIds);
+    const baselineEventIds = unique(proof.baselineEventIds);
+    if (!counterfactualEventIds.length || !baselineEventIds.length) {
+      return { valid: false, reason: 'proof-event-binding-missing' };
+    }
+    const pathIds = pathEvents.map((event) => String(event.eventId));
+    if (pathIds.some((eventId, index) => counterfactualEventIds[index] !== eventId)) {
+      return { valid: false, reason: 'causal-path-not-bound-to-counterfactual' };
+    }
+
+    const pathEventIds = new Set(pathEvents.map((event) => String(event.eventId)));
+    const minimizedEventIds = unique(proof.minimizedPath?.eventIds);
+    if (!minimizedEventIds.length || minimizedEventIds.some((eventId) => !pathEventIds.has(eventId))) {
+      return { valid: false, reason: 'minimized-path-invalid' };
+    }
+    if (
+      proof.minimizedPath?.minimizedLength !== minimizedEventIds.length ||
+      !Number.isInteger(proof.minimizedPath?.originalLength) ||
+      proof.minimizedPath.originalLength < proof.minimizedPath.minimizedLength
+    ) {
+      return { valid: false, reason: 'minimized-path-length-invalid' };
+    }
+
     if (proof.replay?.status !== 'reproduced' || proof.replay?.independent !== true || proof.replay?.minimizedInvalid !== true) {
       return { valid: false, reason: 'replay-proof-missing' };
+    }
+    if (String(proof.replay.invariantId || '') !== String(proof.invalidState.invariantId || '')) {
+      return { valid: false, reason: 'replay-invariant-mismatch' };
     }
     if (proof.intervention?.bounded !== true || proof.intervention?.safe !== true) {
       return { valid: false, reason: 'unsafe-intervention' };

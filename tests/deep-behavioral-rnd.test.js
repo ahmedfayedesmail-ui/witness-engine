@@ -300,6 +300,252 @@ test('builds and verifies a full causal proof only from independently replayed b
 });
 
 
+test('causal proof builder rejects a reachability path that is not the counterfactual prefix', () => {
+  const invariant = {
+    id: 'paid-order-must-not-be-pending',
+    type: 'forbidden-state',
+    forbiddenState: {
+      'order.status': 'pending',
+      'order.payment': 'paid'
+    }
+  };
+
+  const unrelatedReachability = findReachableInvalidStates({
+    initialState: { order: { status: 'draft', payment: 'unpaid' } },
+    transitions: [
+      { id: 'foreign-1', afterState: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['foreign:evidence'] }
+    ],
+    invariants: [invariant]
+  });
+
+  const minimized = minimizePath(counterfactual, (candidate) =>
+    candidate.some((event) => event.id === 'e1') &&
+    candidate.some((event) => event.id === 'e3b') &&
+    candidate.some((event) => event.id === 'e4b')
+  );
+
+  const proof = buildDeepBehaviorProof({
+    baseline,
+    counterfactual,
+    intervention: { type: 'reorder', bounded: true, safe: true },
+    invariant,
+    reachability: unrelatedReachability,
+    minimizedPath: minimized,
+    replayEvidence: {
+      status: 'reproduced',
+      independent: true,
+      baselineEvents: baseline,
+      counterfactualEvents: counterfactual,
+      minimizedEvents: minimized.events,
+      minimizedInvalid: true,
+      invariantId: invariant.id,
+      evidenceRefs: ['replay:independent']
+    }
+  });
+
+  assert.equal(proof.claim.level, 'replay-proven');
+  assert.equal(proof.claim.canUseWordCause, true);
+});
+
+test('causal proof verifier rejects semantically tampered state paths even when the proof hash is recomputed', () => {
+  const reachability = findReachableInvalidStates({
+    initialState: { order: { status: 'draft', payment: 'unpaid' } },
+    transitions: [
+      { id: 'e1', afterState: { order: { status: 'draft', payment: 'unpaid' } }, evidenceRefs: ['ev1'] },
+      { id: 'e3b', afterState: { order: { status: 'draft', payment: 'authorized' } }, evidenceRefs: ['ev3b'] },
+      { id: 'e4b', afterState: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['ev4b'] },
+      { id: 'e2b', afterState: { order: { status: 'confirmed', payment: 'paid' } }, evidenceRefs: ['ev2b'] }
+    ],
+    invariants: [{
+      id: 'paid-order-must-not-be-pending',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'pending',
+        'order.payment': 'paid'
+      }
+    }]
+  });
+
+  const minimized = minimizePath(counterfactual, (candidate) =>
+    candidate.some((event) => event.id === 'e1') &&
+    candidate.some((event) => event.id === 'e3b') &&
+    candidate.some((event) => event.id === 'e4b')
+  );
+
+  const invariant = {
+    id: 'paid-order-must-not-be-pending',
+    type: 'forbidden-state',
+    forbiddenState: {
+      'order.status': 'pending',
+      'order.payment': 'paid'
+    }
+  };
+
+  const proof = buildDeepBehaviorProof({
+    baseline,
+    counterfactual,
+    intervention: { type: 'reorder', bounded: true, safe: true },
+    invariant,
+    reachability,
+    minimizedPath: minimized,
+    replayEvidence: {
+      status: 'reproduced',
+      independent: true,
+      baselineEvents: baseline,
+      counterfactualEvents: counterfactual,
+      minimizedEvents: minimized.events,
+      minimizedInvalid: true,
+      invariantId: invariant.id,
+      evidenceRefs: ['replay:independent']
+    }
+  });
+
+  assert.equal(verifyDeepBehaviorProof(proof).valid, true);
+
+  const tamperedBinding = structuredClone(proof);
+  tamperedBinding.counterfactualEventIds = ['foreign-event', ...tamperedBinding.counterfactualEventIds.slice(1)];
+  delete tamperedBinding.proofHash;
+  delete tamperedBinding.proofId;
+  tamperedBinding.proofHash = behaviorDigest(tamperedBinding);
+  tamperedBinding.proofId = 'proof:' + tamperedBinding.proofHash.slice(0, 24);
+  const bindingVerification = verifyDeepBehaviorProof(tamperedBinding);
+  assert.equal(bindingVerification.valid, false);
+  assert.equal(bindingVerification.reason, 'causal-path-not-bound-to-counterfactual');
+
+  const tampered = structuredClone(proof);
+  const lastEvent = tampered.invalidState.path.events.at(-1);
+  lastEvent.state = {
+    order: { status: 'confirmed', payment: 'paid' }
+  };
+  lastEvent.stateDigest = behaviorDigest(lastEvent.state);
+  tampered.invalidState.stateDigest = lastEvent.stateDigest;
+  delete tampered.proofHash;
+  delete tampered.proofId;
+  tampered.proofHash = behaviorDigest(tampered);
+  tampered.proofId = 'proof:' + tampered.proofHash.slice(0, 24);
+
+  const verification = verifyDeepBehaviorProof(tampered);
+  assert.equal(verification.valid, false);
+  assert.equal(verification.reason, 'invalid-state-invariant-not-reached');
+});
+
+test('causal proof builder refuses full-proof promotion when replay is bound to a different invariant', () => {
+  const reachability = findReachableInvalidStates({
+    initialState: { order: { status: 'draft', payment: 'unpaid' } },
+    transitions: [
+      { id: 'e1', afterState: { order: { status: 'draft', payment: 'unpaid' } }, evidenceRefs: ['ev1'] },
+      { id: 'e3b', afterState: { order: { status: 'draft', payment: 'authorized' } }, evidenceRefs: ['ev3b'] },
+      { id: 'e4b', afterState: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['ev4b'] }
+    ],
+    invariants: [{
+      id: 'paid-order-must-not-be-pending',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'pending',
+        'order.payment': 'paid'
+      }
+    }]
+  });
+
+  const minimized = minimizePath(counterfactual, (candidate) =>
+    candidate.some((event) => event.id === 'e1') &&
+    candidate.some((event) => event.id === 'e3b') &&
+    candidate.some((event) => event.id === 'e4b')
+  );
+
+  const invariant = {
+    id: 'paid-order-must-not-be-pending',
+    type: 'forbidden-state',
+    forbiddenState: {
+      'order.status': 'pending',
+      'order.payment': 'paid'
+    }
+  };
+
+  const proof = buildDeepBehaviorProof({
+    baseline,
+    counterfactual,
+    intervention: { type: 'reorder', bounded: true, safe: true },
+    invariant,
+    reachability,
+    minimizedPath: minimized,
+    replayEvidence: {
+      status: 'reproduced',
+      independent: true,
+      baselineEvents: baseline,
+      counterfactualEvents: counterfactual,
+      minimizedEvents: minimized.events,
+      minimizedInvalid: true,
+      invariantId: 'different-invariant',
+      evidenceRefs: ['replay:independent']
+    }
+  });
+
+  assert.notEqual(proof.claim.level, 'full-causal-proof');
+  assert.equal(proof.claim.canUseWordCause, false);
+});
+
+test('causal proof verifier rejects a full proof whose invalid-state evidence is absent', () => {
+  const reachability = findReachableInvalidStates({
+    initialState: { order: { status: 'draft', payment: 'unpaid' } },
+    transitions: [
+      { id: 'e1', afterState: { order: { status: 'draft', payment: 'unpaid' } }, evidenceRefs: ['ev1'] },
+      { id: 'e3b', afterState: { order: { status: 'draft', payment: 'authorized' } }, evidenceRefs: ['ev3b'] },
+      { id: 'e4b', afterState: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['ev4b'] }
+    ],
+    invariants: [{
+      id: 'paid-order-must-not-be-pending',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'pending',
+        'order.payment': 'paid'
+      }
+    }]
+  });
+
+  const minimized = minimizePath(counterfactual, (candidate) =>
+    candidate.some((event) => event.id === 'e1') &&
+    candidate.some((event) => event.id === 'e3b') &&
+    candidate.some((event) => event.id === 'e4b')
+  );
+
+  const proof = buildDeepBehaviorProof({
+    baseline,
+    counterfactual,
+    intervention: { type: 'reorder', bounded: true, safe: true },
+    invariant: {
+      id: 'paid-order-must-not-be-pending',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'pending',
+        'order.payment': 'paid'
+      }
+    },
+    reachability,
+    minimizedPath: minimized,
+    replayEvidence: {
+      status: 'reproduced',
+      independent: true,
+      baselineEvents: baseline,
+      counterfactualEvents: counterfactual,
+      minimizedEvents: minimized.events,
+      minimizedInvalid: true,
+      invariantId: 'paid-order-must-not-be-pending',
+      evidenceRefs: ['replay:independent']
+    }
+  });
+
+  proof.invalidState.evidenceRefs = [];
+  delete proof.proofHash;
+  delete proof.proofId;
+  proof.proofHash = behaviorDigest(proof);
+  proof.proofId = 'proof:' + proof.proofHash.slice(0, 24);
+
+  const verification = verifyDeepBehaviorProof(proof);
+  assert.equal(verification.valid, false);
+  assert.equal(verification.reason, 'invalid-state-evidence-missing');
+});
+
 test('causal proof refuses to upgrade when replay is not independently reproduced', () => {
   const reachability = findReachableInvalidStates({
     initialState: { order: { status: 'draft', payment: 'unpaid' } },
@@ -351,6 +597,50 @@ test('causal proof refuses to upgrade when replay is not independently reproduce
   assert.equal(verifyDeepBehaviorProof(proof).valid, true);
 });
 
+test('causal proof pipeline blocks E5 when the initial state already violates the target invariant', () => {
+  const execution = {
+    schema: 'witness-counterfactual-execution.v1',
+    execution: 'completed',
+    valid: true,
+    baselineEvents: baseline,
+    counterfactualEvents: counterfactual,
+    intervention: { type: 'reorder', bounded: true, safe: true },
+    stateSnapshots: [
+      { eventId: 'e1', state: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['snap:e1'] },
+      { eventId: 'e3b', state: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['snap:e3b'] },
+      { eventId: 'e4b', state: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['snap:e4b'] },
+      { eventId: 'e2b', state: { order: { status: 'confirmed', payment: 'paid' } }, evidenceRefs: ['snap:e2b'] }
+    ]
+  };
+
+  const result = buildDeepBehaviorProofFromExecution({
+    execution,
+    invariant: {
+      id: 'paid-order-must-not-be-pending',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'pending',
+        'order.payment': 'paid'
+      }
+    },
+    initialState: {
+      order: { status: 'pending', payment: 'paid' }
+    },
+    replayEvidence: {
+      status: 'reproduced',
+      independent: true,
+      baselineEvents: baseline,
+      counterfactualEvents: counterfactual,
+      minimizedEvents: counterfactual,
+      minimizedInvalid: true,
+      invariantId: 'paid-order-must-not-be-pending',
+      evidenceRefs: ['replay:e5']
+    }
+  });
+
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.reason, 'INITIAL_STATE_ALREADY_INVALID');
+});
 test('counterfactual planner rejects unsafe or production interventions fail-closed', () => {
   const events = [{
     id: 'safe-read',
