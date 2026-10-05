@@ -79,6 +79,13 @@ export async function doctor({workspacePath = process.cwd(), execFileFn = run} =
   }
   const git=await commandExists('git',['--version'],execFileFn);
   const npm=await commandExists('npm',['--version'],execFileFn);
+  const frictionSignals=[];
+  if(!git.available) frictionSignals.push({code:'DOCTOR_GIT_UNAVAILABLE',category:'SETUP_PREREQUISITE',severity:'BLOCKING'});
+  if(!npm.available) frictionSignals.push({code:'DOCTOR_NPM_UNAVAILABLE',category:'SETUP_PREREQUISITE',severity:'BLOCKING'});
+  if(!playwrightBrowser.browserReady && !chromiumPath?.available) frictionSignals.push({code:'DOCTOR_BROWSER_UNAVAILABLE',category:'SETUP_CAPABILITY',severity:'BLOCKING'});
+  const resolvedWorkspace=path.resolve(workspacePath || process.cwd());
+  const workspaceWritable=await checkWorkspaceWritable(workspacePath);
+  if(!workspaceWritable) frictionSignals.push({code:'DOCTOR_WORKSPACE_NOT_WRITABLE',category:'SETUP_ENVIRONMENT',severity:'BLOCKING'});
   return {
     product:'WITNESS',
     schema:'witness-doctor.v1',
@@ -98,9 +105,15 @@ export async function doctor({workspacePath = process.cwd(), execFileFn = run} =
       browserEngine:'Chromium via CDP fallback'
     },
     selectedBrowserRuntime:playwrightBrowser.browserReady?'playwright':chromiumPath?.available?'native-cdp':'unavailable',
-    setup:{command:'witness setup',automaticOnNpmInstall:true,optOutEnv:'WITNESS_SKIP_BROWSER_SETUP=1'},
-    workspacePath:path.resolve(workspacePath || process.cwd()),
-    workspaceWritable:await checkWorkspaceWritable(workspacePath),
+    setup:{
+      command:'witness setup',
+      automaticOnNpmInstall:true,
+      optOutEnv:'WITNESS_SKIP_BROWSER_SETUP=1',
+      frictionSignals,
+      setupStatus:frictionSignals.length===0?'READY':'ATTENTION_REQUIRED'
+    },
+    workspacePath:resolvedWorkspace,
+    workspaceWritable,
     safety:{deepScanRequiresAuthorization:true,destructiveActionsBlocked:true,credentialsUploaded:false,controlPlaneLoopbackOnly:true}
   };
 }
