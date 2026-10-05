@@ -300,6 +300,53 @@ test('builds and verifies a full causal proof only from independently replayed b
 });
 
 
+test('causal proof builder rejects a reachability path that is not the counterfactual prefix', () => {
+  const invariant = {
+    id: 'paid-order-must-not-be-pending',
+    type: 'forbidden-state',
+    forbiddenState: {
+      'order.status': 'pending',
+      'order.payment': 'paid'
+    }
+  };
+
+  const unrelatedReachability = findReachableInvalidStates({
+    initialState: { order: { status: 'draft', payment: 'unpaid' } },
+    transitions: [
+      { id: 'foreign-1', afterState: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['foreign:evidence'] }
+    ],
+    invariants: [invariant]
+  });
+
+  const minimized = minimizePath(counterfactual, (candidate) =>
+    candidate.some((event) => event.id === 'e1') &&
+    candidate.some((event) => event.id === 'e3b') &&
+    candidate.some((event) => event.id === 'e4b')
+  );
+
+  const proof = buildDeepBehaviorProof({
+    baseline,
+    counterfactual,
+    intervention: { type: 'reorder', bounded: true, safe: true },
+    invariant,
+    reachability: unrelatedReachability,
+    minimizedPath: minimized,
+    replayEvidence: {
+      status: 'reproduced',
+      independent: true,
+      baselineEvents: baseline,
+      counterfactualEvents: counterfactual,
+      minimizedEvents: minimized.events,
+      minimizedInvalid: true,
+      invariantId: invariant.id,
+      evidenceRefs: ['replay:independent']
+    }
+  });
+
+  assert.notEqual(proof.claim.level, 'full-causal-proof');
+  assert.equal(proof.claim.canUseWordCause, false);
+});
+
 test('causal proof verifier rejects semantically tampered state paths even when the proof hash is recomputed', () => {
   const reachability = findReachableInvalidStates({
     initialState: { order: { status: 'draft', payment: 'unpaid' } },
