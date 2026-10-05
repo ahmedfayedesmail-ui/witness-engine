@@ -15,7 +15,8 @@ import { buildDeepBehaviorProof, verifyDeepBehaviorProof } from '../src/deep-beh
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function replayFixture(events) {
-  let state = { order: { exists: false, status: 'new', payment: 'unpaid' } };\n  let invalidSeen = false;
+  let state = { order: { exists: false, status: 'new', payment: 'unpaid' } };
+  let invalidSeen = false;
   for (const event of events) {
     if (event.name === 'create-order') {
       state = { order: { exists: true, status: 'draft', payment: 'unpaid' } };
@@ -24,7 +25,8 @@ function replayFixture(events) {
     } else if (event.name === 'authorize-payment' && state.order.exists) {
       state = { order: { ...state.order, payment: 'authorized' } };
     } else if (event.name === 'consume-payment-webhook' && state.order.exists && state.order.payment === 'authorized') {
-      state = { order: { ...state.order, status: 'pending', payment: 'paid' } };\n      invalidSeen = true;
+      state = { order: { ...state.order, status: 'pending', payment: 'paid' } };
+      invalidSeen = true;
     }
   }
   return {
