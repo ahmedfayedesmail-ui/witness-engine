@@ -32,7 +32,7 @@ import { buildApplicationCard, buildProofEngagement, verifyApplicationCard, veri
 import { buildProofFriction, verifyProofFriction, PROOF_FRICTION_SCHEMA } from '../src/proof-friction.js';
 import { buildProofIntake, verifyCriticalWorkflowsArtifact } from '../src/proof-intake.js';
 import { prepareProofExecution, buildProofExecutionRecord } from '../src/proof-execution.js';
-import {buildProofReport,verifyProofReport,PROOF_REPORT_SCHEMA} from '../src/proof-report.js';
+import {buildProofReport,buildProofReportFromExecution,verifyProofReport,PROOF_REPORT_SCHEMA} from '../src/proof-report.js';
 import { getCommercialPlan } from '../src/commercial-config.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
@@ -624,6 +624,28 @@ async function main(){
     }
     if(action==='report'){
       const subaction=process.argv[4];
+      if(subaction==='from-execution'){
+        const applicationCardFile=arg('--application-card');
+        const engagementFile=arg('--engagement');
+        const executionFile=arg('--execution');
+        const valueProofFile=arg('--value-proof',null);
+        const frictionFile=arg('--friction',null);
+        const summaryFile=arg('--summary',null);
+        const output=arg('--output','./witness-proof-report.json');
+        if(!applicationCardFile||!engagementFile||!executionFile){
+          throw new Error('proof report from-execution requires --application-card, --engagement and --execution');
+        }
+        const applicationCard=JSON.parse(await fs.readFile(path.resolve(applicationCardFile),'utf8'));
+        const engagement=JSON.parse(await fs.readFile(path.resolve(engagementFile),'utf8'));
+        const execution=JSON.parse(await fs.readFile(path.resolve(executionFile),'utf8'));
+        const valueProof=valueProofFile?JSON.parse(await fs.readFile(path.resolve(valueProofFile),'utf8')):null;
+        const friction=frictionFile?JSON.parse(await fs.readFile(path.resolve(frictionFile),'utf8')):null;
+        const summary=summaryFile?JSON.parse(await fs.readFile(path.resolve(summaryFile),'utf8')):null;
+        const report=buildProofReportFromExecution({applicationCard,engagement,execution,valueProof,friction,summary});
+        await fs.writeFile(output,JSON.stringify(report,null,2)+'\\n',{mode:0o644});
+        console.log(JSON.stringify({output,schema:report.schema,status:report.status,executionRunId:execution.execution.runId,fingerprint:report.fingerprint},null,2));
+        return 0;
+      }
       if(subaction==='build'){
         const applicationCardFile=arg('--application-card');
         const engagementFile=arg('--engagement');
