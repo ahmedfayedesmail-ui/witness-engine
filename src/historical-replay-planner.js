@@ -20,7 +20,7 @@ function normalizeHistoryRevision(commit = {}, index = 0) {
       ? [...new Set(commit.behaviorDigests.map(String))].sort()
       : [],
     observedRuns: Array.isArray(commit.observedRuns)
-      ? [...new Set(commit.observedRuns.map(String)].sort()
+      ? [...new Set(commit.observedRuns.map(String))].sort()
       : [],
     badObserved: Boolean(commit.badObserved)
   };
