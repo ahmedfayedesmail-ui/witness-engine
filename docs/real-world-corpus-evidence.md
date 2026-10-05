@@ -18,3 +18,6 @@ Corpus coverage and execution metrics are not ROI. Customer value requires custo
 ## Architecture evidence
 
 Each execution record also carries `witness-architecture-evidence.v1`. Repository facts are recorded as `OBSERVED` only when directly present in source artifacts; architecture classifications are `INFERRED` only when explicit manifest signals support them; otherwise the field stays `UNKNOWN`. The record preserves the dependency/configuration signal used for each inference. No framework or infrastructure detail is guessed from silence.
+
+
+Architecture evidence is derived across discovered `package.json` manifests, including nested application/frontend packages. The source path is preserved for every signal used. This matters for monorepos and full-stack applications where frontend and backend frameworks are intentionally declared in different package manifests.
