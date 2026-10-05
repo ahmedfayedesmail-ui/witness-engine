@@ -14,3 +14,7 @@ Architecture is observed data only. Intake may begin with `NOT_MEASURED`; the co
 
 ## Commercial boundary
 Corpus coverage and execution metrics are not ROI. Customer value requires customer-supplied or customer-confirmed evidence.
+
+## Architecture evidence
+
+Each execution record also carries `witness-architecture-evidence.v1`. Repository facts are recorded as `OBSERVED` only when directly present in source artifacts; architecture classifications are `INFERRED` only when explicit manifest signals support them; otherwise the field stays `UNKNOWN`. The record preserves the dependency/configuration signal used for each inference. No framework or infrastructure detail is guessed from silence.
