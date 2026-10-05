@@ -68,9 +68,31 @@ export function compareHistoricalReplay({
   const digest = observedDigest(execution);
   const expectedDigests = unique(candidate.behaviorDigests);
   const digestMatchesKnown = Boolean(digest && expectedDigests.includes(digest));
-  const knownBad = Boolean(candidate.badObserved);
+
+  const firstKnownBadRevision = String(
+    archaeology.introductionWindow?.firstKnownBad ||
+    archaeology.firstKnownBadRevision ||
+    ''
+  );
+  const badReference = (archaeology.history || []).find((commit) => {
+    const revision = String(commit.revision || commit.sha || '');
+    const sha = String(commit.sha || revision || '');
+    return firstKnownBadRevision && (
+      revision === firstKnownBadRevision ||
+      sha === firstKnownBadRevision ||
+      sha.startsWith(firstKnownBadRevision) ||
+      firstKnownBadRevision.startsWith(sha)
+    );
+  }) || null;
+  const knownBadReferenceDigests = unique(
+    badReference?.behaviorDigests
+  );
+  const digestMatchesKnownBadReference = Boolean(
+    digest && knownBadReferenceDigests.includes(digest)
+  );
+  const knownBad = Boolean(candidate.badObserved || digestMatchesKnownBadReference);
   let status = 'insufficient-evidence';
-  if (digest && refs.length && digestMatchesKnown) {
+  if (digest && refs.length && (digestMatchesKnown || digestMatchesKnownBadReference)) {
     status = knownBad ? 'reproduced-known-bad-behavior' : 'reproduced-known-behavior';
   } else if (digest && refs.length && expectedDigests.length) {
     status = 'not-reproduced';
@@ -85,6 +107,8 @@ export function compareHistoricalReplay({
     observedBehaviorDigest: digest,
     expectedBehaviorDigests: expectedDigests,
     digestMatchedKnownBehavior: digestMatchesKnown,
+    digestMatchedKnownBadReference: digestMatchesKnownBadReference,
+    knownBadReferenceDigests,
     knownBadBehavior: knownBad,
     evidenceRefs: refs,
     behaviorObservationRequired: true,
