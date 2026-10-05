@@ -1,0 +1,56 @@
+{
+  "schema": "witness-application-card.v1",
+  "version": 1,
+  "applicationId": "replace-with-stable-id",
+  "name": "Customer staging application",
+  "domain": "ecommerce",
+  "framework": "unknown-until-measured",
+  "frontendArchitecture": "unknown-until-measured",
+  "backendArchitecture": "unknown-until-measured",
+  "repositoryShape": "single-repository",
+  "authenticationModel": "manual-auth-or-unauthenticated",
+  "personas": ["guest"],
+  "criticalWorkflows": [
+    {
+      "id": "critical-workflow-1",
+      "name": "One critical workflow",
+      "risk": "high"
+    }
+  ],
+  "environment": {
+    "type": "staging",
+    "baseUrl": "https://replace-with-authorized-staging.example"
+  },
+  "authorization": {
+    "mode": "customer-authorized",
+    "authorizedBy": "replace-with-authorized-contact",
+    "scopeReference": "replace-with-authorization-record"
+  },
+  "allowedTestScope": {
+    "observations": [
+      "navigation",
+      "browser-state",
+      "network-observation",
+      "read-only-api",
+      "evidence-capture"
+    ],
+    "notes": "No destructive or commercial actions."
+  },
+  "forbiddenActions": [
+    "purchase",
+    "payment",
+    "refund",
+    "delete",
+    "publish",
+    "approve-reject",
+    "account-removal",
+    "transfer"
+  ],
+  "expectedCapabilities": [
+    "full-scan",
+    "safe-exploration",
+    "replay",
+    "business-truth"
+  ],
+  "knownLimitations": []
+}
