@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildDeepBehaviorProof, buildDeepBehaviorProofFromExecution, verifyDeepBehaviorProof } from '../src/deep-behavior-proof.js';
 import { getGitRevisionHistory } from '../src/repository.js';
 import { buildDeepBehaviorScanSurface } from '../src/scanner.js';
-import { areEventsCommutable, executeCounterfactualPlan, planCounterfactualExploration, validateIntervention } from '../src/counterfactual-planner.js';
+import { areEventsCommutable, executeCounterfactualPlan, planCounterfactualExploration, validateIntervention } from '../src/counterfactual-planner.js';\nimport { HISTORICAL_REPLAY_PLAN_SCHEMA, planHistoricalReplay } from '../src/historical-replay-planner.js';
 import {
   analyzeCounterfactual,
   behaviorDigest,
@@ -614,4 +614,96 @@ test('counterfactual planner refuses to generate a fixture duplicate from an unk
     maxBranches: 8
   });
   assert.equal(plan.candidates.some(c => c.intervention.type === 'duplicate-event-replay'), false);
+});
+
+
+test('historical replay planner selects known-good, known-bad, and bounded neighboring revisions without executing', () => {
+  const archaeology = {
+    schema: 'witness-behavior-archaeology.v1',
+    firstKnownBadRevision: 'badsha',
+    introductionWindow: { lastKnownGood: 'goodsha', firstKnownBad: 'badsha' },
+    history: [
+      { sha: 'newer1', message: 'newer', behaviorObserved: false, behaviorDigests: [], observedRuns: [], badObserved: false },
+      { sha: 'badsha', message: 'bad', behaviorObserved: true, behaviorDigests: ['behavior-bad'], observedRuns: ['run-bad'], badObserved: true },
+      { sha: 'midsha', message: 'between', behaviorObserved: false, behaviorDigests: [], observedRuns: [], badObserved: false },
+      { sha: 'goodsha', message: 'good', behaviorObserved: true, behaviorDigests: ['behavior-good'], observedRuns: ['run-good'], badObserved: false },
+      { sha: 'oldsha', message: 'old', behaviorObserved: false, behaviorDigests: [], observedRuns: [], badObserved: false }
+    ]
+  };
+
+  const plan = planHistoricalReplay({
+    archaeology,
+    maxReplays: 6,
+    maxHistoryDistance: 1
+  });
+
+  assert.equal(plan.schema, HISTORICAL_REPLAY_PLAN_SCHEMA);
+  assert.equal(plan.status, 'planned');
+  assert.equal(plan.execution, 'not-run');
+  assert.equal(plan.safety, 'fail-closed');
+  assert.equal(plan.causal, false);
+  assert.deepEqual(plan.anchors.resolvedHistoryIndexes, {
+    lastKnownGood: 3,
+    firstKnownBad: 1
+  });
+  assert.equal(plan.candidates.length, 4);
+  assert.deepEqual(
+    plan.candidates.map(candidate => candidate.revision),
+    ['badsha', 'goodsha', 'newer1', 'midsha']
+  );
+  assert.deepEqual(
+    plan.candidates.slice(0, 2).map(candidate => candidate.role),
+    ['first-known-bad', 'last-known-good']
+  );
+  assert.ok(plan.candidates.every(candidate => candidate.execution === 'not-run'));
+  assert.ok(plan.candidates.every(candidate => candidate.causalClaim === 'historical-correlation-only'));
+  assert.match(plan.limitation, /does not establish commit causality/i);
+});
+
+test('historical replay planning is bounded, deterministic, and reports exhaustion explicitly', () => {
+  const archaeology = {
+    schema: 'witness-behavior-archaeology.v1',
+    firstKnownBadRevision: 'r4',
+    introductionWindow: { lastKnownGood: 'r6', firstKnownBad: 'r4' },
+    history: [
+      { sha: 'r1', message: 'r1', behaviorObserved: false },
+      { sha: 'r2', message: 'r2', behaviorObserved: false },
+      { sha: 'r3', message: 'r3', behaviorObserved: false },
+      { sha: 'r4', message: 'r4', behaviorObserved: true, badObserved: true, behaviorDigests: ['bad'], observedRuns: ['bad-run'] },
+      { sha: 'r5', message: 'r5', behaviorObserved: false },
+      { sha: 'r6', message: 'r6', behaviorObserved: true, badObserved: false, behaviorDigests: ['good'], observedRuns: ['good-run'] },
+      { sha: 'r7', message: 'r7', behaviorObserved: false },
+      { sha: 'r8', message: 'r8', behaviorObserved: false }
+    ]
+  };
+
+  const args = { archaeology, maxReplays: 3, maxHistoryDistance: 3 };
+  const first = planHistoricalReplay(args);
+  const second = planHistoricalReplay(args);
+
+  assert.deepEqual(first, second);
+  assert.equal(first.candidates.length, 3);
+  assert.equal(first.summary.eligible > first.summary.planned, true);
+  assert.equal(first.summary.budgetExhausted, true);
+  assert.equal(first.summary.exhaustiveWithinBounds, false);
+  assert.match(first.planId, /^hist-plan:[a-f0-9]{24}$/);
+});
+
+test('historical replay planning fails closed when there is no behavioral observation', () => {
+  const result = planHistoricalReplay({
+    archaeology: {
+      schema: 'witness-behavior-archaeology.v1',
+      history: [
+        { sha: 'goodsha', behaviorObserved: false },
+        { sha: 'badsha', behaviorObserved: false }
+      ],
+      introductionWindow: { lastKnownGood: 'goodsha', firstKnownBad: 'badsha' }
+    }
+  });
+
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.reason, 'NO_BEHAVIORAL_OBSERVATION');
+  assert.equal(result.candidates.length, 0);
+  assert.equal(result.execution, 'not-run');
+  assert.equal(result.causal, false);
 });
