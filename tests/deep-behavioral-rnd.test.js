@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { buildDeepBehaviorProof, verifyDeepBehaviorProof } from '../src/deep-behavior-proof.js';
 import {
   analyzeCounterfactual,
   behaviorDigest,
