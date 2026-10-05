@@ -72,7 +72,8 @@ jobs:
 
       - name: Execute controlled proof
         run: |
-          node ./bin/witness.js proof execute             --application-card runs/real-world/juice-shop/intake/witness-application-card.v1.json             --engagement runs/real-world/juice-shop/intake/witness-proof-engagement.v1.json             --grant /tmp/witness-juice-grant.json             --workflow runs/real-world/juice-shop/intake/witness-critical-workflows.v1.json             --license /tmp/witness-juice-license/license.json             --license-public-key /tmp/witness-juice-license/public.pem             --repo /tmp/witness-real-world-juice-shop             --output-dir runs/real-world/juice-shop/execution             --personas guest             --max-pages 8             --max-actions 3             --evidence-signing-key /tmp/witness-evidence-private.pem             --evidence-signing-key-id juice-shop-ci-2026-10-05
+          node ./bin/witness.js proof execute             --application-card runs/real-world/juice-shop/intake/witness-application-card.v1.json             --engagement runs/real-world/juice-shop/intake/witness-proof-engagement.v1.json             --grant /tmp/witness-juice-grant.json             --workflow runs/real-world/juice-shop/intake/witness-critical-workflows.v1.json             --license /tmp/witness-juice-license/license.json             --license-public-key /tmp/witness-juice-license/public.pem             --repo /tmp/witness-real-world-juice-shop             --output-dir runs/real-world/juice-shop/execution             --personas guest             --max-pages 8             --max-actions 3             --evidence-signing-key /tmp/witness-evidence-private.pem             --evidence-signing-key-id juice-shop-ci-2026-10-05 \
+            --evidence-public-key /tmp/witness-evidence-public.pem
 
       - name: Verify WITNESS evidence bundle
         run: |
