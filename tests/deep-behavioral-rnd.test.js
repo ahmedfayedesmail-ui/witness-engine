@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDeepBehaviorProof, buildDeepBehaviorProofFromExecution, verifyDeepBehaviorProof } from '../src/deep-behavior-proof.js';
+import { getGitRevisionHistory } from '../src/repository.js';
 import { buildDeepBehaviorScanSurface } from '../src/scanner.js';
 import { areEventsCommutable, executeCounterfactualPlan, planCounterfactualExploration, validateIntervention } from '../src/counterfactual-planner.js';
 import {
@@ -31,6 +32,15 @@ const counterfactual = [
   { id: 'e2b', sequence: 4, kind: 'order-committed', name: 'commit-order', beforeState: 'Sbad', afterState: 'Sfinal', semantics: { orderStatus: 'confirmed' }, evidenceRefs: ['ev2b'] }
 ];
 
+test('Git archaeology history collection is bounded and returns deterministic revision records', async () => {
+  const history = await getGitRevisionHistory(process.cwd(), { maxRevisions: 3 });
+  assert.equal(history.length <= 3, true);
+  for (const revision of history) {
+    assert.match(revision.sha, /^[a-f0-9]{40}$/);
+    assert.ok(revision.timestamp);
+    assert.equal(typeof revision.message, 'string');
+  }
+});
 test('scanner deep-behavior surface preserves scan transitions and exposes bounded analysis input without executing interventions', () => {
   const result = {
     pages: [{
