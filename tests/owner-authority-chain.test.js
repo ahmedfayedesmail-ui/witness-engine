@@ -44,7 +44,8 @@ function createKeyProvider(privateKey, kid = 'ci-authority-key') {
 
 function createOwnerGrant(privateKey, {
   scopes = ['license:issue', 'manual-override', 'perpetual-license'],
-  expiresAt = new Date(Date.now() + 3_600_000).toISOString()
+  expiresAt = new Date(Date.now() + 3_600_000).toISOString(),
+  issuedAt = new Date(Date.now() - 60_000).toISOString()
 } = {}) {
   const grant = {
     schema: OWNER_AUTH_SCHEMA,
@@ -53,7 +54,7 @@ function createOwnerGrant(privateKey, {
       grantId: 'owner-chain-proof',
       subject: 'owner:ci',
       audience: 'witness-authority',
-      issuedAt: new Date(Date.now() - 60_000).toISOString(),
+      issuedAt,
       expiresAt,
       scopes,
       nonce: 'owner-chain-nonce'
@@ -219,6 +220,7 @@ test('Owner authorization cannot authorize perpetual issuance without the perpet
 test('Owner authorization rejects expired signed grants before Authority issuance', async () => {
   const ownerPair = crypto.generateKeyPairSync('ed25519');
   const grant = createOwnerGrant(ownerPair.privateKey, {
+    issuedAt: new Date(Date.now() - 120_000).toISOString(),
     expiresAt: new Date(Date.now() - 60_000).toISOString()
   });
 
