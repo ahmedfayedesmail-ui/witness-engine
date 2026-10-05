@@ -36,8 +36,7 @@ export async function issueManualOverride({
   perpetual = false,
   addOnIds = []
 } = {}) {
-  if (!authority || typeof authority.createLicense !== 'function' ||
-      typeof authority.applyEvent !== 'function' || typeof authority.issueLicense !== 'function') {
+  if (!authority || typeof authority.createAndIssueLicense !== 'function') {
     throw new WitnessLicenseError('MANUAL_OVERRIDE_AUTHORITY_INVALID', 'Manual override requires an Authority Core instance.');
   }
 

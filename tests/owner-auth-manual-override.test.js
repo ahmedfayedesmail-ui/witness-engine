@@ -121,6 +121,32 @@ test('Owner authorization is independently signed and scope-gated', () => {
   );
 });
 
+test('Manual override requires the atomic Authority issuance boundary', async () => {
+  const ownerPair = crypto.generateKeyPairSync('ed25519');
+  const ownerGrant = createOwnerGrant(ownerPair.privateKey);
+  const fakeAuthority = {
+    createLicense: async () => {},
+    applyEvent: async () => {},
+    issueLicense: async () => {}
+  };
+
+  await assert.rejects(
+    issueManualOverride({
+      authority: fakeAuthority,
+      ownerAuthorization: ownerGrant,
+      ownerPublicKeys: {
+        'owner-test-key': ownerPair.publicKey.export({ format: 'pem', type: 'spki' })
+      },
+      customerId: 'customer_guard_001',
+      repoUrl: 'https://github.com/example/guard-app',
+      plan: 'free',
+      expiresAt: '2026-10-31T00:00:00.000Z',
+      free: true
+    }),
+    (error) => error?.code === 'MANUAL_OVERRIDE_AUTHORITY_INVALID'
+  );
+});
+
 test('Manual override issues an ACTIVE signed license with separate billing status', async () => {
   const { privateKey, publicKey, provider } = createTestKeyProvider();
   const ownerPair = crypto.generateKeyPairSync('ed25519');
