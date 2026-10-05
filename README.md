@@ -459,3 +459,15 @@ The public-release contract is documented in `docs/public-release.md`. A release
 WITNESS maintains a measured compatibility envelope rather than claiming compatibility with every website or system in existence. The matrix records supported, boundary-only and unmeasured categories with explicit evidence in [docs/compatibility-envelope.md](docs/compatibility-envelope.md) and [docs/compatibility-matrix.v1.json](docs/compatibility-matrix.v1.json). Run the deterministic local matrix with `npm run test:compatibility`.
 
 Commercial readiness follows the same evidence rule: a paid capability is sale-ready only when capability, safety boundary, customer outcome and reproducibility are all demonstrated. See [docs/commercial-value-gate.md](docs/commercial-value-gate.md).
+
+## Customer Proof of Value
+
+WITNESS is sold on measured customer outcomes, not a feature-count promise. Before a recurring purchase, a proof engagement should answer: **What did WITNESS prove for us that we could not prove as reliably or as quickly ourselves?**
+
+The local CLI can turn a WITNESS result plus explicit customer outcome inputs into a `witness-value-proof.v1` artifact:
+
+    witness value proof --bundle ./witness-run --outcome ./docs/value-proof-input.example.json --plan pro --output ./witness-value-proof.json
+
+The artifact separates WITNESS observations from customer-supplied economic inputs and derives the economics without inventing savings. See [docs/customer-proof-of-value.md](docs/customer-proof-of-value.md).
+
+If a proof run produces no clear customer value, the correct commercial outcome is to keep improving the product rather than pressure the customer to buy.
