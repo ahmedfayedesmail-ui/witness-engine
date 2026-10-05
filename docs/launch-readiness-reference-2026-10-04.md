@@ -1,3 +1,17 @@
+# WITNESS Launch Readiness Reference — Historical Snapshot
+
+> **Historical snapshot from 4 October 2026. Not current launch truth.** This file is retained for audit/history only.
+
+The repository's current executable commercial source of truth is `src/commercial-config.js`, and current live billing is documented in `docs/live-billing-activation.md`. Current prices are Pro $499/month/repository, Enterprise Shield $1,499/month/repository, and Protection Engine $999 one-time/Enterprise-only.
+
+Do not use the provider, pricing, CI, or release-state claims in this historical snapshot as current status. Current evidence must come from the latest main CI run, current launch-readiness documents, current provider configuration, and actual provider/account evidence.
+
+Historical baseline retained below:
+
+
+
+---
+
 # WITNESS Launch Readiness Reference — 4 October 2026
 
 > Owner-maintained operational snapshot. Evidence-first: verified state is separated from pending provider/account gates.
