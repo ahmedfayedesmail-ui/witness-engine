@@ -102,6 +102,7 @@ const body = JSON.stringify({
     type: 'reorder',
     description: 'consume payment webhook before canonical order commit',
     bounded: true,
+    safe: true,
     safeFixtureOnly: true
   }
 });
