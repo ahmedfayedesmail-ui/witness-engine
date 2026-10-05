@@ -5,7 +5,7 @@ on:
 
 jobs:
   juice-shop-controlled-proof:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
