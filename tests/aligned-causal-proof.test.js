@@ -188,6 +188,42 @@ test('aligned causal proof handoff produces a verifier-backed full causal proof 
   assert.equal(result.proof.invalidState.invariantId, invariant.id);
 });
 
+test('aligned causal proof handoff verifies replay-proven evidence without inventing full causal proof', () => {
+  const result = buildAlignedCausalProof({
+    historicalWindow: makeWindow(),
+    counterfactualExecution: makeExecution(),
+    replayEvidence: {
+      status: 'reproduced',
+      independent: true,
+      baselineEvents,
+      counterfactualEvents,
+      minimizedInvalid: false,
+      evidenceRefs: ['cf:independent-replay']
+    },
+    invariant: {
+      id: 'never-observed-in-test-fixture',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'cancelled'
+      }
+    },
+    initialState: {
+      order: { status: 'draft' },
+      payment: { status: 'pending' }
+    }
+  });
+
+  assert.equal(result.schema, ALIGNED_CAUSAL_PROOF_SCHEMA);
+  assert.equal(result.status, 'verified');
+  assert.equal(result.verification.valid, true);
+  assert.equal(result.proof.claim.level, 'replay-proven');
+  assert.equal(result.proof.claim.canUseWordCause, true);
+  assert.equal(result.bridge.proofReadiness.replayProvenReady, true);
+  assert.equal(result.bridge.proofReadiness.fullCausalProofReady, false);
+  assert.equal(result.causal, true);
+  assert.equal(result.causalClaim, 'replay-proven');
+});
+
 test('aligned causal proof handoff refuses replay-proof promotion when historical alignment is absent', () => {
   const execution = makeExecution();
   const noHistory = {
