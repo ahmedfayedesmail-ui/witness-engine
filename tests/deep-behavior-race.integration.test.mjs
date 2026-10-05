@@ -83,6 +83,32 @@ test('deep behavioral fixture demonstrates a bounded race causing a reachable in
     assert.equal(reachability.summary.reachableInvalidStates, 1);
     assert.equal(reachability.reachableInvalidStates[0].classification, 'REACHED');
     assert.deepEqual(reachability.reachableInvalidStates[0].evidenceRefs, ['fixture:e4-cf']);
+
+    const minimized = minimizePath(counterfactual, candidate => replayFixture(candidate).invalid);
+    assert.deepEqual(minimized.events.map(event => event.id), ['e1', 'e3-cf', 'e4-cf']);
+    assert.equal(replayFixture(minimized.events).invalid, true);
+
+    const proof = buildDeepBehaviorProof({
+      baseline,
+      counterfactual,
+      intervention: payload.intervention,
+      invariant,
+      reachability,
+      minimizedPath: minimized,
+      replayEvidence: {
+        status: 'reproduced',
+        baselineEvents: baseline,
+        counterfactualEvents: counterfactual,
+        minimizedEvents: minimized.events,
+        minimizedInvalid: replayFixture(minimized.events).invalid,
+        invariantId: invariant.id,
+        evidenceRefs: ['fixture:replay-baseline', 'fixture:replay-counterfactual', 'fixture:replay-minimized']
+      }
+    });
+
+    assert.equal(proof.claim.level, 'full-causal-proof');
+    assert.equal(proof.claim.canUseWordCause, true);
+    assert.equal(verifyDeepBehaviorProof(proof).valid, true);
   } finally {
     await fixture.close();
   }
