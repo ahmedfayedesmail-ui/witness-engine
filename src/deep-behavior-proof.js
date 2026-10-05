@@ -380,7 +380,7 @@ export function verifyDeepBehaviorProof(proof) {
     const reachedMatch = verifiedReachability.reachableInvalidStates.find((candidate) =>
       String(candidate.transitionId) === String(proof.invalidState.transitionId) &&
       String(candidate.invariantId) === String(proof.invalidState.invariantId) &&
-      candidate.stateDigest === String(proof.invalidState.stateDigest)
+      behaviorDigest(candidate.state) === String(proof.invalidState.stateDigest)
     );
 
     if (!reachedMatch) {
