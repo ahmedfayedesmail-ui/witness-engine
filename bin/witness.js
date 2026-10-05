@@ -27,6 +27,8 @@ import { buildCriticalWorkflowProof, publishCriticalWorkflowProof, readCriticalW
 import { createSafeLiveActivationSummary, loadLiveBillingConfig, assertNoLiveSecretsReturned } from '../services/billing/live-activation-gate.js';
 import { buildFirstRunOnboarding } from '../src/onboarding.js';
 import { buildProtectionEngineProof, signProtectionEngineProof, verifyProtectionEngineProof } from '../src/protection-engine.js';
+import { buildValueProof, VALUE_PROOF_SCHEMA } from '../src/value-proof.js';
+import { getCommercialPlan } from '../src/commercial-config.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import fs from 'node:fs/promises';
@@ -58,6 +60,7 @@ Usage:
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
   witness protect --bundle <witness-run-dir> --workflow <workflow-config.json> --license <file> --license-public-key <file> --decision-signing-key <file> --decision-signing-key-id <kid> --decision-public-key <pem> [--repo <path> | --repo-url <url>] [--output <protection-proof.json>]
   witness billing live-preflight --confirm-live
+  witness value proof --bundle <witness-run-dir> --outcome <value-proof-input.json> [--plan pro|enterprise-shield] [--price-usd <amount>] [--baseline <result.json>] [--output <value-proof.json>]
   witness doctor
   witness onboarding --url <url> [--repo <path>] [--grant <grant.json>] [--local]
   witness setup [--no-browser-install]
@@ -242,6 +245,30 @@ async function main(){
       if(!input) throw new Error('truth-drafts promote requires --input');
       const promoted=await promoteBusinessTruthDrafts(input,output,{ids});
       console.log(JSON.stringify({output,schema:promoted.schema,checks:promoted.checks.length,sourceDraftIds:promoted.promotion.sourceDraftIds},null,2));
+      return 0;
+    }
+    help(); return 2;
+  }
+  if(command==='value'){
+    const action=process.argv[3];
+    if(action==='proof'){
+      const bundle=arg('--bundle');
+      const outcomeFile=arg('--outcome');
+      const baselineFile=arg('--baseline',null);
+      const output=arg('--output','./witness-value-proof.json');
+      if(!bundle||!outcomeFile) throw new Error('value proof requires --bundle <witness-run-dir> and --outcome <value-proof-input.json>');
+      const resolvedBundle=path.resolve(bundle);
+      const result=JSON.parse(await fs.readFile(path.join(resolvedBundle,'result.json'),'utf8'));
+      const outcome=JSON.parse(await fs.readFile(path.resolve(outcomeFile),'utf8'));
+      const baseline=baselineFile?JSON.parse(await fs.readFile(path.resolve(baselineFile),'utf8')):null;
+      const plan=arg('--plan','pro');
+      if(plan==='free') throw new Error('value proof is intended for paid plans; use --plan pro or --plan enterprise-shield.');
+      const configuredPrice=arg('--price-usd',null);
+      const monthlyPriceUsd=configuredPrice===null ? getCommercialPlan(plan).priceUsd : Number(configuredPrice);
+      if(!Number.isFinite(monthlyPriceUsd)||monthlyPriceUsd<0) throw new Error('price must be a non-negative number');
+      const proof=buildValueProof({result,baselineResult:baseline,customerOutcome:outcome,monthlyPriceUsd});
+      await fs.writeFile(output,JSON.stringify(proof,null,2)+'\n',{mode:0o644});
+      console.log(JSON.stringify({output,schema:VALUE_PROOF_SCHEMA,status:proof.status,runId:proof.evidence.runId,measurableValueUsd:proof.economics.measurableValueUsd,monthlyNetValueUsd:proof.economics.monthlyNetValueUsd,customerConfirmed:proof.status==='CUSTOMER_CONFIRMED',fingerprint:proof.fingerprint},null,2));
       return 0;
     }
     help(); return 2;

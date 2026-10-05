@@ -1,0 +1,62 @@
+# WITNESS Customer Proof of Value v1
+
+The goal is not to convince a customer with a feature list. The goal is to let the customer verify one concrete outcome before paying for a recurring plan.
+
+## Seven-day proof motion
+
+1. Scope one critical workflow and one authorized repository or staging target.
+2. Record how the team normally investigates the chosen problem, including elapsed engineering time and the evidence they normally obtain.
+3. Run WITNESS with the relevant personas and safe exploration limits; preserve the evidence bundle.
+4. Apply only the bounded analysis that the customer actually needs: business truth, replay, counterfactual, reachability, archaeology, or release gating.
+5. Reproduce the key result. A single unexplained finding is not enough for the proof.
+6. Ask the customer to confirm the outcome and supply any economic inputs used in the value calculation.
+7. Compare the measured outcome to the applicable plan price. A 'no clear value' outcome is a valid result; do not pressure the customer to buy.
+
+## What counts as value
+
+Valid value examples include:
+- less engineering investigation time;
+- a confirmed regression reproduced before release;
+- a business-truth contradiction surfaced before deployment;
+- a critical workflow protected by independently verifiable proof;
+- a governance decision supported by signed evidence.
+
+Raw scan counts are not customer value.
+
+## Pro — $499/month
+
+Pro should earn its recurring fee through repeatable behavioral investigation value. It includes the agreed deep-behavior core at bounded/basic depth.
+
+## Enterprise Shield — $1,499/month
+
+Enterprise should be justified by full proof and governance outcomes: full causal-proof path, independent replay, deeper archaeology, full counterfactual/reachability, multi-persona collision, evidence dashboard, cross-origin observation where authorized, and strict release enforcement.
+
+## Protection Engine — $999 one-time
+
+The add-on is justified when a specific critical workflow is protected and the signed defense proof is independently verifiable.
+
+## WITNESS value proof artifact
+
+Use `witness value proof` to turn a WITNESS run plus explicit customer outcome inputs into a `witness-value-proof.v1` artifact.
+
+Example:
+
+    witness value proof --bundle ./witness-run --outcome ./docs/value-proof-input.example.json --plan pro --output ./witness-value-proof.json
+
+The command derives economics only from supplied customer inputs. Scan findings never become invented savings. The artifact explicitly labels customer-supplied economics unless independently verified.
+
+## Commercial honesty
+
+Never publish fabricated savings.
+
+Never turn fixture metrics into customer ROI claims.
+
+Never describe an observation as a customer-confirmed outcome until the customer confirms it.
+
+Never claim compatibility with every website or system in existence. Use the measured compatibility envelope.
+
+Never lower the permanent list price merely because early conversion is uncertain. Reduce purchase risk with a bounded proof engagement, not misleading pricing.
+
+## Early business target
+
+An operating target of 4–5 paying customers per month is reasonable as an early business goal, but it is not a product-quality metric. Product quality remains evidence-first and independent of sales volume.
