@@ -28,6 +28,7 @@ import { createSafeLiveActivationSummary, loadLiveBillingConfig, assertNoLiveSec
 import { buildFirstRunOnboarding } from '../src/onboarding.js';
 import { buildProtectionEngineProof, signProtectionEngineProof, verifyProtectionEngineProof } from '../src/protection-engine.js';
 import { buildValueProof, VALUE_PROOF_SCHEMA } from '../src/value-proof.js';
+import { getCommercialPlan } from '../src/commercial-config.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import fs from 'node:fs/promises';
@@ -59,7 +60,7 @@ Usage:
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
   witness protect --bundle <witness-run-dir> --workflow <workflow-config.json> --license <file> --license-public-key <file> --decision-signing-key <file> --decision-signing-key-id <kid> --decision-public-key <pem> [--repo <path> | --repo-url <url>] [--output <protection-proof.json>]
   witness billing live-preflight --confirm-live
-  witness value proof --bundle <witness-run-dir> --outcome <value-proof-input.json> [--baseline <result.json>] [--price-usd <amount>] [--output <value-proof.json>]
+  witness value proof --bundle <witness-run-dir> --outcome <value-proof-input.json> [--plan pro|enterprise-shield] [--price-usd <amount>] [--baseline <result.json>] [--output <value-proof.json>]
   witness doctor
   witness onboarding --url <url> [--repo <path>] [--grant <grant.json>] [--local]
   witness setup [--no-browser-install]
@@ -260,8 +261,10 @@ async function main(){
       const result=JSON.parse(await fs.readFile(path.join(resolvedBundle,'result.json'),'utf8'));
       const outcome=JSON.parse(await fs.readFile(path.resolve(outcomeFile),'utf8'));
       const baseline=baselineFile?JSON.parse(await fs.readFile(path.resolve(baselineFile),'utf8')):null;
-      const configuredPlan=arg('--price-usd',null);
-      const monthlyPriceUsd=configuredPlan===null ? Number(process.env.WITNESS_VALUE_PROOF_PRICE_USD || '499') : Number(configuredPlan);
+      const plan=arg('--plan','pro');
+      if(plan==='free') throw new Error('value proof is intended for paid plans; use --plan pro or --plan enterprise-shield.');
+      const configuredPrice=arg('--price-usd',null);
+      const monthlyPriceUsd=configuredPrice===null ? getCommercialPlan(plan).priceUsd : Number(configuredPrice);
       if(!Number.isFinite(monthlyPriceUsd)||monthlyPriceUsd<0) throw new Error('price must be a non-negative number');
       const proof=buildValueProof({result,baselineResult:baseline,customerOutcome:outcome,monthlyPriceUsd});
       await fs.writeFile(output,JSON.stringify(proof,null,2)+'\\n',{mode:0o644});
