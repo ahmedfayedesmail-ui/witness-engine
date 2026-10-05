@@ -99,16 +99,23 @@ async function makeHistoricalRepository(dir) {
   await git(dir, 'commit', '-q', '-m', 'known good behavior');
   const goodSha = await git(dir, 'rev-parse', 'HEAD');
 
+  await fs.writeFile(path.join(dir, 'behavior.txt'), 'known-bad-intermediate\n');
+  await git(dir, 'add', 'behavior.txt');
+  await git(dir, 'commit', '-q', '-m', 'reproduced bad behavior');
+  const badIntermediateSha = await git(dir, 'rev-parse', 'HEAD');
+
   await fs.writeFile(path.join(dir, 'behavior.txt'), 'known-bad\n');
   await git(dir, 'add', 'behavior.txt');
-  await git(dir, 'commit', '-q', '-m', 'known bad behavior');
+  await git(dir, 'commit', '-q', '-m', 'first known bad behavior');
   const badSha = await git(dir, 'rev-parse', 'HEAD');
 
   return {
     goodSha,
+    badIntermediateSha,
     badSha,
     history: [
-      {sha: badSha, timestamp: '2026-01-02T00:00:00Z', message: 'known bad behavior'},
+      {sha: badSha, timestamp: '2026-01-03T00:00:00Z', message: 'first known bad behavior'},
+      {sha: badIntermediateSha, timestamp: '2026-01-02T00:00:00Z', message: 'reproduced bad behavior'},
       {sha: goodSha, timestamp: '2026-01-01T00:00:00Z', message: 'known good behavior'}
     ]
   };
@@ -195,22 +202,31 @@ async function buildClosureRun() {
       createdAt: '2026-01-01T00:00:00Z'
     };
     const badRun = {
-      runId: 'fixture:bad',
-      repositoryHead: historyRepo.badSha,
+      runId: 'fixture:bad-intermediate',
+      repositoryHead: historyRepo.badIntermediateSha,
       behaviorDigest: behaviorDigest(counterfactual),
       findingCount: 1,
       riskBand: 'medium',
       gateStatus: 'FAIL',
       createdAt: '2026-01-02T00:00:00Z'
     };
+    const firstBadRun = {
+      runId: 'fixture:first-known-bad',
+      repositoryHead: historyRepo.badSha,
+      behaviorDigest: behaviorDigest(counterfactual),
+      findingCount: 1,
+      riskBand: 'medium',
+      gateStatus: 'FAIL',
+      createdAt: '2026-01-03T00:00:00Z'
+    };
 
     const archaeology = buildBehavioralArchaeologyFromMemory({
-      memory: {runs: [goodRun, badRun]},
+      memory: {runs: [goodRun, badRun, firstBadRun]},
       gitHistory: historyRepo.history
     });
     const historicalPlan = planHistoricalReplay({
       archaeology,
-      maxReplays: 2,
+      maxReplays: 3,
       maxHistoryDistance: 2
     });
     assert.equal(historicalPlan.status, 'planned');
@@ -220,7 +236,7 @@ async function buildClosureRun() {
       plan: historicalPlan,
       replayIds: historicalPlan.candidates.map(candidate => candidate.replayId),
       repo: historicalRepo,
-      maxWindowReplays: 2,
+      maxWindowReplays: 3,
       execute: async ({candidate}) => ({
         behaviorEvents: candidate.role === 'last-known-good' ? baseline : counterfactual,
         behaviorDigest: candidate.role === 'last-known-good'
