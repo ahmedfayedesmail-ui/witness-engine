@@ -131,7 +131,7 @@ Publisher authentication establishes who signed the final manifest and detects l
 
 The commercial plan is deterministic and license-backed.
 
-**Pro ($299/month)** includes the core scan and auto-generation features. Evidence Dashboard access and Multi-Persona Collision detection require **Enterprise Shield ($999/month)**.
+**Pro ($499/month per repository)** includes the core scan and auto-generation features plus the Pro Deep Behavioral layer. Evidence Dashboard access, Multi-Persona Collision, Cross-Origin Observation and Strict Release Gate require **Enterprise Shield ($1,499/month per repository)**. The **Protection Engine Add-on is $999 one-time per repository and Enterprise-only**.
 
 When a valid Pro license attempts an Enterprise Shield-only operation, the CLI uses a customer-facing notice instead of exposing a raw entitlement error:
 
@@ -192,3 +192,6 @@ For the authoritative implementation details, also see:
 - `docs/evidence-signing.md`
 - `docs/evidence-dashboard.md`
 - `docs/public-release.md`
+
+
+The executable pricing source of truth is `src/commercial-config.js`. Customer-facing documentation must match it; marketing copy must not invent discounts or alternate list prices.
