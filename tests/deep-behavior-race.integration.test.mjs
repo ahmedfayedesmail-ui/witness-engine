@@ -35,6 +35,35 @@ function replayFixture(events) {
   };
 }
 
+
+function replayDuplicateRetry(events) {
+  let state = {
+    order: { exists: false, status: 'new', payment: 'unpaid', fulfillmentCount: 0 },
+    eventSeen: false
+  };
+  let invalidSeen = false;
+
+  for (const event of events) {
+    if (event.name === 'create-order') {
+      state.order = { exists: true, status: 'confirmed', payment: 'unpaid', fulfillmentCount: 0 };
+    } else if (event.name === 'authorize-payment' && state.order.exists) {
+      state.order.payment = 'authorized';
+    } else if (event.name === 'check-event-unseen-A' && state.order.payment === 'authorized') {
+      state.eventSeen = false;
+    } else if (event.name === 'check-event-unseen-B' && state.order.payment === 'authorized') {
+      state.eventSeen = false;
+    } else if (event.name === 'fulfill-order-A' && state.order.payment === 'authorized') {
+      state.order = { ...state.order, payment: 'paid', status: 'fulfilled', fulfillmentCount: state.order.fulfillmentCount + 1 };
+      state.eventSeen = true;
+    } else if (event.name === 'fulfill-order-B' && state.order.payment === 'paid') {
+      state.order = { ...state.order, fulfillmentCount: state.order.fulfillmentCount + 1 };
+      if (state.order.fulfillmentCount > 1) invalidSeen = true;
+    }
+  }
+
+  return { state, invalid: invalidSeen };
+}
+
 async function startFixture() {
   const port = 9790 + Math.floor(Math.random() * 200);
   const child = spawn(process.execPath, [path.join(ROOT, 'fixtures/deep-behavior-race/server.mjs')], {
@@ -133,6 +162,79 @@ test('deep behavioral fixture demonstrates a bounded race causing a reachable in
     assert.equal(proof.claim.level, 'full-causal-proof');
     assert.equal(proof.claim.canUseWordCause, true);
     assert.equal(verifyDeepBehaviorProof(proof).valid, true);
+  } finally {
+    await fixture.close();
+  }
+});
+
+
+test('duplicate webhook retry race reaches a double-fulfillment state and produces a replay-backed proof', async () => {
+  const fixture = await startFixture();
+  try {
+    const response = await fetch(fixture.url);
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+
+    const baseline = payload.scenarios.duplicateRetryBaseline;
+    const counterfactual = payload.scenarios.duplicateRetryCounterfactual;
+    const invariant = payload.duplicateRetryInvariant;
+
+    const comparison = analyzeCounterfactual({
+      baseline,
+      variant: counterfactual,
+      intervention: payload.duplicateRetryIntervention
+    });
+
+    assert.equal(comparison.changedOutcome, true);
+    assert.equal(comparison.causalSupport, true);
+    assert.equal(comparison.evidenceLevel, 'intervention-supported');
+    assert.equal(comparison.divergence.reason, 'trajectory-diverged');
+
+    const reachability = findReachableInvalidStates({
+      initialState: { order: { exists: false, status: 'new', payment: 'unpaid', fulfillmentCount: 0 } },
+      transitions: counterfactual.map(event => ({
+        id: event.id,
+        afterState: event.semantics.fulfillmentCount === 2
+          ? { order: { exists: true, status: 'fulfilled', payment: 'paid', fulfillmentCount: 2 } }
+          : event.name === 'fulfill-order-A'
+            ? { order: { exists: true, status: 'fulfilled', payment: 'paid', fulfillmentCount: 1 } }
+            : { order: { exists: true, status: event.semantics.orderStatus || 'confirmed', payment: event.semantics.paymentStatus || 'authorized', fulfillmentCount: event.semantics.fulfillmentCount ?? 0 } },
+        evidenceRefs: event.evidenceRefs
+      })),
+      invariants: [invariant]
+    });
+
+    assert.equal(reachability.summary.reachableInvalidStates, 1);
+    assert.equal(reachability.reachableInvalidStates[0].classification, 'REACHED');
+    assert.deepEqual(reachability.reachableInvalidStates[0].evidenceRefs, ['fixture:d6-cf']);
+
+    const minimized = minimizePath(counterfactual, candidate => replayDuplicateRetry(candidate).invalid);
+    assert.deepEqual(minimized.events.map(event => event.id), ['d1', 'd2', 'd3-cf', 'd4-cf', 'd5-cf', 'd6-cf']);
+    assert.equal(replayDuplicateRetry(minimized.events).invalid, true);
+
+    const proof = buildDeepBehaviorProof({
+      baseline,
+      counterfactual,
+      intervention: payload.duplicateRetryIntervention,
+      invariant,
+      reachability,
+      minimizedPath: minimized,
+      replayEvidence: {
+        status: 'reproduced',
+        independent: true,
+        baselineEvents: baseline,
+        counterfactualEvents: counterfactual,
+        minimizedEvents: minimized.events,
+        minimizedInvalid: replayDuplicateRetry(minimized.events).invalid,
+        invariantId: invariant.id,
+        evidenceRefs: ['fixture:retry-baseline', 'fixture:retry-counterfactual', 'fixture:retry-minimized']
+      }
+    });
+
+    assert.equal(proof.claim.level, 'full-causal-proof');
+    assert.equal(proof.claim.canUseWordCause, true);
+    assert.equal(verifyDeepBehaviorProof(proof).valid, true);
+    assert.deepEqual(proof.invalidState.path.events.map(event => event.eventId), ['d1', 'd2', 'd3-cf', 'd4-cf', 'd5-cf', 'd6-cf']);
   } finally {
     await fixture.close();
   }
