@@ -267,7 +267,7 @@ async function main(){
         invariantFile,
         initialStateFile
       });
-      await fs.writeFile(output,JSON.stringify(result,null,2)+'\\n',{mode:0o644});
+      await fs.writeFile(output,JSON.stringify(result,null,2)+'\n',{mode:0o644});
       console.log(JSON.stringify({
         output,
         schema:result.schema,
