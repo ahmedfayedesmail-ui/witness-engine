@@ -1,0 +1,188 @@
+{
+  "schema": "witness-compatibility-matrix.v1",
+  "version": 1,
+  "policy": "measured-envelope",
+  "categories": [
+    {
+      "id": "static-html",
+      "class": "application-shape",
+      "status": "measured",
+      "evidence": "compatibility-lab"
+    },
+    {
+      "id": "spa-style-routing",
+      "class": "application-shape",
+      "status": "measured",
+      "evidence": "compatibility-lab"
+    },
+    {
+      "id": "redirect-navigation",
+      "class": "navigation",
+      "status": "measured",
+      "evidence": "compatibility-lab"
+    },
+    {
+      "id": "same-origin-read-only-api",
+      "class": "network",
+      "status": "measured",
+      "evidence": "compatibility-lab"
+    },
+    {
+      "id": "network-degradation",
+      "class": "network",
+      "status": "measured",
+      "evidence": "compatibility-lab"
+    },
+    {
+      "id": "auth-boundary",
+      "class": "authorization",
+      "status": "measured",
+      "evidence": "compatibility-lab"
+    },
+    {
+      "id": "forbidden-boundary",
+      "class": "authorization",
+      "status": "measured",
+      "evidence": "compatibility-lab"
+    },
+    {
+      "id": "rtl-locale",
+      "class": "presentation",
+      "status": "measured",
+      "evidence": "compatibility-lab"
+    },
+    {
+      "id": "desktop-persona",
+      "class": "persona",
+      "status": "measured",
+      "evidence": "compatibility-lab"
+    },
+    {
+      "id": "mobile-persona",
+      "class": "persona",
+      "status": "measured",
+      "evidence": "compatibility-lab"
+    },
+    {
+      "id": "multi-persona",
+      "class": "persona",
+      "status": "measured-existing-ci",
+      "evidence": "existing-ci"
+    },
+    {
+      "id": "cross-origin-observation",
+      "class": "network",
+      "status": "measured-existing-ci",
+      "evidence": "existing-ci"
+    },
+    {
+      "id": "deep-behavior-proof",
+      "class": "behavior",
+      "status": "measured-existing-ci",
+      "evidence": "deep-behavior-ci"
+    },
+    {
+      "id": "local-private-target",
+      "class": "authorization",
+      "status": "measured-existing-ci",
+      "evidence": "authorization-tests"
+    },
+    {
+      "id": "playwright-chromium",
+      "class": "runtime",
+      "status": "measured-existing-ci",
+      "evidence": "browser-smoke"
+    },
+    {
+      "id": "native-cdp-fallback",
+      "class": "runtime",
+      "status": "contract-measured",
+      "evidence": "browser-runtime-contract"
+    },
+    {
+      "id": "node-20",
+      "class": "runtime",
+      "status": "declared",
+      "evidence": "package-engines"
+    },
+    {
+      "id": "node-24",
+      "class": "runtime",
+      "status": "measured-existing-ci",
+      "evidence": "self-hosted-ci"
+    },
+    {
+      "id": "single-repository",
+      "class": "repository",
+      "status": "measured",
+      "evidence": "compatibility-lab"
+    },
+    {
+      "id": "monorepo-layout",
+      "class": "repository",
+      "status": "unmeasured",
+      "evidence": null
+    },
+    {
+      "id": "react-version-matrix",
+      "class": "framework",
+      "status": "unmeasured",
+      "evidence": null
+    },
+    {
+      "id": "next-version-matrix",
+      "class": "framework",
+      "status": "unmeasured",
+      "evidence": null
+    },
+    {
+      "id": "vite-version-matrix",
+      "class": "framework",
+      "status": "unmeasured",
+      "evidence": null
+    },
+    {
+      "id": "websocket",
+      "class": "network",
+      "status": "unmeasured",
+      "evidence": null
+    },
+    {
+      "id": "webrtc",
+      "class": "network",
+      "status": "unmeasured",
+      "evidence": null
+    },
+    {
+      "id": "service-worker-heavy",
+      "class": "runtime",
+      "status": "unmeasured",
+      "evidence": null
+    },
+    {
+      "id": "oauth-sso-mfa",
+      "class": "identity",
+      "status": "boundary-only",
+      "evidence": "manual-auth-boundary"
+    },
+    {
+      "id": "captcha-human-step",
+      "class": "identity",
+      "status": "boundary-only",
+      "evidence": "no-fabricated-auth"
+    },
+    {
+      "id": "native-mobile-app",
+      "class": "platform",
+      "status": "unsupported-by-web-scanner",
+      "evidence": null
+    },
+    {
+      "id": "native-desktop-app",
+      "class": "platform",
+      "status": "unsupported-by-web-scanner",
+      "evidence": null
+    }
+  ],
+  "exitRule": "Do not promote unmeasured or boundary-only categories to PASS without direct evidence."
+}
