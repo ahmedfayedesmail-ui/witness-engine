@@ -1,0 +1,41 @@
+# Controlled Real-World Corpus: OWASP Juice Shop
+
+The first non-Velora corpus target is OWASP Juice Shop, deployed locally inside a WITNESS-controlled CI runner.
+
+The target is pinned to `v20.2.0` and never uses the public demo. The official OWASP project describes Juice Shop as a deliberately insecure application that can serve as a guinea pig for security tools, while the public demo is described as a deployment-test/sneak-peek instance and explicitly should not be used for one's own hacking. The lab therefore clones the source and runs an isolated local instance.
+
+## What this proves
+
+This run exercises a materially different architecture from Velora:
+
+- Angular frontend;
+- Node.js / Express backend;
+- stateful application;
+- REST API surfaces;
+- repository inspection;
+- local authorization;
+- one bounded critical workflow.
+
+The evidence remains product validation. It does not establish customer ROI, universal compatibility, or permission to test the public Juice Shop demo.
+
+## Execution
+
+The manual workflow is:
+
+`workflow_dispatch → clone pinned target → npm install → local target → explicit local authorization → proof intake → witness proof execute → evidence verification → artifact upload`
+
+The target-bound ephemeral WITNESS license is created from the cloned target repository itself so the existing repository-bound licensing contract remains intact.
+
+No credentials are created or persisted. No exploitation challenges are executed. Destructive behavior remains denied by the existing safety policy.
+
+## Result handling
+
+The workflow uploads:
+
+- Application Card;
+- Proof Engagement;
+- Critical Workflow artifact;
+- execution evidence bundle;
+- `witness-real-world-execution.v1.json`.
+
+A later second run can use its first run id as repeat linkage. Customer value remains unclaimed until actual customer-supplied evidence exists.
