@@ -2,7 +2,7 @@
 
 The first non-Velora corpus target is OWASP Juice Shop, deployed locally inside a WITNESS-controlled CI runner.
 
-The target is pinned to `v20.2.0` and never uses the public demo. The official OWASP project describes Juice Shop as a deliberately insecure application that can serve as a guinea pig for security tools, while the public demo is described as a deployment-test/sneak-peek instance and explicitly should not be used for one's own hacking. The lab therefore clones the source and runs an isolated local instance.
+The target is pinned to `v20.2.0` at commit `5658473cf8814459bf89000ce373b20ed0b4eb37` and never uses the public demo. The official OWASP project describes Juice Shop as a deliberately insecure application that can serve as a guinea pig for security tools, while the public demo is described as a deployment-test/sneak-peek instance and explicitly should not be used for one's own hacking. The lab therefore clones the source and runs an isolated local instance.
 
 ## What this proves
 
