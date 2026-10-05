@@ -1,6 +1,6 @@
 # Protection Engine Add-on
 
-The Protection Engine is the planned $599 one-time repository add-on for Enterprise Shield.
+The Protection Engine is the $999 one-time repository add-on for Enterprise Shield.
 
 ## Commercial contract
 
@@ -8,7 +8,7 @@ Contract: `witness-commercial-config.v1`
 
 Add-on id: `protection-engine`
 
-Price: **$599 one-time per repository**
+Price: **$999 one-time per repository**
 
 Eligibility: **Enterprise Shield only**
 
@@ -93,7 +93,7 @@ The extension is inside the signed license envelope, so changing it invalidates 
 
 ## Provider mapping strategy
 
-For Lemon Squeezy, the clean commercial representation is an Enterprise subscription variant carrying a **one-time setup fee** for the Protection Engine rather than making the $599 charge recur. Lemon Squeezy documents setup fees as one-time charges applied at the start of a subscription, and its checkout custom data is returned in Order/Subscription webhook events. The exact live/sandbox variant id must still be created and verified before activation. 
+For Lemon Squeezy, the clean commercial representation is an Enterprise subscription variant carrying a **one-time setup fee** for the Protection Engine rather than making the $999 charge recur. Lemon Squeezy documents setup fees as one-time charges applied at the start of a subscription, and its checkout custom data is returned in Order/Subscription webhook events. The exact live/sandbox variant id must still be created and verified before activation. 
 
 ## Billing state
 
