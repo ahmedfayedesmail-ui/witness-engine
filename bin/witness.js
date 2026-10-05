@@ -32,6 +32,7 @@ import { buildApplicationCard, buildProofEngagement, verifyApplicationCard, veri
 import { buildProofFriction, verifyProofFriction, PROOF_FRICTION_SCHEMA } from '../src/proof-friction.js';
 import { buildProofIntake, verifyCriticalWorkflowsArtifact } from '../src/proof-intake.js';
 import { prepareProofExecution, buildProofExecutionRecord } from '../src/proof-execution.js';
+import { verifyRealWorldExecutionRecord } from '../src/real-world-corpus.js';
 import {buildProofReport,verifyProofReport,PROOF_REPORT_SCHEMA} from '../src/proof-report.js';
 import { getCommercialPlan } from '../src/commercial-config.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
@@ -66,6 +67,7 @@ Usage:
   witness proof application init --input <application-card-input.json> --output <application-card.json>
   witness proof init --name <name> --domain <domain> --target-url <url> --environment <type> --grant <grant.json> --authorized-by <principal> --authorization-reference <ref> --workflow-name <name> --workflow-persona <persona> --workflow-route <route> [--workflow-action <text>] [--workflow-destination <route>] [--output-dir <dir>]
   witness proof execute --application-card <application-card.json> --engagement <engagement.json> --grant <grant.json> --workflow <critical-workflows.json> [--target-url <url>] [--repo <path>] [--repo-url <url>] [--license <file>] [--license-public-key <file>] [--output-dir <dir>] [--personas <csv>] [--profiles <profiles.json>] [--max-pages <n>] [--max-actions <n>] [--headed] [--evidence-signing-key <pem>] [--evidence-signing-key-id <kid>] [--evidence-class <class>] [--repeat-of-run-id <run-id>]
+  witness proof execution-verify --input <witness-real-world-execution.v1.json>
   witness proof application verify --input <application-card.json>
   witness proof engagement init --application-card <application-card.json> --input <engagement-input.json> --output <engagement.json>
   witness proof engagement verify --input <engagement.json>
@@ -247,6 +249,20 @@ async function main(){
   }
   if(command==='truth-drafts'){
     const action=process.argv[3];
+    if(action==='execution-verify'){
+      const input=arg('--input');
+      if(!input) throw new Error('proof execution-verify requires --input <witness-real-world-execution.v1.json>');
+      const record=JSON.parse(await fs.readFile(path.resolve(input),'utf8'));
+      const valid=verifyRealWorldExecutionRecord(record);
+      console.log(JSON.stringify({
+        valid,
+        schema:record.schema||null,
+        expectedSchema:'witness-real-world-execution.v1',
+        executionRecordIntegrity:valid,
+        evidenceBundleVerificationRequiredSeparately:true
+      },null,2));
+      return valid?0:11;
+    }
     if(action==='init'){
       const repo=arg('--repo'); const output=arg('--output','./witness-business-truth-drafts.json');
       const resultFile=arg('--result',null); const contractsFile=arg('--contracts',null);
