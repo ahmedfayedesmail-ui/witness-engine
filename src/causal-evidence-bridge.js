@@ -41,7 +41,8 @@ function independentReplayAlignment(replayEvidence, baselineDigest, counterfactu
     return {
       provided: false,
       aligned: false,
-      reason: 'INDEPENDENT_REPLAY_EVIDENCE_REQUIRED'
+      reason: 'INDEPENDENT_REPLAY_EVIDENCE_REQUIRED',
+      evidenceRefs: []
     };
   }
 
@@ -49,7 +50,8 @@ function independentReplayAlignment(replayEvidence, baselineDigest, counterfactu
     return {
       provided: true,
       aligned: false,
-      reason: 'INDEPENDENT_REPLAY_NOT_REPRODUCED'
+      reason: 'INDEPENDENT_REPLAY_NOT_REPRODUCED',
+      evidenceRefs: []
     };
   }
 
@@ -64,7 +66,8 @@ function independentReplayAlignment(replayEvidence, baselineDigest, counterfactu
     return {
       provided: true,
       aligned: false,
-      reason: 'INDEPENDENT_REPLAY_DIGESTS_MISSING'
+      reason: 'INDEPENDENT_REPLAY_DIGESTS_MISSING',
+      evidenceRefs: []
     };
   }
 
@@ -74,7 +77,8 @@ function independentReplayAlignment(replayEvidence, baselineDigest, counterfactu
       aligned: false,
       reason: 'INDEPENDENT_REPLAY_DIGEST_MISMATCH',
       replayBaselineDigest,
-      replayCounterfactualDigest
+      replayCounterfactualDigest,
+      evidenceRefs: []
     };
   }
 
@@ -83,7 +87,8 @@ function independentReplayAlignment(replayEvidence, baselineDigest, counterfactu
     return {
       provided: true,
       aligned: false,
-      reason: 'INDEPENDENT_REPLAY_EVIDENCE_MISSING'
+      reason: 'INDEPENDENT_REPLAY_EVIDENCE_MISSING',
+      evidenceRefs: []
     };
   }
 
@@ -229,8 +234,8 @@ export function buildCausalEvidenceBridge({
     ...historicalWindow.evidenceRefs,
     ...good.evidenceRefs,
     ...bad.evidenceRefs,
-    ...replay.evidenceRefs,
-    ...invalidStateEvidence?.evidenceRefs
+    ...(replay.evidenceRefs || []),
+    ...(invalidStateEvidence?.evidenceRefs || [])
   ]);
 
   const proofReadiness = {
