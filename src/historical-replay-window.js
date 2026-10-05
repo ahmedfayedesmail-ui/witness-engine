@@ -46,15 +46,14 @@ function candidateSortByHistory(a, b) {
 }
 
 function windowCandidateSort(a, b, goodIndex, badIndex) {
-  const aDistance = Math.min(
-    Math.abs(Number(a.historyIndex) - goodIndex),
-    Math.abs(Number(a.historyIndex) - badIndex)
-  );
-  const bDistance = Math.min(
-    Math.abs(Number(b.historyIndex) - goodIndex),
-    Math.abs(Number(b.historyIndex) - badIndex)
-  );
-  if (aDistance !== bDistance) return aDistance - bDistance;
+  const aBadDistance = Math.abs(Number(a.historyIndex) - badIndex);
+  const bBadDistance = Math.abs(Number(b.historyIndex) - badIndex);
+  if (aBadDistance !== bBadDistance) return aBadDistance - bBadDistance;
+
+  const aGoodDistance = Math.abs(Number(a.historyIndex) - goodIndex);
+  const bGoodDistance = Math.abs(Number(b.historyIndex) - goodIndex);
+  if (aGoodDistance !== bGoodDistance) return aGoodDistance - bGoodDistance;
+
   return candidateSortByHistory(a, b);
 }
 
