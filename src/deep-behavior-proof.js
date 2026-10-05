@@ -111,6 +111,7 @@ export function buildDeepBehaviorProof({
     invalidState: hasReachabilityProof
       ? {
           invariantId: String(proofCandidate.invariantId),
+          invariant: invariant ? structuredClone(invariant) : null,
           transitionId: String(proofCandidate.transitionId),
           stateDigest: digest(proofCandidate.state),
           evidenceRefs: unique(proofCandidate.evidenceRefs || []),
@@ -321,6 +322,34 @@ export function verifyDeepBehaviorProof(proof) {
     }
     if (!unique(proof.invalidState.evidenceRefs).length) {
       return { valid: false, reason: 'invalid-state-evidence-missing' };
+    }
+
+    if (
+      !proof.invalidState.invariant ||
+      proof.invalidState.invariant.type !== 'forbidden-state' ||
+      String(proof.invalidState.invariant.id || '') !== String(proof.invalidState.invariantId || '')
+    ) {
+      return { valid: false, reason: 'invalid-state-invariant-missing' };
+    }
+
+    const verifiedReachability = findReachableInvalidStates({
+      initialState: path.startState,
+      transitions: pathEvents.map((event) => ({
+        id: event.eventId,
+        afterState: event.state,
+        evidenceRefs: unique(event.evidenceRefs)
+      })),
+      invariants: [proof.invalidState.invariant]
+    });
+
+    const reachedMatch = verifiedReachability.reachableInvalidStates.find((candidate) =>
+      String(candidate.transitionId) === String(proof.invalidState.transitionId) &&
+      String(candidate.invariantId) === String(proof.invalidState.invariantId) &&
+      candidate.stateDigest === String(proof.invalidState.stateDigest)
+    );
+
+    if (!reachedMatch) {
+      return { valid: false, reason: 'invalid-state-invariant-not-reached' };
     }
 
     const pathEventIds = new Set(pathEvents.map((event) => String(event.eventId)));
