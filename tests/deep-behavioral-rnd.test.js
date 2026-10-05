@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDeepBehaviorProof, verifyDeepBehaviorProof } from '../src/deep-behavior-proof.js';
+import { buildDeepBehaviorScanSurface } from '../src/scanner.js';
 import {
   analyzeCounterfactual,
   behaviorDigest,
@@ -27,6 +28,30 @@ const counterfactual = [
   { id: 'e4b', sequence: 3, kind: 'payment-webhook', name: 'payment-webhook', beforeState: 'S3b', afterState: 'Sbad', semantics: { paymentStatus: 'paid', orderStatus: 'pending' }, evidenceRefs: ['ev4b'] },
   { id: 'e2b', sequence: 4, kind: 'order-committed', name: 'commit-order', beforeState: 'Sbad', afterState: 'Sfinal', semantics: { orderStatus: 'confirmed' }, evidenceRefs: ['ev2b'] }
 ];
+
+test('scanner deep-behavior surface preserves scan transitions and exposes bounded analysis input without executing interventions', () => {
+  const result = {
+    pages: [{
+      persona: 'customer',
+      transitions: [{
+        action: { kind: 'link-navigation', text: 'Checkout' },
+        status: 'observed',
+        before: { url: 'http://fixture.local/cart', textHash: 'aaa', state: 'neutral' },
+        after: { url: 'http://fixture.local/checkout', textHash: 'bbb', state: 'neutral' },
+        network: [{ method: 'GET', url: 'http://fixture.local/api/cart', status: 200, resourceType: 'xhr' }],
+        evidenceRefs: ['ev1']
+      }]
+    }]
+  };
+
+  const surface = buildDeepBehaviorScanSurface(result);
+  assert.equal(surface.schema, 'witness-deep-behavior-scan.v1');
+  assert.equal(surface.summary.events, 3);
+  assert.equal(surface.summary.sequenceEdges, 2);
+  assert.deepEqual(surface.timeline.map(event => event.source), ['browser', 'network', 'state']);
+  assert.equal(surface.counterfactualReady.interventionRequired, true);
+  assert.equal(surface.counterfactualReady.analysisNotRun, true);
+});
 
 test('adapts existing WITNESS scan transitions into a deterministic event timeline', () => {
   const result = {
