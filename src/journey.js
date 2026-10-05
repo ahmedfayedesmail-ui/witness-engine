@@ -1,5 +1,6 @@
 import { selectSafeActions, snapshotPage, collectActionInventory, settlePage } from './exploration.js';
 import { prioritizeActions } from './planner.js';
+import { normalizeCriticalWorkflows } from './regression-memory.js';
 
 function keyOf(snapshot){ return `${snapshot?.url || ''}|${snapshot?.textHash || ''}`; }
 function safeError(e){ return String(e?.message || e || 'unknown error').slice(0,1200); }
@@ -10,7 +11,7 @@ function safeError(e){ return String(e?.message || e || 'unknown error').slice(0
  * re-entry probe for navigation actions. It never submits or executes
  * destructive actions.
  */
-export async function exploreJourneys({ page, startUrl, persona, maxTransitions=8, evidenceAppend=async()=>{}, output=null, saveScreenshot=async()=>null, writeReplay=async()=>null, onStep=async()=>{} } = {}) {
+export async function exploreJourneys({ page, startUrl, persona, maxTransitions=8, evidenceAppend=async()=>{}, output=null, saveScreenshot=async()=>null, writeReplay=async()=>null, onStep=async()=>{}, workflowConfig=null } = {}) {
   const journeys = [];
   const findings = [];
   const visitedStates = new Set();
@@ -21,7 +22,8 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
     const beforeKey = keyOf(before);
     visitedStates.add(beforeKey);
     const inventory = await collectActionInventory(page);
-    const actions = prioritizeActions(selectSafeActions(inventory, 12));
+    const preferredActions = preferredActionsForRoute(workflowConfig, persona, page.url());
+    const actions = prioritizeActions(selectSafeActions(inventory, 12), {preferredActions});
     if(!actions.length) break;
 
     let progressed = false;
@@ -117,6 +119,32 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
   }
 
   return { journeys, findings, visitedStates:[...visitedStates] };
+}
+
+function pathOf(url = '') {
+  try {
+    const parsed = new URL(String(url));
+    return parsed.pathname + parsed.search + parsed.hash;
+  } catch {
+    return String(url || '');
+  }
+}
+
+function routeMatches(route, pattern, mode = 'exact') {
+  if (mode === 'pattern') {
+    try { return new RegExp(String(pattern), 'i').test(route); } catch { return false; }
+  }
+  return route === String(pattern || '');
+}
+
+export function preferredActionsForRoute(workflowConfig, persona, url) {
+  if (!workflowConfig) return [];
+  let workflows = [];
+  try { workflows = normalizeCriticalWorkflows(workflowConfig); } catch { return []; }
+  const route = pathOf(url);
+  return workflows.flatMap(workflow => workflow.steps
+    .filter(step => step.persona === persona && step.action && routeMatches(route, step.route, step.routeMode))
+    .map(step => step.action));
 }
 
 function beforeUrlDifferent(a,b){ return String(a||'') !== String(b||''); }

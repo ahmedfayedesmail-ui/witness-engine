@@ -57,7 +57,7 @@ Usage:
   witness archaeology compare --archaeology <archaeology.json> --execution <execution.json> [--replay-id <id>] [--output <comparison.json>]
   witness deep case --license <file> --license-public-key <file> --historical-window <window.json> --counterfactual-execution <execution.json> [--replay-evidence <replay.json>] [--invalid-state-evidence <invalid-state.json>] [--invariant <invariant.json>] [--initial-state <state.json>] [--repo <path>] [--repo-url <url>] [--output <case.json>]
   witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
-  witness proof workflow --bundle <witness-run-dir> --workflow <workflow-config.json> --output <critical-workflow-proof.json>
+  witness proof workflow --bundle <witness-run-dir> --workflow <workflow-config.json> --evidence-public-key <pem|json> --evidence-signing-key <pem> --evidence-signing-key-id <kid> --output <critical-workflow-proof.json>
   witness proof workflow-verify --input <critical-workflow-proof.json> [--evidence-public-key <pem|json>]
   witness proof decision-verify --input <release-decision.json> [--decision-public-key <pem|json>]
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
@@ -101,6 +101,9 @@ Scan options:
   --memory <file>              Persistent application behavior memory file
   --contracts <file>            JSON behavioral contract file
   --truth <file>                JSON read-only Browser → API/State truth contract file
+  --workflow <file>              JSON critical-workflow config used to prioritize configured safe actions
+  --evidence-signing-key <file> Ed25519 evidence publisher signing key (runtime/operator configuration)
+  --evidence-signing-key-id <kid> Evidence publisher signing key id
   --sarif <file>               Copy SARIF findings to a chosen path
   --local                      Explicitly allow local/private dev targets; alias for --allow-private-origin; still requires a local grant
   --strict                     Enterprise Shield enforcement mode; requires a signed strict-release-gate entitlement
@@ -203,7 +206,11 @@ async function main(){
     const contractsFile=arg('--contracts',null); const activeContracts=contractsFile?await loadContracts(contractsFile):null;
     const truthFile=arg('--truth',null);
     const businessTruth=truthFile ? JSON.parse(await fs.readFile(truthFile,'utf8')) : null;
-    const result=await scanApplication({url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,licenseFile,licensePublicKeyFile});
+    const workflowFile=arg('--workflow',null);
+    const workflowConfig=workflowFile ? JSON.parse(await fs.readFile(workflowFile,'utf8')) : null;
+    const evidenceSigningKeyFile=arg('--evidence-signing-key',null);
+    const evidenceSigningKeyId=arg('--evidence-signing-key-id',null);
+    const result=await scanApplication({url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,workflowConfig,evidenceSigningKeyFile,evidenceSigningKeyId,licenseFile,licensePublicKeyFile});
     await buildReport(result,output);
     const sarifTarget=arg('--sarif',null); if(sarifTarget)await fs.copyFile(`${output}/results.sarif`,sarifTarget);
     console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));
@@ -630,10 +637,17 @@ async function main(){
       const bundle=arg('--bundle');
       const workflowFile=arg('--workflow');
       const output=arg('--output','./witness-critical-workflow-proof.json');
+      const evidencePublicKeyFile=arg('--evidence-public-key',null);
+      const evidenceSigningKeyFile=arg('--evidence-signing-key',null);
+      const evidenceSigningKeyId=arg('--evidence-signing-key-id',null);
       if(!bundle || !workflowFile) throw new Error('proof workflow requires --bundle <witness-run-dir> and --workflow <workflow-config.json>');
+      if(!evidencePublicKeyFile || !evidenceSigningKeyFile || !evidenceSigningKeyId) throw new Error('proof workflow requires --evidence-public-key, --evidence-signing-key and --evidence-signing-key-id for an authenticated signed proof.');
       const workflowConfig=JSON.parse(await fs.readFile(workflowFile,'utf8'));
-      const proof=await publishCriticalWorkflowProof({bundleDir:bundle,workflowConfig});
-      await fs.writeFile(output,JSON.stringify(proof,null,2)+'\\n',{mode:0o644});
+      const evidencePublicKeys=await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile,kid:evidenceSigningKeyId});
+      const { loadEvidencePublisherSigner } = await import('../src/evidence-signing.js');
+      const signer=await loadEvidencePublisherSigner({filePath:evidenceSigningKeyFile,kid:evidenceSigningKeyId});
+      const proof=await publishCriticalWorkflowProof({bundleDir:bundle,workflowConfig,publicKeys:evidencePublicKeys,signer});
+      await fs.writeFile(output,JSON.stringify(proof,null,2)+String.fromCharCode(10),{mode:0o644});
       console.log(JSON.stringify({output,schema:proof.schema,runId:proof.source.runId,observation:proof.observation,publisherSignature:proof.publisherSignature},null,2));
       return proof.observation.status==='PASS'?0:9;
     }

@@ -69,7 +69,10 @@ export function buildCriticalWorkflowProof({
       steps: workflow.steps.map(step => ({
         id: step.id,
         label: step.label,
-        persona: step.persona
+        persona: step.persona,
+        action: step.action,
+        expectedDestination: step.expectedDestination,
+        expectedDestinationMode: step.expectedDestinationMode
       }))
     })),
     observation

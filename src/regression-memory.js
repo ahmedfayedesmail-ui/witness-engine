@@ -8,7 +8,7 @@ const ACCESSIBLE_STATES = new Set(['neutral', 'success', 'empty']);
 function pathOf(url = '') {
   try {
     const parsed = new URL(String(url));
-    return parsed.pathname + parsed.search;
+    return parsed.pathname + parsed.search + parsed.hash;
   } catch {
     return String(url || '');
   }
@@ -150,13 +150,24 @@ export function normalizeCriticalWorkflows(value) {
       if (!step?.persona || step.route == null) {
         throw new Error(`Critical workflow ${workflow.id} step ${stepIndex + 1} requires persona and route.`);
       }
+      const normalizedAction = step.action == null ? null : {
+        text: String(step.action.text || step.action.label || '').trim(),
+        match: step.action.match === 'exact' ? 'exact' : 'contains',
+        kind: step.action.kind == null ? null : String(step.action.kind)
+      };
+      if (normalizedAction && !normalizedAction.text) {
+        throw new Error(`Critical workflow ${workflow.id} step ${stepIndex + 1} action requires text.`);
+      }
       return {
         id: String(step.id || `${workflow.id}-step-${stepIndex + 1}`),
         label: String(step.label || ''),
         persona: String(step.persona),
         route: String(step.route),
         routeMode: step.routeMode === 'pattern' ? 'pattern' : 'exact',
-        expectedStates: expectedStatesForStep(step)
+        expectedStates: expectedStatesForStep(step),
+        action: normalizedAction,
+        expectedDestination: step.expectedDestination == null ? null : String(step.expectedDestination),
+        expectedDestinationMode: step.expectedDestinationMode === 'pattern' ? 'pattern' : 'exact'
       };
     });
     return {
@@ -373,7 +384,30 @@ export function evaluateCriticalWorkflowRun(current, workflows) {
         row.persona === step.persona && routeMatches(row.route, step.route, step.routeMode)
       );
       const observedStates = sortedUnique(matches.flatMap(row => row.states));
-      const expectedObserved = step.expectedStates.some(state => observedStates.includes(state));
+      const transitionMatches = (current?.transitions || []).filter(row =>
+        row.persona === step.persona && routeMatches(row.route, step.route, step.routeMode)
+      );
+      const actionMatches = step.action
+        ? transitionMatches.filter(row => {
+            const actionText = String(row.action || '').split('|').slice(1).join('|').trim().toLowerCase();
+            const expected = step.action.text.toLowerCase();
+            const textMatch = step.action.match === 'exact' ? actionText === expected : actionText.includes(expected);
+            const kindMatch = !step.action.kind || String(row.action || '').toLowerCase().startsWith(step.action.kind.toLowerCase() + '|');
+            return textMatch && kindMatch;
+          })
+        : transitionMatches;
+      const observedDestinations = sortedUnique(actionMatches.flatMap(row => (row.outcomes || []).map(outcome => outcome.destination || '')) .filter(Boolean));
+      const observedActionStates = sortedUnique(actionMatches.flatMap(row => (row.outcomes || []).map(outcome => outcome.state || '')) .filter(Boolean));
+      const expectedStatePool = actionMatches.length && step.action ? observedActionStates : observedStates;
+      const expectedStateObserved = step.expectedStates.length === 0 || step.expectedStates.some(state => expectedStatePool.includes(state));
+      const destinationObserved = !step.expectedDestination || observedDestinations.some(destination => routeMatches(destination, step.expectedDestination, step.expectedDestinationMode));
+      const routeObserved = matches.length > 0;
+      const actionObserved = !step.action || actionMatches.length > 0;
+      const status = !routeObserved
+        ? 'NOT_OBSERVED'
+        : (!actionObserved || !expectedStateObserved || !destinationObserved)
+          ? 'DEVIATION'
+          : 'EXPECTED';
       results.push({
         workflowId: workflow.id,
         workflowLabel: workflow.label,
@@ -382,8 +416,12 @@ export function evaluateCriticalWorkflowRun(current, workflows) {
         persona: step.persona,
         routePattern: step.route,
         expectedStates: step.expectedStates,
+        expectedAction: step.action,
+        expectedDestination: step.expectedDestination,
         observedStates,
-        status: matches.length === 0 ? 'NOT_OBSERVED' : expectedObserved ? 'EXPECTED' : 'DEVIATION'
+        observedActions: sortedUnique(actionMatches.map(row => row.action)),
+        observedDestinations,
+        status
       });
     }
   }
