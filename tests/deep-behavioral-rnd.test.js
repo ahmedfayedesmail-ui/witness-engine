@@ -12,6 +12,7 @@ import { areEventsCommutable, executeCounterfactualPlan, planCounterfactualExplo
 import { HISTORICAL_REPLAY_PLAN_SCHEMA, planHistoricalReplay } from '../src/historical-replay-planner.js';
 import { HISTORICAL_REPLAY_EXECUTION_SCHEMA, executeHistoricalReplayPlan } from '../src/historical-replay-executor.js';
 import { HISTORICAL_REPLAY_COMPARISON_SCHEMA, compareHistoricalReplay } from '../src/historical-replay-comparison.js';
+import { HISTORICAL_REPLAY_PIPELINE_SCHEMA, runHistoricalReplayPipeline } from '../src/historical-replay-pipeline.js';
 import {
   analyzeCounterfactual,
   behaviorDigest,
@@ -899,4 +900,74 @@ test('historical replay comparison distinguishes non-reproduction and missing ev
     }
   });
   assert.equal(missingEvidence.status, 'insufficient-evidence');
+});
+
+test('historical replay pipeline closes plan -> isolated execution -> behavior comparison without causal overclaim', async () => {
+  const repoDir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-historical-pipeline-'));
+  try {
+    const git = async (...args) => execFileAsync('git', args, { cwd: repoDir, maxBuffer: 1024 * 1024 });
+    await git('init', '-b', 'main');
+    await git('config', 'user.email', 'witness-test@example.invalid');
+    await git('config', 'user.name', 'WITNESS Test');
+
+    await fs.writeFile(path.join(repoDir, 'behavior.txt'), 'good\n', 'utf8');
+    await git('add', 'behavior.txt');
+    await git('commit', '-m', 'known good');
+    const { stdout: goodRaw } = await git('rev-parse', 'HEAD');
+    const goodSha = goodRaw.trim();
+
+    await fs.writeFile(path.join(repoDir, 'behavior.txt'), 'bad\n', 'utf8');
+    await git('add', 'behavior.txt');
+    await git('commit', '-m', 'known bad');
+    const { stdout: badRaw } = await git('rev-parse', 'HEAD');
+    const badSha = badRaw.trim();
+
+    const badEvents = normalizeBehaviorTimeline([
+      { id: 'e1', sequence: 1, kind: 'order-created', name: 'create-order', afterState: 'S1' },
+      { id: 'e2', sequence: 2, kind: 'payment-paid', name: 'payment-webhook', afterState: 'Sbad' }
+    ]);
+    const badDigest = behaviorDigest(badEvents);
+
+    const archaeology = {
+      schema: 'witness-behavior-archaeology.v1',
+      firstKnownBadRevision: badSha,
+      introductionWindow: { lastKnownGood: goodSha, firstKnownBad: badSha },
+      history: [
+        { sha: badSha, revision: badSha, behaviorObserved: true, badObserved: true, behaviorDigests: [badDigest], observedRuns: ['run-bad'] },
+        { sha: goodSha, revision: goodSha, behaviorObserved: true, badObserved: false, behaviorDigests: ['good-digest'], observedRuns: ['run-good'] }
+      ]
+    };
+    const plan = planHistoricalReplay({
+      archaeology,
+      maxReplays: 2,
+      maxHistoryDistance: 1
+    });
+    const candidate = plan.candidates.find(item => item.revision === badSha);
+    assert.ok(candidate);
+
+    const pipeline = await runHistoricalReplayPipeline({
+      archaeology,
+      plan,
+      replayId: candidate.replayId,
+      repo: repoDir,
+      execute: async ({ worktreePath, revision }) => ({
+        behaviorEvents: badEvents,
+        revision,
+        sourceValue: (await fs.readFile(path.join(worktreePath, 'behavior.txt'), 'utf8')).trim(),
+        evidenceRefs: ['pipeline:historical-bad']
+      })
+    });
+
+    assert.equal(pipeline.schema, HISTORICAL_REPLAY_PIPELINE_SCHEMA);
+    assert.equal(pipeline.status, 'reproduced');
+    assert.equal(pipeline.execution, 'completed');
+    assert.equal(pipeline.causal, false);
+    assert.equal(pipeline.causalClaim, 'historical-correlation-only');
+    assert.equal(pipeline.comparison.status, 'reproduced-known-bad-behavior');
+    assert.equal(pipeline.comparison.observedBehaviorDigest, badDigest);
+    assert.equal(pipeline.executionResult.observation.sourceValue, 'bad');
+    assert.deepEqual(pipeline.evidenceRefs, ['pipeline:historical-bad']);
+  } finally {
+    await fs.rm(repoDir, { recursive: true, force: true });
+  }
 });
