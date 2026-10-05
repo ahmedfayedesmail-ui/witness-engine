@@ -30,6 +30,8 @@ No credentials are created or persisted. No exploitation challenges are executed
 
 ## Result handling
 
+The workflow requires publisher-authenticated evidence for the execution record and verifies the resulting bundle before registration.
+
 The workflow uploads:
 
 - Application Card;
