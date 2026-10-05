@@ -96,6 +96,20 @@ test('Protection Engine add-on is deterministic, one-time, and Enterprise-only',
   assert.ok(COMMERCIAL_ADDONS['protection-engine'].features.includes('critical-workflow-protection'));
 });
 
+test('Owner authorization accepts the exact 15-minute maximum TTL', () => {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+  const grant = createOwnerGrant(privateKey, {
+    issuedAt: '2026-10-01T12:00:00.000Z',
+    expiresAt: '2026-10-01T12:15:00.000Z'
+  });
+  const result = verifyOwnerAuthorization(grant, {
+    publicKeys: {'owner-test-key': publicKey.export({format:'pem',type:'spki'})},
+    requiredScopes: ['license:issue'],
+    now: new Date('2026-10-01T12:05:00.000Z')
+  });
+  assert.equal(result.valid, true);
+});
+
 test('Owner authorization rejects grants longer than the hard 15-minute TTL', () => {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
   const grant = createOwnerGrant(privateKey, { issuedAt: '2026-10-01T00:00:00.000Z', expiresAt: '2026-10-01T00:15:01.000Z' });
@@ -197,6 +211,18 @@ test('Manual override issues an ACTIVE signed license with separate billing stat
 
   const audits = await store.listAudit();
   assert.deepEqual(audits.map((entry) => entry.event), ['created', 'activate', 'license.issued', 'owner.authorization.used']);
+});
+
+test('Owner grantId cannot be reused by a newly signed grant', async () => {
+  const { provider } = createTestKeyProvider();
+  const ownerPair = crypto.generateKeyPairSync('ed25519');
+  const grant = createOwnerGrant(ownerPair.privateKey, {grantId:'owner_reuse_id', nonce:'nonce_a'});
+  const reusedGrant = createOwnerGrant(ownerPair.privateKey, {grantId:'owner_reuse_id', nonce:'nonce_b'});
+  const ownerKeys = {'owner-test-key': ownerPair.publicKey.export({format:'pem',type:'spki'})};
+  const authority = new LicenseAuthority({store:createMemoryAuthorityStore(),keyProvider:provider,clock:()=>new Date('2026-10-01T12:00:00.000Z')});
+  await issueManualOverride({authority,ownerAuthorization:grant,ownerPublicKeys:ownerKeys,customerId:'customer_same_grant_1',repoUrl:'https://github.com/example/same-grant-1',plan:'enterprise-shield',expiresAt:'2026-11-01T00:00:00.000Z'});
+  await assert.rejects(issueManualOverride({authority,ownerAuthorization:reusedGrant,ownerPublicKeys:ownerKeys,customerId:'customer_same_grant_2',repoUrl:'https://github.com/example/same-grant-2',plan:'enterprise-shield',expiresAt:'2026-11-01T00:00:00.000Z'}), error => error?.code === 'OWNER_AUTH_REPLAYED');
+  assert.equal((await authority.store.listLicenses()).length,1);
 });
 
 test('Owner authorization is one-time and rejects exact replay', async () => {
