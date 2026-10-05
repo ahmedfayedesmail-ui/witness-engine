@@ -7,12 +7,6 @@ import {
 
 const PROOF_SCHEMA = 'witness-causal-proof.v1';
 
-function canonical(value) {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
-}
-
 function digest(value) {
   return behaviorDigest(value);
 }
@@ -62,8 +56,10 @@ export function buildDeepBehaviorProof({
     && Boolean(replayEvidence?.minimizedInvalid)
     && (replayEvidence?.invariantId == null || String(replayEvidence.invariantId) === String(invariant?.id || ''));
 
-  const hasReachabilityProof = invalidCandidates.length > 0
-    && (!invariant || invalidCandidates.some((candidate) => String(candidate.invariantId) === String(invariant.id)));
+  const proofCandidate = invalidCandidates.find((candidate) =>
+    !invariant || String(candidate.invariantId) === String(invariant.id)
+  ) || null;
+  const hasReachabilityProof = Boolean(proofCandidate);
 
   const evidenceRefs = unique([
     ...baseline.flatMap((event) => event.evidenceRefs || []),
@@ -102,10 +98,11 @@ export function buildDeepBehaviorProof({
     intervention: intervention ? structuredClone(intervention) : null,
     invalidState: hasReachabilityProof
       ? {
-          invariantId: String(invalidCandidates[0].invariantId),
-          transitionId: String(invalidCandidates[0].transitionId),
-          stateDigest: digest(invalidCandidates[0].state),
-          evidenceRefs: unique(invalidCandidates[0].evidenceRefs || [])
+          invariantId: String(proofCandidate.invariantId),
+          transitionId: String(proofCandidate.transitionId),
+          stateDigest: digest(proofCandidate.state),
+          evidenceRefs: unique(proofCandidate.evidenceRefs || []),
+          path: proofCandidate.path ? structuredClone(proofCandidate.path) : null
         }
       : null,
     minimizedPath: minimizedPath
@@ -124,6 +121,7 @@ export function buildDeepBehaviorProof({
           minimizedDigest: replayDigest(minimizedReplay),
           minimizedInvalid: Boolean(replayEvidence.minimizedInvalid),
           invariantId: replayEvidence.invariantId ? String(replayEvidence.invariantId) : null,
+          independent: replayEvidence.independent === true,
           evidenceRefs: unique(replayEvidence.evidenceRefs || [])
         }
       : null,
@@ -150,16 +148,45 @@ export function verifyDeepBehaviorProof(proof) {
   if (calculated !== proof.proofHash) {
     return { valid: false, reason: 'proof-hash-mismatch', calculated };
   }
+  if (proof.proofId !== 'proof:' + proof.proofHash.slice(0, 24)) {
+    return { valid: false, reason: 'proof-id-mismatch' };
+  }
 
   const evidenceRefs = unique(proof.evidenceRefs);
   if (!evidenceRefs.length) {
     return { valid: false, reason: 'proof-evidence-missing' };
   }
 
+  const claimLevel = String(proof.claim?.level || 'unknown');
+  const canUseWordCause = Boolean(proof.claim?.canUseWordCause);
+  const causeAllowed = ['replay-proven', 'full-causal-proof'].includes(claimLevel);
+  if (canUseWordCause !== causeAllowed) {
+    return { valid: false, reason: 'claim-level-inconsistent' };
+  }
+
+  if (claimLevel === 'full-causal-proof') {
+    if (!proof.invalidState?.path?.startStateDigest || !Array.isArray(proof.invalidState.path.events) || !proof.invalidState.path.events.length) {
+      return { valid: false, reason: 'causal-path-missing' };
+    }
+    if (!Array.isArray(proof.minimizedPath?.eventIds) || !proof.minimizedPath.eventIds.length) {
+      return { valid: false, reason: 'minimized-path-missing' };
+    }
+    if (proof.replay?.status !== 'reproduced' || proof.replay?.independent !== true || proof.replay?.minimizedInvalid !== true) {
+      return { valid: false, reason: 'replay-proof-missing' };
+    }
+    if (proof.intervention?.bounded !== true || proof.intervention?.safe !== true) {
+      return { valid: false, reason: 'unsafe-intervention' };
+    }
+  }
+
+  if (claimLevel === 'replay-proven' && (proof.replay?.status !== 'reproduced' || proof.replay?.independent !== true)) {
+    return { valid: false, reason: 'replay-evidence-missing' };
+  }
+
   return {
     valid: true,
     proofId: proof.proofId,
-    claimLevel: proof.claim?.level || 'unknown',
-    canUseWordCause: Boolean(proof.claim?.canUseWordCause)
+    claimLevel,
+    canUseWordCause
   };
 }
