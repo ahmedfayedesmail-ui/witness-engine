@@ -331,7 +331,7 @@ export async function runHistoricalReplayWindow({
     .filter((record) => record.role === 'between-known-window')
     .sort(candidateSortByHistory);
 
-  const repeatedBad = betweenRecords.filter(isKnownBadReproduction);
+  const repeatedBad = betweenRecords.filter((record) => record.comparisonStatus === 'reproduced-known-bad-behavior');
   const transition = transitionFromEndpoints(goodRecord, badRecord);
 
   let status = WINDOW_STATUS.INSUFFICIENT;
