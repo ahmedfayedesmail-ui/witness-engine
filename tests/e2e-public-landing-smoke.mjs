@@ -108,7 +108,7 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     const addonToggle = page.locator('#enterpriseAddonToggle');
     assert.equal(await addonToggle.isChecked(), false);
     await expectText(page.locator('#addonCount'), 'Add-on not selected');
-    await expectText(page.locator('#addonFormula'), '$999 / repository / month');
+    await expectText(page.locator('#addonFormula'), '$1,499 / repository / month');
     await addonToggle.check();
     assert.equal(await addonToggle.isChecked(), true);
     await expectText(page.locator('#addonCount'), 'Add-on selected');
