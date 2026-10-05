@@ -214,7 +214,7 @@ export function classifyCausalClaim({
   return {
     level,
     rank: EVIDENCE_RANK[level],
-    canUseWordCause: ['intervention-supported', 'replay-proven', 'full-causal-proof'].includes(level),
+    canUseWordCause: ['replay-proven', 'full-causal-proof'].includes(level),
     limitations: level === 'full-causal-proof' ? [] : ['claim is not a complete causal proof']
   };
 }
