@@ -188,6 +188,15 @@ export async function executeCounterfactualPlan({
     counterfactualDigest: behaviorDigest(counterfactualEvents),
     baselineEvents: normalized,
     counterfactualEvents,
+    stateSnapshots: Array.isArray(output.stateSnapshots)
+      ? output.stateSnapshots.map((snapshot) => ({
+          eventId: String(snapshot.eventId),
+          state: structuredClone(snapshot.state),
+          evidenceRefs: Array.isArray(snapshot.evidenceRefs)
+            ? [...new Set(snapshot.evidenceRefs.map(String))]
+            : []
+        }))
+      : [],
     executorEvidenceRefs: Array.isArray(output.evidenceRefs)
       ? [...new Set(output.evidenceRefs.map(String))]
       : []
