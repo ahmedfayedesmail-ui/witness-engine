@@ -54,6 +54,7 @@ export function buildDeepBehaviorProof({
   const minimizedReplay = replayEvidence?.minimizedEvents || [];
 
   const replayMatches = replayEvidence?.status === 'reproduced'
+    && replayEvidence?.independent === true
     && replayDigest(baselineReplay) === comparison.baselineDigest
     && replayDigest(counterfactualReplay) === comparison.counterfactualDigest
     && minimizedPath
@@ -80,7 +81,7 @@ export function buildDeepBehaviorProof({
     && replayMatches
     && evidenceRefs.length
     && intervention?.bounded
-    && intervention?.safeFixtureOnly
+    && intervention?.safe === true
   );
 
   const claim = {
