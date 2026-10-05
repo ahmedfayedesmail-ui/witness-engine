@@ -129,7 +129,7 @@ The engine should represent:
 - sufficient-condition: the tested intervention is sufficient to reproduce B in the tested scenario;
 - correlation-only: observed association with no intervention support.
 
-Only the intervention-supported categories may be promoted toward causal proof.
+Intervention-supported is evidence of a causal relationship, but is not by itself definitive causal proof. Definitive causal language requires replay-proven or full-causal-proof status under the proof contract.
 
 ### 5.2 First divergence
 
@@ -422,9 +422,10 @@ Initial deterministic scoring proposal:
 - E0 — no evidence: hypothesis only;
 - E1 — observed: direct observation exists;
 - E2 — repeated: observed more than once under equivalent conditions;
-- E3 — intervention-supported: controlled intervention changes the outcome;
-- E4 — replay-proven: the same counterfactual/replay reproduces the claimed effect;
-- E5 — full causal proof: reachability path, intervention comparison, and evidence integrity all satisfy the proof contract.
+- E3 — intervention-supported: a controlled intervention changes the outcome; use cautious causal wording and do not call the cause definitive;
+- E4 — replay-proven: the same counterfactual/replay reproduces the claimed effect under equivalent initial conditions;
+
+- E5 — full causal proof: reachability path, intervention comparison, repeatability requirements, and evidence integrity all satisfy the proof contract.
 
 These levels are not statistical confidence percentages. They are evidence-contract levels.
 
@@ -452,7 +453,11 @@ BLOCKED
 
 No automatic fallback may broaden permissions or switch to production.
 
-## 12. Performance model
+## 12. Causal claim guardrail
+
+The reporting layer must enforce the evidence ladder. At E0-E2, use hypothesis/observation language. At E3, use wording such as “intervention-supported relationship” and expose limitations. The words “root cause”, “caused”, or equivalent definitive causal phrasing require E4 or E5 and a valid proof object. This guardrail is deterministic and must run before human-readable report generation.
+
+## 13. Performance model
 
 All deep analysis must have explicit budgets:
 
@@ -475,7 +480,7 @@ Every run reports:
 
 The output must make it obvious whether a result is exhaustive within the configured bounded search or merely sampled.
 
-## 13. First fixture: checkout/webhook race
+## 14. First fixture: checkout/webhook race
 
 Build a local deterministic fixture, not a production application.
 
@@ -499,7 +504,7 @@ Expected WITNESS result:
 - produce a causal/reachability proof artifact;
 - optionally correlate introduction to a fixture commit in a later archaeology test.
 
-## 14. Tests required before integration
+## 15. Tests required before integration
 
 Minimum test families:
 
@@ -532,7 +537,7 @@ Minimum test families:
 ### Determinism
 Same fixture + same configuration must yield equivalent proof structure and stable hashes where timestamps are excluded from canonical comparison.
 
-## 15. Commercial mapping — provisional only
+## 16. Commercial mapping — provisional only
 
 No entitlement changes until technical proof exists.
 
@@ -564,7 +569,7 @@ Working proposal:
 
 These boundaries must be re-evaluated against measured compute cost and demonstrated customer value before changing src/commercial-config.js.
 
-## 16. Research references
+## 17. Research references
 
 [1] Microsoft Research, CHESS: A systematic testing tool for concurrent software.  
 https://www.microsoft.com/en-us/research/publication/chess-a-systematic-testing-tool-for-concurrent-software/
@@ -584,7 +589,7 @@ https://arxiv.org/abs/1809.06991
 [6] Ma, Eisty (2026), Applications of Causality in Software Testing: A Rapid Review.  
 https://arxiv.org/abs/2606.15683
 
-## 17. Definition of Done for R&D gate
+## 18. Definition of Done for R&D gate
 
 The R&D is successful only if WITNESS can demonstrate, on a deterministic fixture:
 
@@ -601,7 +606,7 @@ The R&D is successful only if WITNESS can demonstrate, on a deterministic fixtur
 
 Only after this gate may implementation be promoted from research branch to mainline feature work.
 
-## 18. Feature Freeze intent
+## 19. Feature Freeze intent
 
 After these four capabilities pass the above gate and are hardened, **no additional major capabilities should be added in the current product phase**.
 
