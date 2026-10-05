@@ -1,3 +1,21 @@
+# WITNESS Stripe Billing Adapter v1 — Dormant Regression Adapter
+
+> **Non-live provider adapter.** Stripe is not a WITNESS live billing provider. Egypt availability and the project's commercial decision mean this adapter is retained only for provider-contract regression testing and architecture reference.
+
+The current live provider is **Lemon Squeezy**. See `docs/billing-contract.md` and `docs/live-billing-activation.md`.
+
+This file documents the isolated Stripe adapter contract. It does **not** authorize:
+- Stripe checkout;
+- Stripe customer/subscription creation;
+- production webhook registration;
+- live Stripe credentials;
+- customer-facing Stripe checkout.
+
+No provider-specific adapter in this repository should be interpreted as live-provider configuration merely because its source or tests exist.
+
+
+---
+
 # WITNESS Stripe Billing Adapter v1
 
 This layer is the first provider-specific implementation above the provider-neutral Billing Contract.
