@@ -176,7 +176,7 @@ test('aligned causal proof handoff produces a verifier-backed full causal proof 
   });
 
   assert.equal(result.schema, ALIGNED_CAUSAL_PROOF_SCHEMA);
-  assert.equal(result.status, 'verified');
+  assert.equal(result.status, 'verified', JSON.stringify(result, null, 2));
   assert.equal(result.verification.valid, true);
   assert.equal(result.proof.claim.level, 'full-causal-proof');
   assert.equal(result.proof.claim.canUseWordCause, true);
