@@ -647,10 +647,10 @@ test('historical replay planner selects known-good, known-bad, and bounded neigh
     lastKnownGood: 3,
     firstKnownBad: 1
   });
-  assert.equal(plan.candidates.length, 4);
+  assert.equal(plan.candidates.length, 5);
   assert.deepEqual(
     plan.candidates.map(candidate => candidate.revision),
-    ['badsha', 'goodsha', 'newer1', 'midsha']
+    ['badsha', 'goodsha', 'newer1', 'midsha', 'oldsha']
   );
   assert.deepEqual(
     plan.candidates.slice(0, 2).map(candidate => candidate.role),
