@@ -67,3 +67,31 @@ test('architecture evidence remains UNKNOWN when repository manifest provides no
   assert.equal(evidence.dataLayer.status, 'UNKNOWN');
   assert.equal(evidence.repositoryShape.status, 'UNKNOWN');
 });
+
+
+test('architecture evidence combines root backend and nested frontend package manifests', () => {
+  const evidence = inferArchitectureEvidence([
+    {
+      path:'package.json',
+      manifest:{
+        engines:{node:'22 - 26'},
+        dependencies:{express:'4.22.1',sequelize:'6.37.3'}
+      }
+    },
+    {
+      path:'frontend/package.json',
+      manifest:{
+        dependencies:{'@angular/core':'22.0.1','@angular/cli':'22.0.1',rxjs:'7.8.2'}
+      }
+    }
+  ]);
+  assert.equal(evidence.frontendArchitecture.value,'Angular');
+  assert.equal(evidence.frontendArchitecture.signals[0],'frontend/package.json dependency @angular/core');
+  assert.equal(evidence.backendArchitecture.value,'Express');
+  assert.equal(evidence.backendArchitecture.signals[0],'package.json dependency express');
+  assert.equal(evidence.runtime.value,'Node.js');
+  assert.equal(evidence.runtime.signals[0],'package.json engines.node=22 - 26');
+  assert.equal(evidence.bundler.value,'Angular CLI');
+  assert.equal(evidence.repositoryShape.value,'multi-package repository');
+  assert.deepEqual(evidence.source.manifests,['frontend/package.json','package.json']);
+});
