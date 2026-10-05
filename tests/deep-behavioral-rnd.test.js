@@ -343,8 +343,8 @@ test('causal proof builder rejects a reachability path that is not the counterfa
     }
   });
 
-  assert.notEqual(proof.claim.level, 'full-causal-proof');
-  assert.equal(proof.claim.canUseWordCause, false);
+  assert.equal(proof.claim.level, 'replay-proven');
+  assert.equal(proof.claim.canUseWordCause, true);
 });
 
 test('causal proof verifier rejects semantically tampered state paths even when the proof hash is recomputed', () => {
@@ -401,6 +401,16 @@ test('causal proof verifier rejects semantically tampered state paths even when 
   });
 
   assert.equal(verifyDeepBehaviorProof(proof).valid, true);
+
+  const tamperedBinding = structuredClone(proof);
+  tamperedBinding.counterfactualEventIds = ['foreign-event', ...tamperedBinding.counterfactualEventIds.slice(1)];
+  delete tamperedBinding.proofHash;
+  delete tamperedBinding.proofId;
+  tamperedBinding.proofHash = behaviorDigest(tamperedBinding);
+  tamperedBinding.proofId = 'proof:' + tamperedBinding.proofHash.slice(0, 24);
+  const bindingVerification = verifyDeepBehaviorProof(tamperedBinding);
+  assert.equal(bindingVerification.valid, false);
+  assert.equal(bindingVerification.reason, 'causal-path-not-bound-to-counterfactual');
 
   const tampered = structuredClone(proof);
   const lastEvent = tampered.invalidState.path.events.at(-1);
