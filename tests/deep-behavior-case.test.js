@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
 import {
   behaviorDigest,
@@ -13,6 +15,9 @@ import {
   buildDeepBehaviorCaseFromFiles,
   DEEP_BEHAVIOR_CASE_SCHEMA
 } from '../src/deep-behavior-case.js';
+
+const execFileAsync = promisify(execFile);
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
 const baselineEvents = normalizeBehaviorTimeline([
   {
@@ -110,6 +115,14 @@ function makeExecution() {
     schema: 'witness-counterfactual-execution.v1',
     execution: 'completed',
     valid: true,
+    planId: 'cf-plan:case',
+    planLimits: {
+      maxBranches: 4,
+      maxDepth: 2,
+      maxInterventionsPerBranch: 1,
+      budgetExhausted: false,
+      exhaustiveWithinBounds: true
+    },
     intervention: {
       type: 'delay-event',
       eventId: 'e3',
@@ -196,8 +209,7 @@ test('deep behavior case promotes only a verifier-backed full causal proof', () 
     initialState: {
       order: { status: 'draft' },
       payment: { status: 'pending' }
-    },
-    minimizeReplay: events => events.some(event => event.id === 'e3')
+    }
   });
 
   assert.equal(result.schema, DEEP_BEHAVIOR_CASE_SCHEMA);
@@ -206,6 +218,8 @@ test('deep behavior case promotes only a verifier-backed full causal proof', () 
   assert.equal(result.causalClaim, 'full-causal-proof');
   assert.equal(result.proof.claim.level, 'full-causal-proof');
   assert.equal(result.verification.valid, true);
+  assert.equal(result.counterfactual.planId, 'cf-plan:case');
+  assert.equal(result.counterfactual.planLimits.maxDepth, 2);
   assert.ok(result.evidenceRefs.includes('cf:independent-replay'));
   assert.match(result.fingerprint, /^[a-f0-9]{64}$/);
 });
@@ -242,5 +256,116 @@ test('deep behavior case file loader resolves JSON inputs deterministically', as
     assert.match(result.inputs[0].digest, /^[a-f0-9]{64}$/);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('deep behavior case rejects minimized replay evidence that references a foreign event', () => {
+  const result = buildDeepBehaviorCase({
+    historicalWindow: makeHistoricalWindow(),
+    counterfactualExecution: makeExecution(),
+    replayEvidence: {
+      status: 'reproduced',
+      independent: true,
+      baselineEvents,
+      counterfactualEvents,
+      minimizedEvents: [{id: 'foreign-event'}],
+      minimizedInvalid: true,
+      invariantId: invariant.id,
+      evidenceRefs: ['cf:independent-replay']
+    },
+    invalidStateEvidence: {
+      status: 'reached',
+      invariantId: invariant.id,
+      stateDigest: behaviorDigest({
+        order: {status: 'pending'},
+        payment: {status: 'paid'}
+      }),
+      evidenceRefs: ['state:e3']
+    },
+    invariant,
+    initialState: {
+      order: {status: 'draft'},
+      payment: {status: 'pending'}
+    }
+  });
+
+  assert.equal(result.status, 'evidence-incomplete');
+  assert.equal(result.causal, false);
+  assert.equal(result.proofPipeline?.status, 'blocked');
+  assert.equal(result.proofPipeline?.reason, 'MINIMIZED_REPLAY_EVENT_NOT_IN_EXECUTION');
+});
+
+test('deep behavior case CLI is repeatable and can emit verifier-backed E5 from serialized evidence', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-deep-case-cli-'));
+  try {
+    const files = {
+      historicalWindow: path.join(dir, 'historical-window.json'),
+      counterfactualExecution: path.join(dir, 'counterfactual-execution.json'),
+      replayEvidence: path.join(dir, 'replay-evidence.json'),
+      invalidStateEvidence: path.join(dir, 'invalid-state.json'),
+      invariant: path.join(dir, 'invariant.json'),
+      initialState: path.join(dir, 'initial-state.json')
+    };
+    const replayEvidence = {
+      status: 'reproduced',
+      independent: true,
+      baselineEvents,
+      counterfactualEvents,
+      minimizedEvents: counterfactualEvents.slice(-1),
+      minimizedInvalid: true,
+      invariantId: invariant.id,
+      evidenceRefs: ['cf:independent-replay']
+    };
+    const invalidStateEvidence = {
+      status: 'reached',
+      invariantId: invariant.id,
+      stateDigest: behaviorDigest({
+        order: {status: 'pending'},
+        payment: {status: 'paid'}
+      }),
+      evidenceRefs: ['state:e3']
+    };
+    const initialState = {
+      order: {status: 'draft'},
+      payment: {status: 'pending'}
+    };
+    await fs.writeFile(files.historicalWindow, JSON.stringify(makeHistoricalWindow()));
+    await fs.writeFile(files.counterfactualExecution, JSON.stringify(makeExecution()));
+    await fs.writeFile(files.replayEvidence, JSON.stringify(replayEvidence));
+    await fs.writeFile(files.invalidStateEvidence, JSON.stringify(invalidStateEvidence));
+    await fs.writeFile(files.invariant, JSON.stringify(invariant));
+    await fs.writeFile(files.initialState, JSON.stringify(initialState));
+
+    const outputs = [];
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const output = path.join(dir, 'case-' + attempt + '.json');
+      const {stdout} = await execFileAsync(process.execPath, [
+        path.join(ROOT, 'bin/witness.js'),
+        'deep',
+        'case',
+        '--historical-window', files.historicalWindow,
+        '--counterfactual-execution', files.counterfactualExecution,
+        '--replay-evidence', files.replayEvidence,
+        '--invalid-state-evidence', files.invalidStateEvidence,
+        '--invariant', files.invariant,
+        '--initial-state', files.initialState,
+        '--output', output
+      ], {cwd: ROOT});
+      const summary = JSON.parse(stdout);
+      const artifact = JSON.parse(await fs.readFile(output, 'utf8'));
+      outputs.push({summary, artifact});
+    }
+
+    for (const {summary, artifact} of outputs) {
+      assert.equal(summary.status, 'full-causal-proof-verified');
+      assert.equal(summary.causalClaim, 'full-causal-proof');
+      assert.equal(artifact.verification.valid, true);
+      assert.equal(artifact.proof.claim.level, 'full-causal-proof');
+    }
+    assert.equal(outputs[0].artifact.fingerprint, outputs[1].artifact.fingerprint);
+    assert.equal(outputs[0].artifact.proof.proofHash, outputs[1].artifact.proof.proofHash);
+  } finally {
+    await fs.rm(dir, {recursive: true, force: true});
   }
 });

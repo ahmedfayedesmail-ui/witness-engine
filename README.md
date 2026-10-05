@@ -48,6 +48,25 @@ These are designed to be evidence-backed observations, not guesses produced by a
 
 When a browser finding is confirmed, WITNESS can write a standalone Playwright replay script next to the screenshot and structured evidence. The intent is that a developer can reproduce the same issue instead of reading a vague bug report.
 
+### 4a. Deep Behavioral Intelligence
+
+The four Deep Behavioral capabilities are now exposed as one evidence-first analysis surface:
+
+- **Counterfactual Behavioral Analysis** — bounded, deterministic intervention planning and fixture-only execution artifacts for safe reorder, retry, timing, concurrency and replay scenarios.
+- **Reachable Invalid State** — records the initial state, transition path, violating transition, invariant, state digest and evidence references; path minimization is explicitly bounded and does not claim global optimality.
+- **Behavioral Causality / Time-Travel Diagnosis** — distinguishes hypothesis, observation, repetition, intervention support, replay-proven evidence and full causal proof. The verifier only permits causal wording at the replay-proven/full-proof levels.
+- **Behavioral Archaeology** — correlates behavior memory with Git history, bounded historical replay and known-good/known-bad windows without treating historical correlation as commit causality.
+
+The primary composition surface is:
+
+`witness deep case --historical-window <window.json> --counterfactual-execution <execution.json> [--replay-evidence <replay.json>] [--invalid-state-evidence <invalid-state.json>] [--invariant <invariant.json>] [--initial-state <state.json>] [--output <case.json>]`
+
+The case artifact is `witness-deep-behavior-case.v1`. It records input digests, nested evidence/proof artifacts, the causal claim level, safety boundary, evidence references and a deterministic fingerprint.
+
+Deep analysis is intentionally **fail-closed**. The normal scanner may generate a `witness-counterfactual-plan.v1` but does not execute interventions in an unknown environment. Historical replay runs in an isolated local Git worktree. The unified case workflow performs analysis only; it does not perform browser exploration, Git replay, production mutation, authentication or billing.
+
+For the complete artifact map, evidence rules, negative-path behavior, CLI boundaries, repeated/adversarial validation and the final integrated fixture demonstration, see **[docs/deep-behavioral.md](docs/deep-behavioral.md)**.
+
 ### 5. Source + runtime together
 
 Repository inspection now records more than file names: candidate routes, backend/network surfaces, role vocabulary, state vocabulary and UI action signals. Runtime findings can therefore be read alongside the source map.

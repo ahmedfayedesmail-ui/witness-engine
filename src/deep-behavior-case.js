@@ -153,6 +153,8 @@ export function buildDeepBehaviorCase({
     counterfactual: {
       execution: counterfactualExecution.execution || null,
       valid: counterfactualExecution.valid === true,
+      planId: counterfactualExecution.planId || null,
+      planLimits: clone(counterfactualExecution.planLimits || null),
       intervention: clone(counterfactualExecution.intervention || null),
       baselineDigest: counterfactualExecution.baselineDigest || null,
       counterfactualDigest: counterfactualExecution.counterfactualDigest || null
@@ -160,7 +162,7 @@ export function buildDeepBehaviorCase({
     bridge: clone(aligned.bridge || null),
     proof: clone(aligned.proof || null),
     verification: clone(aligned.verification || null),
-    proofPipeline: clone(aligned.proofPipeline || null),
+    proofPipeline: clone(aligned.proofPipeline || aligned.pipeline || null),
     evidenceRefs,
     nextAction,
     fingerprint: sha({

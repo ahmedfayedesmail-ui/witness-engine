@@ -322,6 +322,31 @@ export function buildBehavioralArchaeologyFromMemory({
 
   const archaeology = buildBehavioralArchaeology(revisions);
   const history = gitHistory.map(normalizeGitRevision).filter((commit) => commit.revision);
+
+  // A persisted run marked PASS is not necessarily the last known good
+  // behavior: an intermediate revision may already reproduce the eventual
+  // bad behavior while its release gate still passed. Keep the historical
+  // window anchored to the nearest preceding non-bad behavior fingerprint.
+  const firstBadIndex = observedRuns.findIndex((run) => Boolean(isBad(run)));
+  let introductionWindow = archaeology.introductionWindow;
+  if (firstBadIndex >= 0) {
+    const firstBad = observedRuns[firstBadIndex];
+    const firstBadBehaviorDigest = String(firstBad?.behaviorDigest || '');
+    const lastKnownGood = observedRuns
+      .slice(0, firstBadIndex)
+      .filter((run) =>
+        !isBad(run) &&
+        String(run?.behaviorDigest || '') !== firstBadBehaviorDigest
+      )
+      .at(-1) || observedRuns[firstBadIndex - 1] || null;
+
+    if (lastKnownGood?.repositoryHead) {
+      introductionWindow = {
+        lastKnownGood: String(lastKnownGood.repositoryHead),
+        firstKnownBad: String(firstBad.repositoryHead)
+      };
+    }
+  }
   const observedByCommit = history.map((commit) => {
     const matches = observedRuns.filter((run) => matchMemoryRunToCommit(run, commit));
     return {
@@ -342,6 +367,7 @@ export function buildBehavioralArchaeologyFromMemory({
 
   return {
     ...archaeology,
+    introductionWindow,
     history: observedByCommit,
     knownBehaviorRevisions,
     unknownBehaviorRevisions,

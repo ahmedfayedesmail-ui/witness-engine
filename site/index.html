@@ -67,7 +67,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 .section-title{margin:8px 0 11px;font-size:clamp(32px,4.7vw,54px);line-height:1;letter-spacing:-.045em}
 .section-copy{margin:0;color:#69707a;font-size:14px;line-height:1.65}
 .section-dark .section-copy{color:#aeb5bd}
-.value-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:24px}
+.value-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:24px}.deep-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:24px}.deep-card{padding:19px;border:1px solid #dfdbd3;border-radius:17px;background:#fff}.deep-card .deep-no{font-size:9px;letter-spacing:.11em;font-weight:900;color:#817762}.deep-card h3{margin:8px 0 0;font-size:18px;letter-spacing:-.03em}.deep-card p{margin:8px 0 0;color:#6a717a;font-size:11px;line-height:1.6}.deep-note{margin-top:13px;padding:12px 13px;border-radius:11px;background:#f5f2ec;color:#656d76;font-size:10px;line-height:1.55}
 .value-card{padding:20px;border:1px solid var(--line);background:var(--panel);border-radius:16px}
 .value-no{font-size:10px;color:#9a8b6a;letter-spacing:.12em;font-weight:900}
 .value-card h3{margin:19px 0 7px;font-size:18px;letter-spacing:-.02em}
@@ -141,7 +141,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 .option-grid{display:grid;gap:9px;margin-top:16px}
 .option{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;border:1px solid #e2ded6;border-radius:12px}
 .dark .option{border-color:#34383e}.option strong{font-size:12px}.option span{font-size:10px;color:#7b828b}.dark .option span{color:#aab0b7}
-@media(max-width:900px){.hero-grid,.proof-summary{grid-template-columns:1fr}.proof-card{max-width:680px}.value-row{grid-template-columns:1fr}.pricing-grid{grid-template-columns:1fr}.price-card{min-height:0}.addon-shell,.final-shell{flex-direction:column;align-items:flex-start}}
+@media(max-width:900px){.hero-grid,.proof-summary{grid-template-columns:1fr}.proof-card{max-width:680px}.value-row,.deep-grid{grid-template-columns:1fr}.pricing-grid{grid-template-columns:1fr}.price-card{min-height:0}.addon-shell,.final-shell{flex-direction:column;align-items:flex-start}}
 @media(max-width:700px){.container{width:min(100% - 24px,1120px)}.hero{padding:48px 0 34px}h1{font-size:clamp(46px,14vw,68px)}.hero-metrics{grid-template-columns:1fr 1fr}.metric-grid{grid-template-columns:1fr 1fr}.audit-row{grid-template-columns:1fr;gap:4px}.footer-row{flex-direction:column}.addon-grid{grid-template-columns:1fr}.addon-total{flex-direction:column;align-items:stretch}.addon-total .btn{width:100%}.trust-shell{display:block}.trust-shell .section-head{max-width:100%;margin-bottom:22px}.trust-section{padding:44px 0}.trust-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.trust-card{min-height:116px;padding:15px}.trust-card strong{font-size:12px}.trust-card span{font-size:10px;line-height:1.45}}
 @media(max-width:430px){.hero-metrics{grid-template-columns:1fr}.actions .btn{width:100%}.proof-inner{padding:20px}.modal{padding:19px}.addon-base{flex-direction:column}.addon-base-title{font-size:29px}}
 </style>
@@ -157,7 +157,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
     </div>
   </div>
   <div class="container mobile-links" id="mobileLinks">
-    <a href="#product">Product</a><a href="#proof">Proof</a><a href="#pricing">Pricing</a><a href="#addons">Add-ons</a>
+    <a href="#product">Product</a><a href="#deep-behavior">Deep Behavior</a><a href="#proof">Proof</a><a href="#pricing">Pricing</a><a href="#addons">Add-ons</a>
     <div class="legal-group" aria-label="Legal"><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/refund-policy.html">Refunds</a><a href="mailto:support@witness-engine.com">Support</a></div>
   </div>
 </header>
@@ -208,6 +208,23 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
       <article class="value-card"><div class="value-no">02 / TEST</div><h3>Challenge safe paths.</h3><p>Explore authorized environments with bounded actions. Destructive operations stay blocked by default.</p></article>
       <article class="value-card"><div class="value-no">03 / PROVE</div><h3>Leave evidence.</h3><p>Turn observed behavior into reproducible evidence and deterministic release signals.</p></article>
     </div>
+  </div>
+</section>
+
+<section class="section" id="deep-behavior">
+  <div class="container">
+    <div class="section-head">
+      <div class="section-kicker">Deep Behavioral Intelligence</div>
+      <h2 class="section-title">Go from “changed” to evidence-backed explanation.</h2>
+      <p class="section-copy">WITNESS now exposes a bounded behavioral analysis chain that separates observation, intervention support, replay evidence, reachable invalid state, historical localization, and verified proof.</p>
+    </div>
+    <div class="deep-grid">
+      <article class="deep-card"><div class="deep-no">01 / COUNTERFACTUAL</div><h3>Test safe alternatives.</h3><p>Plan bounded timing, ordering, retry, concurrency, and replay interventions. Unknown or production execution stays blocked by default.</p></article>
+      <article class="deep-card"><div class="deep-no">02 / REACHABILITY</div><h3>Show the bad state was reachable.</h3><p>Preserve the initial state, violating transition, invariant, evidence, and a bounded replayable path instead of only reporting a bad final output.</p></article>
+      <article class="deep-card"><div class="deep-no">03 / CAUSALITY</div><h3>Keep the claim at the evidence level.</h3><p>E0–E5 separates hypothesis, observation, repetition, intervention support, replay-proven evidence, and full causal proof. The verifier controls causal wording.</p></article>
+      <article class="deep-card"><div class="deep-no">04 / ARCHAEOLOGY</div><h3>Trace behavior through history.</h3><p>Connect behavior memory, Git revisions, known-good/known-bad windows, and historical replay without confusing localization with commit causality.</p></article>
+    </div>
+    <div class="deep-note"><b>Trust boundary:</b> Deep case analysis is fail-closed and evidence-driven. Historical replay is isolated; counterfactual execution is fixture-only; no feature claim here means arbitrary production root-cause automation.</div>
   </div>
 </section>
 
