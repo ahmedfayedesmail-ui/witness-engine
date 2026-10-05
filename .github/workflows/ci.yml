@@ -197,7 +197,7 @@ jobs:
         run: node ./tests/create-ci-license.mjs /tmp/witness-license
 
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       - name: Run public landing page browser smoke
         run: node ./tests/e2e-public-landing-smoke.mjs
