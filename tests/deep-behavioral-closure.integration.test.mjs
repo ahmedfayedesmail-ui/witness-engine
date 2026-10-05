@@ -205,9 +205,9 @@ async function buildClosureRun() {
       runId: 'fixture:bad-intermediate',
       repositoryHead: historyRepo.badIntermediateSha,
       behaviorDigest: behaviorDigest(counterfactual),
-      findingCount: 1,
-      riskBand: 'medium',
-      gateStatus: 'FAIL',
+      findingCount: 0,
+      riskBand: 'low',
+      gateStatus: 'PASS',
       createdAt: '2026-01-02T00:00:00Z'
     };
     const firstBadRun = {
