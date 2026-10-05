@@ -6,6 +6,8 @@ This document defines the production activation boundary for WITNESS billing. It
 
 Lemon Squeezy is the sole live billing provider / Merchant of Record for WITNESS.
 
+The optional Protection Engine add-on is represented by a dedicated Enterprise + Protection Engine Lemon Squeezy variant and must be configured in the live activation gate before customer checkout can be enabled.
+
 The runtime uses Lemon Squeezy webhooks as the provider-side billing signal and keeps the existing Authority, idempotency, lease-orchestration, and fail-closed boundaries.
 
 Lemon Squeezy documents that it acts as merchant of record and handles sales tax/VAT, fraud, and chargeback responsibilities for sales made through its platform. This reduces the seller-side payment/tax operational burden, but WITNESS still must account for its own payout/income tax position.
@@ -23,6 +25,7 @@ WITNESS_LEMONSQUEEZY_API_KEY=<Lemon Squeezy live API key>
 WITNESS_LEMONSQUEEZY_STORE_ID=<Lemon Squeezy store id>
 WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID=<Lemon Squeezy Pro variant id>
 WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID=<Lemon Squeezy Enterprise variant id>
+WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID=<Lemon Squeezy Enterprise + Protection Engine variant id>
 
 WITNESS_AUTHORITY_DATABASE_URL=<production Authority PostgreSQL URL>
 WITNESS_AUTHORITY_KEY_FILE=<production Authority signing key file>
