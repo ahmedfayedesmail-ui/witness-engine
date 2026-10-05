@@ -50,7 +50,7 @@ Usage:
   witness collisions analyze --input <result.json> [--output <collisions.json>]
   witness archaeology --repo <path> --memory <memory.json> --license <file> --license-public-key <file> [--max-revisions <n>] [--output <archaeology.json>] [--replay-plan <plan.json>] [--max-replays <n>] [--max-history-distance <n>]
   witness archaeology compare --archaeology <archaeology.json> --execution <execution.json> [--replay-id <id>] [--output <comparison.json>]
-  witness deep case --historical-window <window.json> --counterfactual-execution <execution.json> [--replay-evidence <replay.json>] [--invalid-state-evidence <invalid-state.json>] [--invariant <invariant.json>] [--initial-state <state.json>] [--output <case.json>]
+  witness deep case --license <file> --license-public-key <file> --historical-window <window.json> --counterfactual-execution <execution.json> [--replay-evidence <replay.json>] [--invalid-state-evidence <invalid-state.json>] [--invariant <invariant.json>] [--initial-state <state.json>] [--repo <path>] [--repo-url <url>] [--output <case.json>]
   witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof workflow --bundle <witness-run-dir> --workflow <workflow-config.json> --output <critical-workflow-proof.json>
   witness proof workflow-verify --input <critical-workflow-proof.json> [--evidence-public-key <pem|json>]
@@ -273,7 +273,8 @@ async function main(){
         replayEvidenceFile,
         invalidStateEvidenceFile,
         invariantFile,
-        initialStateFile
+        initialStateFile,
+        commercialDepth
       });
       await fs.writeFile(output,JSON.stringify(result,null,2)+'\n',{mode:0o644});
       console.log(JSON.stringify({
