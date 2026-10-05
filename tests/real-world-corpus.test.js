@@ -46,3 +46,20 @@ test('tampering invalidates the corpus execution record', async () => {
   record.execution.outcomeStatus='REPEATABLE';
   assert.equal(verifyRealWorldExecutionRecord(record),false);
 });
+
+test('execution record verifier accepts a valid record and rejects tampering', () => {
+  const pair = keys();
+  const unsigned = {schema:'witness-authorization.v1',version:1,authorizationType:'domain-verified',target:{origin:'https://example.test',protocol:'https:',hostname:'example.test',port:null},scopes:['read','safe-exploration'],issuedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+3600_000).toISOString(),proof:{type:'test'}};
+  const canonical=value=>value&&typeof value==='object'&&!Array.isArray(value)?'{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}':(Array.isArray(value)?'['+value.map(canonical).join(',')+']':JSON.stringify(value));
+  const authorization={...unsigned};
+  const {publicKey,privateKey}=pair;
+  authorization.fingerprint=crypto.createHash('sha256').update(canonical(unsigned)).digest('hex');
+  authorization.signing={algorithm:'Ed25519',publicKey:publicKey.export({type:'spki',format:'pem'}),signature:crypto.sign(null,Buffer.from(canonical(authorization)),privateKey).toString('base64url')};
+  const card=buildApplicationCard({applicationId:'app-exec-verify-001',name:'Example',domain:'saas',framework:'NOT_MEASURED',frontendArchitecture:'NOT_MEASURED',backendArchitecture:'NOT_MEASURED',repositoryShape:'NOT_MEASURED',authenticationModel:'NOT_MEASURED',personas:['guest'],criticalWorkflows:[{id:'workflow-1',name:'Open home'}],environment:{type:'staging',baseUrl:'https://example.test'},authorization:{mode:'customer-authorized',authorizedBy:'owner',scopeReference:'AUTH-V'},allowedTestScope:{observations:['read','safe-exploration']},forbiddenActions:[]});
+  const engagement=buildProofEngagement({engagementId:'pov-exec-verify-001',applicationCard:card,criticalWorkflowId:'workflow-1',objective:'Verify record',baseline:{},witnessRuns:[],outcome:{status:'PENDING'},commercial:{decision:'PENDING'}});
+  const workflows=buildCriticalWorkflowsArtifact({workflowName:'Open home',workflowPersona:'guest',workflowRoute:'/'});
+  const record=buildRealWorldExecutionRecord({applicationCard:card,engagement,authorization,criticalWorkflows:workflows,criticalWorkflowId:'workflow-1',result:{runId:'run-verify-001',repository:{git:{head:'abc'}},summary:{blocked:[]},pages:[]}});
+  assert.equal(verifyRealWorldExecutionRecord(record),true);
+  const tampered={...record,execution:{...record.execution,runId:'run-tampered'}};
+  assert.equal(verifyRealWorldExecutionRecord(tampered),false);
+});
