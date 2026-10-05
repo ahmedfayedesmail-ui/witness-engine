@@ -27,10 +27,12 @@ jobs:
       - name: Prepare target workspace
         env:
           JUICE_TAG: v20.2.0
+          JUICE_COMMIT: 5658473cf8814459bf89000ce373b20ed0b4eb37
         run: |
           rm -rf /tmp/witness-real-world-juice-shop
           git clone --depth 1 --branch "$JUICE_TAG" https://github.com/juice-shop/juice-shop.git /tmp/witness-real-world-juice-shop
           cd /tmp/witness-real-world-juice-shop
+          test "$(git rev-parse HEAD)" = "$JUICE_COMMIT"
           npm install
 
       - name: Start local Juice Shop
