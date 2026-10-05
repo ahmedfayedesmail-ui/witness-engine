@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {verifyApplicationCard,verifyProofEngagement,PROOF_ENGAGEMENT_SCHEMA} from './proof-engagement.js';
 import {verifyProofFriction,PROOF_FRICTION_SCHEMA,summarizeProofFriction} from './proof-friction.js';
 import {verifyValueProofShape,VALUE_PROOF_SCHEMA} from './value-proof.js';
+import {verifyRealWorldExecutionRecord} from './real-world-corpus.js';
 
 export const PROOF_REPORT_SCHEMA='witness-proof-report.v1';
 
@@ -105,6 +106,49 @@ export function buildProofReport({applicationCard,engagement,valueProof=null,fri
   }
 
   return {...report,fingerprint:fingerprint(report)};
+}
+
+export function buildProofReportFromExecution({
+  applicationCard,
+  engagement,
+  execution,
+  valueProof = null,
+  friction = null,
+  summary = null
+} = {}) {
+  if (!verifyRealWorldExecutionRecord(execution)) {
+    throw new Error('execution must be a valid witness-real-world-execution.v1 artifact.');
+  }
+  if (execution.application?.applicationId !== applicationCard?.applicationId ||
+      execution.application?.fingerprint !== applicationCard?.fingerprint) {
+    throw new Error('execution is not bound to the supplied application card.');
+  }
+  if (execution.criticalWorkflow?.workflowId !== engagement?.criticalWorkflowId) {
+    throw new Error('execution critical workflow does not match the proof engagement.');
+  }
+  if (execution.execution?.runId == null) {
+    throw new Error('execution record is missing a run id.');
+  }
+
+  const run = {
+    runId: execution.execution.runId,
+    repositoryHead: execution.execution.repositoryHead ?? null,
+    bundleReference: execution.evidence?.bundleReference ?? null,
+    resultStatus: execution.execution.outcomeStatus ?? null,
+    repeatOfRunId: execution.execution.repeatOfRunId ?? null
+  };
+  const witnessRuns = [...(engagement.witnessRuns || [])];
+  const existing = witnessRuns.findIndex(item => item.runId === run.runId);
+  if (existing >= 0) witnessRuns[existing] = run;
+  else witnessRuns.push(run);
+
+  return buildProofReport({
+    applicationCard,
+    engagement: {...engagement, witnessRuns},
+    valueProof,
+    friction,
+    summary
+  });
 }
 
 export function verifyProofReport(report){
