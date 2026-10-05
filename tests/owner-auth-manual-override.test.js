@@ -68,7 +68,14 @@ function createOwnerGrant(privateKey, overrides = {}) {
 
 test('commercial configuration is deterministic and records the agreed packaging', () => {
   assert.equal(COMMERCIAL_CONFIG_SCHEMA, 'witness-commercial-config.v1');
-  assert.deepEqual(COMMERCIAL_PLANS.pro.features, ['full-scan', 'auto-generation']);
+  assert.deepEqual(COMMERCIAL_PLANS.pro.features, [
+    'full-scan',
+    'auto-generation',
+    'behavioral-causality',
+    'behavioral-archaeology',
+    'counterfactual-basic',
+    'impossible-state-basic'
+  ]);
   assert.equal(COMMERCIAL_PLANS.pro.priceUsd, 299);
   assert.equal(COMMERCIAL_PLANS.pro.priceEgpApprox, 15550);
   assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceUsd, 999);
@@ -83,7 +90,7 @@ test('commercial configuration is deterministic and records the agreed packaging
 });
 
 test('Protection Engine add-on is deterministic, one-time, and Enterprise-only', () => {
-  assert.equal(COMMERCIAL_ADDONS['protection-engine'].priceUsd, 599);
+  assert.equal(COMMERCIAL_ADDONS['protection-engine'].priceUsd, 999);
   assert.equal(COMMERCIAL_ADDONS['protection-engine'].billingType, 'one-time');
   assert.deepEqual(COMMERCIAL_ADDONS['protection-engine'].requiresPlans, ['enterprise-shield']);
   assert.ok(COMMERCIAL_ADDONS['protection-engine'].features.includes('critical-workflow-protection'));
