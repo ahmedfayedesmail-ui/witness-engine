@@ -91,54 +91,52 @@ export async function executeHistoricalReplayPlan({
       result = blocked('HISTORICAL_WORKTREE_NOT_CLEAN', {
         revision: resolvedRevision
       });
-      return;
-    }
+    } else {
+      try {
+        executionOutput = await execute({
+          worktreePath,
+          revision: resolvedRevision,
+          candidate: structuredClone(candidate),
+          mode: 'historical-local'
+        });
+      } catch (error) {
+        executionError = String(error?.message || error || 'historical replay executor failed').slice(0, 1200);
+      }
 
-    try {
-      executionOutput = await execute({
-        worktreePath,
-        revision: resolvedRevision,
-        candidate: structuredClone(candidate),
-        mode: 'historical-local'
-      });
-    } catch (error) {
-      executionError = String(error?.message || error || 'historical replay executor failed').slice(0, 1200);
+      if (executionError) {
+        result = {
+          schema: HISTORICAL_REPLAY_EXECUTION_SCHEMA,
+          execution: 'failed',
+          valid: false,
+          safety: 'fail-closed',
+          causal: false,
+          causalClaim: 'historical-correlation-only',
+          replayId: candidate.replayId,
+          requestedRevision: candidate.revision,
+          resolvedRevision,
+          observation: null,
+          evidenceRefs: [],
+          error: executionError
+        };
+      } else {
+        result = {
+          schema: HISTORICAL_REPLAY_EXECUTION_SCHEMA,
+          execution: 'completed',
+          valid: true,
+          safety: 'fail-closed',
+          causal: false,
+          causalClaim: 'historical-correlation-only',
+          replayId: candidate.replayId,
+          requestedRevision: candidate.revision,
+          resolvedRevision,
+          observation: executionOutput == null ? {} : structuredClone(executionOutput),
+          evidenceRefs: Array.isArray(executionOutput?.evidenceRefs)
+            ? [...new Set(executionOutput.evidenceRefs.map(String))]
+            : [],
+          limitation: 'Historical replay executed in an isolated local worktree. Replay completion does not by itself establish commit causality.'
+        };
+      }
     }
-
-    if (executionError) {
-      result = {
-        schema: HISTORICAL_REPLAY_EXECUTION_SCHEMA,
-        execution: 'failed',
-        valid: false,
-        safety: 'fail-closed',
-        causal: false,
-        causalClaim: 'historical-correlation-only',
-        replayId: candidate.replayId,
-        requestedRevision: candidate.revision,
-        resolvedRevision,
-        observation: null,
-        evidenceRefs: [],
-        error: executionError
-      };
-      return;
-    }
-
-    result = {
-      schema: HISTORICAL_REPLAY_EXECUTION_SCHEMA,
-      execution: 'completed',
-      valid: true,
-      safety: 'fail-closed',
-      causal: false,
-      causalClaim: 'historical-correlation-only',
-      replayId: candidate.replayId,
-      requestedRevision: candidate.revision,
-      resolvedRevision,
-      observation: executionOutput == null ? {} : structuredClone(executionOutput),
-      evidenceRefs: Array.isArray(executionOutput?.evidenceRefs)
-        ? [...new Set(executionOutput.evidenceRefs.map(String))]
-        : [],
-      limitation: 'Historical replay executed in an isolated local worktree. Replay completion does not by itself establish commit causality.'
-    };
     return result;
   } catch (error) {
     result = {
