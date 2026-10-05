@@ -4,6 +4,8 @@ import {
   analyzeCounterfactual,
   behaviorDigest,
   buildBehavioralArchaeology,
+  buildBehaviorTimelineFromScan,
+  deriveSequenceEdges,
   classifyCausalClaim,
   findFirstDivergence,
   findReachableInvalidStates,
@@ -24,6 +26,29 @@ const counterfactual = [
   { id: 'e4b', sequence: 3, kind: 'payment-webhook', name: 'payment-webhook', beforeState: 'S3b', afterState: 'Sbad', semantics: { paymentStatus: 'paid', orderStatus: 'pending' }, evidenceRefs: ['ev4b'] },
   { id: 'e2b', sequence: 4, kind: 'order-committed', name: 'commit-order', beforeState: 'Sbad', afterState: 'Sfinal', semantics: { orderStatus: 'confirmed' }, evidenceRefs: ['ev2b'] }
 ];
+
+test('adapts existing WITNESS scan transitions into a deterministic event timeline', () => {
+  const result = {
+    pages: [{
+      persona: 'customer',
+      transitions: [{
+        action: { kind: 'link-navigation', text: 'Checkout' },
+        status: 'observed',
+        before: { url: 'http://fixture.local/cart', textHash: 'aaa', state: 'neutral' },
+        after: { url: 'http://fixture.local/checkout', textHash: 'bbb', state: 'neutral' },
+        network: [{ method: 'GET', url: 'http://fixture.local/api/cart', status: 200, resourceType: 'xhr' }],
+        evidenceRefs: ['ev1']
+      }]
+    }]
+  };
+  const timeline = buildBehaviorTimelineFromScan(result);
+  assert.equal(timeline.length, 3);
+  assert.equal(timeline[0].kind, 'interaction');
+  assert.equal(timeline[1].kind, 'network-response');
+  assert.equal(timeline[2].kind, 'state-transition');
+  assert.equal(timeline[1].evidenceRefs[0], 'ev1');
+  assert.equal(deriveSequenceEdges(timeline).length, 2);
+});
 
 test('normalizes and sorts behavior timelines deterministically', () => {
   const normalized = normalizeBehaviorTimeline([
