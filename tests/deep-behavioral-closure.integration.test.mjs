@@ -85,7 +85,14 @@ async function startFixture() {
 }
 
 async function git(cwd, ...args) {
-  const {stdout} = await execFileAsync('git', args, {cwd});
+  const {stdout} = await execFileAsync('git', args, {
+    cwd,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
+      GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z'
+    }
+  });
   return stdout.trim();
 }
 
