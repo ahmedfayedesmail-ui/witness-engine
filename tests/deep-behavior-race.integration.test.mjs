@@ -118,6 +118,7 @@ test('deep behavioral fixture demonstrates a bounded race causing a reachable in
       minimizedPath: minimized,
       replayEvidence: {
         status: 'reproduced',
+        independent: true,
         baselineEvents: baseline,
         counterfactualEvents: counterfactual,
         minimizedEvents: minimized.events,
