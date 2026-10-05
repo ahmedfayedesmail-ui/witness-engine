@@ -27,7 +27,7 @@ import { ensurePlaywrightChromium } from './browser-setup.js';
 import { analyzePersonaCollisions } from './persona-collision.js';
 import { authorizeFeatures, requiredFeaturesForScan } from './entitlements.js';
 import { printLicenseExpiryWarning } from './license-support.js';
-import { buildBehaviorTimelineFromScan, deriveSequenceEdges } from './deep-behavioral.js';
+import { behaviorDigest, buildBehaviorTimelineFromScan, deriveSequenceEdges } from './deep-behavioral.js';
 import { planCounterfactualExploration } from './counterfactual-planner.js';
 
 function absUrl(base, href){try{return new URL(href,base).href.split('#')[0];}catch{return null;}}
@@ -40,6 +40,7 @@ function safeError(e){return String(e?.message||e||'unknown error').slice(0,1200
 export function buildDeepBehaviorScanSurface(result = {}){
   const timeline = buildBehaviorTimelineFromScan(result);
   const sequenceEdges = deriveSequenceEdges(timeline);
+  const behaviorFingerprint = behaviorDigest(timeline);
   const counterfactualPlan = planCounterfactualExploration({
     events: timeline,
     environment: 'unknown',
@@ -55,6 +56,7 @@ export function buildDeepBehaviorScanSurface(result = {}){
     schema: 'witness-deep-behavior-scan.v1',
     timeline,
     sequenceEdges,
+    behaviorDigest: behaviorFingerprint,
     summary: { events: timeline.length, sequenceEdges: sequenceEdges.length, sourceCounts },
     counterfactualPlan,
     counterfactualReady: {

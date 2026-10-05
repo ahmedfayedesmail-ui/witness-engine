@@ -7,6 +7,7 @@ import {
   analyzeCounterfactual,
   behaviorDigest,
   buildBehavioralArchaeology,
+  buildBehavioralArchaeologyFromMemory,
   buildBehaviorTimelineFromScan,
   deriveSequenceEdges,
   classifyCausalClaim,
@@ -144,6 +145,54 @@ test('causal claim levels preserve uncertainty', () => {
   assert.equal(interventionClaim.level, 'intervention-supported');
   assert.equal(interventionClaim.canUseWordCause, false);
   assert.equal(classifyCausalClaim({ fullProof: true }).level, 'full-causal-proof');
+});
+
+test('behavioral archaeology correlates persisted behavior fingerprints to Git revisions without claiming commit causality', () => {
+  const memory = {
+    schema: 'witness-memory.v1',
+    runs: [
+      {
+        runId: 'run-good',
+        repositoryHead: 'b2c3d4e5f6a7',
+        behaviorDigest: 'behavior-good',
+        stateSignature: 'state-good',
+        findingCount: 0,
+        gateStatus: 'PASS',
+        riskBand: 'low',
+        createdAt: '2026-10-02T00:00:00.000Z'
+      },
+      {
+        runId: 'run-bad',
+        repositoryHead: 'c3d4e5f6a7b8',
+        behaviorDigest: 'behavior-bad',
+        stateSignature: 'state-bad',
+        findingCount: 1,
+        gateStatus: 'FAIL',
+        riskBand: 'high',
+        createdAt: '2026-10-03T00:00:00.000Z'
+      }
+    ]
+  };
+  const result = buildBehavioralArchaeologyFromMemory({
+    memory,
+    gitHistory: [
+      { sha: 'a1b2c3d4e5f6', message: 'baseline' },
+      { sha: 'b2c3d4e5f6a7', message: 'known good behavior' },
+      { sha: 'c3d4e5f6a7b8', message: 'known bad behavior' },
+      { sha: 'd4e5f6a7b8c9', message: 'unobserved revision' }
+    ]
+  });
+
+  assert.equal(result.firstKnownBadRevision, 'c3d4e5f6a7b8');
+  assert.deepEqual(result.introductionWindow, {
+    lastKnownGood: 'b2c3d4e5f6a7',
+    firstKnownBad: 'c3d4e5f6a7b8'
+  });
+  assert.equal(result.knownBehaviorRevisions.length, 2);
+  assert.equal(result.unknownBehaviorRevisions.length, 2);
+  assert.equal(result.historicalCorrelation.revision, 'c3d4e5f6a7b8');
+  assert.equal(result.historicalCorrelation.causal, false);
+  assert.match(result.limitation, /not causal proof/i);
 });
 
 test('behavioral archaeology localizes a bounded introduction window without claiming causality', () => {

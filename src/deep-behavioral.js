@@ -276,6 +276,88 @@ export function buildBehavioralArchaeology(revisions = []) {
 }
 
 
+function normalizeGitRevision(commit = {}) {
+  const sha = String(commit.sha || commit.revision || '');
+  return {
+    revision: sha || String(commit.revision || ''),
+    sha: sha || null,
+    timestamp: commit.timestamp || commit.date || null,
+    message: commit.message || commit.subject || null
+  };
+}
+
+function matchMemoryRunToCommit(run, commit) {
+  const stored = String(run?.repositoryHead || '');
+  const sha = String(commit?.sha || '');
+  if (!stored || !sha) return false;
+  return sha === stored || sha.startsWith(stored) || stored.startsWith(sha);
+}
+
+export function buildBehavioralArchaeologyFromMemory({
+  memory = null,
+  gitHistory = [],
+  badPredicate = null
+} = {}) {
+  const runs = Array.isArray(memory?.runs) ? memory.runs : [];
+  const observedRuns = runs.filter((run) => run?.behaviorDigest && run?.repositoryHead);
+
+  const isBad = typeof badPredicate === 'function'
+    ? badPredicate
+    : (run) => run?.gateStatus === 'FAIL';
+
+  const revisions = observedRuns.map((run, index) => ({
+    revision: String(run.repositoryHead),
+    commit: String(run.repositoryHead),
+    behaviorDigest: String(run.behaviorDigest),
+    stateDigest: String(run.stateSignature || ''),
+    findingDigest: behaviorDigest({
+      findingCount: run.findingCount || 0,
+      riskBand: run.riskBand || null,
+      gateStatus: run.gateStatus || null
+    }),
+    bad: Boolean(isBad(run)),
+    runId: String(run.runId || 'run:' + index),
+    createdAt: run.createdAt || null
+  }));
+
+  const archaeology = buildBehavioralArchaeology(revisions);
+  const history = gitHistory.map(normalizeGitRevision).filter((commit) => commit.revision);
+  const observedByCommit = history.map((commit) => {
+    const matches = observedRuns.filter((run) => matchMemoryRunToCommit(run, commit));
+    return {
+      ...commit,
+      observedRuns: matches.map((run) => String(run.runId || '')),
+      behaviorObserved: matches.length > 0,
+      behaviorDigests: [...new Set(matches.map((run) => String(run.behaviorDigest)))],
+      badObserved: matches.some((run) => Boolean(isBad(run)))
+    };
+  });
+
+  const knownBehaviorRevisions = observedByCommit.filter((commit) => commit.behaviorObserved);
+  const unknownBehaviorRevisions = observedByCommit.filter((commit) => !commit.behaviorObserved);
+  const firstBadRun = observedRuns.find((run) => Boolean(isBad(run))) || null;
+  const correlatedBadCommit = firstBadRun
+    ? history.find((commit) => matchMemoryRunToCommit(firstBadRun, commit)) || null
+    : null;
+
+  return {
+    ...archaeology,
+    history: observedByCommit,
+    knownBehaviorRevisions,
+    unknownBehaviorRevisions,
+    historicalCorrelation: correlatedBadCommit
+      ? {
+          revision: correlatedBadCommit.revision,
+          runId: String(firstBadRun.runId || ''),
+          basis: 'behavior observation persisted at a revision marked bad by the configured predicate',
+          causal: false
+        }
+      : null,
+    limitation: 'Git/history correlation and first-known-bad localization are not causal proof.'
+  };
+}
+
+
 export function buildBehaviorTimelineFromScan(result = {}) {
   const events = [];
   let sequence = 0;
