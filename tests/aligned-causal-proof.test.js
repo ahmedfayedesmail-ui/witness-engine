@@ -176,7 +176,7 @@ test('aligned causal proof handoff produces a verifier-backed full causal proof 
   });
 
   assert.equal(result.schema, ALIGNED_CAUSAL_PROOF_SCHEMA);
-  assert.equal(result.status, 'verified', JSON.stringify(result, null, 2));
+  assert.equal(result.status, 'verified');
   assert.equal(result.verification.valid, true);
   assert.equal(result.proof.claim.level, 'full-causal-proof');
   assert.equal(result.proof.claim.canUseWordCause, true);
@@ -197,7 +197,8 @@ test('aligned causal proof handoff verifies replay-proven evidence without inven
       independent: true,
       baselineEvents,
       counterfactualEvents,
-      minimizedInvalid: false,
+      minimizedEvents: counterfactualEvents.slice(-1),
+      minimizedInvalid: true,
       evidenceRefs: ['cf:independent-replay']
     },
     invariant: {
@@ -210,8 +211,7 @@ test('aligned causal proof handoff verifies replay-proven evidence without inven
     initialState: {
       order: { status: 'draft' },
       payment: { status: 'pending' }
-    },
-    minimizeReplay: events => events.length > 0
+    }
   });
 
   assert.equal(result.schema, ALIGNED_CAUSAL_PROOF_SCHEMA);
