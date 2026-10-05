@@ -32,6 +32,32 @@ function replayDigest(events) {
  * own. Full causal proof requires an independent replay record whose baseline,
  * counterfactual, and minimized traces all match the supplied traces.
  */
+function stateMatchesForbiddenInvariant(state, invariant) {
+  if (!invariant || invariant.type !== 'forbidden-state' || !state || typeof state !== 'object') {
+    return false;
+  }
+  const get = (object, path) => {
+    let current = object;
+    for (const part of String(path || '').split('.').filter(Boolean)) {
+      if (current == null || typeof current !== 'object' || !(part in current)) {
+        return { found: false, value: undefined };
+      }
+      current = current[part];
+    }
+    return { found: true, value: current };
+  };
+  const equal = (left, right) => {
+    if (left === null || typeof left !== 'object' || right === null || typeof right !== 'object') {
+      return left === right;
+    }
+    return digest(left) === digest(right);
+  };
+  return Object.entries(invariant.forbiddenState || {}).every(([path, expected]) => {
+    const actual = get(state, path);
+    return actual.found && equal(actual.value, expected);
+  });
+}
+
 function evidenceRefsForCandidate(candidates, candidate) {
   if (!candidate) return [];
   return unique([
@@ -161,6 +187,15 @@ export function buildDeepBehaviorProofFromExecution({
   }
   if (!invariant?.id || invariant.type !== 'forbidden-state') {
     return { schema: 'witness-causal-proof-pipeline.v1', status: 'blocked', reason: 'INVALID_INVARIANT' };
+  }
+
+  if (stateMatchesForbiddenInvariant(initialState, invariant)) {
+    return {
+      schema: 'witness-causal-proof-pipeline.v1',
+      status: 'blocked',
+      reason: 'INITIAL_STATE_ALREADY_INVALID',
+      invariantId: String(invariant.id)
+    };
   }
 
   const snapshots = new Map(
