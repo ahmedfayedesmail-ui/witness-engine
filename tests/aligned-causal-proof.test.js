@@ -211,7 +211,8 @@ test('aligned causal proof handoff verifies replay-proven evidence without inven
     initialState: {
       order: { status: 'draft' },
       payment: { status: 'pending' }
-    }
+    },
+    minimizeReplay: events => events.length > 0
   });
 
   assert.equal(result.schema, ALIGNED_CAUSAL_PROOF_SCHEMA);
