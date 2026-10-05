@@ -224,6 +224,7 @@ export function planCounterfactualExploration({
     }
     candidateChecks += 1;
     addCandidate(candidates, pruned, intervention, normalized, environment);
+    if (candidates.length >= branchBound) budgetExhausted = true;
   };
 
   for (const event of safeEvents) {

@@ -315,6 +315,28 @@ test('commutativity is blocked by explicit dependencies and allowed for independ
   assert.equal(areEventsCommutable(a, { ...b, semantics: { sideEffect: 'read-only', dependsOn: ['a'] } }), false);
 });
 
+test('counterfactual planner reports branch-budget exhaustion instead of claiming exhaustive search', () => {
+  const events = [{
+    id: 'a',
+    sequence: 1,
+    kind: 'read',
+    semantics: { safeForReplay: true, sideEffect: 'read-only' }
+  }];
+
+  const plan = planCounterfactualExploration({
+    events,
+    environment: 'unknown',
+    maxBranches: 1,
+    maxDepth: 2,
+    maxInterventionsPerBranch: 1,
+    delayBuckets: [100, 200]
+  });
+
+  assert.equal(plan.summary.planned, 1);
+  assert.equal(plan.summary.budgetExhausted, true);
+  assert.equal(plan.exhaustiveWithinBounds, false);
+});
+
 test('counterfactual planner is deterministic, bounded, and fixture-only for duplicate replay', () => {
   const events = [
     { id: 'a', sequence: 1, kind: 'read', semantics: { safeForReplay: true, sideEffect: 'read-only', resourceKey: 'catalog' } },
