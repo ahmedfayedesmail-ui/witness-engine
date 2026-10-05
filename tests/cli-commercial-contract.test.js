@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { PLAN_FEATURES } from '../src/entitlements.js';
+import { COMMERCIAL_ADDONS, COMMERCIAL_PLANS } from '../src/commercial-config.js';
 import { createLicenseSigningBytes, LICENSE_EXIT_CODE } from '../src/license.js';
 import {
   getLicenseExpiryWarning,
@@ -16,6 +17,43 @@ import {
 } from '../src/license-support.js';
 
 const execFileAsync = promisify(execFile);
+
+test('commercial pricing and Deep Behavioral tier contract match the current product positioning', () => {
+  assert.equal(COMMERCIAL_PLANS.free.priceUsd, 0);
+  assert.equal(COMMERCIAL_PLANS.pro.priceUsd, 499);
+  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceUsd, 1499);
+  assert.equal(COMMERCIAL_ADDONS['protection-engine'].priceUsd, 999);
+
+  assert.deepEqual(COMMERCIAL_PLANS.free.features, [
+    'full-scan',
+    'auto-generation'
+  ]);
+
+  assert.deepEqual(COMMERCIAL_PLANS.pro.features, [
+    'full-scan',
+    'auto-generation',
+    'behavioral-causality',
+    'behavioral-archaeology',
+    'counterfactual-basic',
+    'impossible-state-basic'
+  ]);
+
+  assert.deepEqual(COMMERCIAL_PLANS['enterprise-shield'].features, [
+    'full-scan',
+    'auto-generation',
+    'behavioral-causality-full',
+    'behavioral-archaeology-deep',
+    'counterfactual-full',
+    'impossible-state-full',
+    'multi-persona-collision',
+    'evidence-dashboard',
+    'cross-origin-observation',
+    'strict-release-gate'
+  ]);
+
+  assert.equal(COMMERCIAL_ADDONS['protection-engine'].billingType, 'one-time');
+  assert.deepEqual(COMMERCIAL_ADDONS['protection-engine'].requiresPlans, ['enterprise-shield']);
+});
 
 function signedLicense({privateKey, repoUrl, plan='pro', expiresAt, features=PLAN_FEATURES[plan]}) {
   const now = new Date('2026-10-01T00:00:00.000Z');
