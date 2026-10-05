@@ -1,0 +1,16 @@
+# Real-World Corpus Evidence v1
+
+`witness-real-world-execution.v1` is the execution record for the Real-World Proof Program. It binds an existing Application Card, explicit authorization, one configured critical workflow, and an observed WITNESS run.
+
+## Evidence classes
+- `OWNER_CONTROLLED_VALIDATION`: product validation such as Velora; never customer ROI.
+- `PUBLIC_SANDBOX_VALIDATION`: explicitly authorized public sandbox evidence.
+- `CUSTOMER_CONFIRMED_VALUE`: only when customer outcome evidence actually exists.
+
+## Recording rule
+Every measured target starts with one critical workflow. The record keeps run identity, repository head, repeat linkage, observed summary, evidence-bundle reference and friction reference. Unknown, blocked, unsupported and deviation results remain explicit.
+
+Architecture is observed data only. Intake may begin with `NOT_MEASURED`; the corpus record must not turn a guess into a measured fact.
+
+## Commercial boundary
+Corpus coverage and execution metrics are not ROI. Customer value requires customer-supplied or customer-confirmed evidence.
