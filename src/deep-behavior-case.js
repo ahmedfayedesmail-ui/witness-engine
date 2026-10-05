@@ -162,7 +162,7 @@ export function buildDeepBehaviorCase({
     bridge: clone(aligned.bridge || null),
     proof: clone(aligned.proof || null),
     verification: clone(aligned.verification || null),
-    proofPipeline: clone(aligned.proofPipeline || null),
+    proofPipeline: clone(aligned.proofPipeline || aligned.pipeline || null),
     evidenceRefs,
     nextAction,
     fingerprint: sha({
