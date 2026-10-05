@@ -7,10 +7,31 @@ import {fileURLToPath} from 'node:url';
 import {
   analyzeCounterfactual,
   buildBehaviorTimelineFromScan,
-  findReachableInvalidStates
+  findReachableInvalidStates,
+  minimizePath
 } from '../src/deep-behavioral.js';
+import { buildDeepBehaviorProof, verifyDeepBehaviorProof } from '../src/deep-behavior-proof.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function replayFixture(events) {
+  let state = { order: { exists: false, status: 'new', payment: 'unpaid' } };
+  for (const event of events) {
+    if (event.name === 'create-order') {
+      state = { order: { exists: true, status: 'draft', payment: 'unpaid' } };
+    } else if (event.name === 'commit-order' && state.order.exists) {
+      state = { order: { ...state.order, status: 'confirmed' } };
+    } else if (event.name === 'authorize-payment' && state.order.exists) {
+      state = { order: { ...state.order, payment: 'authorized' } };
+    } else if (event.name === 'consume-payment-webhook' && state.order.exists && state.order.payment === 'authorized') {
+      state = { order: { ...state.order, status: 'pending', payment: 'paid' } };
+    }
+  }
+  return {
+    state,
+    invalid: state.order.status === 'pending' && state.order.payment === 'paid'
+  };
+}
 
 async function startFixture() {
   const port = 9790 + Math.floor(Math.random() * 200);
