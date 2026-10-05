@@ -20,6 +20,7 @@ witness proof execute \
   --license-public-key ./witness-license-public-key.pem \
   --evidence-signing-key ./witness-evidence-signing-key.pem \
   --evidence-signing-key-id operator-2026 \
+  --evidence-public-key ./witness-evidence-public-key.pem \
   --repo /path/to/repository \
   --output-dir ./witness-proof-execution
 ```
@@ -35,6 +36,8 @@ For authenticated personas, pass the existing operator-supplied Playwright `stor
 The output directory contains the normal WITNESS run evidence plus:
 
 `witness-real-world-execution.v1.json`
+
+The command verifies the evidence chain, evidence digest, and publisher signature before it writes the execution record. An unsigned or unverifiable bundle is a hard failure.
 
 The execution record preserves:
 - application and authorization binding;
