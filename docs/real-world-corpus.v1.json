@@ -1,0 +1,42 @@
+{
+  "schema": "witness-real-world-corpus.v1",
+  "version": 1,
+  "program": "WITNESS Real-World Proof Program",
+  "initialTargetCount": "8-12",
+  "measuredEntries": [
+    {
+      "applicationId": "velora-marketplace-local-d4b2c7b",
+      "status": "MEASURED_PRODUCT_VALIDATION",
+      "domain": "ecommerce / marketplace",
+      "framework": "Static HTML + Vanilla JavaScript",
+      "environment": "local owner-controlled",
+      "authorization": "customer-owned",
+      "criticalWorkflow": "catalog-reentry",
+      "runs": [
+        "973be50a-daab-4b3d-a5b0-727c5af8350d",
+        "e35a15b5-d944-4179-9612-a8c1542b9af9"
+      ],
+      "repeatability": "MEASURED",
+      "valueStatus": "PENDING_NO_CUSTOMER_ATTESTATION",
+      "notes": "Owner-controlled product validation. No external customer ROI or purchase claim."
+    }
+  ],
+  "plannedCoverage": [
+    "SPA-style application",
+    "modern SSR/full-stack application",
+    "Vite-style frontend",
+    "SaaS dashboard",
+    "role-heavy B2B system",
+    "API-heavy application",
+    "explicitly authorized cross-origin application",
+    "async/stateful workflow",
+    "localization/RTL application",
+    "desktop/mobile variation"
+  ],
+  "policy": {
+    "noUnsupportedPass": true,
+    "realTargetRequiresExplicitAuthorization": true,
+    "productionMutationForbidden": true,
+    "customerRoiMustBeCustomerSupplied": true
+  }
+}
