@@ -89,13 +89,23 @@ export function buildRealWorldExecutionRecord({ applicationCard, engagement, aut
         reference: workflowProof.reference || result.workflowProofOutput || null,
         fingerprint: workflowProof.fingerprint || null,
         observationStatus: workflowProof.observation?.status || 'UNKNOWN',
-        stepStatuses: (workflowProof.observation?.steps || []).map(step => ({
-          stepId: step.stepId,
-          status: step.status
-        }))
+        stepStatuses: (workflowProof.observation?.steps || []).map(step => ({stepId: step.stepId,status: step.status}))
       } : null
     },
-    execution: {runId: summary.runId, repositoryHead: summary.repositoryHead, repeatOfRunId: repeatOfRunId || null, outcomeStatus: outcomeFrom(result, repeatOfRunId, workflowProof), summary},
+    architecture: result.repository?.architectureEvidence || {
+      schema:'witness-architecture-evidence.v1', version:1,
+      framework:{status:'UNKNOWN',value:null,signals:[]},
+      frontendArchitecture:{status:'UNKNOWN',value:null,signals:[]},
+      backendArchitecture:{status:'UNKNOWN',value:null,signals:[]},
+      runtime:{status:'UNKNOWN',value:null,signals:[]},
+      bundler:{status:'UNKNOWN',value:null,signals:[]},
+      apiStyle:{status:'UNKNOWN',value:null,signals:[]},
+      dataLayer:{status:'UNKNOWN',value:null,signals:[]},
+      repositoryShape:{status:'UNKNOWN',value:null,signals:[]},
+      source:{manifestPath:'package.json',available:false}
+    },
+    execution: {runId: summary.runId, repositoryHead: summary.repositoryHead, repeatOfRunId: repeatOfRunId || null, outcomeStatus: outcomeFrom(result, repeatOfRunId, workflowProof), summary}
+
     evidence: {bundleReference: result.output || null, evidenceChainRequired: true},
     friction: friction ? {fingerprint: friction.fingerprint, effortStatus: friction.effortStatus, customerChangesRequired: friction.customerChangesRequired} : null,
     customerValue: {status: evidenceClass === 'CUSTOMER_CONFIRMED_VALUE' ? 'CUSTOMER_DATA_REQUIRED' : 'NOT_CLAIMED'},
@@ -111,9 +121,16 @@ export function verifyRealWorldExecutionRecord(record) {
     if (!EVIDENCE_CLASSES.has(unsigned.evidenceClass)) return false;
     if (!OUTCOME_STATUSES.has(unsigned.execution?.outcomeStatus)) return false;
     const workflowProof = unsigned.criticalWorkflow?.proof;
-    if (!workflowProof ||
-        !['PASS','REVIEW'].includes(workflowProof.observationStatus) ||
-        !Array.isArray(workflowProof.stepStatuses)) return false;
+    if (!workflowProof || !['PASS','REVIEW'].includes(workflowProof.observationStatus) || !Array.isArray(workflowProof.stepStatuses)) return false;
+    const architecture = unsigned.architecture;
+    if (architecture != null) {
+      if (architecture.schema !== 'witness-architecture-evidence.v1' || architecture.version !== 1) return false;
+      for (const field of ['framework','frontendArchitecture','backendArchitecture','runtime','bundler','apiStyle','dataLayer','repositoryShape']) {
+        if (!['OBSERVED','INFERRED','UNKNOWN'].includes(architecture[field]?.status)) return false;
+        if (!Array.isArray(architecture[field]?.signals)) return false;
+      }
+    }
+
     if (unsigned.customerValue?.status === 'CUSTOMER_DATA_REQUIRED' && unsigned.evidenceClass !== 'CUSTOMER_CONFIRMED_VALUE') return false;
     return sha256(unsigned) === record.fingerprint;
   } catch { return false; }
