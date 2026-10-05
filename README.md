@@ -123,7 +123,7 @@ The repository remains the source-of-truth development path.
 
 ### Protection Engine Add-on
 
-Enterprise Shield can be extended with the **Protection Engine Add-on ($599 one-time per repository)**. It adds a signed protection surface that combines publisher-authenticated evidence, the strict release gate, and critical-workflow proof into a deterministic `ALLOW_RELEASE` / `BLOCK_RELEASE` decision. The implementation is documented in [docs/protection-engine-addon.md](docs/protection-engine-addon.md). Live provider checkout remains gated until provider SKU/variant and entitlement fulfillment are verified.
+Enterprise Shield can be extended with the **Protection Engine Add-on ($999 one-time per repository)**. It adds a signed protection surface that combines publisher-authenticated evidence, the strict release gate, and critical-workflow proof into a deterministic `ALLOW_RELEASE` / `BLOCK_RELEASE` decision. The implementation is documented in [docs/protection-engine-addon.md](docs/protection-engine-addon.md). Live provider checkout remains gated until provider SKU/variant and entitlement fulfillment are verified.
 
 ### Fastest setup
 
