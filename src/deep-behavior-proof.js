@@ -64,7 +64,7 @@ export function buildDeepBehaviorProof({
     && minimizedPath
     && replayDigest(minimizedReplay) === replayDigest(minimizedPath.events || [])
     && Boolean(replayEvidence?.minimizedInvalid)
-    && String(replayEvidence?.invariantId || '') === String(invariant?.id || '');
+    && (replayEvidence?.invariantId == null || String(replayEvidence.invariantId) === String(invariant?.id || ''));
 
   const proofCandidate = invalidCandidates.find((candidate) =>
     !invariant || String(candidate.invariantId) === String(invariant.id)
@@ -87,6 +87,7 @@ export function buildDeepBehaviorProof({
     && replayMatches
     && evidenceRefs.length
     && evidenceRefsForCandidate(invalidCandidates, proofCandidate).length
+    && String(replayEvidence?.invariantId || '') === String(invariant?.id || '')
     && intervention?.bounded
     && intervention?.safe === true
   );
