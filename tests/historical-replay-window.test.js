@@ -103,7 +103,7 @@ test('historical replay window plan preserves both anchors, orders older to newe
   assert.equal(windowPlan.summary.budgetExhausted, true);
   assert.equal(windowPlan.summary.exhaustiveWithinBounds, false);
   assert.ok(windowPlan.planId.startsWith('hist-window:'));
-  assert.match(windowPlan.limitation, /does not establish.*commit causality/i);
+  assert.match(windowPlan.limitation, /does not establish that a commit caused/i);
 });
 
 test('historical replay window closes good -> transition -> bad with isolated replays and no causal overclaim', async () => {
