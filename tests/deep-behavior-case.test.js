@@ -115,6 +115,14 @@ function makeExecution() {
     schema: 'witness-counterfactual-execution.v1',
     execution: 'completed',
     valid: true,
+    planId: 'cf-plan:case',
+    planLimits: {
+      maxBranches: 4,
+      maxDepth: 2,
+      maxInterventionsPerBranch: 1,
+      budgetExhausted: false,
+      exhaustiveWithinBounds: true
+    },
     intervention: {
       type: 'delay-event',
       eventId: 'e3',
@@ -210,6 +218,8 @@ test('deep behavior case promotes only a verifier-backed full causal proof', () 
   assert.equal(result.causalClaim, 'full-causal-proof');
   assert.equal(result.proof.claim.level, 'full-causal-proof');
   assert.equal(result.verification.valid, true);
+  assert.equal(result.counterfactual.planId, 'cf-plan:case');
+  assert.equal(result.counterfactual.planLimits.maxDepth, 2);
   assert.ok(result.evidenceRefs.includes('cf:independent-replay'));
   assert.match(result.fingerprint, /^[a-f0-9]{64}$/);
 });
