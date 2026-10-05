@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  analyzeCounterfactual,
+  behaviorDigest,
+  buildBehavioralArchaeology,
+  classifyCausalClaim,
+  findFirstDivergence,
+  findReachableInvalidStates,
+  minimizePath,
+  normalizeBehaviorTimeline
+} from '../src/deep-behavioral.js';
+
+const baseline = [
+  { id: 'e1', sequence: 1, kind: 'order-created', name: 'create-order', beforeState: 'S0', afterState: 'S1', semantics: { orderStatus: 'draft' }, evidenceRefs: ['ev1'] },
+  { id: 'e2', sequence: 2, kind: 'order-committed', name: 'commit-order', beforeState: 'S1', afterState: 'S2', semantics: { orderStatus: 'confirmed' }, evidenceRefs: ['ev2'] },
+  { id: 'e3', sequence: 3, kind: 'payment-authorized', name: 'authorize-payment', beforeState: 'S2', afterState: 'S3', semantics: { paymentStatus: 'authorized' }, evidenceRefs: ['ev3'] },
+  { id: 'e4', sequence: 4, kind: 'payment-webhook', name: 'payment-webhook', beforeState: 'S3', afterState: 'S4', semantics: { paymentStatus: 'paid', orderStatus: 'confirmed' }, evidenceRefs: ['ev4'] }
+];
+
+const counterfactual = [
+  baseline[0],
+  { id: 'e3b', sequence: 2, kind: 'payment-authorized', name: 'authorize-payment', beforeState: 'S1', afterState: 'S3b', semantics: { paymentStatus: 'authorized' }, evidenceRefs: ['ev3b'] },
+  { id: 'e4b', sequence: 3, kind: 'payment-webhook', name: 'payment-webhook', beforeState: 'S3b', afterState: 'Sbad', semantics: { paymentStatus: 'paid', orderStatus: 'pending' }, evidenceRefs: ['ev4b'] },
+  { id: 'e2b', sequence: 4, kind: 'order-committed', name: 'commit-order', beforeState: 'Sbad', afterState: 'Sfinal', semantics: { orderStatus: 'confirmed' }, evidenceRefs: ['ev2b'] }
+];
+
+test('normalizes and sorts behavior timelines deterministically', () => {
+  const normalized = normalizeBehaviorTimeline([
+    { sequence: 3, id: 'e3', kind: 'c' },
+    { sequence: 1, id: 'e1', kind: 'a' },
+    { sequence: 2, id: 'e2', kind: 'b' }
+  ]);
+  assert.deepEqual(normalized.map((event) => event.id), ['e1', 'e2', 'e3']);
+});
+
+test('detects the first divergence between baseline and counterfactual', () => {
+  const divergence = findFirstDivergence(baseline, counterfactual);
+  assert.equal(divergence.index, 1);
+  assert.equal(divergence.baselineEventId, 'e2');
+  assert.equal(divergence.variantEventId, 'e3b');
+});
+
+test('records intervention-supported counterfactual outcome change', () => {
+  const result = analyzeCounterfactual({
+    baseline,
+    variant: counterfactual,
+    intervention: { type: 'reorder', first: 'e2', second: 'e3' }
+  });
+  assert.equal(result.changedOutcome, true);
+  assert.equal(result.causalSupport, true);
+  assert.equal(result.evidenceLevel, 'intervention-supported');
+  assert.notEqual(result.baselineDigest, result.counterfactualDigest);
+});
+
+test('finds a reached forbidden state from a recorded transition path', () => {
+  const result = findReachableInvalidStates({
+    initialState: { order: { status: 'draft', payment: 'unpaid' } },
+    transitions: [
+      { id: 't1', afterState: { order: { status: 'confirmed', payment: 'authorized' } }, evidenceRefs: ['ev1'] },
+      { id: 't2', afterState: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['ev2'] }
+    ],
+    invariants: [
+      {
+        id: 'paid-order-must-not-be-pending',
+        type: 'forbidden-state',
+        forbiddenState: {
+          'order.status': 'pending',
+          'order.payment': 'paid'
+        }
+      }
+    ]
+  });
+  assert.equal(result.summary.reachableInvalidStates, 1);
+  assert.equal(result.reachableInvalidStates[0].classification, 'REACHED');
+  assert.deepEqual(result.reachableInvalidStates[0].evidenceRefs, ['ev2']);
+});
+
+test('greedily minimizes a failing event path without claiming global minimality', () => {
+  const events = ['A', 'B', 'C', 'D'];
+  const result = minimizePath(events, (candidate) => candidate.includes('B') && candidate.includes('D'));
+  assert.deepEqual(result.events, ['B', 'D']);
+  assert.equal(result.minimality, 'bounded-greedy');
+});
+
+test('causal claim levels preserve uncertainty', () => {
+  assert.equal(classifyCausalClaim({ observed: true }).canUseWordCause, false);
+  assert.equal(classifyCausalClaim({ observed: true, repeated: true }).level, 'repeated');
+  assert.equal(classifyCausalClaim({ observed: true, interventionChangedOutcome: true }).level, 'intervention-supported');
+  assert.equal(classifyCausalClaim({ fullProof: true }).level, 'full-causal-proof');
+});
+
+test('behavioral archaeology localizes a bounded introduction window without claiming causality', () => {
+  const revisions = [
+    { revision: 'a1', behaviorDigest: behaviorDigest({ state: 'good' }), bad: false },
+    { revision: 'b2', behaviorDigest: behaviorDigest({ state: 'good', trace: 2 }), bad: false },
+    { revision: 'c3', behaviorDigest: behaviorDigest({ state: 'bad', trace: 3 }), bad: true }
+  ];
+  const result = buildBehavioralArchaeology(revisions);
+  assert.equal(result.firstKnownBadRevision, 'c3');
+  assert.deepEqual(result.introductionWindow, { lastKnownGood: 'b2', firstKnownBad: 'c3' });
+  assert.match(result.limitation, /not.*causal proof/i);
+});
