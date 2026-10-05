@@ -1,0 +1,9 @@
+{
+  "customerConfirmed": true,
+  "outcomeType": "regression-investigation",
+  "problemReference": "CUSTOMER-INC-123",
+  "baselineInvestigationMinutes": 180,
+  "witnessInvestigationMinutes": 45,
+  "engineeringHourlyRateUsd": 100,
+  "avoidedIncidentCostUsd": 2000
+}
