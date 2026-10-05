@@ -32,6 +32,19 @@ function replayDigest(events) {
  * own. Full causal proof requires an independent replay record whose baseline,
  * counterfactual, and minimized traces all match the supplied traces.
  */
+function counterfactualPathBoundToEvents(pathEvents, counterfactualEvents) {
+  const pathIds = requireArray(pathEvents).map((event) => String(event?.eventId || event?.id || ''));
+  const counterfactualIds = normalizeBehaviorTimeline(counterfactualEvents).map((event) => event.id);
+  return pathIds.length > 0
+    && pathIds.every((eventId, index) => eventId === counterfactualIds[index]);
+}
+
+function minimizedPathBoundToEvents(minimizedEvents, counterfactualEvents) {
+  const minimizedIds = requireArray(minimizedEvents).map((event) => String(event?.id || event));
+  const counterfactualIds = new Set(normalizeBehaviorTimeline(counterfactualEvents).map((event) => event.id));
+  return minimizedIds.length > 0 && minimizedIds.every((eventId) => counterfactualIds.has(eventId));
+}
+
 function stateMatchesForbiddenInvariant(state, invariant) {
   if (!invariant || invariant.type !== 'forbidden-state' || !state || typeof state !== 'object') {
     return false;
@@ -114,6 +127,8 @@ export function buildDeepBehaviorProof({
     && evidenceRefs.length
     && evidenceRefsForCandidate(invalidCandidates, proofCandidate).length
     && String(replayEvidence?.invariantId || '') === String(invariant?.id || '')
+    && counterfactualPathBoundToEvents(proofCandidate?.path?.events || [], normalizeBehaviorTimeline(counterfactual))
+    && minimizedPathBoundToEvents(minimizedPath?.events || [], normalizeBehaviorTimeline(counterfactual))
     && intervention?.bounded
     && intervention?.safe === true
   );
@@ -132,6 +147,8 @@ export function buildDeepBehaviorProof({
     claim,
     baselineDigest: comparison.baselineDigest,
     counterfactualDigest: comparison.counterfactualDigest,
+    baselineEventIds: normalizeBehaviorTimeline(baseline).map((event) => event.id),
+    counterfactualEventIds: normalizeBehaviorTimeline(counterfactual).map((event) => event.id),
     divergence,
     intervention: intervention ? structuredClone(intervention) : null,
     invalidState: hasReachabilityProof
@@ -385,6 +402,16 @@ export function verifyDeepBehaviorProof(proof) {
 
     if (!reachedMatch) {
       return { valid: false, reason: 'invalid-state-invariant-not-reached' };
+    }
+
+    const counterfactualEventIds = unique(proof.counterfactualEventIds);
+    const baselineEventIds = unique(proof.baselineEventIds);
+    if (!counterfactualEventIds.length || !baselineEventIds.length) {
+      return { valid: false, reason: 'proof-event-binding-missing' };
+    }
+    const pathIds = pathEvents.map((event) => String(event.eventId));
+    if (pathIds.some((eventId, index) => counterfactualEventIds[index] !== eventId)) {
+      return { valid: false, reason: 'causal-path-not-bound-to-counterfactual' };
     }
 
     const pathEventIds = new Set(pathEvents.map((event) => String(event.eventId)));
