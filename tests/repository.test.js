@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { inspectRepository } from '../src/repository.js';
+import { fileURLToPath } from 'node:url';
 import { classifyAction, selectSafeActions } from '../src/exploration.js';
 
-const projectRoot = new URL('..', import.meta.url).pathname;
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('repository inspector recognizes role and backend surfaces', async () => {
   const result = await inspectRepository(projectRoot);

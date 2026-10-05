@@ -452,3 +452,10 @@ The Vercel build verifies the signed public proof before deployment and the land
 ## Public release
 
 The public-release contract is documented in `docs/public-release.md`. A release must pass unit tests, package-safety validation, runtime doctor, and the repository CI workflow before publication.
+
+
+## Measured compatibility and commercial value
+
+WITNESS maintains a measured compatibility envelope rather than claiming compatibility with every website or system in existence. The matrix records supported, boundary-only and unmeasured categories with explicit evidence in [docs/compatibility-envelope.md](docs/compatibility-envelope.md) and [docs/compatibility-matrix.v1.json](docs/compatibility-matrix.v1.json). Run the deterministic local matrix with `npm run test:compatibility`.
+
+Commercial readiness follows the same evidence rule: a paid capability is sale-ready only when capability, safety boundary, customer outcome and reproducibility are all demonstrated. See [docs/commercial-value-gate.md](docs/commercial-value-gate.md).

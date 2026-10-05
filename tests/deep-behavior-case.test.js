@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 
 import {
   behaviorDigest,
@@ -20,7 +21,7 @@ import {
 } from '../src/deep-behavior-case.js';
 
 const execFileAsync = promisify(execFile);
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function signedEnterpriseLicense(privateKey) {
   const now = new Date('2026-10-01T00:00:00.000Z');
