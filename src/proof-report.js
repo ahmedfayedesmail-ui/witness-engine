@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {verifyApplicationCard,verifyProofEngagement,PROOF_ENGAGEMENT_SCHEMA} from './proof-engagement.js';
+import {verifyProofFriction,PROOF_FRICTION_SCHEMA,summarizeProofFriction} from './proof-friction.js';
 import {verifyValueProofShape,VALUE_PROOF_SCHEMA} from './value-proof.js';
 
 export const PROOF_REPORT_SCHEMA='witness-proof-report.v1';
@@ -11,12 +12,18 @@ function canonical(value){
 }
 function fingerprint(value){return crypto.createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');}
 
-export function buildProofReport({applicationCard,engagement,valueProof=null,summary=null}={}){
+export function buildProofReport({applicationCard,engagement,valueProof=null,friction=null,summary=null}={}){
   if(!verifyApplicationCard(applicationCard)) throw new Error('applicationCard must be a valid witness-application-card.v1 artifact.');
   if(!verifyProofEngagement(engagement)) throw new Error('engagement must be a valid witness-proof-engagement.v1 artifact.');
   if(engagement.schema!==PROOF_ENGAGEMENT_SCHEMA) throw new Error('engagement schema mismatch.');
   if(engagement.applicationId!==applicationCard.applicationId) throw new Error('engagement/application applicationId mismatch.');
   if(engagement.applicationFingerprint!==applicationCard.fingerprint) throw new Error('engagement is not bound to the supplied application card.');
+  if(friction!==null){
+    if(!verifyProofFriction(friction)) throw new Error('friction must be a valid witness-proof-friction.v1 artifact.');
+    if(friction.engagementId!==engagement.engagementId) throw new Error('friction engagementId must match the engagement.');
+    if(friction.applicationId!==applicationCard.applicationId) throw new Error('friction applicationId must match the application card.');
+    if(friction.applicationFingerprint!==applicationCard.fingerprint) throw new Error('friction is not bound to the supplied application card.');
+  }
 
   if(valueProof!==null){
     if(!verifyValueProofShape(valueProof)) throw new Error('valueProof must be a valid witness-value-proof.v1 artifact.');
@@ -67,6 +74,9 @@ export function buildProofReport({applicationCard,engagement,valueProof=null,sum
       evidenceReferences:[...engagement.outcome.evidenceReferences],
       valueProofReference:engagement.outcome.valueProofReference||null
     },
+    setupFriction:friction
+      ? summarizeProofFriction(friction)
+      : {schema:PROOF_FRICTION_SCHEMA,effortStatus:'NOT_MEASURED',commercialReadiness:'NOT_MEASURED',customerChangesRequired:false,witnessSetupElapsedSeconds:null,frictionEventCount:0,byClassification:{},bySource:{},fingerprint:null},
     customerOutcome:{
       status:engagement.outcome.status,
       confirmed:engagement.outcome.customerConfirmed,

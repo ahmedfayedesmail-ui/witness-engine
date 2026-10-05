@@ -75,3 +75,18 @@ test('onboarding passes the repository path to doctor as the workspace under tes
   assert.equal(result.readyToScan, false);
   assert.equal(result.authorization.provided, false);
 });
+
+test('doctor exposes machine-readable setup friction signals without classifying root cause', async () => {
+  const result = await doctor({
+    workspacePath: path.join(os.tmpdir(), 'witness-doctor-friction'),
+    execFileFn: async () => {
+      const error = new Error('command unavailable');
+      error.code = 'ENOENT';
+      throw error;
+    }
+  });
+  assert.ok(Array.isArray(result.setup.frictionSignals));
+  assert.ok(result.setup.frictionSignals.some(signal => signal.code === 'DOCTOR_GIT_UNAVAILABLE'));
+  assert.ok(result.setup.frictionSignals.some(signal => signal.code === 'DOCTOR_NPM_UNAVAILABLE'));
+  assert.ok(result.setup.setupStatus === 'ATTENTION_REQUIRED');
+});
