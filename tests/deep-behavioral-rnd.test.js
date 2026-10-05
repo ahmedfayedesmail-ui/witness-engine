@@ -1,283 +1,526 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildDeepBehaviorProof, buildDeepBehaviorProofFromExecution, verifyDeepBehaviorProof } from '../src/deep-behavior-proof.js';
+import { buildDeepBehaviorScanSurface } from '../src/scanner.js';
+import { areEventsCommutable, executeCounterfactualPlan, planCounterfactualExploration, validateIntervention } from '../src/counterfactual-planner.js';
 import {
   analyzeCounterfactual,
   behaviorDigest,
+  buildBehavioralArchaeology,
+  buildBehaviorTimelineFromScan,
+  deriveSequenceEdges,
+  classifyCausalClaim,
   findFirstDivergence,
   findReachableInvalidStates,
   minimizePath,
   normalizeBehaviorTimeline
-} from './deep-behavioral.js';
+} from '../src/deep-behavioral.js';
 
-const PROOF_SCHEMA = 'witness-causal-proof.v1';
+const baseline = [
+  { id: 'e1', sequence: 1, kind: 'order-created', name: 'create-order', beforeState: 'S0', afterState: 'S1', semantics: { orderStatus: 'draft' }, evidenceRefs: ['ev1'] },
+  { id: 'e2', sequence: 2, kind: 'order-committed', name: 'commit-order', beforeState: 'S1', afterState: 'S2', semantics: { orderStatus: 'confirmed' }, evidenceRefs: ['ev2'] },
+  { id: 'e3', sequence: 3, kind: 'payment-authorized', name: 'authorize-payment', beforeState: 'S2', afterState: 'S3', semantics: { paymentStatus: 'authorized' }, evidenceRefs: ['ev3'] },
+  { id: 'e4', sequence: 4, kind: 'payment-webhook', name: 'payment-webhook', beforeState: 'S3', afterState: 'S4', semantics: { paymentStatus: 'paid', orderStatus: 'confirmed' }, evidenceRefs: ['ev4'] }
+];
 
-function digest(value) {
-  return behaviorDigest(value);
-}
+const counterfactual = [
+  baseline[0],
+  { id: 'e3b', sequence: 2, kind: 'payment-authorized', name: 'authorize-payment', beforeState: 'S1', afterState: 'S3b', semantics: { paymentStatus: 'authorized' }, evidenceRefs: ['ev3b'] },
+  { id: 'e4b', sequence: 3, kind: 'payment-webhook', name: 'payment-webhook', beforeState: 'S3b', afterState: 'Sbad', semantics: { paymentStatus: 'paid', orderStatus: 'pending' }, evidenceRefs: ['ev4b'] },
+  { id: 'e2b', sequence: 4, kind: 'order-committed', name: 'commit-order', beforeState: 'Sbad', afterState: 'Sfinal', semantics: { orderStatus: 'confirmed' }, evidenceRefs: ['ev2b'] }
+];
 
-function requireArray(value) {
-  return Array.isArray(value) ? value : [];
-}
+test('scanner deep-behavior surface preserves scan transitions and exposes bounded analysis input without executing interventions', () => {
+  const result = {
+    pages: [{
+      persona: 'customer',
+      transitions: [{
+        action: { kind: 'link-navigation', text: 'Checkout' },
+        status: 'observed',
+        before: { url: 'http://fixture.local/cart', textHash: 'aaa', state: 'neutral' },
+        after: { url: 'http://fixture.local/checkout', textHash: 'bbb', state: 'neutral' },
+        network: [{ method: 'GET', url: 'http://fixture.local/api/cart', status: 200, resourceType: 'xhr' }],
+        evidenceRefs: ['ev1']
+      }]
+    }]
+  };
 
-function unique(values) {
-  return [...new Set(requireArray(values).map(String))];
-}
+  const surface = buildDeepBehaviorScanSurface(result);
+  assert.equal(surface.schema, 'witness-deep-behavior-scan.v1');
+  assert.equal(surface.summary.events, 3);
+  assert.equal(surface.summary.sequenceEdges, 2);
+  assert.deepEqual(surface.timeline.map(event => event.source), ['browser', 'network', 'state']);
+  assert.equal(surface.counterfactualReady.interventionRequired, true);
+  assert.equal(surface.counterfactualReady.executionNotRun, true);
+  assert.equal(surface.counterfactualPlan.summary.planned, 0);
+  assert.equal(surface.counterfactualPlan.summary.failClosed, true);
+});
 
-function replayDigest(events) {
-  return digest(normalizeBehaviorTimeline(events));
-}
+test('adapts existing WITNESS scan transitions into a deterministic event timeline', () => {
+  const result = {
+    pages: [{
+      persona: 'customer',
+      transitions: [{
+        action: { kind: 'link-navigation', text: 'Checkout' },
+        status: 'observed',
+        before: { url: 'http://fixture.local/cart', textHash: 'aaa', state: 'neutral' },
+        after: { url: 'http://fixture.local/checkout', textHash: 'bbb', state: 'neutral' },
+        network: [{ method: 'GET', url: 'http://fixture.local/api/cart', status: 200, resourceType: 'xhr' }],
+        evidenceRefs: ['ev1']
+      }]
+    }]
+  };
+  const timeline = buildBehaviorTimelineFromScan(result);
+  assert.equal(timeline.length, 3);
+  assert.equal(timeline[0].kind, 'interaction');
+  assert.equal(timeline[1].kind, 'network-response');
+  assert.equal(timeline[2].kind, 'state-transition');
+  assert.equal(timeline[1].evidenceRefs[0], 'ev1');
+  assert.equal(deriveSequenceEdges(timeline).length, 2);
+});
 
-/**
- * Build an auditable causal proof object from previously produced evidence.
- *
- * IMPORTANT: this function never upgrades an intervention-supported result on its
- * own. Full causal proof requires an independent replay record whose baseline,
- * counterfactual, and minimized traces all match the supplied traces.
- */
-export function buildDeepBehaviorProof({
-  baseline = [],
-  counterfactual = [],
-  intervention = null,
-  invariant = null,
-  reachability = null,
-  minimizedPath = null,
-  replayEvidence = null
-} = {}) {
-  const comparison = analyzeCounterfactual({ baseline, variant: counterfactual, intervention });
-  const divergence = comparison.divergence || findFirstDivergence(baseline, counterfactual);
-  const invalidCandidates = requireArray(reachability?.reachableInvalidStates);
-
-  const baselineReplay = replayEvidence?.baselineEvents || [];
-  const counterfactualReplay = replayEvidence?.counterfactualEvents || [];
-  const minimizedReplay = replayEvidence?.minimizedEvents || [];
-
-  const replayMatches = replayEvidence?.status === 'reproduced'
-    && replayEvidence?.independent === true
-    && replayDigest(baselineReplay) === comparison.baselineDigest
-    && replayDigest(counterfactualReplay) === comparison.counterfactualDigest
-    && minimizedPath
-    && replayDigest(minimizedReplay) === replayDigest(minimizedPath.events || [])
-    && Boolean(replayEvidence?.minimizedInvalid)
-    && (replayEvidence?.invariantId == null || String(replayEvidence.invariantId) === String(invariant?.id || ''));
-
-  const proofCandidate = invalidCandidates.find((candidate) =>
-    !invariant || String(candidate.invariantId) === String(invariant.id)
-  ) || null;
-  const hasReachabilityProof = Boolean(proofCandidate);
-
-  const evidenceRefs = unique([
-    ...baseline.flatMap((event) => event.evidenceRefs || []),
-    ...counterfactual.flatMap((event) => event.evidenceRefs || []),
-    ...invalidCandidates.flatMap((candidate) => candidate.evidenceRefs || []),
-    ...(replayEvidence?.evidenceRefs || [])
+test('normalizes and sorts behavior timelines deterministically', () => {
+  const normalized = normalizeBehaviorTimeline([
+    { sequence: 3, id: 'e3', kind: 'c' },
+    { sequence: 1, id: 'e1', kind: 'a' },
+    { sequence: 2, id: 'e2', kind: 'b' }
   ]);
+  assert.deepEqual(normalized.map((event) => event.id), ['e1', 'e2', 'e3']);
+});
 
-  const fullProof = Boolean(
-    comparison.changedOutcome
-    && comparison.causalSupport
-    && divergence
-    && hasReachabilityProof
-    && minimizedPath?.events?.length
-    && replayMatches
-    && evidenceRefs.length
-    && intervention?.bounded
-    && intervention?.safe === true
-  );
+test('detects the first divergence between baseline and counterfactual', () => {
+  const divergence = findFirstDivergence(baseline, counterfactual);
+  assert.equal(divergence.index, 1);
+  assert.equal(divergence.baselineEventId, 'e2');
+  assert.equal(divergence.variantEventId, 'e3b');
+});
 
-  const claim = {
-    level: fullProof ? 'full-causal-proof' : (replayMatches ? 'replay-proven' : comparison.evidenceLevel),
-    rank: fullProof ? 5 : (replayMatches ? 4 : comparison.evidenceLevel === 'intervention-supported' ? 3 : 1),
-    canUseWordCause: fullProof || replayMatches,
-    limitations: fullProof
-      ? []
-      : ['complete causal proof conditions were not all satisfied']
-  };
-
-  const proofBody = {
-    schema: PROOF_SCHEMA,
-    claim,
-    baselineDigest: comparison.baselineDigest,
-    counterfactualDigest: comparison.counterfactualDigest,
-    divergence,
-    intervention: intervention ? structuredClone(intervention) : null,
-    invalidState: hasReachabilityProof
-      ? {
-          invariantId: String(proofCandidate.invariantId),
-          transitionId: String(proofCandidate.transitionId),
-          stateDigest: digest(proofCandidate.state),
-          evidenceRefs: unique(proofCandidate.evidenceRefs || []),
-          path: proofCandidate.path ? structuredClone(proofCandidate.path) : null
-        }
-      : null,
-    minimizedPath: minimizedPath
-      ? {
-          eventIds: requireArray(minimizedPath.events).map((event) => String(event.id || event)),
-          originalLength: minimizedPath.originalLength ?? null,
-          minimizedLength: minimizedPath.minimizedLength ?? requireArray(minimizedPath.events).length,
-          minimality: minimizedPath.minimality || null
-        }
-      : null,
-    replay: replayEvidence
-      ? {
-          status: String(replayEvidence.status || 'unknown'),
-          baselineDigest: replayDigest(baselineReplay),
-          counterfactualDigest: replayDigest(counterfactualReplay),
-          minimizedDigest: replayDigest(minimizedReplay),
-          minimizedInvalid: Boolean(replayEvidence.minimizedInvalid),
-          invariantId: replayEvidence.invariantId ? String(replayEvidence.invariantId) : null,
-          independent: replayEvidence.independent === true,
-          evidenceRefs: unique(replayEvidence.evidenceRefs || [])
-        }
-      : null,
-    evidenceRefs
-  };
-
-  const proofHash = digest(proofBody);
-  return {
-    ...proofBody,
-    proofHash,
-    proofId: 'proof:' + proofHash.slice(0, 24)
-  };
-}
-
-export function buildDeepBehaviorProofFromExecution({
-  execution = null,
-  invariant = null,
-  initialState = {},
-  replayEvidence = null,
-  minimizeReplay = null
-} = {}) {
-  if (!execution || execution.schema !== 'witness-counterfactual-execution.v1' || execution.execution !== 'completed' || execution.valid !== true) {
-    return { schema: 'witness-causal-proof-pipeline.v1', status: 'blocked', reason: 'INVALID_EXECUTION' };
-  }
-  if (!invariant?.id || invariant.type !== 'forbidden-state') {
-    return { schema: 'witness-causal-proof-pipeline.v1', status: 'blocked', reason: 'INVALID_INVARIANT' };
-  }
-
-  const snapshots = new Map(
-    (Array.isArray(execution.stateSnapshots) ? execution.stateSnapshots : [])
-      .map((snapshot) => [String(snapshot.eventId), snapshot])
-  );
-  const missingEventIds = execution.counterfactualEvents
-    .map((event) => String(event.id))
-    .filter((eventId) => !snapshots.has(eventId));
-
-  if (missingEventIds.length) {
-    return {
-      schema: 'witness-causal-proof-pipeline.v1',
-      status: 'blocked',
-      reason: 'STATE_SNAPSHOTS_MISSING',
-      missingEventIds
-    };
-  }
-
-  const transitions = execution.counterfactualEvents.map((event) => {
-    const snapshot = snapshots.get(String(event.id));
-    return {
-      id: event.id,
-      afterState: structuredClone(snapshot.state),
-      evidenceRefs: [
-        ...(event.evidenceRefs || []),
-        ...(snapshot.evidenceRefs || [])
-      ]
-    };
+test('records intervention-supported counterfactual outcome change', () => {
+  const result = analyzeCounterfactual({
+    baseline,
+    variant: counterfactual,
+    intervention: { type: 'reorder', first: 'e2', second: 'e3' }
   });
+  assert.equal(result.changedOutcome, true);
+  assert.equal(result.causalSupport, true);
+  assert.equal(result.evidenceLevel, 'intervention-supported');
+  assert.notEqual(result.baselineDigest, result.counterfactualDigest);
+});
 
-  const reachability = findReachableInvalidStates({
-    initialState,
-    transitions,
-    invariants: [invariant]
-  });
-
-  const minimizedPath = typeof minimizeReplay === 'function'
-    ? minimizePath(execution.counterfactualEvents, minimizeReplay)
-    : null;
-
-  const effectiveReplayEvidence = replayEvidence
-    ? {
-        ...structuredClone(replayEvidence),
-        baselineEvents: replayEvidence.baselineEvents || execution.baselineEvents,
-        counterfactualEvents: replayEvidence.counterfactualEvents || execution.counterfactualEvents,
-        minimizedEvents: replayEvidence.minimizedEvents || minimizedPath?.events || []
+test('finds a reached forbidden state from a recorded transition path', () => {
+  const result = findReachableInvalidStates({
+    initialState: { order: { status: 'draft', payment: 'unpaid' } },
+    transitions: [
+      { id: 't1', afterState: { order: { status: 'confirmed', payment: 'authorized' } }, evidenceRefs: ['ev1'] },
+      { id: 't2', afterState: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['ev2'] }
+    ],
+    invariants: [
+      {
+        id: 'paid-order-must-not-be-pending',
+        type: 'forbidden-state',
+        forbiddenState: {
+          'order.status': 'pending',
+          'order.payment': 'paid'
+        }
       }
-    : null;
+    ]
+  });
+  assert.equal(result.summary.reachableInvalidStates, 1);
+  assert.equal(result.reachableInvalidStates[0].classification, 'REACHED');
+  assert.deepEqual(result.reachableInvalidStates[0].evidenceRefs, ['ev2']);
+});
+
+test('greedily minimizes a failing event path without claiming global minimality', () => {
+  const events = ['A', 'B', 'C', 'D'];
+  const result = minimizePath(events, (candidate) => candidate.includes('B') && candidate.includes('D'));
+  assert.deepEqual(result.events, ['B', 'D']);
+  assert.equal(result.minimality, 'bounded-greedy');
+});
+
+test('causal claim levels preserve uncertainty', () => {
+  assert.equal(classifyCausalClaim({ observed: true }).canUseWordCause, false);
+  assert.equal(classifyCausalClaim({ observed: true, repeated: true }).level, 'repeated');
+  const interventionClaim = classifyCausalClaim({ observed: true, interventionChangedOutcome: true });
+  assert.equal(interventionClaim.level, 'intervention-supported');
+  assert.equal(interventionClaim.canUseWordCause, false);
+  assert.equal(classifyCausalClaim({ fullProof: true }).level, 'full-causal-proof');
+});
+
+test('behavioral archaeology localizes a bounded introduction window without claiming causality', () => {
+  const revisions = [
+    { revision: 'a1', behaviorDigest: behaviorDigest({ state: 'good' }), bad: false },
+    { revision: 'b2', behaviorDigest: behaviorDigest({ state: 'good', trace: 2 }), bad: false },
+    { revision: 'c3', behaviorDigest: behaviorDigest({ state: 'bad', trace: 3 }), bad: true }
+  ];
+  const result = buildBehavioralArchaeology(revisions);
+  assert.equal(result.firstKnownBadRevision, 'c3');
+  assert.deepEqual(result.introductionWindow, { lastKnownGood: 'b2', firstKnownBad: 'c3' });
+  assert.match(result.limitation, /not.*causal proof/i);
+});
+
+
+test('builds and verifies a full causal proof only from independently replayed bounded evidence', () => {
+  const reachability = findReachableInvalidStates({
+    initialState: { order: { status: 'draft', payment: 'unpaid' } },
+    transitions: [
+      { id: 'e1', afterState: { order: { status: 'draft', payment: 'unpaid' } }, evidenceRefs: ['ev1'] },
+      { id: 'e3b', afterState: { order: { status: 'draft', payment: 'authorized' } }, evidenceRefs: ['ev3b'] },
+      { id: 'e4b', afterState: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['ev4b'] },
+      { id: 'e2b', afterState: { order: { status: 'confirmed', payment: 'paid' } }, evidenceRefs: ['ev2b'] }
+    ],
+    invariants: [{
+      id: 'paid-order-must-not-be-pending',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'pending',
+        'order.payment': 'paid'
+      }
+    }]
+  });
+
+  const minimized = minimizePath(counterfactual, (candidate) =>
+    candidate.some((event) => event.id === 'e1') &&
+    candidate.some((event) => event.id === 'e3b') &&
+    candidate.some((event) => event.id === 'e4b')
+  );
+  const replayEvidence = {
+    status: 'reproduced',
+    independent: true,
+    baselineEvents: baseline,
+    counterfactualEvents: counterfactual,
+    minimizedEvents: minimized.events,
+    minimizedInvalid: true,
+    invariantId: 'paid-order-must-not-be-pending',
+    evidenceRefs: ['replay:baseline', 'replay:counterfactual', 'replay:minimized']
+  };
 
   const proof = buildDeepBehaviorProof({
-    baseline: execution.baselineEvents,
-    counterfactual: execution.counterfactualEvents,
-    intervention: execution.intervention,
-    invariant,
+    baseline,
+    counterfactual,
+    intervention: { type: 'reorder', bounded: true, safe: true, safeFixtureOnly: true },
+    invariant: {
+      id: 'paid-order-must-not-be-pending',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'pending',
+        'order.payment': 'paid'
+      }
+    },
     reachability,
-    minimizedPath,
-    replayEvidence: effectiveReplayEvidence
+    minimizedPath: minimized,
+    replayEvidence
   });
-  const verification = verifyDeepBehaviorProof(proof);
 
-  return {
-    schema: 'witness-causal-proof-pipeline.v1',
-    status: verification.valid ? 'verified' : 'invalid',
-    execution: structuredClone(execution),
-    comparison: analyzeCounterfactual({
-      baseline: execution.baselineEvents,
-      variant: execution.counterfactualEvents,
-      intervention: execution.intervention
-    }),
+  assert.equal(proof.claim.level, 'full-causal-proof');
+  assert.equal(proof.claim.canUseWordCause, true);
+  assert.match(proof.proofId, /^proof:[a-f0-9]{24}$/);
+  assert.equal(verifyDeepBehaviorProof(proof).valid, true);
+  assert.deepEqual(proof.invalidState.path.events.map((event) => event.eventId), ['e1', 'e3b', 'e4b']);
+  assert.ok(proof.invalidState.path.startStateDigest);
+
+  const tampered = structuredClone(proof);
+  tampered.invalidState.stateDigest = 'tampered';
+  assert.equal(verifyDeepBehaviorProof(tampered).valid, false);
+
+  const invalidClaim = structuredClone(proof);
+  invalidClaim.claim.canUseWordCause = false;
+  delete invalidClaim.proofHash;
+  delete invalidClaim.proofId;
+  invalidClaim.proofHash = behaviorDigest(invalidClaim);
+  invalidClaim.proofId = 'proof:' + invalidClaim.proofHash.slice(0, 24);
+  assert.equal(verifyDeepBehaviorProof(invalidClaim).valid, false);
+});
+
+
+test('causal proof refuses to upgrade when replay is not independently reproduced', () => {
+  const reachability = findReachableInvalidStates({
+    initialState: { order: { status: 'draft', payment: 'unpaid' } },
+    transitions: [
+      { id: 'e1', afterState: { order: { status: 'draft', payment: 'unpaid' } }, evidenceRefs: ['ev1'] },
+      { id: 'e3b', afterState: { order: { status: 'draft', payment: 'authorized' } }, evidenceRefs: ['ev3b'] },
+      { id: 'e4b', afterState: { order: { status: 'pending', payment: 'paid' } }, evidenceRefs: ['ev4b'] }
+    ],
+    invariants: [{
+      id: 'paid-order-must-not-be-pending',
+      type: 'forbidden-state',
+      forbiddenState: {
+        'order.status': 'pending',
+        'order.payment': 'paid'
+      }
+    }]
+  });
+
+  const minimized = minimizePath(counterfactual, (candidate) =>
+    candidate.some((event) => event.id === 'e1') &&
+    candidate.some((event) => event.id === 'e3b') &&
+    candidate.some((event) => event.id === 'e4b')
+  );
+
+  const proof = buildDeepBehaviorProof({
+    baseline,
+    counterfactual,
+    intervention: { type: 'reorder', bounded: true, safe: true, safeFixtureOnly: true },
+    invariant: { id: 'paid-order-must-not-be-pending', type: 'forbidden-state', forbiddenState: {
+      'order.status': 'pending',
+      'order.payment': 'paid'
+    } },
     reachability,
-    minimizedPath,
-    proof,
-    verification
-  };
-}
-
-export function verifyDeepBehaviorProof(proof) {
-  if (!proof || proof.schema !== PROOF_SCHEMA || typeof proof.proofHash !== 'string') {
-    return { valid: false, reason: 'invalid-proof-envelope' };
-  }
-
-  const body = structuredClone(proof);
-  delete body.proofHash;
-  delete body.proofId;
-  const calculated = digest(body);
-  if (calculated !== proof.proofHash) {
-    return { valid: false, reason: 'proof-hash-mismatch', calculated };
-  }
-  if (proof.proofId !== 'proof:' + proof.proofHash.slice(0, 24)) {
-    return { valid: false, reason: 'proof-id-mismatch' };
-  }
-
-  const evidenceRefs = unique(proof.evidenceRefs);
-  if (!evidenceRefs.length) {
-    return { valid: false, reason: 'proof-evidence-missing' };
-  }
-
-  const claimLevel = String(proof.claim?.level || 'unknown');
-  const canUseWordCause = Boolean(proof.claim?.canUseWordCause);
-  const causeAllowed = ['replay-proven', 'full-causal-proof'].includes(claimLevel);
-  if (canUseWordCause !== causeAllowed) {
-    return { valid: false, reason: 'claim-level-inconsistent' };
-  }
-
-  if (claimLevel === 'full-causal-proof') {
-    if (!proof.invalidState?.path?.startStateDigest || !Array.isArray(proof.invalidState.path.events) || !proof.invalidState.path.events.length) {
-      return { valid: false, reason: 'causal-path-missing' };
+    minimizedPath: minimized,
+    replayEvidence: {
+      status: 'reproduced',
+      independent: false,
+      baselineEvents: baseline,
+      counterfactualEvents: counterfactual,
+      minimizedEvents: minimized.events,
+      minimizedInvalid: true,
+      invariantId: 'paid-order-must-not-be-pending',
+      evidenceRefs: ['replay:non-independent']
     }
-    if (!Array.isArray(proof.minimizedPath?.eventIds) || !proof.minimizedPath.eventIds.length) {
-      return { valid: false, reason: 'minimized-path-missing' };
-    }
-    if (proof.replay?.status !== 'reproduced' || proof.replay?.independent !== true || proof.replay?.minimizedInvalid !== true) {
-      return { valid: false, reason: 'replay-proof-missing' };
-    }
-    if (proof.intervention?.bounded !== true || proof.intervention?.safe !== true) {
-      return { valid: false, reason: 'unsafe-intervention' };
-    }
-  }
+  });
 
-  if (claimLevel === 'replay-proven' && (proof.replay?.status !== 'reproduced' || proof.replay?.independent !== true)) {
-    return { valid: false, reason: 'replay-evidence-missing' };
-  }
+  assert.notEqual(proof.claim.level, 'full-causal-proof');
+  assert.equal(proof.claim.canUseWordCause, false);
+  assert.equal(verifyDeepBehaviorProof(proof).valid, true);
+});
 
-  return {
-    valid: true,
-    proofId: proof.proofId,
-    claimLevel,
-    canUseWordCause
-  };
-}
+test('counterfactual planner rejects unsafe or production interventions fail-closed', () => {
+  const events = [{
+    id: 'safe-read',
+    kind: 'read',
+    semantics: { safeForReplay: true, sideEffect: 'read-only' }
+  }];
+
+  assert.equal(validateIntervention({
+    type: 'delay-event',
+    eventId: 'safe-read',
+    delayMs: 250,
+    bounded: false,
+    safe: true
+  }, { events, environment: 'fixture' }).valid, false);
+
+  assert.equal(validateIntervention({
+    type: 'delay-event',
+    eventId: 'safe-read',
+    delayMs: 250,
+    bounded: true,
+    safe: true,
+    production: true
+  }, { events, environment: 'fixture' }).valid, false);
+});
+
+test('commutativity is blocked by explicit dependencies and allowed for independent read-only events', () => {
+  const a = { id: 'a', semantics: { sideEffect: 'read-only' } };
+  const b = { id: 'b', semantics: { sideEffect: 'read-only' } };
+  assert.equal(areEventsCommutable(a, b), true);
+  assert.equal(areEventsCommutable(a, { ...b, semantics: { sideEffect: 'read-only', dependsOn: ['a'] } }), false);
+});
+
+test('counterfactual planner reports branch-budget exhaustion instead of claiming exhaustive search', () => {
+  const events = [{
+    id: 'a',
+    sequence: 1,
+    kind: 'read',
+    semantics: { safeForReplay: true, sideEffect: 'read-only' }
+  }];
+
+  const plan = planCounterfactualExploration({
+    events,
+    environment: 'unknown',
+    maxBranches: 1,
+    maxDepth: 2,
+    maxInterventionsPerBranch: 1,
+    delayBuckets: [100, 200]
+  });
+
+  assert.equal(plan.summary.planned, 1);
+  assert.equal(plan.summary.budgetExhausted, true);
+  assert.equal(plan.exhaustiveWithinBounds, false);
+});
+
+test('counterfactual planner is deterministic, bounded, and fixture-only for duplicate replay', () => {
+  const events = [
+    { id: 'a', sequence: 1, kind: 'read', semantics: { safeForReplay: true, sideEffect: 'read-only', resourceKey: 'catalog' } },
+    { id: 'b', sequence: 2, kind: 'read', semantics: { safeForReplay: true, sideEffect: 'read-only', resourceKey: 'profile' } }
+  ];
+
+  const first = planCounterfactualExploration({
+    events,
+    environment: 'fixture',
+    maxBranches: 8,
+    maxDepth: 4,
+    maxInterventionsPerBranch: 1,
+    delayBuckets: [100, 200]
+  });
+  const second = planCounterfactualExploration({
+    events,
+    environment: 'fixture',
+    maxBranches: 8,
+    maxDepth: 4,
+    maxInterventionsPerBranch: 1,
+    delayBuckets: [100, 200]
+  });
+
+  assert.equal(first.execution, 'not-run');
+  assert.equal(first.summary.failClosed, true);
+  assert.equal(first.candidates.length <= 8, true);
+  assert.equal(first.candidates.some(c => c.intervention.type === 'duplicate-event-replay'), true);
+  assert.deepEqual(first, second);
+  assert.match(first.candidates[0].branchId, /^cf:[a-f0-9]{20}$/);
+});
+
+test('executed counterfactual flows through reachability, minimization, and proof verification as one pipeline', async () => {
+  const events = [
+    {
+      id: 'pipeline-1',
+      sequence: 1,
+      kind: 'job-start',
+      actor: 'system',
+      source: 'fixture',
+      name: 'start-job',
+      beforeState: 'P0',
+      afterState: 'P1',
+      semantics: { safeForReplay: true, sideEffect: 'read-only' },
+      evidenceRefs: ['pipeline:e1']
+    },
+    {
+      id: 'pipeline-2',
+      sequence: 2,
+      kind: 'job-complete',
+      actor: 'system',
+      source: 'fixture',
+      name: 'complete-job',
+      beforeState: 'P1',
+      afterState: 'P2',
+      semantics: { safeForReplay: true, sideEffect: 'read-only' },
+      evidenceRefs: ['pipeline:e2']
+    }
+  ];
+
+  const plan = planCounterfactualExploration({
+    events,
+    environment: 'fixture',
+    maxBranches: 4,
+    maxDepth: 2,
+    maxInterventionsPerBranch: 1,
+    delayBuckets: [100]
+  });
+  const candidate = plan.candidates.find(item => item.intervention.type === 'delay-event');
+  assert.ok(candidate);
+
+  const execution = await executeCounterfactualPlan({
+    plan,
+    branchId: candidate.branchId,
+    events,
+    environment: 'fixture',
+    execute: async () => ({
+      counterfactualEvents: events.map(event =>
+        event.id === 'pipeline-2'
+          ? { ...event, afterState: 'Pbad', semantics: { ...event.semantics, delayedOutcome: 'invalid' } }
+          : event
+      ),
+      stateSnapshots: [
+        { eventId: 'pipeline-1', state: { job: { status: 'running' } }, evidenceRefs: ['pipeline:state-1'] },
+        { eventId: 'pipeline-2', state: { job: { status: 'invalid' } }, evidenceRefs: ['pipeline:state-2'] }
+      ],
+      evidenceRefs: ['pipeline:execution']
+    })
+  });
+
+  const analysis = buildDeepBehaviorProofFromExecution({
+    execution,
+    invariant: {
+      id: 'job-must-not-be-invalid',
+      type: 'forbidden-state',
+      forbiddenState: { 'job.status': 'invalid' }
+    },
+    initialState: { job: { status: 'queued' } },
+    minimizeReplay: candidateEvents => candidateEvents.some(event => event.id === 'pipeline-2'),
+    replayEvidence: {
+      status: 'reproduced',
+      independent: true,
+      minimizedInvalid: true,
+      invariantId: 'job-must-not-be-invalid',
+      evidenceRefs: ['pipeline:replay']
+    }
+  });
+
+  assert.equal(analysis.status, 'verified');
+  assert.equal(analysis.reachability.summary.reachableInvalidStates, 1);
+  assert.deepEqual(analysis.minimizedPath.events.map(event => event.id), ['pipeline-2']);
+  assert.equal(analysis.proof.claim.level, 'full-causal-proof');
+  assert.equal(analysis.proof.claim.canUseWordCause, true);
+  assert.equal(analysis.verification.valid, true);
+});
+
+test('counterfactual execution is explicit, fixture-only, digest-bound, and fail-closed', async () => {
+  const events = [{
+    id: 'safe-read',
+    sequence: 1,
+    kind: 'read',
+    semantics: { safeForReplay: true, sideEffect: 'read-only' }
+  }];
+  const plan = planCounterfactualExploration({
+    events,
+    environment: 'fixture',
+    maxBranches: 4,
+    maxDepth: 2,
+    maxInterventionsPerBranch: 1,
+    delayBuckets: [100]
+  });
+  const candidate = plan.candidates[0];
+
+  const result = await executeCounterfactualPlan({
+    plan,
+    branchId: candidate.branchId,
+    events,
+    environment: 'fixture',
+    execute: async ({ intervention, baselineEvents }) => ({
+      counterfactualEvents: baselineEvents.map(event =>
+        event.id === intervention.eventId
+          ? { ...event, semantics: { ...event.semantics, delayed: intervention.delayMs } }
+          : event
+      ),
+      evidenceRefs: ['fixture:execution']
+    })
+  });
+
+  assert.equal(result.execution, 'completed');
+  assert.equal(result.valid, true);
+  assert.equal(result.baselineDigest, plan.baselineDigest);
+  assert.equal(result.executorEvidenceRefs[0], 'fixture:execution');
+
+  const blocked = await executeCounterfactualPlan({
+    plan,
+    branchId: candidate.branchId,
+    events,
+    environment: 'production',
+    execute: async () => ({ counterfactualEvents: events })
+  });
+  assert.equal(blocked.execution, 'blocked');
+  assert.equal(blocked.reason, 'FIXTURE_EXECUTION_ONLY');
+
+  const tamperedBaseline = await executeCounterfactualPlan({
+    plan,
+    branchId: candidate.branchId,
+    events: [{ ...events[0], semantics: { safeForReplay: true, sideEffect: 'read-only', changed: true } }],
+    environment: 'fixture',
+    execute: async () => ({ counterfactualEvents: events })
+  });
+  assert.equal(tamperedBaseline.execution, 'blocked');
+  assert.equal(tamperedBaseline.reason, 'BASELINE_DIGEST_MISMATCH');
+});
+
+test('counterfactual planner refuses to generate a fixture duplicate from an unknown runtime', () => {
+  const events = [{
+    id: 'safe-read',
+    sequence: 1,
+    kind: 'read',
+    semantics: { safeForReplay: true, sideEffect: 'read-only' }
+  }];
+  const plan = planCounterfactualExploration({
+    events,
+    environment: 'unknown',
+    maxBranches: 8
+  });
+  assert.equal(plan.candidates.some(c => c.intervention.type === 'duplicate-event-replay'), false);
+});
