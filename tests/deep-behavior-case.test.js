@@ -292,8 +292,8 @@ test('deep behavior case rejects minimized replay evidence that references a for
 
   assert.equal(result.status, 'evidence-incomplete');
   assert.equal(result.causal, false);
-  assert.equal(result.bridge?.proofReadiness?.fullCausalProofReady, false);
-  assert.equal(result.bridge?.causal, false);
+  assert.equal(result.proofPipeline?.status, 'blocked');
+  assert.equal(result.proofPipeline?.reason, 'MINIMIZED_REPLAY_EVENT_NOT_IN_EXECUTION');
 });
 
 test('deep behavior case CLI is repeatable and can emit verifier-backed E5 from serialized evidence', async () => {
