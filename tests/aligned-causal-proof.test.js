@@ -280,7 +280,7 @@ test('aligned causal proof handoff refuses unsafe or mismatched replay evidence 
   });
 
   assert.equal(mismatched.status, 'blocked');
-  assert.equal(mismatched.reason, 'BRIDGE_INVALID');
+  assert.equal(mismatched.reason, 'REPLAY_PROOF_ALIGNMENT_REQUIRED');
   assert.equal(mismatched.causal, false);
 });
 
