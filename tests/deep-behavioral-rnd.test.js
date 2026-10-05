@@ -150,7 +150,7 @@ test('builds and verifies a full causal proof only from independently replayed b
     }]
   });
 
-  const minimized = minimizePath(counterfactual, (candidate) => candidate.some((event) => event.id === 'e4b'));
+  const minimized = minimizePath(counterfactual, (candidate) =>\n    candidate.some((event) => event.id === 'e1') &&\n    candidate.some((event) => event.id === 'e3b') &&\n    candidate.some((event) => event.id === 'e4b')\n  );
   const replayEvidence = {
     status: 'reproduced',
     baselineEvents: baseline,
