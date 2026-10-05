@@ -28,6 +28,8 @@ import { createSafeLiveActivationSummary, loadLiveBillingConfig, assertNoLiveSec
 import { buildFirstRunOnboarding } from '../src/onboarding.js';
 import { buildProtectionEngineProof, signProtectionEngineProof, verifyProtectionEngineProof } from '../src/protection-engine.js';
 import { buildValueProof, VALUE_PROOF_SCHEMA } from '../src/value-proof.js';
+import { buildApplicationCard, buildProofEngagement, verifyApplicationCard, verifyProofEngagement, APPLICATION_CARD_SCHEMA, PROOF_ENGAGEMENT_SCHEMA } from '../src/proof-engagement.js';
+import {buildProofReport,verifyProofReport,PROOF_REPORT_SCHEMA} from '../src/proof-report.js';
 import { getCommercialPlan } from '../src/commercial-config.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
@@ -58,6 +60,12 @@ Usage:
   witness proof workflow-verify --input <critical-workflow-proof.json> [--evidence-public-key <pem|json>]
   witness proof decision-verify --input <release-decision.json> [--decision-public-key <pem|json>]
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
+  witness proof application init --input <application-card-input.json> --output <application-card.json>
+  witness proof application verify --input <application-card.json>
+  witness proof engagement init --application-card <application-card.json> --input <engagement-input.json> --output <engagement.json>
+  witness proof engagement verify --input <engagement.json>
+  witness proof report build --application-card <application-card.json> --engagement <engagement.json> [--value-proof <value-proof.json>] [--summary <summary.json>] --output <proof-report.json>
+  witness proof report verify --input <proof-report.json>
   witness protect --bundle <witness-run-dir> --workflow <workflow-config.json> --license <file> --license-public-key <file> --decision-signing-key <file> --decision-signing-key-id <kid> --decision-public-key <pem> [--repo <path> | --repo-url <url>] [--output <protection-proof.json>]
   witness billing live-preflight --confirm-live
   witness value proof --bundle <witness-run-dir> --outcome <value-proof-input.json> [--plan pro|enterprise-shield] [--price-usd <amount>] [--baseline <result.json>] [--output <value-proof.json>]
@@ -493,6 +501,80 @@ async function main(){
   }
   if(command==='proof'){
     const action=process.argv[3];
+    if(action==='application'){
+      const subaction=process.argv[4];
+      if(subaction==='init'){
+        const input=arg('--input');
+        const output=arg('--output','./witness-application-card.json');
+        if(!input) throw new Error('proof application init requires --input <application-card-input.json>');
+        const source=JSON.parse(await fs.readFile(path.resolve(input),'utf8'));
+        const card=buildApplicationCard(source);
+        await fs.writeFile(output,JSON.stringify(card,null,2)+'\n',{mode:0o644});
+        console.log(JSON.stringify({output,schema:card.schema,applicationId:card.applicationId,fingerprint:card.fingerprint},null,2));
+        return 0;
+      }
+      if(subaction==='verify'){
+        const input=arg('--input');
+        if(!input) throw new Error('proof application verify requires --input <application-card.json>');
+        const card=JSON.parse(await fs.readFile(path.resolve(input),'utf8'));
+        const valid=verifyApplicationCard(card);
+        console.log(JSON.stringify({valid,schema:card.schema||null,expectedSchema:APPLICATION_CARD_SCHEMA},null,2));
+        return valid?0:11;
+      }
+      help(); return 2;
+    }
+    if(action==='report'){
+      const subaction=process.argv[4];
+      if(subaction==='build'){
+        const applicationCardFile=arg('--application-card');
+        const engagementFile=arg('--engagement');
+        const valueProofFile=arg('--value-proof',null);
+        const summaryFile=arg('--summary',null);
+        const output=arg('--output','./witness-proof-report.json');
+        if(!applicationCardFile||!engagementFile) throw new Error('proof report build requires --application-card and --engagement');
+        const applicationCard=JSON.parse(await fs.readFile(path.resolve(applicationCardFile),'utf8'));
+        const engagement=JSON.parse(await fs.readFile(path.resolve(engagementFile),'utf8'));
+        const valueProof=valueProofFile?JSON.parse(await fs.readFile(path.resolve(valueProofFile),'utf8')):null;
+        const summary=summaryFile?JSON.parse(await fs.readFile(path.resolve(summaryFile),'utf8')):null;
+        const report=buildProofReport({applicationCard,engagement,valueProof,summary});
+        await fs.writeFile(output,JSON.stringify(report,null,2)+'\n',{mode:0o644});
+        console.log(JSON.stringify({output,schema:report.schema,status:report.status,engagementId:engagement.engagementId,fingerprint:report.fingerprint},null,2));
+        return 0;
+      }
+      if(subaction==='verify'){
+        const input=arg('--input');
+        if(!input) throw new Error('proof report verify requires --input <proof-report.json>');
+        const report=JSON.parse(await fs.readFile(path.resolve(input),'utf8'));
+        const valid=verifyProofReport(report);
+        console.log(JSON.stringify({valid,schema:report.schema||null,expectedSchema:PROOF_REPORT_SCHEMA},null,2));
+        return valid?0:11;
+      }
+      help(); return 2;
+    }
+    if(action==='engagement'){
+      const subaction=process.argv[4];
+      if(subaction==='init'){
+        const applicationCardFile=arg('--application-card');
+        const input=arg('--input');
+        const output=arg('--output','./witness-proof-engagement.json');
+        if(!applicationCardFile||!input) throw new Error('proof engagement init requires --application-card and --input');
+        const applicationCard=JSON.parse(await fs.readFile(path.resolve(applicationCardFile),'utf8'));
+        const source=JSON.parse(await fs.readFile(path.resolve(input),'utf8'));
+        const engagement=buildProofEngagement({...source,applicationCard});
+        await fs.writeFile(output,JSON.stringify(engagement,null,2)+'\n',{mode:0o644});
+        console.log(JSON.stringify({output,schema:engagement.schema,engagementId:engagement.engagementId,applicationId:engagement.applicationId,fingerprint:engagement.fingerprint},null,2));
+        return 0;
+      }
+      if(subaction==='verify'){
+        const input=arg('--input');
+        if(!input) throw new Error('proof engagement verify requires --input <engagement.json>');
+        const engagement=JSON.parse(await fs.readFile(path.resolve(input),'utf8'));
+        const valid=verifyProofEngagement(engagement);
+        console.log(JSON.stringify({valid,schema:engagement.schema||null,expectedSchema:PROOF_ENGAGEMENT_SCHEMA},null,2));
+        return valid?0:11;
+      }
+      help(); return 2;
+    }
     if(action==='publish'){
       const bundle=arg('--bundle');
       const output=arg('--output','./witness-public-proof.json');
