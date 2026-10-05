@@ -324,7 +324,7 @@ test('counterfactual planner is deterministic, bounded, and fixture-only for dup
   const first = planCounterfactualExploration({
     events,
     environment: 'fixture',
-    maxBranches: 4,
+    maxBranches: 8,
     maxDepth: 4,
     maxInterventionsPerBranch: 1,
     delayBuckets: [100, 200]
