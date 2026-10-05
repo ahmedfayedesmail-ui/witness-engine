@@ -74,7 +74,7 @@ export async function buildFirstRunOnboarding({
     throw new Error('url must be a string when provided.');
   }
 
-  const environment = await doctorFn();
+  const environment = await doctorFn({workspacePath: repoPath});
   const environmentChecks = checkEnvironment(environment);
 
   let authorizationGrant = null;
