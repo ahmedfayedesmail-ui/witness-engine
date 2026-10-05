@@ -28,6 +28,7 @@ import { analyzePersonaCollisions } from './persona-collision.js';
 import { authorizeFeatures, requiredFeaturesForScan } from './entitlements.js';
 import { printLicenseExpiryWarning } from './license-support.js';
 import { buildBehaviorTimelineFromScan, deriveSequenceEdges } from './deep-behavioral.js';
+import { planCounterfactualExploration } from './counterfactual-planner.js';
 
 function absUrl(base, href){try{return new URL(href,base).href.split('#')[0];}catch{return null;}}
 function sameOrigin(a,b){try{return new URL(a).origin===new URL(b).origin;}catch{return false;}}
@@ -39,6 +40,13 @@ function safeError(e){return String(e?.message||e||'unknown error').slice(0,1200
 export function buildDeepBehaviorScanSurface(result = {}){
   const timeline = buildBehaviorTimelineFromScan(result);
   const sequenceEdges = deriveSequenceEdges(timeline);
+  const counterfactualPlan = planCounterfactualExploration({
+    events: timeline,
+    environment: 'unknown',
+    maxBranches: 24,
+    maxDepth: 4,
+    maxInterventionsPerBranch: 1
+  });
   const sourceCounts = timeline.reduce((counts,event) => {
     counts[event.source] = (counts[event.source] || 0) + 1;
     return counts;
@@ -48,7 +56,12 @@ export function buildDeepBehaviorScanSurface(result = {}){
     timeline,
     sequenceEdges,
     summary: { events: timeline.length, sequenceEdges: sequenceEdges.length, sourceCounts },
-    counterfactualReady: { baselineTimeline: timeline, interventionRequired: true, analysisNotRun: true }
+    counterfactualPlan,
+    counterfactualReady: {
+      interventionRequired: true,
+      executionNotRun: true,
+      failClosed: true
+    }
   };
 }
 

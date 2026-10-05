@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDeepBehaviorProof, verifyDeepBehaviorProof } from '../src/deep-behavior-proof.js';
 import { buildDeepBehaviorScanSurface } from '../src/scanner.js';
+import { areEventsCommutable, planCounterfactualExploration, validateIntervention } from '../src/counterfactual-planner.js';
 import {
   analyzeCounterfactual,
   behaviorDigest,
@@ -50,7 +51,9 @@ test('scanner deep-behavior surface preserves scan transitions and exposes bound
   assert.equal(surface.summary.sequenceEdges, 2);
   assert.deepEqual(surface.timeline.map(event => event.source), ['browser', 'network', 'state']);
   assert.equal(surface.counterfactualReady.interventionRequired, true);
-  assert.equal(surface.counterfactualReady.analysisNotRun, true);
+  assert.equal(surface.counterfactualReady.executionNotRun, true);
+  assert.equal(surface.counterfactualPlan.summary.planned, 0);
+  assert.equal(surface.counterfactualPlan.summary.failClosed, true);
 });
 
 test('adapts existing WITNESS scan transitions into a deterministic event timeline', () => {
@@ -278,4 +281,82 @@ test('causal proof refuses to upgrade when replay is not independently reproduce
   assert.notEqual(proof.claim.level, 'full-causal-proof');
   assert.equal(proof.claim.canUseWordCause, false);
   assert.equal(verifyDeepBehaviorProof(proof).valid, true);
+});
+
+test('counterfactual planner rejects unsafe or production interventions fail-closed', () => {
+  const events = [{
+    id: 'safe-read',
+    kind: 'read',
+    semantics: { safeForReplay: true, sideEffect: 'read-only' }
+  }];
+
+  assert.equal(validateIntervention({
+    type: 'delay-event',
+    eventId: 'safe-read',
+    delayMs: 250,
+    bounded: false,
+    safe: true
+  }, { events, environment: 'fixture' }).valid, false);
+
+  assert.equal(validateIntervention({
+    type: 'delay-event',
+    eventId: 'safe-read',
+    delayMs: 250,
+    bounded: true,
+    safe: true,
+    production: true
+  }, { events, environment: 'fixture' }).valid, false);
+});
+
+test('commutativity is blocked by explicit dependencies and allowed for independent read-only events', () => {
+  const a = { id: 'a', semantics: { sideEffect: 'read-only' } };
+  const b = { id: 'b', semantics: { sideEffect: 'read-only' } };
+  assert.equal(areEventsCommutable(a, b), true);
+  assert.equal(areEventsCommutable(a, { ...b, semantics: { sideEffect: 'read-only', dependsOn: ['a'] } }), false);
+});
+
+test('counterfactual planner is deterministic, bounded, and fixture-only for duplicate replay', () => {
+  const events = [
+    { id: 'a', sequence: 1, kind: 'read', semantics: { safeForReplay: true, sideEffect: 'read-only', resourceKey: 'catalog' } },
+    { id: 'b', sequence: 2, kind: 'read', semantics: { safeForReplay: true, sideEffect: 'read-only', resourceKey: 'profile' } }
+  ];
+
+  const first = planCounterfactualExploration({
+    events,
+    environment: 'fixture',
+    maxBranches: 4,
+    maxDepth: 4,
+    maxInterventionsPerBranch: 1,
+    delayBuckets: [100, 200]
+  });
+  const second = planCounterfactualExploration({
+    events,
+    environment: 'fixture',
+    maxBranches: 4,
+    maxDepth: 4,
+    maxInterventionsPerBranch: 1,
+    delayBuckets: [100, 200]
+  });
+
+  assert.equal(first.execution, 'not-run');
+  assert.equal(first.summary.failClosed, true);
+  assert.equal(first.candidates.length <= 4, true);
+  assert.equal(first.candidates.some(c => c.intervention.type === 'duplicate-event-replay'), true);
+  assert.deepEqual(first, second);
+  assert.match(first.candidates[0].branchId, /^cf:[a-f0-9]{20}$/);
+});
+
+test('counterfactual planner refuses to generate a fixture duplicate from an unknown runtime', () => {
+  const events = [{
+    id: 'safe-read',
+    sequence: 1,
+    kind: 'read',
+    semantics: { safeForReplay: true, sideEffect: 'read-only' }
+  }];
+  const plan = planCounterfactualExploration({
+    events,
+    environment: 'unknown',
+    maxBranches: 8
+  });
+  assert.equal(plan.candidates.some(c => c.intervention.type === 'duplicate-event-replay'), false);
 });
