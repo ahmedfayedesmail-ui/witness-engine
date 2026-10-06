@@ -79,6 +79,12 @@ async function startFixture() {
   return {
     url: 'http://127.0.0.1:' + port + '/scenario',
     async close() {
+      if (process.platform === 'win32') {
+        await execFileAsync('taskkill', ['/pid', String(child.pid), '/t', '/f']).catch(error => {
+          if (child.exitCode === null && child.signalCode === null) throw error;
+        });
+        return;
+      }
       child.kill('SIGTERM');
       await new Promise(resolve => child.once('exit', resolve));
     }
