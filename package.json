@@ -25,7 +25,8 @@
     "test:commercial-e2e-gate": "node --test tests/commercial-e2e-gate.test.js",
     "test:compatibility": "node ./scripts/run-compatibility-matrix.mjs",
     "test:compatibility-contract": "node --test tests/compatibility-contract.test.js",
-    "test:runtime-observation": "node --test tests/runtime-observation.test.js"
+    "test:runtime-observation": "node --test tests/runtime-observation.test.js",
+    "test:identity-observation": "node --test tests/identity-observation.test.js"
   },
   "engines": {
     "node": ">=20"
