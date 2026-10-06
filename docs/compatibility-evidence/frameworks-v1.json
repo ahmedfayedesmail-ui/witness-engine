@@ -1,0 +1,56 @@
+{
+  "schema": "witness-compatibility-evidence.v1",
+  "version": 1,
+  "policy": "synthetic-local-only",
+  "generatedAt": "2026-10-06",
+  "targets": [
+    {
+      "id": "react-runtime",
+      "framework": "React",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/react-cert",
+      "servedUrl": "http://127.0.0.1:5173/",
+      "scan": "WITNESS witness-scan.v5",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 3,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 24,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "notes": [
+        "Local synthetic application",
+        "Explicit local authorization",
+        "No production data"
+      ]
+    },
+    {
+      "id": "vue-runtime",
+      "framework": "Vue",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/vue-cert",
+      "servedUrl": "http://127.0.0.1:5175/",
+      "scan": "WITNESS witness-scan.v5",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 3,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 24,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "notes": [
+        "Local synthetic application",
+        "Explicit local authorization",
+        "No production data"
+      ]
+    }
+  ],
+  "limitations": [
+    "Evidence proves these synthetic framework targets only.",
+    "It does not prove every version, hosting provider, identity system or production topology."
+  ]
+}
