@@ -186,8 +186,8 @@
     {
       "id": "react-runtime",
       "class": "framework",
-      "status": "planned",
-      "evidence": null
+      "status": "measured",
+      "evidence": "framework-cert-local-browser-scan-v1"
     },
     {
       "id": "angular-runtime",
@@ -198,8 +198,8 @@
     {
       "id": "vue-runtime",
       "class": "framework",
-      "status": "planned",
-      "evidence": null
+      "status": "measured",
+      "evidence": "framework-cert-local-browser-scan-v1"
     },
     {
       "id": "nextjs-runtime",
@@ -281,5 +281,6 @@
     }
   ],
   "exitRule": "Do not promote unmeasured or boundary-only categories to PASS without direct evidence.",
-  "expansionPolicy": "No requested framework, architecture, identity protocol, transport or runtime may be promoted to measured support without direct executable evidence and a regression case."
+  "expansionPolicy": "No requested framework, architecture, identity protocol, transport or runtime may be promoted to measured support without direct executable evidence and a regression case.",
+  "measurementPolicy": "A framework/runtime category is measured only after a real synthetic application for that target is served, explicitly authorized, scanned by WITNESS, and its observed evidence is recorded without secrets."
 }
