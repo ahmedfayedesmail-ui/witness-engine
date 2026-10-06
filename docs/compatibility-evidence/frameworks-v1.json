@@ -186,10 +186,191 @@
         "safe methods only",
         "synthetic secret minimization verified"
       ]
+    },
+    {
+      "id": "static-html",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "spa-style-routing",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "redirect-navigation",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "same-origin-read-only-api",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "network-degradation",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "auth-boundary",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "forbidden-boundary",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "rtl-locale",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "desktop-persona",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "mobile-persona",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "multi-persona",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "existing-ci",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "cross-origin-observation",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "existing-ci",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "deep-behavior-proof",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "deep-behavior-ci",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "local-private-target",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "authorization-tests",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "playwright-chromium",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "browser-smoke",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "native-cdp-fallback",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "browser-runtime-contract",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "node-24",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "self-hosted-ci",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "single-repository",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "microservices-distributed",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "distributed-observation-contract-v1",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "event-driven-architecture",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "event-observation-contract-v1",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
     }
   ],
   "limitations": [
     "Evidence proves these synthetic framework targets only.",
     "It does not prove every version, hosting provider, identity system or production topology."
-  ]
+  ],
+  "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target."
 }
