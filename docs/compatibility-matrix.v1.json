@@ -126,20 +126,20 @@
     {
       "id": "react-version-matrix",
       "class": "framework",
-      "status": "unmeasured",
-      "evidence": null
+      "status": "measured",
+      "evidence": "framework-version-matrix-v1"
     },
     {
       "id": "next-version-matrix",
       "class": "framework",
-      "status": "unmeasured",
-      "evidence": null
+      "status": "measured",
+      "evidence": "framework-version-matrix-v1"
     },
     {
       "id": "vite-version-matrix",
       "class": "framework",
-      "status": "unmeasured",
-      "evidence": null
+      "status": "measured",
+      "evidence": "framework-version-matrix-v1"
     },
     {
       "id": "websocket",

@@ -5,6 +5,70 @@
   "generatedAt": "2026-10-06",
   "targets": [
     {
+      "id": "react18-vite7-version-case",
+      "framework": "React 18.3.1 + Vite 7.3.6",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/react18-vite7",
+      "servedUrl": "http://127.0.0.1:5210/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "8fc313d964a10af32c3b191913232318d8fd333a",
+      "targetCommit": "21f4013f10f94203318fa4b254441fce16c25b79",
+      "runId": "569f236f-d306-4a90-b0e0-bcc60926a2c6",
+      "evidenceSha256": "785fc234ef2004f48972fd2e06e30d91db1ad365166e334cbf7d2e961ea9d5aa",
+      "manifestSha256": "1fbb230535587885daa4ecde07636150afa14a297236f6fca65072613bd44cea",
+      "summary": {"pagesVisited":8,"routesDiscovered":3,"personasExecuted":4,"confirmedFindings":0},
+      "notes": ["Synthetic local version-matrix case only","React 18.3.1 paired with Vite 7.3.6 and @vitejs/plugin-react 5.2.0","Build succeeded and WITNESS scan completed with zero confirmed findings","This case does not certify every React/Vite combination"],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
+      "id": "react19-vite8-version-case",
+      "framework": "React 19.3.0 + Vite 8.3.3",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/react19-vite8",
+      "servedUrl": "http://127.0.0.1:5211/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "8fc313d964a10af32c3b191913232318d8fd333a",
+      "targetCommit": "c84aec67d2615119658be7fee883aa541796d592",
+      "runId": "8a490261-f1df-4897-bd14-2264ae5ed47b",
+      "evidenceSha256": "55a837fc4ca6fc8258c13687ef51c2b2ef182cc569264289f3ef391cb483cc8d",
+      "manifestSha256": "89f08b4c9436f22591afa1fb7ea324cde2ea8cb14aad91f3aea8715215884dcc",
+      "summary": {"pagesVisited":8,"routesDiscovered":3,"personasExecuted":4,"confirmedFindings":0},
+      "notes": ["Synthetic local version-matrix case only","React 19.3.0 paired with Vite 8.3.3 and @vitejs/plugin-react 6.1.2","Build succeeded and WITNESS scan completed with zero confirmed findings","This case does not certify every React/Vite combination"],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
+      "id": "next15-react19-version-case",
+      "framework": "Next.js 15.5.27 + React 19.3.0",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/next15-react19",
+      "servedUrl": "http://127.0.0.1:5220/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "8fc313d964a10af32c3b191913232318d8fd333a",
+      "targetCommit": "05b8364f1122a04f394e6d444e324d6567f18476",
+      "runId": "39e76809-0173-4235-87e2-401c9a6609df",
+      "evidenceSha256": "06f69bdd3c8c0f302a317b230c1c80897de9b8816419a71b80e0893d0f35ab59",
+      "manifestSha256": "5956b85cf5dc75fd6161f635a5c424855ef82c6d2eee1c09df450bc6c81292c1",
+      "summary": {"pagesVisited":12,"routesDiscovered":4,"personasExecuted":4,"confirmedFindings":0},
+      "notes": ["Synthetic local version-matrix case only","Next.js 15.5.27 with React 19.3.0 App Router","Build and full WITNESS browser scan passed","This case does not certify every Next.js 15 configuration"],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
+      "id": "next16-react19-version-case",
+      "framework": "Next.js 16.3.8 + React 19.3.0",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/next16-react19",
+      "servedUrl": "http://127.0.0.1:5221/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "8fc313d964a10af32c3b191913232318d8fd333a",
+      "targetCommit": "c831afc0592fcb55620dff3d9ed7c85893ab6e7a",
+      "runId": "7eafe540-96c9-4a25-bff0-5e1d9c18d046",
+      "evidenceSha256": "f5acfca482b80f0a187027080c4de77f5fca1aaa38de29e3bf5444da125bed00",
+      "manifestSha256": "38b47bc44cc604bb830b2b089a9f25d7e961a07973daa3f3eb3faf7450bb6900",
+      "summary": {"pagesVisited":12,"routesDiscovered":4,"personasExecuted":4,"confirmedFindings":0},
+      "notes": ["Synthetic local version-matrix case only","Next.js 16.3.8 with React 19.3.0 App Router and Turbopack build","Build and full WITNESS browser scan passed","This case does not certify every Next.js 16 configuration"],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
       "id": "react-runtime",
       "framework": "React",
       "status": "PASS",
@@ -747,7 +811,11 @@
       "rails-runtime-cert": "7750933be621cc66c60f18a1940a90cacb3f1152cf46f5ff0b136eb6ae2944a1",
       "aspnetcore-runtime-cert": "6d100bed6d00389808e860c5ca20e16585ffd075df8b3cc224de28febb3a4bc1",
       "springboot-runtime-cert": "ed8dae077ea1b30f39c42c159f01825d278bfadcc46cdf149beb060a800d4edf",
-      "webrtc-cert": "f3342456f1eb7ee0a36babfe6ae1d97f4e7abd78a5c8a39747946754ec6bfe37"
+      "webrtc-cert": "f3342456f1eb7ee0a36babfe6ae1d97f4e7abd78a5c8a39747946754ec6bfe37",
+      "react18-vite7-cert": "785fc234ef2004f48972fd2e06e30d91db1ad365166e334cbf7d2e961ea9d5aa",
+      "react19-vite8-cert": "55a837fc4ca6fc8258c13687ef51c2b2ef182cc569264289f3ef391cb483cc8d",
+      "next15-react19-cert": "06f69bdd3c8c0f302a317b230c1c80897de9b8816419a71b80e0893d0f35ab59",
+      "next16-react19-cert": "f5acfca482b80f0a187027080c4de77f5fca1aaa38de29e3bf5444da125bed00"
     },
     "rails": {
       "scannerCodeCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
@@ -759,7 +827,9 @@
       "rails-runtime-cert": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613",
       "aspnetcore-runtime-cert": "1ba054bf59c162e42008de7befb7450c14cded0cb23978324bfa653b427f743f",
       "springboot-runtime-cert": "825863d47d6e13bd13f92db05432a9dee87f39727f31ea428d8e8504f8cef58d",
-      "webrtc-cert": "4996f04ab581e0d208577894d8a529df9a09f3a6b43baa3f25367b7a27aeda10"
+      "webrtc-cert": "4996f04ab581e0d208577894d8a529df9a09f3a6b43baa3f25367b7a27aeda10",
+      "next15-react19-cert": "5956b85cf5dc75fd6161f635a5c424855ef82c6d2eee1c09df450bc6c81292c1",
+      "next16-react19-cert": "38b47bc44cc604bb830b2b089a9f25d7e961a07973daa3f3eb3faf7450bb6900"
     }
   }
 }
