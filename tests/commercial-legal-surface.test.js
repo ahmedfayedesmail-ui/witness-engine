@@ -15,5 +15,13 @@ test('public legal surface uses current Lemon Squeezy provider truth', async () 
     assert.doesNotMatch(content, /Paddle/i);
     assert.doesNotMatch(content, /Paymob/i);
     assert.doesNotMatch(content, /Stripe/i);
+    if (file.endsWith('terms.html')) {
+      assert.match(content, /\$499 per repository per month/);
+      assert.match(content, /\$1,499 per repository per month/);
+      assert.match(content, /\$999 one-time per repository/);
+      assert.doesNotMatch(content, /\$299/);
+      assert.doesNotMatch(content, /\$999 per repository per month/);
+      assert.doesNotMatch(content, /\$599 one-time/);
+    }
   }
 });
