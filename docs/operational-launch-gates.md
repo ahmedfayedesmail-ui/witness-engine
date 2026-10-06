@@ -91,9 +91,9 @@ The preflight intentionally does not create a charge or move real money.
 
 ## Current repository truth
 
-The current launch contract is **Lemon Squeezy as the primary live billing provider**, with Resend used as the transactional email boundary when explicitly configured. Paddle is a backup onboarding track and remains sandbox-only until its separate verification and live-provider gates are passed.
+The current provider state is **parallel evaluation**: Lemon Squeezy is the current implemented billing-provider candidate, while Paddle is the fallback provider candidate. No provider is treated as final or live until the provider-readiness gate proves checkout, webhook, fulfillment, Authority/lease, refund/cancel, security, and launch readiness.
 
-The repository preserves dormant/non-primary provider code only where existing tests and provider-neutral boundaries depend on it. Provider selection is controlled by the live activation configuration; no provider is treated as live merely because an adapter exists in source.
+The repository preserves dormant/non-primary provider code only where existing tests and provider-neutral boundaries depend on it. Provider selection is controlled by the verified activation state; no provider is treated as live merely because an adapter exists in source or a sandbox catalog exists.
 
 The WITNESS sales surface is the Vercel project `witness-engine-sales`. Its public-proof build verifies the signed proof artifact before copying it into the deployment output.
 

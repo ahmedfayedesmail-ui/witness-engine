@@ -121,7 +121,7 @@ The license download contains only the signed license envelope. Private signing 
 
 ## Billing boundary
 
-Lemon Squeezy is the sole live billing provider / Merchant of Record. It remains outside this gate.
+Lemon Squeezy is the current implemented billing-provider candidate / Merchant of Record path. Provider selection remains subject to the provider-readiness gate; no provider is final or live solely because an adapter exists.
 
 The target architecture is:
 

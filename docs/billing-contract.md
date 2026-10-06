@@ -46,7 +46,7 @@ Verification fails closed when:
 - canonical event hash does not match;
 - provider signature verification returns anything other than true.
 
-The live WITNESS launch contract currently instantiates **Lemon Squeezy only**. Other provider adapters may remain as isolated regression-test implementations, but they are not live-provider configuration.
+The current WITNESS implementation instantiates **Lemon Squeezy as the active provider adapter path**. Paddle remains a fallback provider candidate under parallel evaluation. No provider is treated as final/live until the provider-readiness gate proves checkout, webhook, fulfillment, Authority/lease, refund/cancel, security, and launch readiness.
 
 ## Lemon Squeezy live contract
 

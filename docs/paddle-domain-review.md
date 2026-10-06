@@ -1,3 +1,31 @@
+# Paddle Domain Review — WITNESS (Historical / Deprecated)
+
+> **Deprecated provider track.** This document is retained as historical planning context only. It is **not** the current billing source of truth.
+
+WITNESS selected **Lemon Squeezy as the sole live billing provider / Merchant of Record**. Paddle is not the live provider and must not be presented to customers as an active checkout path.
+
+For current billing truth, use:
+- `docs/billing-contract.md`
+- `docs/live-billing-activation.md`
+- `api/webhooks/lemonsqueezy.js`
+- `services/billing/lemon-squeezy-adapter.js`
+- `src/commercial-config.js`
+
+Historical Paddle-domain-review material below is retained only to preserve decision history. Any old Paddle pricing, approval steps, or provider assumptions in this file are not executable launch instructions and must not be reused.
+
+## Explicit boundary
+
+- No Paddle Live checkout.
+- No Paddle webhook activation.
+- No Paddle provider secret in WITNESS.
+- No customer-facing claim that Paddle is the current billing provider.
+- Lemon Squeezy remains the sole live billing/Merchant-of-Record path.
+
+Any future provider change requires a new explicit commercial/architecture decision and evidence-gated implementation; it must not be inferred from this historical document.
+
+
+---
+
 # Paddle Domain Review — WITNESS
 
 This checklist prepares the public WITNESS domain for Paddle review without activating Paddle Live or changing the current production billing provider.
