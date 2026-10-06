@@ -8,7 +8,8 @@ import {
   REQUIRED_COMPATIBILITY_TARGETS,
   validateCompatibilityMatrix,
   getCompatibilityCategory,
-  isEvidenceBackedStatus
+  isEvidenceBackedStatus,
+  validateCompatibilityEvidence
 } from '../src/compatibility-contract.js';
 
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -39,6 +40,20 @@ test('validator rejects measured support without evidence', () => {
     categories: [{id:'bad-runtime', class:'runtime', status:'measured', evidence:null}]
   };
   assert.throws(() => validateCompatibilityMatrix(matrix, {requireTargets:false}), /lacks evidence/);
+});
+
+test('claimable compatibility categories require a durable evidence record', async () => {
+  const matrix = await loadMatrix();
+  const evidence = JSON.parse(await fs.readFile(path.join(ROOT, 'docs', 'compatibility-evidence', 'frameworks-v1.json'), 'utf8'));
+  const result = validateCompatibilityEvidence(matrix, evidence);
+  assert.equal(result.valid, true);
+  assert.ok(result.evidenceTargets >= 10);
+});
+
+test('validator rejects a measured category missing from durable evidence', async () => {
+  const matrix = await loadMatrix();
+  const evidence = {targets: []};
+  assert.throws(() => validateCompatibilityEvidence(matrix, evidence), /lacks durable evidence record/);
 });
 
 test('validator rejects universal-compatibility claims', () => {
