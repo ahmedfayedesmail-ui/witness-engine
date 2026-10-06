@@ -21,9 +21,14 @@ export function selectorForAction(item) {
 }
 
 export async function collectActionInventory(page) {
-  return page.locator('a[href],button,[role="button"]').evaluateAll(nodes => nodes.map((node,index)=>({
+  return page.locator('a[href],button,[role="button"]').evaluateAll(nodes => nodes.map((node,index)=>{
+    const rect=node.getBoundingClientRect();
+    const style=getComputedStyle(node);
+    const visible=rect.width>0 && rect.height>0 && style.visibility!=='hidden' && style.display!=='none' && !node.hasAttribute('hidden');
+    return {
     index,
     locatorIndex:index,
+    visible,
     tag:node.tagName.toLowerCase(),
     id:node.id || '',
     testId:node.getAttribute('data-testid') || '',
@@ -32,13 +37,14 @@ export async function collectActionInventory(page) {
     href:node.getAttribute('href') || '',
     type:node.getAttribute('type') || '',
     disabled:Boolean(node.disabled || node.getAttribute('aria-disabled') === 'true')
-  })));
+    };
+  }));
 }
 
 export function selectSafeActions(inventory, limit=12) {
   const scored=[];
   for(const item of inventory){
-    if(item.disabled) continue;
+    if(item.disabled || item.visible === false) continue;
     const label=normalize(item.aria || item.text);
     const kind=classifyAction(label,item.tag);
     if(kind==='safe-candidate' || kind==='link-navigation'){
