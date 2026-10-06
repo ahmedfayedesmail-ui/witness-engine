@@ -7,6 +7,17 @@ import { createLicenseFulfillmentService } from './fulfillment.js';
 import { createResendLicenseDeliveryProvider } from './resend-delivery.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig } from './live-activation-gate.js';
 
+export function resolveLiveLemonVariant({env, plan, addOnIds = []} = {}) {
+  if (plan === 'pro') return String(env.WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID);
+  if (plan === 'enterprise-shield') {
+    if (addOnIds.includes('protection-engine')) {
+      return String(env.WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID);
+    }
+    return String(env.WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID);
+  }
+  throw new Error('Unsupported paid WITNESS plan: ' + String(plan));
+}
+
 export async function createLiveBillingRuntime({env = process.env} = {}) {
   const config = loadLiveBillingConfig({env});
   const {authority, pool} = await createConfiguredAuthority({
@@ -28,13 +39,11 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
     authority,
     store: fulfillmentStore,
     deliveryProvider,
-    variantResolver: async ({provider, plan}) => {
+    variantResolver: async ({provider, plan, addOnIds = []}) => {
       if (provider !== 'lemon-squeezy') {
         throw new Error('Unsupported fulfillment provider: ' + String(provider));
       }
-      if (plan === 'pro') return String(env.WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID);
-      if (plan === 'enterprise-shield') return String(env.WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID);
-      throw new Error('Unsupported paid WITNESS plan: ' + String(plan));
+      return resolveLiveLemonVariant({env, plan, addOnIds});
     }
   });
   const leaseOrchestrator = createLeaseOrchestrator({authority});

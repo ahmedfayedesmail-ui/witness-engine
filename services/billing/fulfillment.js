@@ -71,6 +71,20 @@ function normalizeAddOnIds(value, plan) {
   return unique.sort();
 }
 
+function expectedAmountMinor({plan, billingReason, addOnIds = []}) {
+  const config = COMMERCIAL_PLANS[plan];
+  if (!config) fail('FULFILLMENT_PLAN_UNSUPPORTED', 'Unsupported WITNESS commercial plan: ' + String(plan));
+
+  let amountMinor = Math.round(config.priceUsd * 100);
+  if (billingReason === 'initial') {
+    for (const addOnId of addOnIds) {
+      const addOn = COMMERCIAL_ADDONS[addOnId];
+      if (addOn?.billingType === 'one-time') amountMinor += Math.round(addOn.priceUsd * 100);
+    }
+  }
+  return amountMinor;
+}
+
 function addOnPayload(addOnIds) {
   return addOnIds.map((id) => ({
     id,
@@ -196,6 +210,18 @@ async function validatePayment(record, payment, now, variantResolver) {
   }
 
   const paymentAddOnIds = normalizeAddOnIds(payment.addOnIds, record.plan);
+  const expectedAmount = expectedAmountMinor({
+    plan: record.plan,
+    billingReason,
+    addOnIds: paymentAddOnIds
+  });
+  if (amountMinor !== expectedAmount) {
+    fail(
+      'FULFILLMENT_AMOUNT_MISMATCH',
+      'Payment amount does not exactly match the configured WITNESS commercial contract.',
+      {expectedAmountMinor: expectedAmount, receivedAmountMinor: amountMinor, billingReason}
+    );
+  }
   const recordAddOnIds = normalizeAddOnIds(record.addOnIds || [], record.plan);
   if (JSON.stringify(paymentAddOnIds) !== JSON.stringify(recordAddOnIds)) {
     fail('FULFILLMENT_ADDON_MISMATCH', 'Payment add-ons do not match the prepared activation.', {
@@ -209,7 +235,12 @@ async function validatePayment(record, payment, now, variantResolver) {
     if (typeof variantResolver !== 'function') {
       fail('FULFILLMENT_VARIANT_RESOLVER_REQUIRED', 'Paid-plan fulfillment requires a configured provider variant resolver.');
     }
-    const expectedVariantId = await variantResolver({provider, plan: record.plan, addOnIds: recordAddOnIds});
+    const expectedVariantId = await variantResolver({
+      provider,
+      plan: record.plan,
+      addOnIds: recordAddOnIds,
+      billingReason
+    });
     const expectedText = assertString(String(expectedVariantId ?? ''), 'expectedVariantId', 128);
     if (variantId !== expectedText) {
       fail('FULFILLMENT_PAYMENT_VARIANT_MISMATCH', 'Payment variant does not match the configured provider variant.', {
