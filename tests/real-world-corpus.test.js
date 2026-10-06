@@ -52,7 +52,7 @@ test('tampering invalidates the corpus execution record', async () => {
   const card=buildApplicationCard({applicationId:'app-real-world-003',name:'Example',domain:'saas',framework:'NOT_MEASURED',frontendArchitecture:'NOT_MEASURED',backendArchitecture:'NOT_MEASURED',repositoryShape:'NOT_MEASURED',authenticationModel:'NOT_MEASURED',personas:['guest'],criticalWorkflows:[{id:'workflow-1',name:'Open home'}],environment:{type:'staging',baseUrl:'https://example.test'},authorization:{mode:'customer-authorized',authorizedBy:'owner',scopeReference:'AUTH-003'},allowedTestScope:{observations:['read','safe-exploration']},forbiddenActions:[]});
   const engagement=buildProofEngagement({engagementId:'pov-003',applicationCard:card,criticalWorkflowId:'workflow-1',objective:'Measure workflow',baseline:{},witnessRuns:[],outcome:{status:'PENDING'},commercial:{decision:'PENDING'}});
   const workflows=buildCriticalWorkflowsArtifact({workflowName:'Open home',workflowPersona:'guest',workflowRoute:'/'});
-  const record=buildRealWorldExecutionRecord({applicationCard:card,engagement,authorization,criticalWorkflows:workflows,criticalWorkflowId:workflows.workflows[0].id,result:{runId:'run',pages:[],summary:{blocked:[]}}});
+  const record=buildRealWorldExecutionRecord({applicationCard:card,engagement,authorization,criticalWorkflows:workflows,criticalWorkflowId:workflows.workflows[0].id,result:{runId:'run',pages:[],summary:{blocked:[]}},workflowProof:workflowProofForRun('run')});
   record.execution.outcomeStatus='REPEATABLE';
   assert.equal(verifyRealWorldExecutionRecord(record),false);
 });
