@@ -787,21 +787,22 @@
     "Evidence proves these synthetic framework targets only.",
     "It does not prove every version, hosting provider, identity system or production topology.",
     "Django PASS is limited to the synthetic Django 6.1.2 target recorded above.",
-    "Rails certification is currently BLOCKED by missing target/runtime and remains unmeasured.",
+    "Rails PASS is limited to the recorded synthetic Rails 8.1.4 / Ruby 3.4.11 target and does not imply compatibility with every Rails version, Ruby runtime, deployment mode or platform.",
     "Distributed-runtime PASS is limited to the recorded synthetic three-service Node topology and WITNESS distributed observation path.",
     "WebSocket and Service Worker PASS are limited to the recorded synthetic browser target and WITNESS browser observation metadata.",
     "Cross-origin distributed PASS is limited to the recorded localhost multi-origin synthetic topology.",
     "OIDC and SAML PASS are limited to the recorded synthetic browser IdP flows and identity-observation sanitization; they do not certify third-party IdP interoperability, MFA, signing trust, or production federation configurations.",
     "Event-driven PASS is limited to the recorded synthetic broker runtime and does not imply compatibility with every production messaging system.",
-    "Rails PASS is limited to the synthetic Rails 8.1.4 / Ruby 3.4.11 target recorded in rails-cert and does not imply compatibility with every Rails version, Ruby runtime, deployment mode or platform.",
     "Measured framework/runtime entries certify only their recorded synthetic target and runtime version; they are not universal compatibility claims.",
     "ASP.NET Core PASS is limited to the recorded net9.0 synthetic target and does not imply compatibility with every ASP.NET/.NET version, hosting model or platform.",
-    "Spring Boot PASS is limited to the recorded Spring Boot 4.1.1 / Java 21 synthetic target and does not imply compatibility with every Spring Boot/Spring Framework version or deployment model."
+    "Spring Boot PASS is limited to the recorded Spring Boot 4.1.1 / Java 21 synthetic target and does not imply compatibility with every Spring Boot/Spring Framework version or deployment model.",
+    "WebRTC PASS is limited to the recorded local browser data-channel target and does not certify TURN, SFU, external ICE-provider or production WebRTC topology compatibility.",
+    "React/Next/Vite version-matrix PASS is limited to the exact recorded version pairs and does not certify every version combination, plugin combination or production build environment."
   ],
   "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target.",
   "integrity": {
     "note": "Durable registry records point to the executable certification commit and, where the run report is materialized locally, the SHA-256 digest of the result artifact.",
-    "currentCertificationCommit": "aab1b02152136e15adc5d2f7568674b83adf13a8",
+    "currentCertificationCommit": "1e6ed369d2bbddbc677c4712b93127a9a2c1c3d8",
     "reportDigests": {
       "web-runtime-cert": "1ee0f4ddc8590f5ae8b0e0737aeb784d13c8f169eccac0c4aa0f4a10802d75e8",
       "cross-origin-distributed-cert": "fbf79d311456e1ae683e06dae423cefbff98b8c0e1531eb725f6f81ff535f214",
