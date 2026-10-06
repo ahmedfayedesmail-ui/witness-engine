@@ -97,3 +97,28 @@ export function getCompatibilityCategory(matrix, id) {
 export function isEvidenceBackedStatus(status) {
   return CLAIMABLE.has(status);
 }
+
+export function validateCompatibilityEvidence(matrix, evidenceDocument) {
+  if (!evidenceDocument || typeof evidenceDocument !== 'object' || !Array.isArray(evidenceDocument.targets)) {
+    throw new Error('Compatibility evidence document must contain a targets array.');
+  }
+  const targetEvidence = new Map(
+    evidenceDocument.targets
+      .filter(target => target && target.id)
+      .map(target => [String(target.id), target])
+  );
+  for (const category of matrix.categories) {
+    if (!CLAIMABLE.has(category.status)) continue;
+    const record = targetEvidence.get(String(category.id));
+    if (!record) {
+      throw new Error('Measured compatibility category lacks durable evidence record: ' + category.id);
+    }
+    if (!record.status || record.status === 'FAIL') {
+      throw new Error('Compatibility evidence record is not successful: ' + category.id);
+    }
+  }
+  return Object.freeze({
+    valid: true,
+    evidenceTargets: targetEvidence.size
+  });
+}
