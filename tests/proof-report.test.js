@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
 import {buildApplicationCard,buildProofEngagement} from '../src/proof-engagement.js';
 import {buildValueProof} from '../src/value-proof.js';
 import crypto from 'node:crypto';
@@ -101,9 +105,31 @@ test('proof report can be built directly from a verified execution record withou
   assert.equal(JSON.stringify(e),before);
 });
 
+test('proof report CLI writes parseable JSON with a valid report fingerprint',()=>{
+  const c=card(); const e=engagement(c); const execution=executionRecord(c,e);
+  const dir=mkdtempSync(path.join(os.tmpdir(),'witness-proof-report-cli-'));
+  const cardPath=path.join(dir,'card.json');
+  const engagementPath=path.join(dir,'engagement.json');
+  const executionPath=path.join(dir,'execution.json');
+  const outputPath=path.join(dir,'report.json');
+  writeFileSync(cardPath,JSON.stringify(c,null,2)+String.fromCharCode(10));
+  writeFileSync(engagementPath,JSON.stringify(e,null,2)+String.fromCharCode(10));
+  writeFileSync(executionPath,JSON.stringify(execution,null,2)+String.fromCharCode(10));
+  try{
+    const run=spawnSync(process.execPath,[path.resolve('bin/witness.js'),'proof','report','from-execution','--application-card',cardPath,'--engagement',engagementPath,'--execution',executionPath,'--output',outputPath],{cwd:process.cwd(),encoding:'utf8'});
+    assert.equal(run.status,0,run.stderr||run.stdout);
+    const raw=readFileSync(outputPath,'utf8');
+    assert.notDeepEqual([...raw.slice(-2)].map(char=>char.charCodeAt(0)),[92,110]);
+    const report=JSON.parse(raw);
+    assert.equal(report.schema,PROOF_REPORT_SCHEMA);
+    assert.equal(verifyProofReport(report),true);
+    assert.equal(report.technicalEvidence.witnessRuns.at(-1).runId,execution.execution.runId);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});
+
 test('proof report from execution rejects binding mismatches and tampered execution',()=>{
   const c=card(); const e=engagement(c); const execution=executionRecord(c,e);
-  const other=card();
+  const other=card(); other.applicationId='app-report-other';
   assert.throws(()=>buildProofReportFromExecution({applicationCard:other,engagement:e,execution}),/not bound to the supplied application card/);
   const tampered={...execution,execution:{...execution.execution,runId:'different-run'}};
   assert.throws(()=>buildProofReportFromExecution({applicationCard:c,engagement:e,execution:tampered}),/valid witness-real-world-execution/);

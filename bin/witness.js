@@ -698,7 +698,7 @@ async function main(){
         const friction=frictionFile?JSON.parse(await fs.readFile(path.resolve(frictionFile),'utf8')):null;
         const summary=summaryFile?JSON.parse(await fs.readFile(path.resolve(summaryFile),'utf8')):null;
         const report=buildProofReportFromExecution({applicationCard,engagement,execution,valueProof,friction,summary});
-        await fs.writeFile(output,JSON.stringify(report,null,2)+'\\n',{mode:0o644});
+        await fs.writeFile(output,JSON.stringify(report,null,2)+String.fromCharCode(10),{mode:0o644});
         console.log(JSON.stringify({output,schema:report.schema,status:report.status,executionRunId:execution.execution.runId,fingerprint:report.fingerprint},null,2));
         return 0;
       }

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {verifyApplicationCard,verifyProofEngagement,PROOF_ENGAGEMENT_SCHEMA} from './proof-engagement.js';
+import {buildProofEngagement,verifyApplicationCard,verifyProofEngagement,PROOF_ENGAGEMENT_SCHEMA} from './proof-engagement.js';
 import {verifyProofFriction,PROOF_FRICTION_SCHEMA,summarizeProofFriction} from './proof-friction.js';
 import {verifyValueProofShape,VALUE_PROOF_SCHEMA} from './value-proof.js';
 import {verifyRealWorldExecutionRecord} from './real-world-corpus.js';
@@ -142,9 +142,20 @@ export function buildProofReportFromExecution({
   if (existing >= 0) witnessRuns[existing] = run;
   else witnessRuns.push(run);
 
+  const updatedEngagement=buildProofEngagement({
+    engagementId:engagement.engagementId,
+    applicationCard,
+    criticalWorkflowId:engagement.criticalWorkflowId,
+    objective:engagement.objective,
+    baseline:engagement.baseline,
+    witnessRuns,
+    outcome:engagement.outcome,
+    commercial:engagement.commercial
+  });
+
   return buildProofReport({
     applicationCard,
-    engagement: {...engagement, witnessRuns},
+    engagement:updatedEngagement,
     valueProof,
     friction,
     summary
