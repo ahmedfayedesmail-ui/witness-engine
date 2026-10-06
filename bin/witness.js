@@ -23,7 +23,7 @@ import { compareHistoricalReplay } from '../src/historical-replay-comparison.js'
 import { createLicenseSupportAuditTuple, WITNESS_SUPPORT_EMAIL } from '../src/license-support.js';
 import { publishPublicProofFromBundle, readPublicProof, verifyPublicProof, writePublicProof } from '../src/public-proof-feed.js';
 import { loadEvidencePublisherPublicKeys } from '../src/evidence-signing.js';
-import { buildCriticalWorkflowProof, publishCriticalWorkflowProof, readCriticalWorkflowProof, verifyCriticalWorkflowProof } from '../src/critical-workflow-proof.js';
+import { buildCriticalWorkflowProof, publishCriticalWorkflowProof, readCriticalWorkflowProof, verifyCriticalWorkflowProof, writeCriticalWorkflowProof } from '../src/critical-workflow-proof.js';
 import { verifyRealWorldExecutionRecord } from '../src/real-world-corpus.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig, assertNoLiveSecretsReturned } from '../services/billing/live-activation-gate.js';
 import { buildFirstRunOnboarding } from '../src/onboarding.js';
@@ -610,7 +610,7 @@ async function main(){
         throw new Error('critical workflow proof signature verification failed.');
       }
       const workflowProofPath=path.join(outputDir,'witness-critical-workflow-proof.json');
-      await fs.writeFile(workflowProofPath,JSON.stringify(workflowProof,null,2)+'\\n',{mode:0o644});
+      await writeCriticalWorkflowProof(workflowProofPath,workflowProof);
       workflowProof.reference=workflowProofPath;
 
       const record=buildProofExecutionRecord({
@@ -620,7 +620,7 @@ async function main(){
         workflowProof
       });
       const recordPath=path.join(outputDir,'witness-real-world-execution.v1.json');
-      await fs.writeFile(recordPath,JSON.stringify(record,null,2)+'\\n',{mode:0o644});
+      await fs.writeFile(recordPath,JSON.stringify(record,null,2)+'\n',{mode:0o644});
       console.log(JSON.stringify({
         outputDir,
         executionRecord:recordPath,
