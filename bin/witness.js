@@ -36,6 +36,7 @@ import { prepareProofExecution, assertAuthenticatedProofEvidence, buildProofExec
 import { buildRealWorldRepeatabilityAssessment, verifyRealWorldRepeatabilityAssessment, REAL_WORLD_REPEATABILITY_SCHEMA } from '../src/real-world-repeatability.js';
 import {buildProofReport,buildProofReportFromExecution,verifyProofReport,PROOF_REPORT_SCHEMA} from '../src/proof-report.js';
 import { getCommercialPlan } from '../src/commercial-config.js';
+import { scanApi } from '../src/api-scan.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import fs from 'node:fs/promises';
@@ -50,6 +51,7 @@ Usage:
   witness target authorize-local --url <url> --repo <path> [--output <grant.json>]
   witness target probe --url <url> [--local|--allow-private-origin]
   witness auth --url <url> --persona <name> --grant <grant.json> --output <storage.json>
+  witness api scan --url <base-url> --openapi <openapi.json> --grant <grant.json> --license <license.json> --license-public-key <public.pem> --output <dir>
   witness scan --url <url> --grant <grant.json> [options]
   witness verify --bundle <dir> [--evidence-public-key <pem|json>] [--require-evidence-signature]
   witness license verify --license <file> [--repo <path> | --repo-url <url>] [--public-key <pem|json>]
@@ -223,6 +225,23 @@ async function main(){
     const sarifTarget=arg('--sarif',null); if(sarifTarget)await fs.copyFile(`${output}/results.sarif`,sarifTarget);
     console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));
     if(result.summary.blocked?.length) return 12; if(process.argv.includes('--gate') || strict) { const gateResult = await evaluateReleaseEnforcement(result,{strict,failOnMedium:false,minRouteCoverage:null,licenseFile,publicKeyFile:licensePublicKeyFile,repoPath:repo || process.cwd()}); return releaseEnforcementExitCode(gateResult,{strict}); } if(result.summary.confirmedFindings>0)return 10; return 0;
+  }
+  if(command==='api'){
+    const action=process.argv[3];
+    if(action==='scan'){
+      const url=arg('--url');
+      const openapi=arg('--openapi');
+      const grant=arg('--grant');
+      const license=arg('--license');
+      const licensePublicKey=arg('--license-public-key',null);
+      const repoPath=arg('--repo',process.cwd());
+      const repoUrl=arg('--repo-url',null);
+      const output=arg('--output','./runs/api-scan');
+      const result=await scanApi({baseUrl:url,openApiFile:openapi,grantFile:grant,licenseFile:license,licensePublicKeyFile:licensePublicKey,repoPath,repoUrl,output});
+      console.log(JSON.stringify({schema:result.schema,summary:result.summary,authorization:result.authorization,license:result.license,evidence:{output}},null,2));
+      return result.summary.blockedOperations>0 || result.summary.confirmedFindings>0 ? 10 : 0;
+    }
+    help(); return 2;
   }
   if(command==='license'){
     const action=process.argv[3];
