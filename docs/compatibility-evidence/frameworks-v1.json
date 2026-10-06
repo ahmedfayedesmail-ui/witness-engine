@@ -609,6 +609,44 @@
         "Does not claim universal cross-origin or service-mesh compatibility"
       ],
       "evidence": "cross-origin-distributed-runtime-cert-v1"
+    },
+    {
+      "id": "aspnetcore-runtime",
+      "framework": "ASP.NET Core",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/aspnetcore-cert",
+      "servedUrl": "http://127.0.0.1:5280/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "a272f36800308bd293517be87a1e75ca1a3ffb04",
+      "measuredAt": "2026-10-06T15:49:17Z",
+      "runId": "bcab705f-e156-492d-befe-01c86da6997b",
+      "evidenceSha256": "6d100bed6d00389808e860c5ca20e16585ffd075df8b3cc224de28febb3a4bc1",
+      "manifestSha256": "1ba054bf59c162e42008de7befb7450c14cded0cb23978324bfa653b427f743f",
+      "authorizationSha256": "baabd5612902c1479e2ddf6e093f915139d559a976c3691bcab963e79fcda2fe",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 12,
+        "safeActionsExecuted": 0,
+        "contractsObserved": 0,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "sentinel": "PASS",
+      "targetRuntime": {
+        "dotnetSdk": "9.0.318",
+        "dotnetRuntime": "9.0.20",
+        "targetFramework": "net9.0"
+      },
+      "notes": [
+        "Synthetic local ASP.NET Core application with explicit local repository authorization scopes: read, safe-exploration, reproduction.",
+        "dotnet restore and Release build completed using the user-local D:\\\\WITNESS\\\\runtimes\\\\dotnet9zip SDK.",
+        "HTTP /up, /, and /dashboard independently returned 200 before WITNESS scanning.",
+        "No production data, customer data, credentials, or destructive operations.",
+        "This evidence certifies the recorded ASP.NET Core net9.0 target only; it is not universal ASP.NET/.NET compatibility."
+      ]
     }
   ],
   "limitations": [
@@ -622,7 +660,8 @@
     "OIDC and SAML PASS are limited to the recorded synthetic browser IdP flows and identity-observation sanitization; they do not certify third-party IdP interoperability, MFA, signing trust, or production federation configurations.",
     "Event-driven PASS is limited to the recorded synthetic broker runtime and does not imply compatibility with every production messaging system.",
     "Rails PASS is limited to the synthetic Rails 8.1.4 / Ruby 3.4.11 target recorded in rails-cert and does not imply compatibility with every Rails version, Ruby runtime, deployment mode or platform.",
-    "Measured framework/runtime entries certify only their recorded synthetic target and runtime version; they are not universal compatibility claims."
+    "Measured framework/runtime entries certify only their recorded synthetic target and runtime version; they are not universal compatibility claims.",
+    "ASP.NET Core PASS is limited to the recorded net9.0 synthetic target and does not imply compatibility with every ASP.NET/.NET version, hosting model or platform."
   ],
   "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target.",
   "integrity": {
@@ -634,7 +673,8 @@
       "event-runtime-cert": "ae54a896f4f2160f39c3592062584ff0dbf8407c2d62a6a49fc8c83b96110f9c",
       "identity-e2e-cert": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492",
       "distributed-runtime-cert": "43037508ff1fe446422ff3c4240def1a5134aad2eed64825ca83ee22191bf323",
-      "rails-runtime-cert": "7750933be621cc66c60f18a1940a90cacb3f1152cf46f5ff0b136eb6ae2944a1"
+      "rails-runtime-cert": "7750933be621cc66c60f18a1940a90cacb3f1152cf46f5ff0b136eb6ae2944a1",
+      "aspnetcore-runtime-cert": "6d100bed6d00389808e860c5ca20e16585ffd075df8b3cc224de28febb3a4bc1"
     },
     "rails": {
       "scannerCodeCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
@@ -643,7 +683,8 @@
       "manifestSha256": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613"
     },
     "manifestDigests": {
-      "rails-runtime-cert": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613"
+      "rails-runtime-cert": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613",
+      "aspnetcore-runtime-cert": "1ba054bf59c162e42008de7befb7450c14cded0cb23978324bfa653b427f743f"
     }
   }
 }
