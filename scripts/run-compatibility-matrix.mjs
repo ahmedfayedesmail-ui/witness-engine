@@ -189,7 +189,7 @@ try {
   const secretMarkers = [
     'SYNTHETIC-ACCESS-TOKEN-NOT-FOR-REAL-USE',
     'SYNTHETIC-PASSWORD-NOT-FOR-REAL-USE',
-    '0000000000',
+    'SYNTHETIC-ACCOUNT-NUMBER-0000000000',
     'synthetic.customer@example.test'
   ];
 
