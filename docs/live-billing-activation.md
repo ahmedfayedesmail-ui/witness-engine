@@ -2,9 +2,9 @@
 
 This document defines the production activation boundary for WITNESS billing. It does not store provider credentials and it does not turn sandbox traffic into live traffic.
 
-## Current production contract
+## Current implemented provider candidate
 
-Lemon Squeezy is the sole live billing provider / Merchant of Record for WITNESS.
+Lemon Squeezy is the current implemented billing provider candidate / Merchant of Record path for WITNESS. It is not represented here as the final or live provider until the provider-readiness gate proves checkout, webhook, fulfillment, Authority/lease, refund/cancel, security, and launch readiness. Paddle remains the fallback provider candidate under parallel evaluation.
 
 The optional Protection Engine add-on is represented by a dedicated Enterprise + Protection Engine Lemon Squeezy variant and must be configured in the live activation gate before customer checkout can be enabled.
 
