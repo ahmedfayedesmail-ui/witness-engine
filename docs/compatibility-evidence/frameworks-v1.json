@@ -647,6 +647,46 @@
         "No production data, customer data, credentials, or destructive operations.",
         "This evidence certifies the recorded ASP.NET Core net9.0 target only; it is not universal ASP.NET/.NET compatibility."
       ]
+    },
+    {
+      "id": "spring-runtime",
+      "framework": "Spring Boot",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/springboot-cert",
+      "servedUrl": "http://127.0.0.1:5184/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "a272f36800308bd293517be87a1e75ca1a3ffb04",
+      "measuredAt": "2026-10-06T15:57:12Z",
+      "runId": "a60a580d-e7e0-4a03-a4d4-d9917c6a549d",
+      "evidenceSha256": "ed8dae077ea1b30f39c42c159f01825d278bfadcc46cdf149beb060a800d4edf",
+      "manifestSha256": "825863d47d6e13bd13f92db05432a9dee87f39727f31ea428d8e8504f8cef58d",
+      "authorizationSha256": "c9d5fc79cdc9535aa2e2baa7ad2a449160949c821837b4f5708b6f2bca549e1d",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 12,
+        "safeActionsExecuted": 0,
+        "contractsObserved": 0,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "sentinel": "PASS",
+      "targetRuntime": {
+        "java": "21.0.12.1",
+        "springBoot": "4.1.1",
+        "servletContainer": "embedded Tomcat"
+      },
+      "targetRepoCommit": "0c18963fd01c4b0386a7d2d9ea9059ec1c2f281c",
+      "notes": [
+        "Synthetic local Spring Boot application with explicit local repository authorization scopes: read, safe-exploration, reproduction.",
+        "Maven 3.10.0 and the local Maven repository are on D:\\\\WITNESS.",
+        "Application boot and HTTP /up, /, /dashboard were independently verified before WITNESS scanning.",
+        "A license-boundary setup defect was discovered because the synthetic repository initially lacked git remote.origin.url; it was corrected by adding an explicit repository origin before certification.",
+        "No production data, customer data, credentials, or destructive operations.",
+        "This evidence certifies the recorded Spring Boot 4.1.1 / Java 21 synthetic target only; it is not universal Spring compatibility."
+      ]
     }
   ],
   "limitations": [
@@ -661,7 +701,8 @@
     "Event-driven PASS is limited to the recorded synthetic broker runtime and does not imply compatibility with every production messaging system.",
     "Rails PASS is limited to the synthetic Rails 8.1.4 / Ruby 3.4.11 target recorded in rails-cert and does not imply compatibility with every Rails version, Ruby runtime, deployment mode or platform.",
     "Measured framework/runtime entries certify only their recorded synthetic target and runtime version; they are not universal compatibility claims.",
-    "ASP.NET Core PASS is limited to the recorded net9.0 synthetic target and does not imply compatibility with every ASP.NET/.NET version, hosting model or platform."
+    "ASP.NET Core PASS is limited to the recorded net9.0 synthetic target and does not imply compatibility with every ASP.NET/.NET version, hosting model or platform.",
+    "Spring Boot PASS is limited to the recorded Spring Boot 4.1.1 / Java 21 synthetic target and does not imply compatibility with every Spring Boot/Spring Framework version or deployment model."
   ],
   "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target.",
   "integrity": {
@@ -674,7 +715,8 @@
       "identity-e2e-cert": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492",
       "distributed-runtime-cert": "43037508ff1fe446422ff3c4240def1a5134aad2eed64825ca83ee22191bf323",
       "rails-runtime-cert": "7750933be621cc66c60f18a1940a90cacb3f1152cf46f5ff0b136eb6ae2944a1",
-      "aspnetcore-runtime-cert": "6d100bed6d00389808e860c5ca20e16585ffd075df8b3cc224de28febb3a4bc1"
+      "aspnetcore-runtime-cert": "6d100bed6d00389808e860c5ca20e16585ffd075df8b3cc224de28febb3a4bc1",
+      "springboot-runtime-cert": "ed8dae077ea1b30f39c42c159f01825d278bfadcc46cdf149beb060a800d4edf"
     },
     "rails": {
       "scannerCodeCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
@@ -684,7 +726,8 @@
     },
     "manifestDigests": {
       "rails-runtime-cert": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613",
-      "aspnetcore-runtime-cert": "1ba054bf59c162e42008de7befb7450c14cded0cb23978324bfa653b427f743f"
+      "aspnetcore-runtime-cert": "1ba054bf59c162e42008de7befb7450c14cded0cb23978324bfa653b427f743f",
+      "springboot-runtime-cert": "825863d47d6e13bd13f92db05432a9dee87f39727f31ea428d8e8504f8cef58d"
     }
   }
 }
