@@ -37,17 +37,19 @@ function summarizeResult(result) {
   };
 }
 
-function outcomeFrom(result, repeatOfRunId = null) {
+function outcomeFrom(result, repeatOfRunId = null, workflowProof = null) {
   const summary = result.summary || {};
   if (Array.isArray(summary.blocked) && summary.blocked.length) return 'BLOCKED';
   if (result.unsupported === true || result.status === 'UNSUPPORTED') return 'UNSUPPORTED';
   if (result.deviation === true || result.status === 'DEVIATION') return 'DEVIATION';
+  if (workflowProof?.observation?.steps?.some(step => step.status === 'DEVIATION')) return 'DEVIATION';
+  if (workflowProof?.observation?.steps?.some(step => step.status === 'NOT_OBSERVED')) return 'UNKNOWN';
   if (repeatOfRunId) return 'REPEATABLE';
   if (result.runCompleted === false) return 'UNKNOWN';
   return 'MEASURED';
 }
 
-export function buildRealWorldExecutionRecord({ applicationCard, engagement, authorization, criticalWorkflows, criticalWorkflowId, result, friction = null, evidenceClass = 'OWNER_CONTROLLED_VALIDATION', repeatOfRunId = null, notes = null } = {}) {
+export function buildRealWorldExecutionRecord({ applicationCard, engagement, authorization, criticalWorkflows, criticalWorkflowId, result, friction = null, evidenceClass = 'OWNER_CONTROLLED_VALIDATION', repeatOfRunId = null, workflowProof = null, notes = null } = {}) {
   if (!verifyApplicationCard(applicationCard)) throw new Error('applicationCard must be a valid witness-application-card.v1 artifact.');
   if (!verifyProofEngagement(engagement)) throw new Error('engagement must be a valid witness-proof-engagement.v1 artifact.');
   if (engagement.applicationId !== applicationCard.applicationId || engagement.applicationFingerprint !== applicationCard.fingerprint) throw new Error('engagement is not bound to applicationCard.');
@@ -60,6 +62,18 @@ export function buildRealWorldExecutionRecord({ applicationCard, engagement, aut
   for (const scope of ['read','safe-exploration']) if (!auth.scopes?.includes(scope)) throw new Error('authorization grant is missing required scope: ' + scope + '.');
   const workflows = normalizeCriticalWorkflows(criticalWorkflows);
   if (!criticalWorkflowId || !workflows.some(workflow => workflow.id === criticalWorkflowId)) throw new Error('criticalWorkflowId must reference a configured workflow.');
+  if (workflowProof == null) {
+    throw new Error('workflowProof is required for a real-world execution record.');
+  }
+  if (workflowProof.schema !== 'witness-critical-workflow-proof.v1' || !workflowProof.publisherSignature?.signature) {
+    throw new Error('workflowProof must be a signed witness-critical-workflow-proof.v1 artifact.');
+  }
+  if (workflowProof.source?.runId !== String(result.runId)) {
+    throw new Error('workflowProof source run does not match result.runId.');
+  }
+  if (!(workflowProof.workflow || []).some(workflow => workflow.id === criticalWorkflowId)) {
+    throw new Error('workflowProof does not reference the selected critical workflow.');
+  }
   if (friction != null && !verifyProofFriction(friction)) throw new Error('friction must be a valid witness-proof-friction.v1 artifact.');
   assertArray(result.pages || [], 'result.pages');
   const summary = summarizeResult(result);
@@ -69,8 +83,19 @@ export function buildRealWorldExecutionRecord({ applicationCard, engagement, aut
     evidenceClass,
     application: {applicationId: applicationCard.applicationId, fingerprint: applicationCard.fingerprint, environment: {...applicationCard.environment}, targetOrigin: normalizedTarget.origin},
     authorization: {authorizationType: auth.authorizationType, targetOrigin: auth.target?.origin || null, scopes: [...new Set(auth.scopes || [])], fingerprint: auth.fingerprint || null},
-    criticalWorkflow: {workflowId: criticalWorkflowId},
-    execution: {runId: summary.runId, repositoryHead: summary.repositoryHead, repeatOfRunId: repeatOfRunId || null, outcomeStatus: outcomeFrom(result, repeatOfRunId), summary},
+    criticalWorkflow: {
+      workflowId: criticalWorkflowId,
+      proof: workflowProof ? {
+        reference: workflowProof.reference || result.workflowProofOutput || null,
+        fingerprint: workflowProof.fingerprint || null,
+        observationStatus: workflowProof.observation?.status || 'UNKNOWN',
+        stepStatuses: (workflowProof.observation?.steps || []).map(step => ({
+          stepId: step.stepId,
+          status: step.status
+        }))
+      } : null
+    },
+    execution: {runId: summary.runId, repositoryHead: summary.repositoryHead, repeatOfRunId: repeatOfRunId || null, outcomeStatus: outcomeFrom(result, repeatOfRunId, workflowProof), summary},
     evidence: {bundleReference: result.output || null, evidenceChainRequired: true},
     friction: friction ? {fingerprint: friction.fingerprint, effortStatus: friction.effortStatus, customerChangesRequired: friction.customerChangesRequired} : null,
     customerValue: {status: evidenceClass === 'CUSTOMER_CONFIRMED_VALUE' ? 'CUSTOMER_DATA_REQUIRED' : 'NOT_CLAIMED'},

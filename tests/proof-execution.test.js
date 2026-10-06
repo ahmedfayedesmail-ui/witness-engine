@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { buildApplicationCard, buildProofEngagement } from '../src/proof-engagement.js';
 import { buildCriticalWorkflowsArtifact } from '../src/proof-intake.js';
-import { prepareProofExecution, buildProofExecutionRecord, PROOF_EXECUTION_SCHEMA } from '../src/proof-execution.js';
+import { prepareProofExecution, assertAuthenticatedProofEvidence, buildProofExecutionRecord, PROOF_EXECUTION_SCHEMA } from '../src/proof-execution.js';
 
 function keys() { return crypto.generateKeyPairSync('ed25519'); }
 
@@ -34,6 +34,17 @@ function signedGrant({origin='https://example.test', scopes=['read','safe-explor
     signature:crypto.sign(null,Buffer.from(canonical(grant)),privateKey).toString('base64url')
   };
   return grant;
+}
+
+
+function workflowProofFor(runId='run-001') {
+  return {
+    schema:'witness-critical-workflow-proof.v1',
+    source:{runId,repositoryHead:'abc'},
+    workflow:[{id:'workflow-1',label:'Open home',steps:[{id:'step-1',label:'Open home',persona:'guest',route:'/'}]}],
+    observation:{schema:'witness-critical-workflow-observation.v1',status:'PASS',steps:[{stepId:'step-1',status:'EXPECTED'}]},
+    publisherSignature:{schema:'witness-critical-workflow-signature.v1',algorithm:'Ed25519',kid:'test',signature:'A'.repeat(86)}
+  };
 }
 
 function fixtures() {
@@ -118,9 +129,21 @@ test('proof execution record binds the generated run to the execution output dir
   });
   const record=buildProofExecutionRecord({
     plan,applicationCard,engagement,authorization,criticalWorkflows,
-    result:{runId:'run-001',repository:{git:{head:'abc'}},summary:{blocked:[]},pages:[]}
+    result:{runId:'run-001',repository:{git:{head:'abc'}},summary:{blocked:[]},pages:[]},
+    workflowProof:workflowProofFor()
   });
   assert.equal(record.execution.runId,'run-001');
   assert.equal(record.evidence.bundleReference,'./proof-run-001');
   assert.equal(record.criticalWorkflow.workflowId,engagement.criticalWorkflowId);
+});
+
+
+test('proof execution record requires a signed critical workflow proof', () => {
+  const {applicationCard,engagement,criticalWorkflows}=fixtures();
+  const authorization=signedGrant();
+  const plan=prepareProofExecution({applicationCard,engagement,authorization,criticalWorkflows,outputDir:'./proof-run-required-proof'});
+  assert.throws(()=>buildProofExecutionRecord({
+    plan,applicationCard,engagement,authorization,criticalWorkflows,
+    result:{runId:'run-required-proof',repository:{git:{head:'abc'}},summary:{blocked:[]},pages:[]}
+  }),/workflowProof is required/);
 });
