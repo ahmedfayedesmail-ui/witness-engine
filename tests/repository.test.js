@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { inspectRepository } from '../src/repository.js';
+import { inspectRepository, inferArchitectureEvidence } from '../src/repository.js';
 import { fileURLToPath } from 'node:url';
 import { classifyAction, selectSafeActions } from '../src/exploration.js';
 import { prioritizeActions } from '../src/planner.js';
@@ -61,4 +61,82 @@ test('journey prioritization keeps interaction-unblocking controls ahead of exte
   assert.equal(ordered[0].aria, 'Close Welcome Banner');
   assert.equal(ordered[1].aria, 'dismiss cookie message');
   assert.equal(ordered[2].href, 'https://owasp.org');
+});
+
+test('architecture evidence infers Angular and Express only from explicit manifest signals', () => {
+  const evidence = inferArchitectureEvidence({
+    dependencies: {
+      '@angular/core': '20.0.0',
+      '@angular/cli': '20.0.0',
+      express: '5.1.0'
+    },
+    engines: {node: '>=24'}
+  });
+  assert.equal(evidence.frontendArchitecture.status, 'INFERRED');
+  assert.equal(evidence.frontendArchitecture.value, 'Angular');
+  assert.equal(evidence.backendArchitecture.value, 'Express');
+  assert.equal(evidence.runtime.status, 'OBSERVED');
+  assert.equal(evidence.runtime.value, 'Node.js');
+  assert.match(evidence.backendArchitecture.signals[0], /package\.json dependency express/);
+});
+
+test('architecture evidence infers React/NestJS and PostgreSQL from explicit signals', () => {
+  const evidence = inferArchitectureEvidence({
+    dependencies: {
+      react: '19.0.0',
+      '@nestjs/core': '11.0.0',
+      pg: '8.16.0'
+    },
+    workspaces: ['apps/*']
+  });
+  assert.equal(evidence.frontendArchitecture.value, 'React');
+  assert.equal(evidence.backendArchitecture.value, 'NestJS');
+  assert.deepEqual(evidence.dataLayer.value, ['PostgreSQL']);
+  assert.equal(evidence.repositoryShape.value, 'npm/yarn/pnpm workspaces');
+});
+
+test('architecture evidence remains UNKNOWN when repository manifest provides no technical signal', () => {
+  const evidence = inferArchitectureEvidence(null);
+  assert.equal(evidence.frontendArchitecture.status, 'UNKNOWN');
+  assert.equal(evidence.backendArchitecture.status, 'UNKNOWN');
+  assert.equal(evidence.runtime.status, 'UNKNOWN');
+  assert.equal(evidence.dataLayer.status, 'UNKNOWN');
+  assert.equal(evidence.repositoryShape.status, 'UNKNOWN');
+});
+
+
+test('architecture evidence combines root backend and nested frontend package manifests', () => {
+  const evidence = inferArchitectureEvidence([
+    {
+      path:'package.json',
+      manifest:{
+        engines:{node:'22 - 26'},
+        dependencies:{express:'4.22.1',sequelize:'6.37.3'}
+      }
+    },
+    {
+      path:'frontend/package.json',
+      manifest:{
+        dependencies:{'@angular/core':'22.0.1','@angular/cli':'22.0.1',rxjs:'7.8.2'}
+      }
+    }
+  ]);
+  assert.equal(evidence.frontendArchitecture.value,'Angular');
+  assert.equal(evidence.frontendArchitecture.signals[0],'frontend/package.json dependency @angular/core');
+  assert.equal(evidence.backendArchitecture.value,'Express');
+  assert.equal(evidence.backendArchitecture.signals[0],'package.json dependency express');
+  assert.equal(evidence.runtime.value,'Node.js');
+  assert.equal(evidence.runtime.signals[0],'package.json engines.node=22 - 26');
+  assert.equal(evidence.bundler.value,'Angular CLI');
+  assert.equal(evidence.repositoryShape.value,'multi-package repository');
+  assert.deepEqual(evidence.source.manifests,['frontend/package.json','package.json']);
+});
+
+test('architecture evidence detects SQLite only from an explicit sqlite dependency', () => {
+  const evidence = inferArchitectureEvidence({
+    dependencies: { sqlite3: '5.1.7' }
+  });
+  assert.deepEqual(evidence.dataLayer.value,['SQLite']);
+  assert.equal(evidence.dataLayer.status,'INFERRED');
+  assert.equal(evidence.dataLayer.signals[0],'package.json dependency sqlite3');
 });
