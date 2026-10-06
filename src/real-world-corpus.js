@@ -110,6 +110,13 @@ export function verifyRealWorldExecutionRecord(record) {
     const unsigned = {...record}; delete unsigned.fingerprint;
     if (!EVIDENCE_CLASSES.has(unsigned.evidenceClass)) return false;
     if (!OUTCOME_STATUSES.has(unsigned.execution?.outcomeStatus)) return false;
+    const workflowProof = unsigned.criticalWorkflow?.proof;
+    if (!workflowProof ||
+        workflowProof.schema !== 'witness-critical-workflow-proof.v1' ||
+        !workflowProof.reference ||
+        !workflowProof.fingerprint ||
+        !['PASS','REVIEW','UNKNOWN'].includes(workflowProof.observationStatus) ||
+        !Array.isArray(workflowProof.stepStatuses)) return false;
     if (unsigned.customerValue?.status === 'CUSTOMER_DATA_REQUIRED' && unsigned.evidenceClass !== 'CUSTOMER_CONFIRMED_VALUE') return false;
     return sha256(unsigned) === record.fingerprint;
   } catch { return false; }
