@@ -1,0 +1,99 @@
+import crypto from 'node:crypto';
+
+export const RUNTIME_OBSERVATION_SCHEMA = 'witness-runtime-observation.v1';
+
+export const RUNTIME_OBSERVATION_SOURCES = Object.freeze([
+  'browser',
+  'http',
+  'openapi',
+  'pact',
+  'opentelemetry'
+]);
+
+const SECRET_KEY = /(?:password|passphrase|token|secret|authorization|cookie|set-cookie|api[-_]?key|client[-_]?secret|private[-_]?key|access[-_]?key)/i;
+const SENSITIVE_ID_KEY = /(?:account[-_]?number|customer[-_]?id|email|phone|ssn|iban|card[-_]?number)/i;
+
+function sha256(value) {
+  return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
+}
+
+function redacted(value, classification) {
+  const serialized = typeof value === 'string' ? value : JSON.stringify(value);
+  return {
+    redacted: true,
+    classification,
+    sha256: sha256(serialized)
+  };
+}
+
+function sanitizeValue(value, key = '') {
+  if (value === null || value === undefined) return value;
+  if (SECRET_KEY.test(key)) return redacted(value, 'credential-or-secret');
+  if (SENSITIVE_ID_KEY.test(key)) return redacted(value, 'sensitive-identifier');
+
+  if (Array.isArray(value)) return value.map(item => sanitizeValue(item, key));
+  if (typeof value === 'object') {
+    const output = {};
+    for (const [childKey, childValue] of Object.entries(value)) {
+      output[childKey] = sanitizeValue(childValue, childKey);
+    }
+    return output;
+  }
+
+  return value;
+}
+
+export function summarizeBody(body, {contentType = null} = {}) {
+  if (body === null || body === undefined) {
+    return {present: false, bytes: 0, sha256: null, contentType};
+  }
+  const serialized = typeof body === 'string' ? body : JSON.stringify(body);
+  return {
+    present: true,
+    bytes: Buffer.byteLength(serialized, 'utf8'),
+    sha256: sha256(serialized),
+    contentType
+  };
+}
+
+export function sanitizeEvidencePayload(value) {
+  return sanitizeValue(value);
+}
+
+export function normalizeRuntimeObservation(input = {}) {
+  const source = String(input.source || '');
+  if (!RUNTIME_OBSERVATION_SOURCES.includes(source)) {
+    throw new Error('Unsupported runtime observation source: ' + source);
+  }
+
+  const request = input.request || {};
+  const response = input.response || {};
+
+  return {
+    schema: RUNTIME_OBSERVATION_SCHEMA,
+    source,
+    at: input.at || new Date().toISOString(),
+    trace: input.trace ? {
+      traceId: input.trace.traceId || null,
+      spanId: input.trace.spanId || null,
+      parentSpanId: input.trace.parentSpanId || null
+    } : null,
+    service: input.service ? String(input.service) : null,
+    correlationId: input.correlationId ? String(input.correlationId) : null,
+    request: {
+      method: request.method ? String(request.method).toUpperCase() : null,
+      url: request.url ? String(request.url) : null,
+      origin: request.origin ? String(request.origin) : null,
+      headers: sanitizeValue(request.headers || {}, 'headers'),
+      body: summarizeBody(request.body, {contentType: request.contentType || null})
+    },
+    response: {
+      status: Number.isFinite(Number(response.status)) ? Number(response.status) : null,
+      headers: sanitizeValue(response.headers || {}, 'headers'),
+      body: summarizeBody(response.body, {contentType: response.contentType || null})
+    },
+    attributes: sanitizeValue(input.attributes || {}),
+    contract: sanitizeValue(input.contract || {}),
+    outcome: sanitizeValue(input.outcome || {})
+  };
+}
