@@ -102,6 +102,10 @@ export function assertAuthenticatedProofEvidence(verification) {
   return verification;
 }
 
+export function serializeProofExecutionRecord(record) {
+  return JSON.stringify(record, null, 2) + '\n';
+}
+
 export function buildProofExecutionRecord({
   plan,
   applicationCard,

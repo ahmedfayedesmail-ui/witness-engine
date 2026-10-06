@@ -32,7 +32,7 @@ import { buildValueProof, VALUE_PROOF_SCHEMA } from '../src/value-proof.js';
 import { buildApplicationCard, buildProofEngagement, verifyApplicationCard, verifyProofEngagement, APPLICATION_CARD_SCHEMA, PROOF_ENGAGEMENT_SCHEMA } from '../src/proof-engagement.js';
 import { buildProofFriction, verifyProofFriction, PROOF_FRICTION_SCHEMA } from '../src/proof-friction.js';
 import { buildProofIntake, verifyCriticalWorkflowsArtifact } from '../src/proof-intake.js';
-import { prepareProofExecution, assertAuthenticatedProofEvidence, buildProofExecutionRecord } from '../src/proof-execution.js';
+import { prepareProofExecution, assertAuthenticatedProofEvidence, buildProofExecutionRecord, serializeProofExecutionRecord } from '../src/proof-execution.js';
 import {buildProofReport,verifyProofReport,PROOF_REPORT_SCHEMA} from '../src/proof-report.js';
 import { getCommercialPlan } from '../src/commercial-config.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
@@ -620,7 +620,7 @@ async function main(){
         workflowProof
       });
       const recordPath=path.join(outputDir,'witness-real-world-execution.v1.json');
-      await fs.writeFile(recordPath,JSON.stringify(record,null,2)+'\n',{mode:0o644});
+      await fs.writeFile(recordPath,serializeProofExecutionRecord(record),{mode:0o644});
       console.log(JSON.stringify({
         outputDir,
         executionRecord:recordPath,
