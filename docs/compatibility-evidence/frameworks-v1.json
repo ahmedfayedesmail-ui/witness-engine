@@ -465,17 +465,40 @@
     {
       "id": "rails-runtime",
       "framework": "Rails",
-      "status": "BLOCKED",
-      "repoOrigin": null,
-      "servedUrl": null,
-      "scan": null,
-      "summary": null,
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/rails-cert.git",
+      "servedUrl": "http://127.0.0.1:5182/",
+      "scan": "WITNESS witness-scan.v5",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 12,
+        "safeActionsExecuted": 0,
+        "contractsObserved": 0,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
       "notes": [
-        "Certification attempt checked the dedicated local target envelope on 2026-10-06.",
-        "D:\\\\WITNESS\\\\framework-cert\\\\rails contains no application files.",
-        "Ruby and Rails executables are not available on the Windows PATH.",
-        "No installation loop was continued; Rails remains unmeasured and no compatibility claim is promoted."
-      ]
+        "Synthetic local Rails application with explicit local repository authorization scopes: read, safe-exploration, reproduction.",
+        "Application boot was independently verified via Rails runner and HTTP probes (/up, /, /dashboard).",
+        "A Windows-specific boot dependency gap (tzinfo-data) was discovered and corrected before certification.",
+        "Bundler uses D:\\\\WITNESS\\\\runtimes\\\\ruby34\\\\bundle and D:\\\\WITNESS\\\\tmp to avoid the nearly-full C: drive.",
+        "No production data, customer data, credentials, or destructive operations.",
+        "This evidence certifies the recorded Rails 8.1.4/Ruby 3.4.11 synthetic target only; it is not universal Rails/version/platform compatibility."
+      ],
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+      "measuredAt": "2026-10-06T15:32:54Z",
+      "runId": "9545f13a-9adb-463a-9d96-cc2e906929a8",
+      "evidenceSha256": "7750933be621cc66c60f18a1940a90cacb3f1152cf46f5ff0b136eb6ae2944a1",
+      "manifestSha256": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613",
+      "sentinel": "PASS",
+      "targetRuntime": {
+        "ruby": "3.4.11",
+        "rails": "8.1.4",
+        "database": "SQLite"
+      }
     },
     {
       "id": "monorepo-layout",
@@ -591,18 +614,25 @@
     "WebSocket and Service Worker PASS are limited to the recorded synthetic browser target and WITNESS browser observation metadata.",
     "Cross-origin distributed PASS is limited to the recorded localhost multi-origin synthetic topology.",
     "OIDC and SAML PASS are limited to the recorded synthetic browser IdP flows and identity-observation sanitization; they do not certify third-party IdP interoperability, MFA, signing trust, or production federation configurations.",
-    "Event-driven PASS is limited to the recorded synthetic broker runtime and does not imply compatibility with every production messaging system."
+    "Event-driven PASS is limited to the recorded synthetic broker runtime and does not imply compatibility with every production messaging system.",
+    "Rails PASS is limited to the synthetic Rails 8.1.4 / Ruby 3.4.11 target recorded in rails-cert and does not imply compatibility with every Rails version, Ruby runtime, deployment mode or platform."
   ],
   "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target.",
   "integrity": {
     "note": "Durable registry records point to the executable certification commit and, where the run report is materialized locally, the SHA-256 digest of the result artifact.",
-    "currentCertificationCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+    "currentCertificationCommit": "48af948d2d69cb0bea308bc50264d526c0d7be28",
     "reportDigests": {
       "web-runtime-cert": "1ee0f4ddc8590f5ae8b0e0737aeb784d13c8f169eccac0c4aa0f4a10802d75e8",
       "cross-origin-distributed-cert": "fbf79d311456e1ae683e06dae423cefbff98b8c0e1531eb725f6f81ff535f214",
       "event-runtime-cert": "ae54a896f4f2160f39c3592062584ff0dbf8407c2d62a6a49fc8c83b96110f9c",
       "identity-e2e-cert": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492",
       "distributed-runtime-cert": "43037508ff1fe446422ff3c4240def1a5134aad2eed64825ca83ee22191bf323"
+    },
+    "rails": {
+      "scannerCodeCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+      "runId": "9545f13a-9adb-463a-9d96-cc2e906929a8",
+      "resultSha256": "7750933be621cc66c60f18a1940a90cacb3f1152cf46f5ff0b136eb6ae2944a1",
+      "manifestSha256": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613"
     }
   }
 }
