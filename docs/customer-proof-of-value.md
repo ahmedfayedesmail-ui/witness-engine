@@ -35,6 +35,30 @@ Enterprise should be justified by full proof and governance outcomes: full causa
 
 The add-on is justified when a specific critical workflow is protected and the signed defense proof is independently verifiable.
 
+## Customer engagement input template
+
+Start a customer-style proof with `docs/customer-pov-engagement-input.example.json`. Replace only the customer-provided fields before `witness proof engagement init`:
+
+- `criticalWorkflowId` must come from the authorized Application Card.
+- `objective` is the customer's decision/problem statement; WITNESS must not invent it.
+- `baseline` records the customer's existing investigation method and evidence reference. Unknown baseline data stays `null`.
+- `witnessRuns` starts empty and is populated from actual WITNESS executions; do not pre-fill synthetic runs.
+- `outcome.status` starts `PENDING`. `customerConfirmed` remains `false` until the customer supplies the structured attestation required by the value-proof contract.
+- `commercial` records the applicable list-price contract. The current executable source of truth is `src/commercial-config.js`.
+
+Economic inputs do **not** belong in the engagement template. Supply them separately through the value-proof input artifact. This keeps customer outcome, technical execution evidence, and economics independently auditable.
+
+Example initialization flow:
+
+```bash
+witness proof engagement init \
+  --application-card ./witness-application-card.v1.json \
+  --input ./docs/customer-pov-engagement-input.example.json \
+  --output ./witness-proof-engagement.v1.json
+```
+
+The example contains placeholders only; it is not customer evidence and must never be represented as a real customer outcome.
+
 ## WITNESS value proof artifact
 
 Use `witness value proof` to turn a WITNESS run plus explicit customer outcome inputs into a `witness-value-proof.v1` artifact.

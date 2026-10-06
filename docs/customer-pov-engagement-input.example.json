@@ -1,0 +1,23 @@
+﻿{
+  "engagementId": "POV-CASE-REPLACE",
+  "criticalWorkflowId": "WORKFLOW-ID-FROM-APPLICATION-CARD",
+  "objective": "Customer-provided investigation objective. State the business or engineering decision the customer needs to make.",
+  "baseline": {
+    "investigationMinutes": null,
+    "engineersInvolved": null,
+    "reproducible": null,
+    "evidenceReference": "CUSTOMER-TICKET-OR-INCIDENT-REFERENCE"
+  },
+  "witnessRuns": [],
+  "outcome": {
+    "status": "PENDING",
+    "customerConfirmed": false,
+    "evidenceReferences": [],
+    "valueProofReference": null
+  },
+  "commercial": {
+    "plan": "pro",
+    "priceUsd": 499,
+    "decision": "PENDING"
+  }
+}
