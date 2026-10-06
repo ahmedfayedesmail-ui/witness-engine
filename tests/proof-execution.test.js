@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { buildApplicationCard, buildProofEngagement } from '../src/proof-engagement.js';
 import { buildCriticalWorkflowsArtifact } from '../src/proof-intake.js';
-import { prepareProofExecution, assertAuthenticatedProofEvidence, buildProofExecutionRecord, PROOF_EXECUTION_SCHEMA } from '../src/proof-execution.js';
+import { prepareProofExecution, assertAuthenticatedProofEvidence, buildProofExecutionRecord, serializeProofExecutionRecord, PROOF_EXECUTION_SCHEMA } from '../src/proof-execution.js';
 
 function keys() { return crypto.generateKeyPairSync('ed25519'); }
 
@@ -118,6 +118,14 @@ test('proof execution rejects workflow mismatch', () => {
     applicationCard,engagement,authorization:signedGrant(),
     criticalWorkflows:other,outputDir:'./proof-run'
   }),/does not match the proof engagement/);
+});
+
+test('proof execution record serializer emits parseable JSON with a real trailing newline', () => {
+  const payload={schema:PROOF_EXECUTION_SCHEMA,version:1,fingerprint:'abc',execution:{runId:'run-serializer'}};
+  const serialized=serializeProofExecutionRecord(payload);
+  assert.equal(serialized.endsWith('\n'),true);
+  assert.deepEqual(JSON.parse(serialized),payload);
+  assert.equal(serialized.endsWith('\\n'),false);
 });
 
 test('proof execution record binds the generated run to the execution output directory', () => {
