@@ -47,6 +47,28 @@
         "Explicit local authorization",
         "No production data"
       ]
+    },
+    {
+      "id": "nextjs-runtime",
+      "framework": "Next.js",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/next-cert",
+      "servedUrl": "http://127.0.0.1:5176/",
+      "scan": "WITNESS witness-scan.v5",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 24,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "notes": [
+        "Local synthetic Next.js App Router application",
+        "Explicit local authorization",
+        "No production data"
+      ]
     }
   ],
   "limitations": [
