@@ -77,9 +77,9 @@ test('value proof rejects confirmation data when customer outcome is not confirm
 test('value proof never invents outcome values from scan findings', () => {
   const proof=buildValueProof({result:scanResult(), customerOutcome:{outcomeType:'engineering-investigation', problemReference:'POV-1', baselineInvestigationMinutes:60, witnessInvestigationMinutes:60}, monthlyPriceUsd:499});
   assert.equal(proof.evidence.confirmedFindings,2);
-  assert.equal(proof.economics.investigationValueUsd,0);
-  assert.equal(proof.economics.avoidedIncidentCostUsd,0);
-  assert.equal(proof.economics.measurableValueUsd,0);
+  assert.equal(proof.economics.investigationValueUsd,null);
+  assert.equal(proof.economics.avoidedIncidentCostUsd,null);
+  assert.equal(proof.economics.measurableValueUsd,null);
   assert.equal(proof.status,'READY_FOR_CUSTOMER_REVIEW');
   assert.match(proof.evidenceBoundary,/customer-supplied/);
 });
@@ -87,4 +87,40 @@ test('value proof never invents outcome values from scan findings', () => {
 test('value proof rejects invalid inputs', () => {
   assert.throws(() => buildValueProof({result:{schema:'wrong'}, customerOutcome:{baselineInvestigationMinutes:10,witnessInvestigationMinutes:5}, monthlyPriceUsd:499}), /witness-scan.v5/);
   assert.throws(() => buildValueProof({result:scanResult(), customerOutcome:{baselineInvestigationMinutes:-1,witnessInvestigationMinutes:5}, monthlyPriceUsd:499}), /baselineInvestigationMinutes/);
+});
+
+
+test('value proof keeps omitted economics unknown and does not calculate ROI', () => {
+  const proof=buildValueProof({
+    result:scanResult(),
+    customerOutcome:{baselineInvestigationMinutes:60,witnessInvestigationMinutes:30},
+    monthlyPriceUsd:499
+  });
+  assert.equal(proof.economics.economicsStatus,'UNKNOWN');
+  assert.equal(proof.economics.investigationValueUsd,null);
+  assert.equal(proof.economics.measurableValueUsd,null);
+  assert.equal(proof.economics.monthlyNetValueUsd,null);
+  assert.equal(proof.economics.breakEvenCases,null);
+  assert.equal(proof.economics.roiMultiple,null);
+});
+
+test('value proof keeps customer-confirmed outcome separate from partial economics', () => {
+  const proof=buildValueProof({
+    result:scanResult(),
+    customerOutcome:{
+      customerConfirmed:true,
+      confirmation:{confirmedBy:'Customer Engineering Lead',confirmationReference:'INC-UNKNOWN-ECON',confirmedAt:'2026-10-06T09:00:00Z',method:'ticket'},
+      outcomeType:'engineering-investigation',
+      problemReference:'INC-UNKNOWN-ECON',
+      baselineInvestigationMinutes:60,
+      witnessInvestigationMinutes:30
+    },
+    monthlyPriceUsd:499
+  });
+  assert.equal(proof.status,'CUSTOMER_CONFIRMED');
+  assert.equal(proof.economics.economicsStatus,'UNKNOWN');
+  assert.equal(proof.economics.monthlyNetValueUsd,null);
+  assert.equal(proof.economics.roiMultiple,null);
+  assert.equal(proof.outcome.attestationStatus,'customer-confirmed');
+  assert.equal(verifyValueProofShape(proof),true);
 });

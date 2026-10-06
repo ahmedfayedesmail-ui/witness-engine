@@ -60,18 +60,32 @@ export function buildValueProof({result, baselineResult=null, customerOutcome, m
   const witnessMinutes = Number(customerOutcome.witnessInvestigationMinutes);
   assertFiniteNonNegative(baselineMinutes, 'baselineInvestigationMinutes');
   assertFiniteNonNegative(witnessMinutes, 'witnessInvestigationMinutes');
-  const engineeringHourlyRateUsd = Number(customerOutcome.engineeringHourlyRateUsd ?? 0);
-  const avoidedIncidentCostUsd = Number(customerOutcome.avoidedIncidentCostUsd ?? 0);
-  assertFiniteNonNegative(engineeringHourlyRateUsd, 'engineeringHourlyRateUsd');
-  assertFiniteNonNegative(avoidedIncidentCostUsd, 'avoidedIncidentCostUsd');
+
+  const hourlyRateProvided = customerOutcome.engineeringHourlyRateUsd != null;
+  const avoidedIncidentCostProvided = customerOutcome.avoidedIncidentCostUsd != null;
+  const engineeringHourlyRateUsd = hourlyRateProvided ? Number(customerOutcome.engineeringHourlyRateUsd) : null;
+  const avoidedIncidentCostUsd = avoidedIncidentCostProvided ? Number(customerOutcome.avoidedIncidentCostUsd) : null;
+  if (hourlyRateProvided) assertFiniteNonNegative(engineeringHourlyRateUsd, 'engineeringHourlyRateUsd');
+  if (avoidedIncidentCostProvided) assertFiniteNonNegative(avoidedIncidentCostUsd, 'avoidedIncidentCostUsd');
 
   const price = Number(monthlyPriceUsd);
   const hoursSaved = Math.max(0, (baselineMinutes - witnessMinutes) / 60);
-  const investigationValueUsd = hoursSaved * engineeringHourlyRateUsd;
-  const measurableValueUsd = investigationValueUsd + avoidedIncidentCostUsd;
-  const monthlyNetValueUsd = measurableValueUsd - price;
-  const breakEvenCases = measurableValueUsd > 0 ? Number((price / measurableValueUsd).toFixed(3)) : null;
-  const roiMultiple = price > 0 ? Number((measurableValueUsd / price).toFixed(3)) : null;
+  const investigationValueUsd = hourlyRateProvided ? Number((hoursSaved * engineeringHourlyRateUsd).toFixed(2)) : null;
+  const measurableValueUsd = hourlyRateProvided || avoidedIncidentCostProvided
+    ? Number(((investigationValueUsd ?? 0) + (avoidedIncidentCostUsd ?? 0)).toFixed(2))
+    : null;
+  const economicsStatus = hourlyRateProvided && avoidedIncidentCostProvided
+    ? 'MEASURED'
+    : hourlyRateProvided || avoidedIncidentCostProvided
+      ? 'PARTIAL_CUSTOMER_INPUT'
+      : 'UNKNOWN';
+  const monthlyNetValueUsd = economicsStatus === 'MEASURED' ? Number((measurableValueUsd - price).toFixed(2)) : null;
+  const breakEvenCases = economicsStatus === 'MEASURED' && measurableValueUsd > 0
+    ? Number((price / measurableValueUsd).toFixed(3))
+    : null;
+  const roiMultiple = economicsStatus === 'MEASURED' && price > 0
+    ? Number((measurableValueUsd / price).toFixed(3))
+    : null;
 
   const evidence = {
     runId: result.runId ?? null,
@@ -103,16 +117,17 @@ export function buildValueProof({result, baselineResult=null, customerOutcome, m
       avoidedIncidentCostUsd
     },
     economics: {
+      economicsStatus,
       monthlyPriceUsd: price,
       hoursSaved: Number(hoursSaved.toFixed(3)),
-      investigationValueUsd: Number(investigationValueUsd.toFixed(2)),
-      avoidedIncidentCostUsd: Number(avoidedIncidentCostUsd.toFixed(2)),
-      measurableValueUsd: Number(measurableValueUsd.toFixed(2)),
-      monthlyNetValueUsd: Number(monthlyNetValueUsd.toFixed(2)),
+      investigationValueUsd,
+      avoidedIncidentCostUsd,
+      measurableValueUsd,
+      monthlyNetValueUsd,
       breakEvenCases,
       roiMultiple
     },
-    evidenceBoundary: 'Run observations are evidence-backed; customer outcome and economic inputs are explicitly labeled customer-supplied unless independently verified.',
+    evidenceBoundary: 'Run observations are evidence-backed; customer outcome and economic inputs are explicitly labeled customer-supplied unless independently verified. Unknown or partial economics never become ROI or net-value claims.',
     reproducibility: {
       baselineRunId: baselineResult?.runId ?? null,
       currentRunDigest: digest(result),
