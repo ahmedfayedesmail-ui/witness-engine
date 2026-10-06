@@ -239,7 +239,7 @@ async function main(){
       const output=arg('--output','./runs/api-scan');
       const result=await scanApi({baseUrl:url,openApiFile:openapi,grantFile:grant,licenseFile:license,licensePublicKeyFile:licensePublicKey,repoPath,repoUrl,output});
       console.log(JSON.stringify({schema:result.schema,summary:result.summary,authorization:result.authorization,license:result.license,evidence:{output}},null,2));
-      return result.summary.blockedOperations>0 || result.summary.confirmedFindings>0 ? 10 : 0;
+      return result.summary.confirmedFindings>0 ? 10 : 0;
     }
     help(); return 2;
   }
