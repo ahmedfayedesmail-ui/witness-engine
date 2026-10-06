@@ -107,7 +107,7 @@
         "No real identities, tokens, external IdP or MFA",
         "Observation output hashes/redacts credential and identity material"
       ],
-      "witnessCommit": "42bd8fb3feeda0d3ee44ed4fbbb02ff26def6699",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
       "measuredAt": "2026-10-06T14:52:00Z",
       "runId": "identity-e2e-oidc",
       "evidenceSha256": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492"
@@ -131,7 +131,7 @@
         "No real identities, certificates, external federation or MFA",
         "Observation output hashes/redacts assertion and identity material"
       ],
-      "witnessCommit": "42bd8fb3feeda0d3ee44ed4fbbb02ff26def6699",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
       "measuredAt": "2026-10-06T14:52:00Z",
       "runId": "identity-e2e-saml",
       "evidenceSha256": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492"
@@ -168,7 +168,7 @@
       "repoOrigin": "https://github.com/atlas-labs/django-cert.git",
       "servedUrl": "http://127.0.0.1:5180/",
       "scan": "WITNESS witness-scan.v5",
-      "witnessCommit": "6bdebf8fe4d74deaec2a42b19a4f017c63a5b4c4",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
       "measuredAt": "2026-10-06T14:23:26Z",
       "runId": "d1838645-3aa2-405c-bbb3-a96e74bb0857",
       "evidenceSha256": "5002c1ddef1edf8c44bcb24deef08f0a12d16816e7517cddc5df81da9bc56ad9",
@@ -413,10 +413,10 @@
       "repoOrigin": "https://github.com/atlas-labs/microservices-cert.git",
       "servedUrl": "http://127.0.0.1:5190/transfer",
       "scan": "WITNESS distributed observation runtime certification",
-      "witnessCommit": "ef6a89f",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
       "measuredAt": "2026-10-06T14:31:48Z",
       "runId": "trace-microservices-cert-001",
-      "evidenceSha256": "a3d9229c7ed15b16ca6ea3a0dcbfbe9f351c3f8ca62bbd101e244c62ffbb2c44",
+      "evidenceSha256": "43037508ff1fe446422ff3c4240def1a5134aad2eed64825ca83ee22191bf323",
       "summary": {
         "serviceSpans": 3,
         "services": [
@@ -446,7 +446,7 @@
       "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
       "servedUrl": "synthetic://tcp-broker:5220/payments.completed",
       "scan": "WITNESS event observation runtime certification",
-      "witnessCommit": "42bd8fb3feeda0d3ee44ed4fbbb02ff26def6699",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
       "measuredAt": "2026-10-06T15:05:00Z",
       "runId": "trace-event-runtime-001",
       "evidenceSha256": "ae54a896f4f2160f39c3592062584ff0dbf8407c2d62a6a49fc8c83b96110f9c",
@@ -514,10 +514,10 @@
       "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
       "servedUrl": "http://127.0.0.1:5195/controlled",
       "scan": "WITNESS browser runtime observation",
-      "witnessCommit": "42bd8fb3feeda0d3ee44ed4fbbb02ff26def6699",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
       "measuredAt": "2026-10-06T14:47:00Z",
       "runId": "37594796-1cd1-4da4-b160-f85dec86813b",
-      "evidenceSha256": "web-runtime-cert-result:synthetic",
+      "evidenceSha256": "1ee0f4ddc8590f5ae8b0e0737aeb784d13c8f169eccac0c4aa0f4a10802d75e8",
       "summary": {
         "websocketConnections": 2,
         "framesReceived": 1,
@@ -538,10 +538,10 @@
       "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
       "servedUrl": "http://127.0.0.1:5195/controlled",
       "scan": "WITNESS browser runtime observation",
-      "witnessCommit": "42bd8fb3feeda0d3ee44ed4fbbb02ff26def6699",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
       "measuredAt": "2026-10-06T14:47:00Z",
       "runId": "37594796-1cd1-4da4-b160-f85dec86813b",
-      "evidenceSha256": "web-runtime-cert-result:synthetic",
+      "evidenceSha256": "1ee0f4ddc8590f5ae8b0e0737aeb784d13c8f169eccac0c4aa0f4a10802d75e8",
       "summary": {
         "serviceWorkerRegistrations": 1,
         "activatedAndControlled": true,
@@ -562,10 +562,10 @@
       "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
       "servedUrl": "http://127.0.0.1:5200/checkout",
       "scan": "WITNESS browser business-truth + distributed observation",
-      "witnessCommit": "42bd8fb3feeda0d3ee44ed4fbbb02ff26def6699",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
       "measuredAt": "2026-10-06T14:50:00Z",
       "runId": "trace-cross-origin-001",
-      "evidenceSha256": "cross-origin-run-result:synthetic",
+      "evidenceSha256": "fbf79d311456e1ae683e06dae423cefbff98b8c0e1531eb725f6f81ff535f214",
       "summary": {
         "crossOriginTruth": "CONSISTENT",
         "allowedOrigin": true,
@@ -593,5 +593,16 @@
     "OIDC and SAML PASS are limited to the recorded synthetic browser IdP flows and identity-observation sanitization; they do not certify third-party IdP interoperability, MFA, signing trust, or production federation configurations.",
     "Event-driven PASS is limited to the recorded synthetic broker runtime and does not imply compatibility with every production messaging system."
   ],
-  "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target."
+  "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target.",
+  "integrity": {
+    "note": "Durable registry records point to the executable certification commit and, where the run report is materialized locally, the SHA-256 digest of the result artifact.",
+    "currentCertificationCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+    "reportDigests": {
+      "web-runtime-cert": "1ee0f4ddc8590f5ae8b0e0737aeb784d13c8f169eccac0c4aa0f4a10802d75e8",
+      "cross-origin-distributed-cert": "fbf79d311456e1ae683e06dae423cefbff98b8c0e1531eb725f6f81ff535f214",
+      "event-runtime-cert": "ae54a896f4f2160f39c3592062584ff0dbf8407c2d62a6a49fc8c83b96110f9c",
+      "identity-e2e-cert": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492",
+      "distributed-runtime-cert": "43037508ff1fe446422ff3c4240def1a5134aad2eed64825ca83ee22191bf323"
+    }
+  }
 }
