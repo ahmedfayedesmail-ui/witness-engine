@@ -5,6 +5,21 @@
   "generatedAt": "2026-10-06",
   "targets": [
     {
+      "id": "node-20",
+      "framework": "Node.js 20.20.2",
+      "status": "MEASURED-EOL",
+      "runtime": "v20.20.2",
+      "binarySha256": "56c1520ee33b801e8bdb92fb321cf2e98529735b6d12bd4a2a6dec0ac0bab937",
+      "archiveSha256": "dc3700fdd57a63eedb8fd7e3c7baaa32e6a740a1b904167ff4204bc68ed8bf77",
+      "testLogSha256": "4270005b6d50b2e3ec03208aae7d1e83f28d2667ebcd5a7b72caf77d0381c074",
+      "summary": {"tests": 430, "passed": 430, "failed": 0},
+      "notes": [
+        "Full WITNESS Node test suite executed sequentially under Node 20.20.2 on Windows.",
+        "Node.js 20 is EOL as of 2026-03-24; this evidence records technical compatibility only and is deliberately non-claimable for production support."
+      ],
+      "evidence": "node20-runtime-cert-v1"
+    },
+    {
       "id": "react-version-matrix",
       "framework": "React exact-version matrix",
       "status": "PASS",

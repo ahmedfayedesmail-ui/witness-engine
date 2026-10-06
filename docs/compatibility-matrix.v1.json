@@ -102,8 +102,8 @@
     {
       "id": "node-20",
       "class": "runtime",
-      "status": "declared",
-      "evidence": "package-engines"
+      "status": "measured-eol",
+      "evidence": "node20-runtime-cert-v1"
     },
     {
       "id": "node-24",

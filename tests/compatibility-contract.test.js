@@ -33,6 +33,13 @@ test('planned compatibility targets cannot masquerade as measured support', asyn
   assert.equal(isEvidenceBackedStatus(target.status), false);
 });
 
+test('EOL runtime measurements remain non-claimable', async () => {
+  const matrix = await loadMatrix();
+  const target = getCompatibilityCategory(matrix, 'node-20');
+  assert.equal(target.status, 'measured-eol');
+  assert.equal(isEvidenceBackedStatus(target.status), false);
+});
+
 test('validator rejects measured support without evidence', () => {
   const matrix = {
     schema: COMPATIBILITY_MATRIX_SCHEMA,
