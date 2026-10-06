@@ -61,7 +61,7 @@ Never lower the permanent list price merely because early conversion is uncertai
 
 ## Early business target
 
-An operating target of 4–5 paying customers per month is reasonable as an early business goal, but it is not a product-quality metric. Product quality remains evidence-first and independent of sales volume.
+An operating target of 5–6 paying customers per month is reasonable as an early business goal, but it is not a product-quality metric. Product quality remains evidence-first and independent of sales volume.
 
 ## From verified execution evidence to the PoV report
 
