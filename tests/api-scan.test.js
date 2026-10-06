@@ -68,3 +68,34 @@ test('API scan proves OpenAPI contract execution and sensitive evidence minimiza
   assert.equal(evidence.includes('SYNTHETIC-PASSWORD'),false);
   assert.equal(evidence.includes('SYNTHETIC-ACCOUNT-0001'),false);
 });
+
+
+test('API scan reports an exact OpenAPI response-status violation', async()=>{
+  const dir=await tempDir();
+  const repo=path.join(dir,'repo');
+  await fs.mkdir(repo,{recursive:true});
+  const {execFileSync}=await import('node:child_process');
+  execFileSync('git',['-C',repo,'init','-q']);
+  execFileSync('git',['-C',repo,'remote','add','origin','https://github.com/atlas-labs/api-status-cert']);
+  const server=http.createServer((req,res)=>{res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({ok:true}));});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const baseUrl='http://127.0.0.1:'+server.address().port;
+  const openApi=path.join(dir,'openapi.json');
+  await fs.writeFile(openApi,JSON.stringify({openapi:'3.1.0',paths:{'/health':{get:{responses:{'201':{description:'created'}}}}}}));
+  const grant=path.join(dir,'grant.json');
+  await fs.writeFile(grant,JSON.stringify(await createLocalAuthorization({url:baseUrl,repo})));
+  const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
+  const now=new Date();
+  const payload={licenseId:'lic_api_status_test',customerId:'customer_api_status_test',plan:'pro',repoUrl:'https://github.com/atlas-labs/api-status-cert',issuedAt:now.toISOString(),notBefore:now.toISOString(),expiresAt:new Date(Date.now()+3600000).toISOString(),features:[...PLAN_FEATURES['pro']],status:'active'};
+  const envelope={schema:'witness-license.v1',kid:'api-status-test',payload,signature:''};
+  envelope.signature=crypto.sign(null,createLicenseSigningBytes(envelope),privateKey).toString('base64url');
+  const lic=path.join(dir,'license.json'),pub=path.join(dir,'public.pem');
+  await fs.writeFile(lic,JSON.stringify(envelope,null,2));
+  await fs.writeFile(pub,publicKey.export({type:'spki',format:'pem'}));
+  const result=await scanApi({baseUrl,openApiFile:openApi,grantFile:grant,licenseFile:lic,licensePublicKeyFile:pub,repoPath:repo,output:path.join(dir,'out')});
+  server.close();
+  assert.equal(result.summary.confirmedFindings,1);
+  assert.equal(result.findings[0].code,'API-002');
+  assert.equal(result.findings[0].actualStatus,200);
+  assert.deepEqual(result.findings[0].expectedStatuses,[201]);
+});
