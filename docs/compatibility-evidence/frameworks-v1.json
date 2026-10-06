@@ -144,6 +144,37 @@
       ]
     },
     {
+      "id": "django-runtime",
+      "framework": "Django",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/django-cert.git",
+      "servedUrl": "http://127.0.0.1:5180/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "6bdebf8fe4d74deaec2a42b19a4f017c63a5b4c4",
+      "measuredAt": "2026-10-06T14:23:26Z",
+      "runId": "d1838645-3aa2-405c-bbb3-a96e74bb0857",
+      "evidenceSha256": "5002c1ddef1edf8c44bcb24deef08f0a12d16816e7517cddc5df81da9bc56ad9",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 20,
+        "safeActionsExecuted": 0,
+        "contractsObserved": 0,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "sentinel": "PASS",
+      "notes": [
+        "Django 6.1.2 synthetic local application",
+        "Explicit local repository authorization scopes: read, safe-exploration, reproduction",
+        "Re-measured after license repository-binding was corrected by running the WITNESS CLI from the target repository root",
+        "No production data, customer data, credentials, or destructive operations",
+        "The scan was a full Playwright observation run; this evidence does not claim universal Django/version/provider compatibility"
+      ]
+    },
+    {
       "id": "nest-runtime",
       "framework": "NestJS",
       "status": "PASS",
@@ -366,11 +397,28 @@
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
       ]
+    },
+    {
+      "id": "rails-runtime",
+      "framework": "Rails",
+      "status": "BLOCKED",
+      "repoOrigin": null,
+      "servedUrl": null,
+      "scan": null,
+      "summary": null,
+      "notes": [
+        "Certification attempt checked the dedicated local target envelope on 2026-10-06.",
+        "D:\\\\WITNESS\\\\framework-cert\\\\rails contains no application files.",
+        "Ruby and Rails executables are not available on the Windows PATH.",
+        "No installation loop was continued; Rails remains unmeasured and no compatibility claim is promoted."
+      ]
     }
   ],
   "limitations": [
     "Evidence proves these synthetic framework targets only.",
-    "It does not prove every version, hosting provider, identity system or production topology."
+    "It does not prove every version, hosting provider, identity system or production topology.",
+    "Django PASS is limited to the synthetic Django 6.1.2 target recorded above.",
+    "Rails certification is currently BLOCKED by missing target/runtime and remains unmeasured."
   ],
   "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target."
 }
