@@ -435,12 +435,32 @@
     },
     {
       "id": "event-driven-architecture",
-      "status": "EVIDENCE-REGISTERED",
+      "status": "PASS",
       "evidence": "event-observation-contract-v1",
       "notes": [
-        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
-        "Not a new re-measurement."
-      ]
+        "Synthetic local broker, producer and consumer only",
+        "Payload was normalized to SHA-256; raw synthetic secret/customer markers were not retained",
+        "Evidence proves this custom synthetic event runtime and not Kafka, RabbitMQ, NATS, SQS, or every event platform"
+      ],
+      "framework": "Event-driven synthetic broker runtime",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "synthetic://tcp-broker:5220/payments.completed",
+      "scan": "WITNESS event observation runtime certification",
+      "witnessCommit": "42bd8fb3feeda0d3ee44ed4fbbb02ff26def6699",
+      "measuredAt": "2026-10-06T15:05:00Z",
+      "runId": "trace-event-runtime-001",
+      "evidenceSha256": "ae54a896f4f2160f39c3592062584ff0dbf8407c2d62a6a49fc8c83b96110f9c",
+      "summary": {
+        "delivered": true,
+        "broker": "synthetic-tcp-broker",
+        "topic": "payments.completed",
+        "eventType": "payment.completed.v1",
+        "payloadPresent": true,
+        "payloadHashed": true,
+        "rawSecretRetained": false,
+        "customerIdentifierRetained": false
+      },
+      "sentinel": "PASS"
     },
     {
       "id": "rails-runtime",
@@ -570,7 +590,8 @@
     "Distributed-runtime PASS is limited to the recorded synthetic three-service Node topology and WITNESS distributed observation path.",
     "WebSocket and Service Worker PASS are limited to the recorded synthetic browser target and WITNESS browser observation metadata.",
     "Cross-origin distributed PASS is limited to the recorded localhost multi-origin synthetic topology.",
-    "OIDC and SAML PASS are limited to the recorded synthetic browser IdP flows and identity-observation sanitization; they do not certify third-party IdP interoperability, MFA, signing trust, or production federation configurations."
+    "OIDC and SAML PASS are limited to the recorded synthetic browser IdP flows and identity-observation sanitization; they do not certify third-party IdP interoperability, MFA, signing trust, or production federation configurations.",
+    "Event-driven PASS is limited to the recorded synthetic broker runtime and does not imply compatibility with every production messaging system."
   ],
   "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target."
 }
