@@ -63,6 +63,14 @@ test('validator rejects a measured category missing from durable evidence', asyn
   assert.throws(() => validateCompatibilityEvidence(matrix, evidence), /lacks durable evidence record/);
 });
 
+test('non-web native platforms and human-only gates remain non-claimable', async () => {
+  const matrix = await loadMatrix();
+  for (const id of ['native-mobile-app','native-desktop-app','oauth-sso-mfa','captcha-human-step']) {
+    const target = getCompatibilityCategory(matrix, id);
+    assert.equal(isEvidenceBackedStatus(target.status), false);
+  }
+});
+
 test('validator rejects universal-compatibility claims', () => {
   const matrix = {
     schema: COMPATIBILITY_MATRIX_SCHEMA,
