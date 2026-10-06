@@ -31,6 +31,8 @@ measured means the declared behavior was executed in a controlled target and the
 
 measured-existing-ci means an existing verified test or integration already establishes the declared behavior.
 
+measured-eol means the declared runtime behavior was executed and evidence was stored, but the runtime is End-Of-Life and the measurement is explicitly non-claimable for production support.
+
 contract-measured means a protocol/runtime boundary has been directly tested at the contract level, but the full application shape may still require a separate end-to-end case.
 
 boundary-only means WITNESS can safely observe the boundary without fabricating credentials or claiming access to protected state.

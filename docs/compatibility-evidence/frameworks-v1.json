@@ -717,6 +717,23 @@
       "evidence": "web-runtime-service-worker-cert-v1"
     },
     {
+      "id": "reverse-proxy-csp",
+      "framework": "Synthetic reverse proxy with strict CSP and backend forwarding",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/edge-proxy-csp",
+      "servedUrl": "http://127.0.0.1:5230/",
+      "scan": "WITNESS witness-scan.v5",
+      "targetCommit": "079d1e47e1802cd657cd9c3bb60a7a9a728d5895",
+      "runId": "998d51c9-4e03-4e3c-8ea7-c0b35edb1bee",
+      "evidenceSha256": "36b46b7164dd732a7e21fe778bc6d446ecd7daaaaaa792ed2ceb9ddfc053c578",
+      "manifestSha256": "e4ae24038861b622493b5f3d961e8b946aed2904cd9df09f275e4a48290dc014",
+      "authorizationSha256": "71db4433bc0ff2ef9517283ac7729365fadaa1408ab3d6c2fbc8c712def30d79",
+      "summary": {"pagesVisited":8,"routesDiscovered":3,"personasExecuted":4,"confirmedFindings":0},
+      "checks": {"http200": true, "strictCsp": true, "nosniff": true, "backendForwarding": true},
+      "notes": ["Synthetic localhost reverse-proxy/edge case with strict CSP and backend forwarding.","This measures the recorded proxy/CSP shape only; it does not certify every reverse proxy, CDN, CSP policy, edge network or production topology."],
+      "evidence": "reverse-proxy-csp-cert-v1"
+    },
+    {
       "id": "cross-origin-distributed",
       "framework": "Cross-origin distributed browser/API runtime",
       "status": "PASS",
@@ -852,6 +869,8 @@
       "aspnetcore-runtime-cert": "6d100bed6d00389808e860c5ca20e16585ffd075df8b3cc224de28febb3a4bc1",
       "springboot-runtime-cert": "ed8dae077ea1b30f39c42c159f01825d278bfadcc46cdf149beb060a800d4edf",
       "webrtc-cert": "f3342456f1eb7ee0a36babfe6ae1d97f4e7abd78a5c8a39747946754ec6bfe37",
+      "node20-runtime-cert": "4270005b6d50b2e3ec03208aae7d1e83f28d2667ebcd5a7b72caf77d0381c074",
+      "reverse-proxy-csp-cert": "36b46b7164dd732a7e21fe778bc6d446ecd7daaaaaa792ed2ceb9ddfc053c578",
       "react18-vite7-cert": "785fc234ef2004f48972fd2e06e30d91db1ad365166e334cbf7d2e961ea9d5aa",
       "react19-vite8-cert": "55a837fc4ca6fc8258c13687ef51c2b2ef182cc569264289f3ef391cb483cc8d",
       "next15-react19-cert": "06f69bdd3c8c0f302a317b230c1c80897de9b8816419a71b80e0893d0f35ab59",

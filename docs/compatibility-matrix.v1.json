@@ -278,6 +278,12 @@
       "class": "architecture",
       "status": "measured",
       "evidence": "cross-origin-distributed-runtime-cert-v1"
+    },
+    {
+      "id": "reverse-proxy-csp",
+      "class": "security-runtime",
+      "status": "measured",
+      "evidence": "reverse-proxy-csp-cert-v1"
     }
   ],
   "exitRule": "Do not promote unmeasured or boundary-only categories to PASS without direct evidence.",
@@ -287,7 +293,9 @@
     "apiOnly": "measured requires an OpenAPI-backed executable API-only target with safe methods exercised and evidence minimization verified.",
     "identity": "contract-measured is limited to protocol observation/sanitization until a full synthetic IdP/browser authorization flow is executed.",
     "distributed": "contract-measured means WITNESS can normalize/correlate synthetic distributed evidence safely; full runtime topology compatibility remains unmeasured until an executable multi-service target is run.",
-    "eventDriven": "contract-measured means the event observation boundary is executable and safe; full broker/runtime compatibility remains unmeasured until a real synthetic event-driven target is run."
+    "eventDriven": "contract-measured means the event observation boundary is executable and safe; full broker/runtime compatibility remains unmeasured until a real synthetic event-driven target is run.",
+    "reverseProxyCsp": "Measured only for the recorded synthetic reverse-proxy target with strict CSP and backend forwarding; this is not a universal edge/CDN/proxy compatibility claim.",
+    "node20": "Measured-EOL technical compatibility only; Node.js 20 is out of maintenance and is not a production support target."
   },
   "measurementEvidence": {
     "angular": "Angular CLI 22 synthetic application; local build PASS; WITNESS Playwright scan PASS; 8 pages visited, 10 routes discovered, 4 personas, 72 safe actions, 72 observed contracts, 0 confirmed findings.",

@@ -22,6 +22,8 @@ The compatibility target is a measured compatibility envelope: each supported ca
 | Deep Behavioral proof | Bounded and evidence-first; depth depends on plan | Deep Behavioral CI |
 | Chromium via Playwright | Supported when browser runtime is available | Browser smoke |
 | Chromium via native CDP fallback | Supported when system Chromium is available | Runtime contract |
+| Exact Node.js 20.20.2 runtime | Measured-EOL technical compatibility only; not production support | Node 20 runtime evidence |
+| Reverse proxy + strict CSP | Measured for the recorded synthetic proxy/backend shape | Compatibility evidence registry |
 | Unknown/unsafe network targets | Denied by default | Negative authorization tests |
 
 ## Compatibility boundary
