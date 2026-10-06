@@ -204,8 +204,8 @@
     {
       "id": "nextjs-runtime",
       "class": "framework",
-      "status": "planned",
-      "evidence": null
+      "status": "measured",
+      "evidence": "framework-cert-local-browser-scan-v1"
     },
     {
       "id": "node-runtime",
