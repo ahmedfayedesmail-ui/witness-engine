@@ -1,5 +1,11 @@
 {
   "customerConfirmed": true,
+  "confirmation": {
+    "confirmedBy": "Customer Engineering Lead",
+    "confirmationReference": "CUSTOMER-INC-123-confirmation",
+    "confirmedAt": "2026-10-06T09:00:00Z",
+    "method": "ticket"
+  },
   "outcomeType": "regression-investigation",
   "problemReference": "CUSTOMER-INC-123",
   "baselineInvestigationMinutes": 180,

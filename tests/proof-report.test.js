@@ -18,6 +18,25 @@ test('proof report binds application, engagement and optional value proof',()=>{
 test('customer-confirmed report requires matching customer-confirmed value proof',()=>{
   const c=card(); const e=engagement(c,true,'BUY');
   assert.throws(()=>buildProofReport({applicationCard:c,engagement:e,valueProof:buildValueProof({result:{schema:'witness-scan.v5',runId:'run-report-1',summary:{}},customerOutcome:{customerConfirmed:false,baselineInvestigationMinutes:60,witnessInvestigationMinutes:30},monthlyPriceUsd:499})}),/customer-confirmed value proof/);
+  assert.throws(()=>buildProofReport({applicationCard:c,engagement:e}),/customer-confirmed value proof/);
+});
+
+test('customer-confirmed report carries structured confirmation metadata',()=>{
+  const c=card(); const e=engagement(c,true,'BUY');
+  const value=buildValueProof({
+    result:{schema:'witness-scan.v5',runId:'run-report-1',summary:{}},
+    customerOutcome:{
+      customerConfirmed:true,
+      confirmation:{confirmedBy:'Customer Engineering Lead',confirmationReference:'REPORT-CONF-1',confirmedAt:'2026-10-06T09:00:00Z',method:'ticket'},
+      baselineInvestigationMinutes:60,
+      witnessInvestigationMinutes:30
+    },
+    monthlyPriceUsd:499
+  });
+  const report=buildProofReport({applicationCard:c,engagement:e,valueProof:value});
+  assert.equal(report.status,'CUSTOMER_CONFIRMED_BUY');
+  assert.deepEqual(report.executiveSummary.customerConfirmation,value.outcome.confirmation);
+  assert.equal(verifyProofReport(report),true);
 });
 
 test('report fingerprint rejects tampering',()=>{const c=card();const e=engagement(c);const report=buildProofReport({applicationCard:c,engagement:e});assert.equal(verifyProofReport(report),true);report.commercial.priceUsd=1;assert.equal(verifyProofReport(report),false);});

@@ -20,7 +20,7 @@ test('value proof CLI produces an evidence-bound artifact', async()=>{
     summary:{confirmedFindings:1,high:0,medium:1,low:0,pagesVisited:8,actionsInventoried:21,safeActionsExecuted:10,businessTruthChecks:1,businessTruthContradictions:0}
   }));
   const outcome=path.join(dir,'outcome.json');
-  await fs.writeFile(outcome,JSON.stringify({customerConfirmed:true,outcomeType:'regression-investigation',problemReference:'INC-CLI-1',baselineInvestigationMinutes:120,witnessInvestigationMinutes:30,engineeringHourlyRateUsd:100}));
+  await fs.writeFile(outcome,JSON.stringify({customerConfirmed:true,confirmation:{confirmedBy:'Customer Engineering Lead',confirmationReference:'INC-CLI-1-confirmation',confirmedAt:'2026-10-06T09:00:00Z',method:'ticket'},outcomeType:'regression-investigation',problemReference:'INC-CLI-1',baselineInvestigationMinutes:120,witnessInvestigationMinutes:30,engineeringHourlyRateUsd:100}));
   const output=path.join(dir,'value-proof.json');
   try {
     const {stdout}=await execFileAsync(process.execPath,[path.join(ROOT,'bin','witness.js'),'value','proof','--bundle',bundle,'--outcome',outcome,'--plan','pro','--output',output],{cwd:ROOT});

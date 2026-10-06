@@ -45,6 +45,8 @@ Example:
 
 The command derives economics only from supplied customer inputs. Scan findings never become invented savings. The artifact explicitly labels customer-supplied economics unless independently verified.
 
+A CUSTOMER_CONFIRMED value proof also requires structured customer confirmation: who confirmed the outcome, a reference to the confirmation record, a timestamp, and the confirmation method. The confirmation metadata is attested input, not cryptographic proof that the customer identity is genuine; teams should preserve the underlying record outside the WITNESS artifact.
+
 ## Commercial honesty
 
 Never publish fabricated savings.

@@ -6,6 +6,33 @@ function assertFiniteNonNegative(value, name) {
   if (!Number.isFinite(value) || value < 0) throw new Error(name + ' must be a non-negative finite number.');
 }
 
+const CONFIRMATION_METHODS = new Set([
+  'email',
+  'signed-attestation',
+  'meeting-notes',
+  'ticket',
+  'portal',
+  'other'
+]);
+
+function assertCustomerConfirmation(confirmation) {
+  if (!confirmation || typeof confirmation !== 'object' || Array.isArray(confirmation)) {
+    throw new Error('customer-confirmed value proof requires structured customer confirmation.');
+  }
+  const confirmedBy = String(confirmation.confirmedBy || '').trim();
+  const confirmationReference = String(confirmation.confirmationReference || '').trim();
+  const confirmedAt = String(confirmation.confirmedAt || '').trim();
+  const method = String(confirmation.method || '').trim();
+  if (!confirmedBy) throw new Error('customer confirmation requires confirmedBy.');
+  if (!confirmationReference) throw new Error('customer confirmation requires confirmationReference.');
+  if (!confirmedAt || Number.isNaN(Date.parse(confirmedAt))) {
+    throw new Error('customer confirmation requires a valid confirmedAt timestamp.');
+  }
+  if (!CONFIRMATION_METHODS.has(method)) {
+    throw new Error('customer confirmation method is unsupported.');
+  }
+}
+
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
@@ -21,6 +48,13 @@ export function buildValueProof({result, baselineResult=null, customerOutcome, m
   if (!customerOutcome || typeof customerOutcome !== 'object') throw new Error('value proof requires customer outcome inputs.');
   assertFiniteNonNegative(Number(monthlyPriceUsd), 'monthlyPriceUsd');
   if (baselineResult && baselineResult.schema !== 'witness-scan.v5') throw new Error('baselineResult must be witness-scan.v5.');
+
+  const customerConfirmed = customerOutcome.customerConfirmed === true;
+  if (customerConfirmed) {
+    assertCustomerConfirmation(customerOutcome.confirmation);
+  } else if (customerOutcome.confirmation != null) {
+    throw new Error('customer confirmation may only be supplied when customerConfirmed is true.');
+  }
 
   const baselineMinutes = Number(customerOutcome.baselineInvestigationMinutes);
   const witnessMinutes = Number(customerOutcome.witnessInvestigationMinutes);
@@ -56,10 +90,11 @@ export function buildValueProof({result, baselineResult=null, customerOutcome, m
 
   const proof = {
     schema: VALUE_PROOF_SCHEMA,
-    status: customerOutcome.customerConfirmed === true ? 'CUSTOMER_CONFIRMED' : 'READY_FOR_CUSTOMER_REVIEW',
+    status: customerConfirmed ? 'CUSTOMER_CONFIRMED' : 'READY_FOR_CUSTOMER_REVIEW',
     evidence,
     outcome: {
-      attestationStatus: customerOutcome.customerConfirmed === true ? 'customer-confirmed' : 'customer-input',
+      attestationStatus: customerConfirmed ? 'customer-confirmed' : 'customer-input',
+      confirmation: customerConfirmed ? {...customerOutcome.confirmation} : null,
       outcomeType: String(customerOutcome.outcomeType || 'engineering-investigation'),
       problemReference: String(customerOutcome.problemReference || 'unspecified'),
       baselineInvestigationMinutes: baselineMinutes,
@@ -92,5 +127,22 @@ export function verifyValueProofShape(proof) {
   if (!proof || proof.schema !== VALUE_PROOF_SCHEMA) return false;
   if (!['READY_FOR_CUSTOMER_REVIEW','CUSTOMER_CONFIRMED'].includes(proof.status)) return false;
   if (!proof.evidence || !proof.outcome || !proof.economics || !proof.evidenceBoundary || !proof.fingerprint) return false;
-  return digest({...proof, fingerprint: undefined}) === proof.fingerprint;
+
+  if (proof.status === 'CUSTOMER_CONFIRMED') {
+    if (proof.outcome.attestationStatus !== 'customer-confirmed') return false;
+    try {
+      assertCustomerConfirmation(proof.outcome.confirmation);
+    } catch {
+      return false;
+    }
+  } else {
+    if (proof.outcome.attestationStatus !== 'customer-input') return false;
+    if (proof.outcome.confirmation != null) return false;
+  }
+
+  try {
+    return digest({...proof, fingerprint: undefined}) === proof.fingerprint;
+  } catch {
+    return false;
+  }
 }
