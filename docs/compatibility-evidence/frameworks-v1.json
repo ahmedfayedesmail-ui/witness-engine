@@ -412,6 +412,36 @@
         "Ruby and Rails executables are not available on the Windows PATH.",
         "No installation loop was continued; Rails remains unmeasured and no compatibility claim is promoted."
       ]
+    },
+    {
+      "id": "monorepo-layout",
+      "framework": "Monorepo (npm workspaces)",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/monorepo-cert.git",
+      "servedUrl": "http://127.0.0.1:5181/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "9de67cc025aac469d7740aab8a63dd3f24356d93",
+      "measuredAt": "2026-10-06T14:30:17Z",
+      "runId": "4866a61d-1b7d-45a9-8924-38944bfa5675",
+      "evidenceSha256": "2c70c5aec06f776e93b8d8373e571e81da022486d8a390393b9f05aa2040fba1",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 12,
+        "safeActionsExecuted": 0,
+        "contractsObserved": 0,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "sentinel": "PASS",
+      "notes": [
+        "Synthetic monorepo with npm workspaces, apps/web and packages/shared",
+        "Explicit local repository authorization scopes: read, safe-exploration, reproduction",
+        "No production data or destructive operations",
+        "Evidence proves this recorded monorepo layout only; it does not prove every monorepo toolchain, package manager or repository topology"
+      ]
     }
   ],
   "limitations": [
