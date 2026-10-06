@@ -32,12 +32,8 @@ import { buildValueProof, VALUE_PROOF_SCHEMA } from '../src/value-proof.js';
 import { buildApplicationCard, buildProofEngagement, verifyApplicationCard, verifyProofEngagement, APPLICATION_CARD_SCHEMA, PROOF_ENGAGEMENT_SCHEMA } from '../src/proof-engagement.js';
 import { buildProofFriction, verifyProofFriction, PROOF_FRICTION_SCHEMA } from '../src/proof-friction.js';
 import { buildProofIntake, verifyCriticalWorkflowsArtifact } from '../src/proof-intake.js';
-<<<<<<< HEAD
 import { prepareProofExecution, assertAuthenticatedProofEvidence, buildProofExecutionRecord, serializeProofExecutionRecord } from '../src/proof-execution.js';
-=======
-import { prepareProofExecution, buildProofExecutionRecord, serializeProofExecutionRecord } from '../src/proof-execution.js';
 import { buildRealWorldRepeatabilityAssessment, verifyRealWorldRepeatabilityAssessment, REAL_WORLD_REPEATABILITY_SCHEMA } from '../src/real-world-repeatability.js';
->>>>>>> 2a671cf (feat: expose real-world repeatability assessment)
 import {buildProofReport,verifyProofReport,PROOF_REPORT_SCHEMA} from '../src/proof-report.js';
 import { getCommercialPlan } from '../src/commercial-config.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';

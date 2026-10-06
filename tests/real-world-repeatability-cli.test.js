@@ -32,7 +32,8 @@ async function buildRun(dir,runId,summary,signer,authorization){
   const engagement=buildProofEngagement({engagementId:'eng-cli-repeat-'+runId,applicationCard,criticalWorkflowId:workflow.id,objective:'Repeatability CLI',baseline:{},witnessRuns:[],outcome:{status:'PENDING'},commercial:{decision:'PENDING'}});
   const authorizationInput=authorization || signedGrant('https://example.test');
   const result={runId,repository:{git:{head:'repo-head'}},output:dir,summary,pages:[{url:'https://example.test/',persona:'guest'}],findings:[{code:'NETWORK-001',severity:'high',page:'/x',persona:''}]};
-  const record=buildRealWorldExecutionRecord({applicationCard,engagement,authorization:authorizationInput,criticalWorkflows:workflowConfig,criticalWorkflowId:workflow.id,result});
+  const workflowProof={schema:'witness-critical-workflow-proof.v1',source:{runId,repositoryHead:'repo-head'},workflow:[{id:workflow.id,label:workflow.name||'Open home'}],observation:{schema:'witness-critical-workflow-observation.v1',status:'PASS',steps:[{stepId:workflow.id+'-step-1',status:'EXPECTED'}]},publisherSignature:{schema:'witness-critical-workflow-signature.v1',algorithm:'Ed25519',kid:signer.kid,signature:'A'.repeat(86)}};
+  const record=buildRealWorldExecutionRecord({applicationCard,engagement,authorization:authorizationInput,criticalWorkflows:workflowConfig,criticalWorkflowId:workflow.id,result,workflowProof});
   await fs.writeFile(path.join(dir,'result.json'),JSON.stringify(result,null,2)+String.fromCharCode(10));
   await fs.writeFile(path.join(dir,'witness-real-world-execution.v1.json'),JSON.stringify(record,null,2)+String.fromCharCode(10));
 }
