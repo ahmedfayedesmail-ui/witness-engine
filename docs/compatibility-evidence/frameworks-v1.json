@@ -142,6 +142,50 @@
         "explicit local authorization",
         "no production data"
       ]
+    },
+    {
+      "id": "nest-runtime",
+      "framework": "NestJS",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/nest-cert",
+      "servedUrl": "http://127.0.0.1:5179/web",
+      "scan": "WITNESS witness-scan.v5",
+      "summary": {
+        "pagesVisited": 16,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 12,
+        "actionsInventoried": 8,
+        "safeActionsExecuted": 8,
+        "contractsObserved": 4,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "notes": [
+        "NestJS 11 synthetic application",
+        "explicit local authorization",
+        "read-only browser exploration",
+        "no production data"
+      ]
+    },
+    {
+      "id": "node-runtime",
+      "framework": "Node.js",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/api-only-cert",
+      "servedUrl": "http://127.0.0.1:5177",
+      "scan": "WITNESS witness-api-scan.v1",
+      "summary": {
+        "operationsExecuted": 2,
+        "blockedOperations": 1,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Node.js 24 API-only target",
+        "OpenAPI 3.1",
+        "safe methods only",
+        "synthetic secret minimization verified"
+      ]
     }
   ],
   "limitations": [
