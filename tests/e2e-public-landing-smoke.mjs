@@ -68,7 +68,7 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     assert.equal(await page.locator('[data-proof="pagesVisited"]').first().textContent(), '12');
     assert.equal(await page.locator('#status').textContent(), 'Authenticated proof feed loaded.');
 
-    for (const href of ['#product','#proof','#pricing','#addons']) {
+    for (const href of ['#product','#deep-behavior','#compatibility','#proof','#pricing','#addons']) {
       const link = page.locator('a[href="' + href + '"]').first();
       assert.ok(await link.count(), 'missing navigation link ' + href);
       assert.ok(await page.locator(href).count(), 'missing target ' + href);
