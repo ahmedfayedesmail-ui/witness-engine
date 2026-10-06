@@ -6,7 +6,7 @@
 - Documented Deep Behavioral artifacts, CLI entry points, safety/evidence boundaries, claim levels, historical-correlation limits, and public product wording.
 
 
-- Added an explicit production live-billing activation gate for Stripe/Paymob and Authority runtime configuration.
+- Added the production live-billing activation boundary and Authority runtime configuration. Historical Stripe/Paymob adapter prototypes are retained only for regression/reference; Lemon Squeezy is the current sole live provider.
 - Added `witness billing live-preflight --confirm-live` with secret-safe output.
 - Added provider-neutral runtime wiring that consumes deployment secrets without committing or printing credentials.
 
