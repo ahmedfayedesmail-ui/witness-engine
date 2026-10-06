@@ -29,11 +29,13 @@ export function buildProofReport({applicationCard,engagement,valueProof=null,fri
     if(!verifyValueProofShape(valueProof)) throw new Error('valueProof must be a valid witness-value-proof.v1 artifact.');
     if(!engagement.witnessRuns.some(run=>run.runId===valueProof.evidence.runId)) throw new Error('valueProof runId must reference a WITNESS run in the engagement.');
     if(engagement.outcome.customerConfirmed===true&&valueProof.status!=='CUSTOMER_CONFIRMED'){
-      throw new Error('customer-confirmed engagement requires a customer-confirmed value proof when valueProof is supplied.');
+      throw new Error('customer-confirmed engagement requires a customer-confirmed value proof.');
     }
     if(valueProof.status==='CUSTOMER_CONFIRMED'&&engagement.outcome.customerConfirmed!==true){
       throw new Error('customer-confirmed value proof requires a customer-confirmed engagement outcome.');
     }
+  } else if(engagement.outcome.customerConfirmed===true){
+    throw new Error('customer-confirmed engagement requires a customer-confirmed value proof.');
   }
 
   const workflow=applicationCard.criticalWorkflows.find(w=>w.id===engagement.criticalWorkflowId);
@@ -64,6 +66,7 @@ export function buildProofReport({applicationCard,engagement,valueProof=null,fri
       workflow:engagement.criticalWorkflowId,
       customerOutcomeStatus:engagement.outcome.status,
       customerConfirmed:engagement.outcome.customerConfirmed,
+      customerConfirmation:valueProof?.outcome?.confirmation||null,
       commercialDecision:engagement.commercial.decision,
       valueProofStatus:valueProof?.status||null,
       customerValueStatement:summary?.customerValueStatement||null,
