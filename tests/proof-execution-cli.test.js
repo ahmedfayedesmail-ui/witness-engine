@@ -61,7 +61,7 @@ test('proof execution-verify CLI accepts a valid execution record and rejects ta
 test('proof execute CLI uses parseable artifact serializers for emitted proof files', async () => {
   const source = await fs.readFile(CLI, 'utf8');
   assert.equal(source.includes('await writeCriticalWorkflowProof(workflowProofPath,workflowProof);'), true);
-  assert.equal(source.includes("await fs.writeFile(recordPath,JSON.stringify(record,null,2)+'\\n'"), true);
+  assert.equal(source.includes("await fs.writeFile(recordPath,serializeProofExecutionRecord(record),{mode:0o644});"), true);
   assert.equal(source.includes("workflowProofPath,JSON.stringify(workflowProof,null,2)+'\\\\n'"), false);
   assert.equal(source.includes("recordPath,JSON.stringify(record,null,2)+'\\\\n'"), false);
 });
