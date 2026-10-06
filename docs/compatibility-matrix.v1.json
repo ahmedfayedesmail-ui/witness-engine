@@ -234,8 +234,8 @@
     {
       "id": "django-runtime",
       "class": "framework",
-      "status": "planned",
-      "evidence": null
+      "status": "measured",
+      "evidence": "framework-cert-local-browser-scan-v1"
     },
     {
       "id": "rails-runtime",
@@ -292,6 +292,7 @@
   "measurementEvidence": {
     "angular": "Angular CLI 22 synthetic application; local build PASS; WITNESS Playwright scan PASS; 8 pages visited, 10 routes discovered, 4 personas, 72 safe actions, 72 observed contracts, 0 confirmed findings.",
     "nest": "NestJS 11 synthetic application; WITNESS Playwright scan PASS; 16 pages visited, 4 routes discovered, 4 personas, 8 safe actions, 4 contracts, 0 confirmed findings.",
-    "node": "Node.js 24 API-only synthetic target; WITNESS OpenAPI scan PASS; 2 safe GET operations executed, 1 unsafe POST blocked, 0 findings."
+    "node": "Node.js 24 API-only synthetic target; WITNESS OpenAPI scan PASS; 2 safe GET operations executed, 1 unsafe POST blocked, 0 findings.",
+    "django": "Django 6.1.2 synthetic application; local WSGI server at 127.0.0.1:5180; WITNESS Playwright full scan PASS; 12 pages visited, 4 routes discovered, 4 personas, 20 actions inventoried, 0 confirmed findings; Sentinel PASS; local repository authorization; no production data."
   }
 }
