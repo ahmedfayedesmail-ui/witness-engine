@@ -31,12 +31,16 @@ function actionMatchesPreferred(action, preferred) {
 export function prioritizeActions(actions = [], {preferredActions = []} = {}) {
   const score = (action) => {
     let value = 0;
+    const label = `${String(action.aria || '').trim()} ${String(action.text || '').trim()}`.trim();
     if (preferredActions.some(preferred => actionMatchesPreferred(action, preferred))) value += 1000;
+    if (/\b(?:close)\b.*\b(?:banner|dialog|modal|overlay|notice|welcome)\b/i.test(label)) value += 140;
+    if (/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(label)) value += 120;
     if (action.kind === 'safe-candidate') value += 50;
     if (action.kind === 'link-navigation') value += 40;
     if (action.selector) value += 10;
+    if (/^https?:\/\//i.test(action.href || '')) value -= 20;
     if (action.href) value += 5;
-    if (/menu|details|learn more|next|previous|filter|sort/i.test(action.text || action.aria || '')) value += 4;
+    if (/menu|details|learn more|next|previous|filter|sort/i.test(label)) value += 4;
     return value;
   };
   return [...actions].sort((a,b) => score(b) - score(a));

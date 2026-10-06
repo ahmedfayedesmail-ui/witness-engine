@@ -50,3 +50,26 @@ Customer value is not inferred. ROI and purchase decisions remain separate custo
 ## Safety boundary
 
 Do not run against a target without explicit authorization. A URL is a locator, not permission. Keep the engagement inside the authorized environment and workflow.
+
+### Critical-workflow evidence binding
+
+A proof execution now also produces a signed `witness-critical-workflow-proof.v1` from the same authenticated run before the real-world execution record is written.
+
+The execution record stores the proof reference and observed step status. A workflow that is not observed is never silently promoted to a measured PASS:
+
+- `EXPECTED` → normal measured/repeatable execution;
+- `DEVIATION` → `DEVIATION`;
+- `NOT_OBSERVED` → `UNKNOWN`.
+
+This keeps the critical workflow itself inside the evidence chain rather than treating its configuration as proof that the workflow ran.
+
+
+### Execution-record integrity
+
+The same proof surface provides an independent integrity check for the emitted execution record:
+
+```
+witness proof execution-verify --input ./witness-real-world-execution.v1.json
+```
+
+This checks the execution record's schema/fingerprint only. It does not replace signed evidence-bundle verification.

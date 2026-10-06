@@ -93,6 +93,15 @@ export function prepareProofExecution({
   };
 }
 
+export function assertAuthenticatedProofEvidence(verification) {
+  if (!verification || verification.valid !== true || verification.chainValid !== true ||
+      verification.evidenceDigestValid !== true || verification.publisherSignature?.valid !== true ||
+      verification.authenticated !== true) {
+    throw new Error('proof execution requires a valid chain, evidence digest, and publisher-authenticated evidence bundle.');
+  }
+  return verification;
+}
+
 export function buildProofExecutionRecord({
   plan,
   applicationCard,
@@ -101,7 +110,8 @@ export function buildProofExecutionRecord({
   criticalWorkflows,
   result,
   evidenceClass = 'OWNER_CONTROLLED_VALIDATION',
-  repeatOfRunId = null
+  repeatOfRunId = null,
+  workflowProof = null
 } = {}) {
   if (!plan || plan.schema !== PROOF_EXECUTION_SCHEMA || plan.version !== 1) {
     throw new Error('plan must be a valid witness-proof-execution.v1 plan.');
@@ -121,6 +131,7 @@ export function buildProofExecutionRecord({
     criticalWorkflowId: plan.criticalWorkflowId,
     result: executionResult,
     evidenceClass,
-    repeatOfRunId
+    repeatOfRunId,
+    workflowProof
   });
 }
