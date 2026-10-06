@@ -7,7 +7,7 @@ export const COMPATIBILITY_STATUSES = Object.freeze([
   'boundary-only',
   'planned',
   'unmeasured',
-  'unsupported-by-web-scanner'
+  'unsupported-by-web-scanner','declared'
 ]);
 
 export const REQUIRED_COMPATIBILITY_TARGETS = Object.freeze([
