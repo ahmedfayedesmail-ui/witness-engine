@@ -43,7 +43,7 @@ const server = http.createServer((req, res) => {
       status:'ok',
       access_token:'SYNTHETIC-ACCESS-TOKEN-NOT-FOR-REAL-USE',
       password:'SYNTHETIC-PASSWORD-NOT-FOR-REAL-USE',
-      account_number:'0000000000',
+      account_number:'SYNTHETIC-ACCOUNT-NUMBER-0000000000',
       customer_email:'synthetic.customer@example.test'
     }));
     return;
