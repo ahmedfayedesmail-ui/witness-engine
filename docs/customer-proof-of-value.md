@@ -43,7 +43,7 @@ Example:
 
     witness value proof --bundle ./witness-run --outcome ./docs/value-proof-input.example.json --plan pro --output ./witness-value-proof.json
 
-The command derives economics only from supplied customer inputs. Scan findings never become invented savings. The artifact explicitly labels customer-supplied economics unless independently verified.
+The command derives economics only from supplied customer inputs. Scan findings never become invented savings. The artifact explicitly labels customer-supplied economics unless independently verified. Economic status is `MEASURED`, `PARTIAL_CUSTOMER_INPUT`, or `UNKNOWN`; partial or unknown economics do not produce ROI or net-value claims.
 
 A CUSTOMER_CONFIRMED value proof also requires structured customer confirmation: who confirmed the outcome, a reference to the confirmation record, a timestamp, and the confirmation method. The confirmation metadata is attested input, not cryptographic proof that the customer identity is genuine; teams should preserve the underlying record outside the WITNESS artifact.
 
