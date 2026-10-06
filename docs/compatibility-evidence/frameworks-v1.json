@@ -69,6 +69,54 @@
         "Explicit local authorization",
         "No production data"
       ]
+    },
+    {
+      "id": "api-only-runtime",
+      "framework": "Node.js API-only target",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/api-only-cert",
+      "servedUrl": "http://127.0.0.1:5177",
+      "scan": "WITNESS witness-api-scan.v1",
+      "summary": {
+        "operationsExecuted": 2,
+        "blockedOperations": 1,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "OpenAPI 3.1 contract",
+        "unsafe POST never executed",
+        "synthetic secret payload not persisted in evidence"
+      ]
+    },
+    {
+      "id": "sso-oidc",
+      "framework": "OIDC boundary",
+      "status": "CONTRACT-MEASURED",
+      "repoOrigin": null,
+      "servedUrl": null,
+      "scan": "identity-observation contract tests",
+      "summary": {
+        "tests": 1,
+        "secretLeak": 0
+      },
+      "notes": [
+        "Protocol boundary only; no live IdP"
+      ]
+    },
+    {
+      "id": "sso-saml",
+      "framework": "SAML boundary",
+      "status": "CONTRACT-MEASURED",
+      "repoOrigin": null,
+      "servedUrl": null,
+      "scan": "identity-observation contract tests",
+      "summary": {
+        "tests": 1,
+        "secretLeak": 0
+      },
+      "notes": [
+        "Protocol boundary only; no live IdP"
+      ]
     }
   ],
   "limitations": [
