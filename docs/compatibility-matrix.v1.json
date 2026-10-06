@@ -240,8 +240,8 @@
     {
       "id": "rails-runtime",
       "class": "framework",
-      "status": "planned",
-      "evidence": null
+      "status": "measured",
+      "evidence": "rails-runtime-cert-v1"
     },
     {
       "id": "api-only-runtime",
@@ -301,6 +301,7 @@
     "crossOriginDistributed": "Synthetic Browser origin 127.0.0.1:5200 performed an explicit allowlisted cross-origin GET to 127.0.0.1:5201 with environment-backed Authorization and credentials omitted; gateway called risk service and WITNESS distributed observation proved a connected 2-span trace with no raw auth retention.",
     "oidc": "Synthetic OIDC browser flow completed authorization -> callback -> token exchange against a local synthetic IdP using authorization-code-PKCE semantics; WITNESS identity observation retained protocol metadata while hashing/redacting tokens and identity identifiers.",
     "saml": "Synthetic SAML browser flow completed IdP -> HTTP-POST ACS with a synthetic assertion; WITNESS identity observation hashed raw assertion material and redacted identity identifiers.",
-    "eventDriven": "Synthetic TCP event broker with producer and consumer. A payments.completed event was delivered with broker/topic/eventType/messageId/traceId metadata, and WITNESS event observation retained metadata while hashing the payload and omitting synthetic customer/secret data."
+    "eventDriven": "Synthetic TCP event broker with producer and consumer. A payments.completed event was delivered with broker/topic/eventType/messageId/traceId metadata, and WITNESS event observation retained metadata while hashing the payload and omitting synthetic customer/secret data.",
+    "rails": "Rails 8.1.4 synthetic application on Ruby 3.4.11; bundle dependencies satisfied on D:, application boots successfully with Rails::Application and SQLite, HTTP /up, /, /dashboard all return 200, WITNESS full Playwright scan PASS with 12 pages, 4 routes, 4 personas, 0 findings, Sentinel PASS and exit 0."
   }
 }
