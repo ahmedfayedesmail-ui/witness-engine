@@ -27,7 +27,7 @@ test('compatibility matrix is schema-valid and includes the complete requested t
 
 test('planned compatibility targets cannot masquerade as measured support', async () => {
   const matrix = await loadMatrix();
-  const target = getCompatibilityCategory(matrix, 'react-runtime');
+  const target = getCompatibilityCategory(matrix, 'angular-runtime');
   assert.notEqual(target.status, 'measured');
   assert.equal(isEvidenceBackedStatus(target.status), false);
 });
