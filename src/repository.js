@@ -125,6 +125,7 @@ export function inferArchitectureEvidence(input = null) {
     if (pkg.deps.mongoose || pkg.deps.mongodb) addData('MongoDB',(pkg.deps.mongoose ? pkg.path + ' dependency mongoose' : pkg.path + ' dependency mongodb'));
     if (pkg.deps.ioredis || pkg.deps.redis) addData('Redis',(pkg.deps.ioredis ? pkg.path + ' dependency ioredis' : pkg.path + ' dependency redis'));
     if (pkg.deps['@supabase/supabase-js']) addData('Supabase',pkg.path + ' dependency @supabase/supabase-js');
+    if (pkg.deps.sqlite3 || pkg.deps['better-sqlite3']) addData('SQLite',(pkg.deps.sqlite3 ? pkg.path + ' dependency sqlite3' : pkg.path + ' dependency better-sqlite3'));
   }
 
   const workspacePkg = packages.find(pkg => pkg.manifest?.workspaces);
@@ -148,7 +149,7 @@ export function inferArchitectureEvidence(input = null) {
     version:1,
     framework:frontendFramework,
     frontendArchitecture:{...frontendFramework},
-    backendArchitecture,
+    backendArchitecture:backendFramework,
     runtime,
     bundler,
     apiStyle,

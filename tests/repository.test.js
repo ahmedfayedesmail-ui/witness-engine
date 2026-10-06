@@ -132,3 +132,12 @@ test('architecture evidence combines root backend and nested frontend package ma
   assert.deepEqual(evidence.source.manifests,['frontend/package.json','package.json']);
 >>>>>>> 9268b53 (feat: port measured architecture evidence to current main)
 });
+
+test('architecture evidence detects SQLite only from an explicit sqlite dependency', () => {
+  const evidence = inferArchitectureEvidence({
+    dependencies: { sqlite3: '5.1.7' }
+  });
+  assert.deepEqual(evidence.dataLayer.value,['SQLite']);
+  assert.equal(evidence.dataLayer.status,'INFERRED');
+  assert.equal(evidence.dataLayer.signals[0],'package.json dependency sqlite3');
+});
