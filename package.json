@@ -24,7 +24,8 @@
     "test:onboarding": "node --test tests/onboarding.test.js",
     "test:commercial-e2e-gate": "node --test tests/commercial-e2e-gate.test.js",
     "test:compatibility": "node ./scripts/run-compatibility-matrix.mjs",
-    "test:compatibility-contract": "node --test tests/compatibility-contract.test.js"
+    "test:compatibility-contract": "node --test tests/compatibility-contract.test.js",
+    "test:runtime-observation": "node --test tests/runtime-observation.test.js"
   },
   "engines": {
     "node": ">=20"
