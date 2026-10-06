@@ -210,14 +210,14 @@
     {
       "id": "node-runtime",
       "class": "runtime",
-      "status": "planned",
-      "evidence": null
+      "status": "measured",
+      "evidence": "api-only-cert-local-openapi-scan-v1"
     },
     {
       "id": "nest-runtime",
       "class": "framework",
-      "status": "planned",
-      "evidence": null
+      "status": "measured",
+      "evidence": "framework-cert-local-browser-scan-v1"
     },
     {
       "id": "spring-boot-runtime",
@@ -290,6 +290,8 @@
     "eventDriven": "contract-measured means the event observation boundary is executable and safe; full broker/runtime compatibility remains unmeasured until a real synthetic event-driven target is run."
   },
   "measurementEvidence": {
-    "angular": "Angular CLI 22 synthetic application; local build PASS; WITNESS Playwright scan PASS; 8 pages visited, 10 routes discovered, 4 personas, 72 safe actions, 72 observed contracts, 0 confirmed findings."
+    "angular": "Angular CLI 22 synthetic application; local build PASS; WITNESS Playwright scan PASS; 8 pages visited, 10 routes discovered, 4 personas, 72 safe actions, 72 observed contracts, 0 confirmed findings.",
+    "nest": "NestJS 11 synthetic application; WITNESS Playwright scan PASS; 16 pages visited, 4 routes discovered, 4 personas, 8 safe actions, 4 contracts, 0 confirmed findings.",
+    "node": "Node.js 24 API-only synthetic target; WITNESS OpenAPI scan PASS; 2 safe GET operations executed, 1 unsafe POST blocked, 0 findings."
   }
 }
