@@ -63,7 +63,7 @@ function executionRecord(c, e) {
       scopes:['read','safe-exploration'],
       fingerprint:'auth-fingerprint'
     },
-    criticalWorkflow:{workflowId:e.criticalWorkflowId},
+    criticalWorkflow:{workflowId:e.criticalWorkflowId,proof:{reference:'workflow-proof-test',fingerprint:'workflow-proof-fp',observationStatus:'PASS',stepStatuses:[{stepId:'workflow-step-1',status:'EXPECTED'}]}},
     execution:{
       runId:'run-exec-report-1',
       repositoryHead:'abc999',
@@ -134,7 +134,7 @@ test('proof report from execution rejects binding mismatches and tampered execut
   const tampered={...execution,execution:{...execution.execution,runId:'different-run'}};
   assert.throws(()=>buildProofReportFromExecution({applicationCard:c,engagement:e,execution:tampered}),/valid witness-real-world-execution/);
   const otherWorkflow=executionRecord(c,e);
-  otherWorkflow.criticalWorkflow={workflowId:'different-workflow'};
+  otherWorkflow.criticalWorkflow={workflowId:'different-workflow',proof:{...execution.criticalWorkflow.proof}};
   const canonical=value=>value&&typeof value==='object'&&!Array.isArray(value)
     ? '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}'
     : Array.isArray(value) ? '['+value.map(canonical).join(',')+']' : JSON.stringify(value);
