@@ -252,8 +252,8 @@
     {
       "id": "microservices-distributed",
       "class": "architecture",
-      "status": "contract-measured",
-      "evidence": "distributed-observation-contract-v1"
+      "status": "measured",
+      "evidence": "microservices-distributed-runtime-cert-v1"
     },
     {
       "id": "event-driven-architecture",
@@ -294,6 +294,7 @@
     "nest": "NestJS 11 synthetic application; WITNESS Playwright scan PASS; 16 pages visited, 4 routes discovered, 4 personas, 8 safe actions, 4 contracts, 0 confirmed findings.",
     "node": "Node.js 24 API-only synthetic target; WITNESS OpenAPI scan PASS; 2 safe GET operations executed, 1 unsafe POST blocked, 0 findings.",
     "django": "Django 6.1.2 synthetic application; local WSGI server at 127.0.0.1:5180; WITNESS Playwright full scan PASS; 12 pages visited, 4 routes discovered, 4 personas, 20 actions inventoried, 0 confirmed findings; Sentinel PASS; local repository authorization; no production data.",
-    "monorepo": "Synthetic monorepo target with npm workspaces, apps/web application and packages/shared package; WITNESS Playwright full scan PASS on 127.0.0.1:5181; 12 pages visited, 4 routes discovered, 4 personas, 0 confirmed findings."
+    "monorepo": "Synthetic monorepo target with npm workspaces, apps/web application and packages/shared package; WITNESS Playwright full scan PASS on 127.0.0.1:5181; 12 pages visited, 4 routes discovered, 4 personas, 0 confirmed findings.",
+    "microservices": "Synthetic three-service Node runtime: gateway -> risk-service -> ledger-service. WITNESS distributed observation normalized a captured runtime trace with one connected root, 3 spans, 3 services, and no raw secret retention. Run trace-microservices-cert-001."
   }
 }
