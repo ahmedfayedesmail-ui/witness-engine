@@ -121,7 +121,7 @@ export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,license
     });
     await evidence.append('api.request.observed',observed);
 
-    if(operation.expectedStatuses.length && !operation.expectedStatuses.includes(response.status) && !operation.expectedStatuses.includes(200)){
+    if(operation.expectedStatuses.length && !operation.expectedStatuses.includes(response.status)){
       findings.push({
         code:'API-002',
         severity:'high',
