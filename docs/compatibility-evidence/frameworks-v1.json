@@ -826,7 +826,7 @@
   "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target.",
   "integrity": {
     "note": "Durable registry records point to the executable certification commit and, where the run report is materialized locally, the SHA-256 digest of the result artifact.",
-    "currentCertificationCommit": "25096964521a50e99a0b345d4c64f861ce6fa814",
+    "currentCertificationCommit": "2841112d105b7eb7da1493ed1f885d352fe48a35",
     "reportDigests": {
       "web-runtime-cert": "1ee0f4ddc8590f5ae8b0e0737aeb784d13c8f169eccac0c4aa0f4a10802d75e8",
       "cross-origin-distributed-cert": "fbf79d311456e1ae683e06dae423cefbff98b8c0e1531eb725f6f81ff535f214",
