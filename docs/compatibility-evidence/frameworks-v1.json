@@ -117,6 +117,31 @@
       "notes": [
         "Protocol boundary only; no live IdP"
       ]
+    },
+    {
+      "id": "angular-runtime",
+      "framework": "Angular",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/angular-cert",
+      "servedUrl": "http://127.0.0.1:5178/",
+      "scan": "WITNESS witness-scan.v5",
+      "summary": {
+        "pagesVisited": 8,
+        "routesDiscovered": 10,
+        "personasExecuted": 4,
+        "statesObserved": 4,
+        "actionsInventoried": 72,
+        "safeActionsExecuted": 72,
+        "contractsObserved": 72,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "notes": [
+        "Angular CLI 22 synthetic application",
+        "production build PASS",
+        "explicit local authorization",
+        "no production data"
+      ]
     }
   ],
   "limitations": [
