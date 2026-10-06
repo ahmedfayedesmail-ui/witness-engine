@@ -33,6 +33,7 @@ import { buildApplicationCard, buildProofEngagement, verifyApplicationCard, veri
 import { buildProofFriction, verifyProofFriction, PROOF_FRICTION_SCHEMA } from '../src/proof-friction.js';
 import { buildProofIntake, verifyCriticalWorkflowsArtifact } from '../src/proof-intake.js';
 import { prepareProofExecution, assertAuthenticatedProofEvidence, buildProofExecutionRecord, serializeProofExecutionRecord } from '../src/proof-execution.js';
+import { buildRealWorldRepeatabilityAssessment, verifyRealWorldRepeatabilityAssessment, REAL_WORLD_REPEATABILITY_SCHEMA } from '../src/real-world-repeatability.js';
 import {buildProofReport,verifyProofReport,PROOF_REPORT_SCHEMA} from '../src/proof-report.js';
 import { getCommercialPlan } from '../src/commercial-config.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
@@ -61,6 +62,7 @@ Usage:
   witness deep case --license <file> --license-public-key <file> --historical-window <window.json> --counterfactual-execution <execution.json> [--replay-evidence <replay.json>] [--invalid-state-evidence <invalid-state.json>] [--invariant <invariant.json>] [--initial-state <state.json>] [--repo <path>] [--repo-url <url>] [--output <case.json>]
   witness proof publish --bundle <witness-run-dir> --output <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof workflow --bundle <witness-run-dir> --workflow <workflow-config.json> --evidence-public-key <pem|json> --evidence-signing-key <pem> --evidence-signing-key-id <kid> --output <critical-workflow-proof.json>
+  witness proof repeatability --baseline-dir <run-dir> --repeat-dir <run-dir> --evidence-public-key <pem|json> --output <repeatability.json> [--max-pages <n>] [--max-actions <n>] [--personas <csv>] [--stable-finding-severity <high|critical>]
   witness proof workflow-verify --input <critical-workflow-proof.json> [--evidence-public-key <pem|json>]
   witness proof decision-verify --input <release-decision.json> [--decision-public-key <pem|json>]
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
@@ -753,6 +755,62 @@ async function main(){
         return valid?0:11;
       }
       help(); return 2;
+    }
+    if(action==='repeatability'){
+      const baselineDir=arg('--baseline-dir');
+      const repeatDir=arg('--repeat-dir');
+      const evidencePublicKeyFile=arg('--evidence-public-key');
+      const output=arg('--output','./witness-real-world-repeatability.json');
+      if(!baselineDir||!repeatDir||!evidencePublicKeyFile) throw new Error('proof repeatability requires --baseline-dir, --repeat-dir and --evidence-public-key');
+
+      async function loadProofRun(dir){
+        const resolved=path.resolve(dir);
+        const record=JSON.parse(await fs.readFile(path.join(resolved,'witness-real-world-execution.v1.json'),'utf8'));
+        const result=JSON.parse(await fs.readFile(path.join(resolved,'result.json'),'utf8'));
+        const keyRaw=(await fs.readFile(path.resolve(evidencePublicKeyFile),'utf8')).trim();
+        const evidencePublicKeys=keyRaw.startsWith('{')
+          ? await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile,kid:record.evidence?.publisherSignature?.kid || null})
+          : keyRaw;
+        const evidence=await verifyEvidenceBundle(resolved,{publicKeys:evidencePublicKeys,requireSignature:true});
+        if(!evidence.valid||!evidence.authenticated) throw new Error('proof repeatability requires independently verified authenticated evidence bundles.');
+        return {record,result};
+      }
+
+      const baseline=await loadProofRun(baselineDir);
+      const repeat=await loadProofRun(repeatDir);
+      const personasRaw=arg('--personas',null);
+      const personas=personasRaw ? personasRaw.split(',').map(value=>value.trim()).filter(Boolean) : [];
+      if(!personas.length) throw new Error('proof repeatability requires --personas <csv>.');
+      const controls={
+        maxPages:Number(arg('--max-pages','30')),
+        maxActionsPerPage:Number(arg('--max-actions','6')),
+        personas
+      };
+
+      const assessment=buildRealWorldRepeatabilityAssessment({
+        baselineRecord:baseline.record,
+        repeatRecord:repeat.record,
+        baselineResult:baseline.result,
+        repeatResult:repeat.result,
+        executionControls:controls,
+        stableFindingSeverity:arg('--stable-finding-severity','high')
+      });
+      await fs.writeFile(output,JSON.stringify(assessment,null,2)+String.fromCharCode(10),{mode:0o644});
+      const verified=verifyRealWorldRepeatabilityAssessment(assessment);
+      console.log(JSON.stringify({
+        output,
+        schema:REAL_WORLD_REPEATABILITY_SCHEMA,
+        status:assessment.status,
+        baselineRunId:assessment.baselineRunId,
+        repeatRunId:assessment.repeatRunId,
+        stableFindingSetEqual:assessment.invariants.stableFindingSetEqual,
+        exactMetrics:assessment.invariants.exactMetrics,
+        allFindingSetEqual:assessment.invariants.allFindingSetEqual,
+        variance:assessment.variance,
+        fingerprint:assessment.fingerprint,
+        verified
+      },null,2));
+      return verified&&['REPEATABLE','REPEATABLE_WITH_BOUNDED_VARIANCE'].includes(assessment.status)?0:10;
     }
     if(action==='publish'){
       const bundle=arg('--bundle');
