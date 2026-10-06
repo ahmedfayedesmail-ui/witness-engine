@@ -110,7 +110,8 @@
       "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
       "measuredAt": "2026-10-06T14:52:00Z",
       "runId": "identity-e2e-oidc",
-      "evidenceSha256": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492"
+      "evidenceSha256": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492",
+      "evidence": "identity-e2e-cert-v1"
     },
     {
       "id": "sso-saml",
@@ -134,7 +135,8 @@
       "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
       "measuredAt": "2026-10-06T14:52:00Z",
       "runId": "identity-e2e-saml",
-      "evidenceSha256": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492"
+      "evidenceSha256": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492",
+      "evidence": "identity-e2e-cert-v1"
     },
     {
       "id": "angular-runtime",
@@ -401,7 +403,7 @@
     {
       "id": "microservices-distributed",
       "status": "PASS",
-      "evidence": "distributed-observation-contract-v1",
+      "evidence": "microservices-distributed-runtime-cert-v1",
       "notes": [
         "Synthetic three-service runtime executed locally: gateway -> risk-service -> ledger-service",
         "Runtime trace was normalized by WITNESS distributed-observation.v1",
@@ -436,7 +438,7 @@
     {
       "id": "event-driven-architecture",
       "status": "PASS",
-      "evidence": "event-observation-contract-v1",
+      "evidence": "event-driven-runtime-cert-v1",
       "notes": [
         "Synthetic local broker, producer and consumer only",
         "Payload was normalized to SHA-256; raw synthetic secret/customer markers were not retained",
@@ -498,7 +500,8 @@
         "ruby": "3.4.11",
         "rails": "8.1.4",
         "database": "SQLite"
-      }
+      },
+      "evidence": "rails-runtime-cert-v1"
     },
     {
       "id": "monorepo-layout",
@@ -552,7 +555,8 @@
         "Synthetic local WebSocket target only",
         "Endpoint query was present but not persisted; WITNESS records sanitized endpoint metadata",
         "No production sockets or credentials"
-      ]
+      ],
+      "evidence": "web-runtime-websocket-cert-v1"
     },
     {
       "id": "service-worker-heavy",
@@ -576,7 +580,8 @@
         "Synthetic local Service Worker runtime only",
         "Five synthetic fetches were fulfilled by the Service Worker",
         "No production worker or customer data"
-      ]
+      ],
+      "evidence": "web-runtime-service-worker-cert-v1"
     },
     {
       "id": "cross-origin-distributed",
@@ -602,7 +607,8 @@
         "Synthetic three-origin topology on localhost ports 5200/5201/5202",
         "Authorization value was synthetic and was not retained in normalized WITNESS evidence",
         "Does not claim universal cross-origin or service-mesh compatibility"
-      ]
+      ],
+      "evidence": "cross-origin-distributed-runtime-cert-v1"
     }
   ],
   "limitations": [
@@ -615,24 +621,29 @@
     "Cross-origin distributed PASS is limited to the recorded localhost multi-origin synthetic topology.",
     "OIDC and SAML PASS are limited to the recorded synthetic browser IdP flows and identity-observation sanitization; they do not certify third-party IdP interoperability, MFA, signing trust, or production federation configurations.",
     "Event-driven PASS is limited to the recorded synthetic broker runtime and does not imply compatibility with every production messaging system.",
-    "Rails PASS is limited to the synthetic Rails 8.1.4 / Ruby 3.4.11 target recorded in rails-cert and does not imply compatibility with every Rails version, Ruby runtime, deployment mode or platform."
+    "Rails PASS is limited to the synthetic Rails 8.1.4 / Ruby 3.4.11 target recorded in rails-cert and does not imply compatibility with every Rails version, Ruby runtime, deployment mode or platform.",
+    "Measured framework/runtime entries certify only their recorded synthetic target and runtime version; they are not universal compatibility claims."
   ],
   "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target.",
   "integrity": {
     "note": "Durable registry records point to the executable certification commit and, where the run report is materialized locally, the SHA-256 digest of the result artifact.",
-    "currentCertificationCommit": "48af948d2d69cb0bea308bc50264d526c0d7be28",
+    "currentCertificationCommit": "a272f36800308bd293517be87a1e75ca1a3ffb04",
     "reportDigests": {
       "web-runtime-cert": "1ee0f4ddc8590f5ae8b0e0737aeb784d13c8f169eccac0c4aa0f4a10802d75e8",
       "cross-origin-distributed-cert": "fbf79d311456e1ae683e06dae423cefbff98b8c0e1531eb725f6f81ff535f214",
       "event-runtime-cert": "ae54a896f4f2160f39c3592062584ff0dbf8407c2d62a6a49fc8c83b96110f9c",
       "identity-e2e-cert": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492",
-      "distributed-runtime-cert": "43037508ff1fe446422ff3c4240def1a5134aad2eed64825ca83ee22191bf323"
+      "distributed-runtime-cert": "43037508ff1fe446422ff3c4240def1a5134aad2eed64825ca83ee22191bf323",
+      "rails-runtime-cert": "7750933be621cc66c60f18a1940a90cacb3f1152cf46f5ff0b136eb6ae2944a1"
     },
     "rails": {
       "scannerCodeCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
       "runId": "9545f13a-9adb-463a-9d96-cc2e906929a8",
       "resultSha256": "7750933be621cc66c60f18a1940a90cacb3f1152cf46f5ff0b136eb6ae2944a1",
       "manifestSha256": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613"
+    },
+    "manifestDigests": {
+      "rails-runtime-cert": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613"
     }
   }
 }
