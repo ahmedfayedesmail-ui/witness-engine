@@ -26,7 +26,8 @@
     "test:compatibility": "node ./scripts/run-compatibility-matrix.mjs",
     "test:compatibility-contract": "node --test tests/compatibility-contract.test.js",
     "test:runtime-observation": "node --test tests/runtime-observation.test.js",
-    "test:identity-observation": "node --test tests/identity-observation.test.js"
+    "test:identity-observation": "node --test tests/identity-observation.test.js",
+    "test:api-scan": "node --test tests/api-scan.test.js"
   },
   "engines": {
     "node": ">=20"
