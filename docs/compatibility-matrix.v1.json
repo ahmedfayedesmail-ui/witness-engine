@@ -258,8 +258,8 @@
     {
       "id": "event-driven-architecture",
       "class": "architecture",
-      "status": "contract-measured",
-      "evidence": "event-observation-contract-v1"
+      "status": "measured",
+      "evidence": "event-driven-runtime-cert-v1"
     },
     {
       "id": "sso-oidc",
@@ -300,6 +300,7 @@
     "serviceWorker": "Synthetic browser target registered and activated a Service Worker, became controlled, and exercised five Service Worker-backed fetches; WITNESS recorded registration/controller metadata without secret payloads.",
     "crossOriginDistributed": "Synthetic Browser origin 127.0.0.1:5200 performed an explicit allowlisted cross-origin GET to 127.0.0.1:5201 with environment-backed Authorization and credentials omitted; gateway called risk service and WITNESS distributed observation proved a connected 2-span trace with no raw auth retention.",
     "oidc": "Synthetic OIDC browser flow completed authorization -> callback -> token exchange against a local synthetic IdP using authorization-code-PKCE semantics; WITNESS identity observation retained protocol metadata while hashing/redacting tokens and identity identifiers.",
-    "saml": "Synthetic SAML browser flow completed IdP -> HTTP-POST ACS with a synthetic assertion; WITNESS identity observation hashed raw assertion material and redacted identity identifiers."
+    "saml": "Synthetic SAML browser flow completed IdP -> HTTP-POST ACS with a synthetic assertion; WITNESS identity observation hashed raw assertion material and redacted identity identifiers.",
+    "eventDriven": "Synthetic TCP event broker with producer and consumer. A payments.completed event was delivered with broker/topic/eventType/messageId/traceId metadata, and WITNESS event observation retained metadata while hashing the payload and omitting synthetic customer/secret data."
   }
 }
