@@ -228,8 +228,8 @@
     {
       "id": "aspnetcore-runtime",
       "class": "framework",
-      "status": "planned",
-      "evidence": null
+      "status": "measured",
+      "evidence": "aspnetcore-runtime-cert-v1"
     },
     {
       "id": "django-runtime",
