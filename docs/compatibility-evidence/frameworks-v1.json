@@ -559,6 +559,36 @@
       "evidence": "web-runtime-websocket-cert-v1"
     },
     {
+      "id": "webrtc",
+      "framework": "WebRTC browser runtime",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "http://127.0.0.1:5196/",
+      "scan": "WITNESS browser scan + Playwright WebRTC data-channel proof",
+      "witnessCommit": "aab1b02152136e15adc5d2f7568674b83adf13a8",
+      "measuredAt": "2026-10-06T16:11:01Z",
+      "runId": "dccee164-dc6d-411d-a701-ffc8fdbfd7a1",
+      "evidenceSha256": "f3342456f1eb7ee0a36babfe6ae1d97f4e7abd78a5c8a39747946754ec6bfe37",
+      "manifestSha256": "4996f04ab581e0d208577894d8a529df9a09f3a6b43baa3f25367b7a27aeda10",
+      "summary": {
+        "browserWebRtcConnected": true,
+        "dataChannelOpen": true,
+        "iceConnectionState": "connected",
+        "pagesVisited": 2,
+        "routesDiscovered": 1,
+        "personasExecuted": 1,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Synthetic local browser target only",
+        "Two local RTCPeerConnection instances established a peer connection without external ICE servers",
+        "A data-channel frame was exchanged successfully",
+        "No production network, credentials, customer data or destructive operations",
+        "This evidence measures the recorded browser/WebRTC behavior and does not claim universal WebRTC compatibility"
+      ],
+      "evidence": "web-runtime-webrtc-cert-v1"
+    },
+    {
       "id": "service-worker-heavy",
       "framework": "Service Worker heavy browser runtime",
       "status": "PASS",
@@ -707,7 +737,7 @@
   "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target.",
   "integrity": {
     "note": "Durable registry records point to the executable certification commit and, where the run report is materialized locally, the SHA-256 digest of the result artifact.",
-    "currentCertificationCommit": "a272f36800308bd293517be87a1e75ca1a3ffb04",
+    "currentCertificationCommit": "aab1b02152136e15adc5d2f7568674b83adf13a8",
     "reportDigests": {
       "web-runtime-cert": "1ee0f4ddc8590f5ae8b0e0737aeb784d13c8f169eccac0c4aa0f4a10802d75e8",
       "cross-origin-distributed-cert": "fbf79d311456e1ae683e06dae423cefbff98b8c0e1531eb725f6f81ff535f214",
@@ -716,7 +746,8 @@
       "distributed-runtime-cert": "43037508ff1fe446422ff3c4240def1a5134aad2eed64825ca83ee22191bf323",
       "rails-runtime-cert": "7750933be621cc66c60f18a1940a90cacb3f1152cf46f5ff0b136eb6ae2944a1",
       "aspnetcore-runtime-cert": "6d100bed6d00389808e860c5ca20e16585ffd075df8b3cc224de28febb3a4bc1",
-      "springboot-runtime-cert": "ed8dae077ea1b30f39c42c159f01825d278bfadcc46cdf149beb060a800d4edf"
+      "springboot-runtime-cert": "ed8dae077ea1b30f39c42c159f01825d278bfadcc46cdf149beb060a800d4edf",
+      "webrtc-cert": "f3342456f1eb7ee0a36babfe6ae1d97f4e7abd78a5c8a39747946754ec6bfe37"
     },
     "rails": {
       "scannerCodeCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
@@ -727,7 +758,8 @@
     "manifestDigests": {
       "rails-runtime-cert": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613",
       "aspnetcore-runtime-cert": "1ba054bf59c162e42008de7befb7450c14cded0cb23978324bfa653b427f743f",
-      "springboot-runtime-cert": "825863d47d6e13bd13f92db05432a9dee87f39727f31ea428d8e8504f8cef58d"
+      "springboot-runtime-cert": "825863d47d6e13bd13f92db05432a9dee87f39727f31ea428d8e8504f8cef58d",
+      "webrtc-cert": "4996f04ab581e0d208577894d8a529df9a09f3a6b43baa3f25367b7a27aeda10"
     }
   }
 }

@@ -150,8 +150,8 @@
     {
       "id": "webrtc",
       "class": "network",
-      "status": "unmeasured",
-      "evidence": null
+      "status": "measured",
+      "evidence": "web-runtime-webrtc-cert-v1"
     },
     {
       "id": "service-worker-heavy",
@@ -222,8 +222,8 @@
     {
       "id": "spring-boot-runtime",
       "class": "framework",
-      "status": "planned",
-      "evidence": null
+      "status": "measured",
+      "evidence": "springboot-runtime-cert-v1"
     },
     {
       "id": "aspnetcore-runtime",
@@ -297,6 +297,7 @@
     "monorepo": "Synthetic monorepo target with npm workspaces, apps/web application and packages/shared package; WITNESS Playwright full scan PASS on 127.0.0.1:5181; 12 pages visited, 4 routes discovered, 4 personas, 0 confirmed findings.",
     "microservices": "Synthetic three-service Node runtime: gateway -> risk-service -> ledger-service. WITNESS distributed observation normalized a captured runtime trace with one connected root, 3 spans, 3 services, and no raw secret retention. Run trace-microservices-cert-001.",
     "websocket": "Synthetic browser target established a real WebSocket connection, received and sent a frame, and WITNESS recorded endpoint metadata without query secrets.",
+    "webrtc": "Synthetic browser target established a real WebRTC peer connection with two local RTCPeerConnection instances, opened a data channel, exchanged a frame, and the WITNESS browser scan completed with zero confirmed findings.",
     "serviceWorker": "Synthetic browser target registered and activated a Service Worker, became controlled, and exercised five Service Worker-backed fetches; WITNESS recorded registration/controller metadata without secret payloads.",
     "crossOriginDistributed": "Synthetic Browser origin 127.0.0.1:5200 performed an explicit allowlisted cross-origin GET to 127.0.0.1:5201 with environment-backed Authorization and credentials omitted; gateway called risk service and WITNESS distributed observation proved a connected 2-span trace with no raw auth retention.",
     "oidc": "Synthetic OIDC browser flow completed authorization -> callback -> token exchange against a local synthetic IdP using authorization-code-PKCE semantics; WITNESS identity observation retained protocol metadata while hashing/redacting tokens and identity identifiers.",
