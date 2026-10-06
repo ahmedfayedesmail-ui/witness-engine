@@ -144,8 +144,8 @@
     {
       "id": "websocket",
       "class": "network",
-      "status": "unmeasured",
-      "evidence": null
+      "status": "measured",
+      "evidence": "web-runtime-websocket-cert-v1"
     },
     {
       "id": "webrtc",
@@ -156,8 +156,8 @@
     {
       "id": "service-worker-heavy",
       "class": "runtime",
-      "status": "unmeasured",
-      "evidence": null
+      "status": "measured",
+      "evidence": "web-runtime-service-worker-cert-v1"
     },
     {
       "id": "oauth-sso-mfa",
@@ -264,20 +264,20 @@
     {
       "id": "sso-oidc",
       "class": "identity",
-      "status": "contract-measured",
-      "evidence": "identity-observation-contract-v1"
+      "status": "measured",
+      "evidence": "identity-e2e-cert-v1"
     },
     {
       "id": "sso-saml",
       "class": "identity",
-      "status": "contract-measured",
-      "evidence": "identity-observation-contract-v1"
+      "status": "measured",
+      "evidence": "identity-e2e-cert-v1"
     },
     {
       "id": "cross-origin-distributed",
       "class": "architecture",
-      "status": "planned",
-      "evidence": null
+      "status": "measured",
+      "evidence": "cross-origin-distributed-runtime-cert-v1"
     }
   ],
   "exitRule": "Do not promote unmeasured or boundary-only categories to PASS without direct evidence.",
@@ -295,6 +295,11 @@
     "node": "Node.js 24 API-only synthetic target; WITNESS OpenAPI scan PASS; 2 safe GET operations executed, 1 unsafe POST blocked, 0 findings.",
     "django": "Django 6.1.2 synthetic application; local WSGI server at 127.0.0.1:5180; WITNESS Playwright full scan PASS; 12 pages visited, 4 routes discovered, 4 personas, 20 actions inventoried, 0 confirmed findings; Sentinel PASS; local repository authorization; no production data.",
     "monorepo": "Synthetic monorepo target with npm workspaces, apps/web application and packages/shared package; WITNESS Playwright full scan PASS on 127.0.0.1:5181; 12 pages visited, 4 routes discovered, 4 personas, 0 confirmed findings.",
-    "microservices": "Synthetic three-service Node runtime: gateway -> risk-service -> ledger-service. WITNESS distributed observation normalized a captured runtime trace with one connected root, 3 spans, 3 services, and no raw secret retention. Run trace-microservices-cert-001."
+    "microservices": "Synthetic three-service Node runtime: gateway -> risk-service -> ledger-service. WITNESS distributed observation normalized a captured runtime trace with one connected root, 3 spans, 3 services, and no raw secret retention. Run trace-microservices-cert-001.",
+    "websocket": "Synthetic browser target established a real WebSocket connection, received and sent a frame, and WITNESS recorded endpoint metadata without query secrets.",
+    "serviceWorker": "Synthetic browser target registered and activated a Service Worker, became controlled, and exercised five Service Worker-backed fetches; WITNESS recorded registration/controller metadata without secret payloads.",
+    "crossOriginDistributed": "Synthetic Browser origin 127.0.0.1:5200 performed an explicit allowlisted cross-origin GET to 127.0.0.1:5201 with environment-backed Authorization and credentials omitted; gateway called risk service and WITNESS distributed observation proved a connected 2-span trace with no raw auth retention.",
+    "oidc": "Synthetic OIDC browser flow completed authorization -> callback -> token exchange against a local synthetic IdP using authorization-code-PKCE semantics; WITNESS identity observation retained protocol metadata while hashing/redacting tokens and identity identifiers.",
+    "saml": "Synthetic SAML browser flow completed IdP -> HTTP-POST ACS with a synthetic assertion; WITNESS identity observation hashed raw assertion material and redacted identity identifiers."
   }
 }
