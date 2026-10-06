@@ -252,14 +252,14 @@
     {
       "id": "microservices-distributed",
       "class": "architecture",
-      "status": "planned",
-      "evidence": null
+      "status": "contract-measured",
+      "evidence": "distributed-observation-contract-v1"
     },
     {
       "id": "event-driven-architecture",
       "class": "architecture",
-      "status": "planned",
-      "evidence": null
+      "status": "contract-measured",
+      "evidence": "event-observation-contract-v1"
     },
     {
       "id": "sso-oidc",
@@ -285,6 +285,8 @@
   "measurementPolicy": "A framework/runtime category is measured only after a real synthetic application for that target is served, explicitly authorized, scanned by WITNESS, and its observed evidence is recorded without secrets.",
   "evidenceRules": {
     "apiOnly": "measured requires an OpenAPI-backed executable API-only target with safe methods exercised and evidence minimization verified.",
-    "identity": "contract-measured is limited to protocol observation/sanitization until a full synthetic IdP/browser authorization flow is executed."
+    "identity": "contract-measured is limited to protocol observation/sanitization until a full synthetic IdP/browser authorization flow is executed.",
+    "distributed": "contract-measured means WITNESS can normalize/correlate synthetic distributed evidence safely; full runtime topology compatibility remains unmeasured until an executable multi-service target is run.",
+    "eventDriven": "contract-measured means the event observation boundary is executable and safe; full broker/runtime compatibility remains unmeasured until a real synthetic event-driven target is run."
   }
 }
