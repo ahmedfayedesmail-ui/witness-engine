@@ -192,8 +192,8 @@
     {
       "id": "angular-runtime",
       "class": "framework",
-      "status": "planned",
-      "evidence": null
+      "status": "measured",
+      "evidence": "framework-cert-local-browser-scan-v1"
     },
     {
       "id": "vue-runtime",
@@ -288,5 +288,8 @@
     "identity": "contract-measured is limited to protocol observation/sanitization until a full synthetic IdP/browser authorization flow is executed.",
     "distributed": "contract-measured means WITNESS can normalize/correlate synthetic distributed evidence safely; full runtime topology compatibility remains unmeasured until an executable multi-service target is run.",
     "eventDriven": "contract-measured means the event observation boundary is executable and safe; full broker/runtime compatibility remains unmeasured until a real synthetic event-driven target is run."
+  },
+  "measurementEvidence": {
+    "angular": "Angular CLI 22 synthetic application; local build PASS; WITNESS Playwright scan PASS; 8 pages visited, 10 routes discovered, 4 personas, 72 safe actions, 72 observed contracts, 0 confirmed findings."
   }
 }
