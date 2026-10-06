@@ -104,8 +104,7 @@ export function buildRealWorldExecutionRecord({ applicationCard, engagement, aut
       repositoryShape:{status:'UNKNOWN',value:null,signals:[]},
       source:{manifestPath:'package.json',available:false}
     },
-    execution: {runId: summary.runId, repositoryHead: summary.repositoryHead, repeatOfRunId: repeatOfRunId || null, outcomeStatus: outcomeFrom(result, repeatOfRunId, workflowProof), summary}
-
+    execution: {runId: summary.runId, repositoryHead: summary.repositoryHead, repeatOfRunId: repeatOfRunId || null, outcomeStatus: outcomeFrom(result, repeatOfRunId, workflowProof), summary},
     evidence: {bundleReference: result.output || null, evidenceChainRequired: true},
     friction: friction ? {fingerprint: friction.fingerprint, effortStatus: friction.effortStatus, customerChangesRequired: friction.customerChangesRequired} : null,
     customerValue: {status: evidenceClass === 'CUSTOMER_CONFIRMED_VALUE' ? 'CUSTOMER_DATA_REQUIRED' : 'NOT_CLAIMED'},

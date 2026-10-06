@@ -29,7 +29,6 @@ test('safe action selection is bounded', () => {
   assert.equal(selectSafeActions(items, 5).length, 5);
 });
 
-<<<<<<< HEAD
 test('safe action selection excludes hidden controls and keeps a stable navigation selector', () => {
   const items = [
     {index:0,locatorIndex:0,visible:false,tag:'a',text:'Hidden Login',aria:'Go to login page',href:'#/login'},
@@ -62,7 +61,8 @@ test('journey prioritization keeps interaction-unblocking controls ahead of exte
   assert.equal(ordered[0].aria, 'Close Welcome Banner');
   assert.equal(ordered[1].aria, 'dismiss cookie message');
   assert.equal(ordered[2].href, 'https://owasp.org');
-=======
+});
+
 test('architecture evidence infers Angular and Express only from explicit manifest signals', () => {
   const evidence = inferArchitectureEvidence({
     dependencies: {
@@ -130,7 +130,6 @@ test('architecture evidence combines root backend and nested frontend package ma
   assert.equal(evidence.bundler.value,'Angular CLI');
   assert.equal(evidence.repositoryShape.value,'multi-package repository');
   assert.deepEqual(evidence.source.manifests,['frontend/package.json','package.json']);
->>>>>>> 9268b53 (feat: port measured architecture evidence to current main)
 });
 
 test('architecture evidence detects SQLite only from an explicit sqlite dependency', () => {

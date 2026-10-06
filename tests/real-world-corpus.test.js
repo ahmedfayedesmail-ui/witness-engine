@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { createLocalAuthorization } from '../src/authorization.js';
 import { buildApplicationCard, buildProofEngagement } from '../src/proof-engagement.js';
 import { buildProofFriction } from '../src/proof-friction.js';
+import { buildCriticalWorkflowsArtifact } from '../src/proof-intake.js';
 import { buildRealWorldExecutionRecord, verifyRealWorldExecutionRecord } from '../src/real-world-corpus.js';
 
 function keys() { return crypto.generateKeyPairSync('ed25519'); }
@@ -193,7 +194,8 @@ test('real-world execution preserves measured architecture evidence from the rep
       },
       summary:{blocked:[]},
       pages:[]
-    }
+    },
+    workflowProof:{...workflowProofForRun('run-architecture'),workflow:[{...workflowProofForRun('run-architecture').workflow[0],id:workflows.workflows[0].id}]}
   });
   assert.equal(verifyRealWorldExecutionRecord(record),true);
   assert.equal(record.architecture.backendArchitecture.value,'Express');
