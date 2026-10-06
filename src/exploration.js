@@ -7,6 +7,8 @@ export function classifyAction(label, tag='button') {
   const value=normalize(label);
   if(!value) return 'unknown';
   if(BLOCKED_ACTION_TERMS.test(value)) return 'blocked-destructive';
+  if(/\bclose\b.*\b(?:banner|dialog|modal|overlay|notice|welcome)\b/i.test(value)) return 'safe-candidate';
+  if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(value)) return 'safe-candidate';
   if(SAFE_ACTION_TERMS.test(value)) return 'safe-candidate';
   if(tag==='a') return 'link-navigation';
   return 'review-required';
@@ -16,6 +18,7 @@ export function selectorForAction(item) {
   if(item?.href && item.tag==='a') return `a[href="${escCss(item.href)}"]`;
   if(item?.id) return `#${escCss(item.id)}`;
   if(item?.testId) return `[data-testid="${escCss(item.testId)}"]`;
+  if(item?.aria) return `[aria-label="${escCss(item.aria)}"]`;
   if(Number.isInteger(item?.locatorIndex)) return `a[href],button,[role="button"] >> nth=${item.locatorIndex}`;
   return null;
 }
@@ -41,17 +44,26 @@ export async function collectActionInventory(page) {
   }));
 }
 
+function safeActionPriority(item) {
+  const label=normalize(item.aria || item.text);
+  if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(label)) return 0;
+  if(item.kind==='safe-candidate') return 10;
+  if(item.kind==='link-navigation' && /^https?:\/\//i.test(item.href || '')) return 30;
+  return 20;
+}
+
 export function selectSafeActions(inventory, limit=12) {
   const scored=[];
-  for(const item of inventory){
+  for(const [sourceIndex,item] of inventory.entries()){
     if(item.disabled || item.visible === false) continue;
     const label=normalize(item.aria || item.text);
     const kind=classifyAction(label,item.tag);
     if(kind==='safe-candidate' || kind==='link-navigation'){
-      scored.push({ ...item, kind, selector:selectorForAction(item) });
+      scored.push({ ...item, kind, selector:selectorForAction(item), _sourceIndex:sourceIndex });
     }
   }
-  return scored.slice(0,limit);
+  scored.sort((a,b)=>safeActionPriority(a)-safeActionPriority(b) || a._sourceIndex-b._sourceIndex);
+  return scored.slice(0,limit).map(({_sourceIndex,...item})=>item);
 }
 
 export async function snapshotPage(page) {
