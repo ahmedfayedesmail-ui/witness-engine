@@ -24,6 +24,7 @@ The compatibility target is a measured compatibility envelope: each supported ca
 | Chromium via native CDP fallback | Supported when system Chromium is available | Runtime contract |
 | Exact Node.js 20.20.2 runtime | Measured-EOL technical compatibility only; not production support | Node 20 runtime evidence |
 | Reverse proxy + strict CSP | Measured for the recorded synthetic proxy/backend shape | Compatibility evidence registry |
+| Human authentication / anti-bot controls | Boundary-only; actions requiring CAPTCHA, OTP, MFA, passkeys or similar human verification are never auto-executed | Safety policy + classifier regression tests |
 | Unknown/unsafe network targets | Denied by default | Negative authorization tests |
 
 ## Compatibility boundary

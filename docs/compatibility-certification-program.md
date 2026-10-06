@@ -37,6 +37,8 @@ contract-measured means a protocol/runtime boundary has been directly tested at 
 
 boundary-only means WITNESS can safely observe the boundary without fabricating credentials or claiming access to protected state.
 
+Human-only authentication and anti-bot controls are a dedicated safe-action boundary: CAPTCHA/reCAPTCHA/hCaptcha, human-verification prompts, OTP/MFA/security-code prompts, passkeys and security-key prompts are classified as blocked-human-gate and are never selected for automatic execution.
+
 planned and unmeasured are never customer-facing compatibility claims.
 
 ## Certification recipe

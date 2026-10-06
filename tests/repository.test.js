@@ -24,6 +24,20 @@ test('safe action classifier blocks destructive intent', () => {
   assert.equal(classifyAction('Product details', 'a'), 'link-navigation');
 });
 
+test('human authentication and anti-bot gates are never selected as safe actions', () => {
+  assert.equal(classifyAction('Enter verification code'), 'blocked-human-gate');
+  assert.equal(classifyAction("I'm not a robot"), 'blocked-human-gate');
+  assert.equal(classifyAction('Complete CAPTCHA'), 'blocked-human-gate');
+  assert.equal(classifyAction('Use authenticator app'), 'blocked-human-gate');
+  const actions = selectSafeActions([
+    {index:0,locatorIndex:0,visible:true,tag:'button',text:'Continue',aria:'Enter verification code'},
+    {index:1,locatorIndex:1,visible:true,tag:'button',text:'I am human',aria:"I'm not a robot"},
+    {index:2,locatorIndex:2,visible:true,tag:'a',text:'Next',aria:'',href:'/next'}
+  ], 12);
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].href, '/next');
+});
+
 test('safe action selection is bounded', () => {
   const items = Array.from({ length: 20 }, (_, i) => ({ index: i, locatorIndex: i, tag: 'a', text: `Page ${i}`, aria: '', href: `/p${i}` }));
   assert.equal(selectSafeActions(items, 5).length, 5);
