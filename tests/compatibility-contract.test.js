@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {
+  COMPATIBILITY_MATRIX_SCHEMA,
+  REQUIRED_COMPATIBILITY_TARGETS,
+  validateCompatibilityMatrix,
+  getCompatibilityCategory,
+  isEvidenceBackedStatus
+} from '../src/compatibility-contract.js';
+
+const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+
+async function loadMatrix() {
+  return JSON.parse(await fs.readFile(path.join(ROOT, 'docs', 'compatibility-matrix.v1.json'), 'utf8'));
+}
+
+test('compatibility matrix is schema-valid and includes the complete requested target envelope', async () => {
+  const matrix = await loadMatrix();
+  const result = validateCompatibilityMatrix(matrix);
+  assert.equal(matrix.schema, COMPATIBILITY_MATRIX_SCHEMA);
+  assert.equal(result.valid, true);
+  for (const id of REQUIRED_COMPATIBILITY_TARGETS) assert.ok(getCompatibilityCategory(matrix, id));
+});
+
+test('planned compatibility targets cannot masquerade as measured support', async () => {
+  const matrix = await loadMatrix();
+  const target = getCompatibilityCategory(matrix, 'react-runtime');
+  assert.notEqual(target.status, 'measured');
+  assert.equal(isEvidenceBackedStatus(target.status), false);
+});
+
+test('validator rejects measured support without evidence', () => {
+  const matrix = {
+    schema: COMPATIBILITY_MATRIX_SCHEMA,
+    policy: 'measured-envelope',
+    categories: [{id:'bad-runtime', class:'runtime', status:'measured', evidence:null}]
+  };
+  assert.throws(() => validateCompatibilityMatrix(matrix, {requireTargets:false}), /lacks evidence/);
+});
+
+test('validator rejects universal-compatibility claims', () => {
+  const matrix = {
+    schema: COMPATIBILITY_MATRIX_SCHEMA,
+    policy: 'measured-envelope',
+    categories: [{id:'runtime', class:'runtime', status:'measured', evidence:'fixture'}],
+    claim: 'universally compatible with every system'
+  };
+  assert.throws(() => validateCompatibilityMatrix(matrix, {requireTargets:false}), /Universal compatibility/);
+});
