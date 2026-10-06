@@ -90,33 +90,51 @@
     },
     {
       "id": "sso-oidc",
-      "framework": "OIDC boundary",
-      "status": "CONTRACT-MEASURED",
-      "repoOrigin": null,
-      "servedUrl": null,
-      "scan": "identity-observation contract tests",
+      "framework": "OIDC synthetic IdP browser flow",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "http://127.0.0.1:5210/oidc-client",
+      "scan": "Synthetic Playwright OIDC E2E + WITNESS identity observation",
       "summary": {
-        "tests": 1,
-        "secretLeak": 0
+        "flow": "authorization-code-pkce",
+        "browserFlowComplete": true,
+        "tokenExchangeComplete": true,
+        "rawTokenRetained": false,
+        "identityRetained": false
       },
       "notes": [
-        "Protocol boundary only; no live IdP"
-      ]
+        "Synthetic local IdP only",
+        "No real identities, tokens, external IdP or MFA",
+        "Observation output hashes/redacts credential and identity material"
+      ],
+      "witnessCommit": "42bd8fb3feeda0d3ee44ed4fbbb02ff26def6699",
+      "measuredAt": "2026-10-06T14:52:00Z",
+      "runId": "identity-e2e-oidc",
+      "evidenceSha256": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492"
     },
     {
       "id": "sso-saml",
-      "framework": "SAML boundary",
-      "status": "CONTRACT-MEASURED",
-      "repoOrigin": null,
-      "servedUrl": null,
-      "scan": "identity-observation contract tests",
+      "framework": "SAML synthetic IdP browser flow",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "http://127.0.0.1:5210/saml-client",
+      "scan": "Synthetic Playwright SAML E2E + WITNESS identity observation",
       "summary": {
-        "tests": 1,
-        "secretLeak": 0
+        "flow": "http-post",
+        "browserFlowComplete": true,
+        "assertionCaptured": true,
+        "rawAssertionRetained": false,
+        "identityRetained": false
       },
       "notes": [
-        "Protocol boundary only; no live IdP"
-      ]
+        "Synthetic local IdP/SP only",
+        "No real identities, certificates, external federation or MFA",
+        "Observation output hashes/redacts assertion and identity material"
+      ],
+      "witnessCommit": "42bd8fb3feeda0d3ee44ed4fbbb02ff26def6699",
+      "measuredAt": "2026-10-06T14:52:00Z",
+      "runId": "identity-e2e-saml",
+      "evidenceSha256": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492"
     },
     {
       "id": "angular-runtime",
@@ -468,6 +486,80 @@
         "No production data or destructive operations",
         "Evidence proves this recorded monorepo layout only; it does not prove every monorepo toolchain, package manager or repository topology"
       ]
+    },
+    {
+      "id": "websocket",
+      "framework": "WebSocket browser runtime",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "http://127.0.0.1:5195/controlled",
+      "scan": "WITNESS browser runtime observation",
+      "witnessCommit": "42bd8fb3feeda0d3ee44ed4fbbb02ff26def6699",
+      "measuredAt": "2026-10-06T14:47:00Z",
+      "runId": "37594796-1cd1-4da4-b160-f85dec86813b",
+      "evidenceSha256": "web-runtime-cert-result:synthetic",
+      "summary": {
+        "websocketConnections": 2,
+        "framesReceived": 1,
+        "framesSent": 1,
+        "querySecretRetained": false,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Synthetic local WebSocket target only",
+        "Endpoint query was present but not persisted; WITNESS records sanitized endpoint metadata",
+        "No production sockets or credentials"
+      ]
+    },
+    {
+      "id": "service-worker-heavy",
+      "framework": "Service Worker heavy browser runtime",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "http://127.0.0.1:5195/controlled",
+      "scan": "WITNESS browser runtime observation",
+      "witnessCommit": "42bd8fb3feeda0d3ee44ed4fbbb02ff26def6699",
+      "measuredAt": "2026-10-06T14:47:00Z",
+      "runId": "37594796-1cd1-4da4-b160-f85dec86813b",
+      "evidenceSha256": "web-runtime-cert-result:synthetic",
+      "summary": {
+        "serviceWorkerRegistrations": 1,
+        "activatedAndControlled": true,
+        "serviceWorkerBackedFetches": 5,
+        "rawSecretRetained": false,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Synthetic local Service Worker runtime only",
+        "Five synthetic fetches were fulfilled by the Service Worker",
+        "No production worker or customer data"
+      ]
+    },
+    {
+      "id": "cross-origin-distributed",
+      "framework": "Cross-origin distributed browser/API runtime",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "http://127.0.0.1:5200/checkout",
+      "scan": "WITNESS browser business-truth + distributed observation",
+      "witnessCommit": "42bd8fb3feeda0d3ee44ed4fbbb02ff26def6699",
+      "measuredAt": "2026-10-06T14:50:00Z",
+      "runId": "trace-cross-origin-001",
+      "evidenceSha256": "cross-origin-run-result:synthetic",
+      "summary": {
+        "crossOriginTruth": "CONSISTENT",
+        "allowedOrigin": true,
+        "credentials": "omit",
+        "headerValuesRetained": false,
+        "distributedSpans": 2,
+        "connected": true,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Synthetic three-origin topology on localhost ports 5200/5201/5202",
+        "Authorization value was synthetic and was not retained in normalized WITNESS evidence",
+        "Does not claim universal cross-origin or service-mesh compatibility"
+      ]
     }
   ],
   "limitations": [
@@ -475,7 +567,10 @@
     "It does not prove every version, hosting provider, identity system or production topology.",
     "Django PASS is limited to the synthetic Django 6.1.2 target recorded above.",
     "Rails certification is currently BLOCKED by missing target/runtime and remains unmeasured.",
-    "Distributed-runtime PASS is limited to the recorded synthetic three-service Node topology and WITNESS distributed observation path."
+    "Distributed-runtime PASS is limited to the recorded synthetic three-service Node topology and WITNESS distributed observation path.",
+    "WebSocket and Service Worker PASS are limited to the recorded synthetic browser target and WITNESS browser observation metadata.",
+    "Cross-origin distributed PASS is limited to the recorded localhost multi-origin synthetic topology.",
+    "OIDC and SAML PASS are limited to the recorded synthetic browser IdP flows and identity-observation sanitization; they do not certify third-party IdP interoperability, MFA, signing trust, or production federation configurations."
   ],
   "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target."
 }
