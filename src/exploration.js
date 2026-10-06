@@ -45,8 +45,12 @@ export async function collectActionInventory(page) {
   }));
 }
 
+function actionLabel(item) {
+  return normalize([item?.aria, item?.text].filter(Boolean).join(' '));
+}
+
 function safeActionPriority(item) {
-  const label=normalize(item.aria || item.text);
+  const label=actionLabel(item);
   if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(label)) return 0;
   if(item.kind==='safe-candidate') return 10;
   if(item.kind==='link-navigation' && /^https?:\/\//i.test(item.href || '')) return 30;
@@ -57,7 +61,7 @@ export function selectSafeActions(inventory, limit=12) {
   const scored=[];
   for(const [sourceIndex,item] of inventory.entries()){
     if(item.disabled || item.visible === false) continue;
-    const label=normalize(item.aria || item.text);
+    const label=actionLabel(item);
     const kind=classifyAction(label,item.tag);
     if(kind==='safe-candidate' || kind==='link-navigation'){
       scored.push({ ...item, kind, selector:selectorForAction(item), _sourceIndex:sourceIndex });

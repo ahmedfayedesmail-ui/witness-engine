@@ -32,7 +32,8 @@ test('human authentication and anti-bot gates are never selected as safe actions
   const actions = selectSafeActions([
     {index:0,locatorIndex:0,visible:true,tag:'button',text:'Continue',aria:'Enter verification code'},
     {index:1,locatorIndex:1,visible:true,tag:'button',text:'I am human',aria:"I'm not a robot"},
-    {index:2,locatorIndex:2,visible:true,tag:'a',text:'Next',aria:'',href:'/next'}
+    {index:2,locatorIndex:2,visible:true,tag:'button',text:'Verify you are human',aria:'Continue'},
+    {index:3,locatorIndex:3,visible:true,tag:'a',text:'Next',aria:'',href:'/next'}
   ], 12);
   assert.equal(actions.length, 1);
   assert.equal(actions[0].href, '/next');
