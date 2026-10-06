@@ -382,12 +382,38 @@
     },
     {
       "id": "microservices-distributed",
-      "status": "EVIDENCE-REGISTERED",
+      "status": "PASS",
       "evidence": "distributed-observation-contract-v1",
       "notes": [
-        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
-        "Not a new re-measurement."
-      ]
+        "Synthetic three-service runtime executed locally: gateway -> risk-service -> ledger-service",
+        "Runtime trace was normalized by WITNESS distributed-observation.v1",
+        "Request/response bodies were represented as SHA-256 hashes with redaction",
+        "Explicitly synthetic data only; no production services or credentials",
+        "Evidence proves this recorded three-service runtime topology and does not claim compatibility with every microservices platform, broker, service mesh, or telemetry provider"
+      ],
+      "framework": "Distributed multi-service runtime",
+      "repoOrigin": "https://github.com/atlas-labs/microservices-cert.git",
+      "servedUrl": "http://127.0.0.1:5190/transfer",
+      "scan": "WITNESS distributed observation runtime certification",
+      "witnessCommit": "ef6a89f",
+      "measuredAt": "2026-10-06T14:31:48Z",
+      "runId": "trace-microservices-cert-001",
+      "evidenceSha256": "a3d9229c7ed15b16ca6ea3a0dcbfbe9f351c3f8ca62bbd101e244c62ffbb2c44",
+      "summary": {
+        "serviceSpans": 3,
+        "services": [
+          "gateway",
+          "risk-service",
+          "ledger-service"
+        ],
+        "rootSpanIds": [
+          "gateway"
+        ],
+        "orphanSpanIds": [],
+        "connected": true,
+        "rawSecretRetained": false
+      },
+      "sentinel": "PASS"
     },
     {
       "id": "event-driven-architecture",
@@ -448,7 +474,8 @@
     "Evidence proves these synthetic framework targets only.",
     "It does not prove every version, hosting provider, identity system or production topology.",
     "Django PASS is limited to the synthetic Django 6.1.2 target recorded above.",
-    "Rails certification is currently BLOCKED by missing target/runtime and remains unmeasured."
+    "Rails certification is currently BLOCKED by missing target/runtime and remains unmeasured.",
+    "Distributed-runtime PASS is limited to the recorded synthetic three-service Node topology and WITNESS distributed observation path."
   ],
   "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target."
 }
