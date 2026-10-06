@@ -4,10 +4,19 @@ import crypto from 'node:crypto';
 import { createLocalAuthorization } from '../src/authorization.js';
 import { buildApplicationCard, buildProofEngagement } from '../src/proof-engagement.js';
 import { buildProofFriction } from '../src/proof-friction.js';
-import { buildCriticalWorkflowsArtifact } from '../src/proof-intake.js';
 import { buildRealWorldExecutionRecord, verifyRealWorldExecutionRecord } from '../src/real-world-corpus.js';
 
 function keys() { return crypto.generateKeyPairSync('ed25519'); }
+
+function workflowFixture() {
+  return {
+    workflows: [{
+      id: 'workflow-1',
+      label: 'Open home',
+      steps: [{id: 'workflow-1-step-1', label: 'Open home', persona: 'guest', route: '/'}]
+    }]
+  };
+}
 
 function workflowProofForRun(runId='run') {
   return {
@@ -26,7 +35,7 @@ test('real-world execution record binds application, authorization, workflow and
   delete grant.fingerprint;
   const applicationCardBase = buildApplicationCard({applicationId:'app-real-world-001',name:'Example',domain:'saas',framework:'NOT_MEASURED',frontendArchitecture:'NOT_MEASURED',backendArchitecture:'NOT_MEASURED',repositoryShape:'NOT_MEASURED',authenticationModel:'NOT_MEASURED',personas:['guest'],criticalWorkflows:[{id:'workflow-1',name:'Open home'}],environment:{type:'staging',baseUrl:'https://example.test'},authorization:{mode:'customer-authorized',authorizedBy:'owner',scopeReference:'AUTH-001'},allowedTestScope:{observations:['read','safe-exploration']},forbiddenActions:[]});
   const engagement=buildProofEngagement({engagementId:'pov-001',applicationCard:applicationCardBase,criticalWorkflowId:'workflow-1',objective:'Measure workflow',baseline:{},witnessRuns:[],outcome:{status:'PENDING'},commercial:{decision:'PENDING'}});
-  const workflows=buildCriticalWorkflowsArtifact({workflowName:'Open home',workflowPersona:'guest',workflowRoute:'/'});
+  const workflows=workflowFixture();
   const authGrant={...grant};
   const {publicKey,privateKey}=pair;
   const canonical=value=>value&&typeof value==='object'&&!Array.isArray(value)?'{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}':(Array.isArray(value)?'['+value.map(canonical).join(',')+']':JSON.stringify(value));
@@ -40,7 +49,7 @@ test('real-world execution record binds application, authorization, workflow and
 test('real-world execution record rejects unsigned or out-of-scope authorization', async () => {
   const card=buildApplicationCard({applicationId:'app-real-world-002',name:'Example',domain:'saas',framework:'NOT_MEASURED',frontendArchitecture:'NOT_MEASURED',backendArchitecture:'NOT_MEASURED',repositoryShape:'NOT_MEASURED',authenticationModel:'NOT_MEASURED',personas:['guest'],criticalWorkflows:[{id:'workflow-1',name:'Open home'}],environment:{type:'staging',baseUrl:'https://example.test'},authorization:{mode:'customer-authorized',authorizedBy:'owner',scopeReference:'AUTH-002'},allowedTestScope:{observations:['read','safe-exploration']},forbiddenActions:[]});
   const engagement=buildProofEngagement({engagementId:'pov-002',applicationCard:card,criticalWorkflowId:'workflow-1',objective:'Measure workflow',baseline:{},witnessRuns:[],outcome:{status:'PENDING'},commercial:{decision:'PENDING'}});
-  const workflows=buildCriticalWorkflowsArtifact({workflowName:'Open home',workflowPersona:'guest',workflowRoute:'/'});
+  const workflows=workflowFixture();
   assert.throws(()=>buildRealWorldExecutionRecord({applicationCard:card,engagement,authorization:{authorizationType:'domain-verified',target:{origin:'https://example.test'},scopes:['read','safe-exploration']},criticalWorkflows:workflows,criticalWorkflowId:workflows.workflows[0].id,result:{runId:'run',pages:[]}}),/no valid signature/);
 });
 
@@ -51,7 +60,7 @@ test('tampering invalidates the corpus execution record', async () => {
   const authorization={...unsigned}; const {publicKey,privateKey}=pair; authorization.fingerprint=crypto.createHash('sha256').update(canonical(unsigned)).digest('hex'); authorization.signing={algorithm:'Ed25519',publicKey:publicKey.export({type:'spki',format:'pem'}),signature:crypto.sign(null,Buffer.from(canonical(authorization)),privateKey).toString('base64url')};
   const card=buildApplicationCard({applicationId:'app-real-world-003',name:'Example',domain:'saas',framework:'NOT_MEASURED',frontendArchitecture:'NOT_MEASURED',backendArchitecture:'NOT_MEASURED',repositoryShape:'NOT_MEASURED',authenticationModel:'NOT_MEASURED',personas:['guest'],criticalWorkflows:[{id:'workflow-1',name:'Open home'}],environment:{type:'staging',baseUrl:'https://example.test'},authorization:{mode:'customer-authorized',authorizedBy:'owner',scopeReference:'AUTH-003'},allowedTestScope:{observations:['read','safe-exploration']},forbiddenActions:[]});
   const engagement=buildProofEngagement({engagementId:'pov-003',applicationCard:card,criticalWorkflowId:'workflow-1',objective:'Measure workflow',baseline:{},witnessRuns:[],outcome:{status:'PENDING'},commercial:{decision:'PENDING'}});
-  const workflows=buildCriticalWorkflowsArtifact({workflowName:'Open home',workflowPersona:'guest',workflowRoute:'/'});
+  const workflows=workflowFixture();
   const record=buildRealWorldExecutionRecord({applicationCard:card,engagement,authorization,criticalWorkflows:workflows,criticalWorkflowId:workflows.workflows[0].id,result:{runId:'run',pages:[],summary:{blocked:[]}},workflowProof:workflowProofForRun('run')});
   record.execution.outcomeStatus='REPEATABLE';
   assert.equal(verifyRealWorldExecutionRecord(record),false);
@@ -89,7 +98,7 @@ test('critical workflow evidence maps EXPECTED, DEVIATION and NOT_OBSERVED expli
 
   const card=buildApplicationCard({applicationId:'app-workflow-outcome',name:'Example',domain:'saas',framework:'NOT_MEASURED',frontendArchitecture:'NOT_MEASURED',backendArchitecture:'NOT_MEASURED',repositoryShape:'NOT_MEASURED',authenticationModel:'NOT_MEASURED',personas:['guest'],criticalWorkflows:[{id:'workflow-1',name:'Open home'}],environment:{type:'staging',baseUrl:'https://example.test'},authorization:{mode:'customer-authorized',authorizedBy:'owner',scopeReference:'AUTH-W'},allowedTestScope:{observations:['read','safe-exploration']},forbiddenActions:[]});
   const engagement=buildProofEngagement({engagementId:'pov-workflow-outcome',applicationCard:card,criticalWorkflowId:'workflow-1',objective:'Workflow evidence mapping',baseline:{},witnessRuns:[],outcome:{status:'PENDING'},commercial:{decision:'PENDING'}});
-  const workflows=buildCriticalWorkflowsArtifact({workflowName:'Open home',workflowPersona:'guest',workflowRoute:'/'});
+  const workflows=workflowFixture();
 
   const measured=buildRealWorldExecutionRecord({applicationCard:card,engagement,authorization,criticalWorkflows:workflows,criticalWorkflowId:'workflow-1',result:{runId:'run-workflow',repository:{git:{head:'abc'}},summary:{blocked:[]},pages:[]},workflowProof:workflowProofFor()});
   assert.equal(measured.execution.outcomeStatus,'MEASURED');
@@ -112,7 +121,7 @@ test('critical workflow proof must match the execution run and selected workflow
   authorization.signing={algorithm:'Ed25519',publicKey:publicKey.export({type:'spki',format:'pem'}),signature:crypto.sign(null,Buffer.from(canonical(authorization)),privateKey).toString('base64url')};
   const card=buildApplicationCard({applicationId:'app-workflow-binding',name:'Example',domain:'saas',framework:'NOT_MEASURED',frontendArchitecture:'NOT_MEASURED',backendArchitecture:'NOT_MEASURED',repositoryShape:'NOT_MEASURED',authenticationModel:'NOT_MEASURED',personas:['guest'],criticalWorkflows:[{id:'workflow-1',name:'Open home'}],environment:{type:'staging',baseUrl:'https://example.test'},authorization:{mode:'customer-authorized',authorizedBy:'owner',scopeReference:'AUTH-WB'},allowedTestScope:{observations:['read','safe-exploration']},forbiddenActions:[]});
   const engagement=buildProofEngagement({engagementId:'pov-workflow-binding',applicationCard:card,criticalWorkflowId:'workflow-1',objective:'Workflow evidence mapping',baseline:{},witnessRuns:[],outcome:{status:'PENDING'},commercial:{decision:'PENDING'}});
-  const workflows=buildCriticalWorkflowsArtifact({workflowName:'Open home',workflowPersona:'guest',workflowRoute:'/'});
+  const workflows=workflowFixture();
   assert.throws(()=>buildRealWorldExecutionRecord({applicationCard:card,engagement,authorization,criticalWorkflows:workflows,criticalWorkflowId:'workflow-1',result:{runId:'different',repository:{git:{head:'abc'}},summary:{blocked:[]},pages:[]},workflowProof:workflowProofFor()}),/does not match result\.runId/);
 });
 
@@ -127,7 +136,7 @@ test('real-world execution record requires critical workflow proof', () => {
   authorization.signing={algorithm:'Ed25519',publicKey:publicKey.export({type:'spki',format:'pem'}),signature:crypto.sign(null,Buffer.from(canonical(authorization)),privateKey).toString('base64url')};
   const card=buildApplicationCard({applicationId:'app-workflow-required',name:'Example',domain:'saas',framework:'NOT_MEASURED',frontendArchitecture:'NOT_MEASURED',backendArchitecture:'NOT_MEASURED',repositoryShape:'NOT_MEASURED',authenticationModel:'NOT_MEASURED',personas:['guest'],criticalWorkflows:[{id:'workflow-1',name:'Open home'}],environment:{type:'staging',baseUrl:'https://example.test'},authorization:{mode:'customer-authorized',authorizedBy:'owner',scopeReference:'AUTH-REQ'},allowedTestScope:{observations:['read','safe-exploration']},forbiddenActions:[]});
   const engagement=buildProofEngagement({engagementId:'pov-workflow-required',applicationCard:card,criticalWorkflowId:'workflow-1',objective:'Workflow evidence',baseline:{},witnessRuns:[],outcome:{status:'PENDING'},commercial:{decision:'PENDING'}});
-  const workflows=buildCriticalWorkflowsArtifact({workflowName:'Open home',workflowPersona:'guest',workflowRoute:'/'});
+  const workflows=workflowFixture();
   assert.throws(()=>buildRealWorldExecutionRecord({applicationCard:card,engagement,authorization,criticalWorkflows:workflows,criticalWorkflowId:'workflow-1',result:{runId:'run-required',repository:{git:{head:'abc'}},summary:{blocked:[]},pages:[]}}),/workflowProof is required/);
 });
 
@@ -142,7 +151,7 @@ test('execution-record verifier rejects a record whose critical workflow proof i
   authorization.signing={algorithm:'Ed25519',publicKey:publicKey.export({type:'spki',format:'pem'}),signature:crypto.sign(null,Buffer.from(canonical(authorization)),privateKey).toString('base64url')};
   const card=buildApplicationCard({applicationId:'app-verifier-proof-required',name:'Example',domain:'saas',framework:'NOT_MEASURED',frontendArchitecture:'NOT_MEASURED',backendArchitecture:'NOT_MEASURED',repositoryShape:'NOT_MEASURED',authenticationModel:'NOT_MEASURED',personas:['guest'],criticalWorkflows:[{id:'workflow-1',name:'Open home'}],environment:{type:'staging',baseUrl:'https://example.test'},authorization:{mode:'customer-authorized',authorizedBy:'owner',scopeReference:'AUTH-V'},allowedTestScope:{observations:['read','safe-exploration']},forbiddenActions:[]});
   const engagement=buildProofEngagement({engagementId:'pov-verifier-proof-required',applicationCard:card,criticalWorkflowId:'workflow-1',objective:'Verifier proof binding',baseline:{},witnessRuns:[],outcome:{status:'PENDING'},commercial:{decision:'PENDING'}});
-  const workflows=buildCriticalWorkflowsArtifact({workflowName:'Open home',workflowPersona:'guest',workflowRoute:'/'});
+  const workflows=workflowFixture();
   const workflowProof=workflowProofForRun('run-verifier-proof-required');
   const record=buildRealWorldExecutionRecord({applicationCard:card,engagement,authorization,criticalWorkflows:workflows,criticalWorkflowId:'workflow-1',result:{runId:'run-verifier-proof-required',repository:{git:{head:'abc'}},summary:{blocked:[]},pages:[]},workflowProof});
   assert.equal(verifyRealWorldExecutionRecord(record),true);

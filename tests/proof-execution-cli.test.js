@@ -25,7 +25,7 @@ function record(){
     evidenceClass:'OWNER_CONTROLLED_VALIDATION',
     application:{applicationId:'app-cli-verify',fingerprint:'card',environment:{type:'local',baseUrl:'http://127.0.0.1:3000'},targetOrigin:'http://127.0.0.1:3000'},
     authorization:{authorizationType:'local-repository',targetOrigin:'http://127.0.0.1:3000',scopes:['read','safe-exploration'],fingerprint:'auth'},
-    criticalWorkflow:{workflowId:'workflow-1',proof:null},
+    criticalWorkflow:{workflowId:'workflow-1',proof:{reference:'fixture:workflow-proof',fingerprint:null,observationStatus:'PASS',stepStatuses:[{stepId:'workflow-1-step-1',status:'EXPECTED'}]}},
     execution:{runId:'run-cli-verify',repositoryHead:'abc',repeatOfRunId:null,outcomeStatus:'MEASURED',summary:{runId:'run-cli-verify',repositoryHead:'abc',pagesObserved:1,routesObserved:1,statesObserved:null,actionsInventoried:null,safeActionsExecuted:null,confirmedFindings:null,blockedCount:0}},
     evidence:{bundleReference:'./bundle',evidenceChainRequired:true},
     friction:null,

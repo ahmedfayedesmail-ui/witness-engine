@@ -37,12 +37,12 @@ function signedGrant({origin='https://example.test', scopes=['read','safe-explor
 }
 
 
-function workflowProofFor(runId='run-001') {
+function workflowProofFor(runId='run-001', workflowId='workflow-1') {
   return {
     schema:'witness-critical-workflow-proof.v1',
     source:{runId,repositoryHead:'abc'},
-    workflow:[{id:'workflow-1',label:'Open home',steps:[{id:'step-1',label:'Open home',persona:'guest',route:'/'}]}],
-    observation:{schema:'witness-critical-workflow-observation.v1',status:'PASS',steps:[{stepId:'step-1',status:'EXPECTED'}]},
+    workflow:[{id:workflowId,label:'Open home',steps:[{id:workflowId+'-step-1',label:'Open home',persona:'guest',route:'/'}]}],
+    observation:{schema:'witness-critical-workflow-observation.v1',status:'PASS',steps:[{stepId:workflowId+'-step-1',status:'EXPECTED'}]},
     publisherSignature:{schema:'witness-critical-workflow-signature.v1',algorithm:'Ed25519',kid:'test',signature:'A'.repeat(86)}
   };
 }
@@ -130,7 +130,7 @@ test('proof execution record binds the generated run to the execution output dir
   const record=buildProofExecutionRecord({
     plan,applicationCard,engagement,authorization,criticalWorkflows,
     result:{runId:'run-001',repository:{git:{head:'abc'}},summary:{blocked:[]},pages:[]},
-    workflowProof:workflowProofFor()
+    workflowProof:workflowProofFor('run-001', criticalWorkflows.workflows[0].id)
   });
   assert.equal(record.execution.runId,'run-001');
   assert.equal(record.evidence.bundleReference,'./proof-run-001');
