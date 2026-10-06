@@ -28,7 +28,8 @@
     "test:runtime-observation": "node --test tests/runtime-observation.test.js",
     "test:identity-observation": "node --test tests/identity-observation.test.js",
     "test:api-scan": "node --test tests/api-scan.test.js",
-    "test:distributed-observation": "node --test tests/distributed-observation.test.js"
+    "test:distributed-observation": "node --test tests/distributed-observation.test.js",
+    "test:event-observation": "node --test tests/event-observation.test.js"
   },
   "engines": {
     "node": ">=20"
