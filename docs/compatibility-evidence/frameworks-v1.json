@@ -5,6 +5,30 @@
   "generatedAt": "2026-10-06",
   "targets": [
     {
+      "id": "react-version-matrix",
+      "framework": "React exact-version matrix",
+      "status": "PASS",
+      "cases": ["react18-vite7-version-case", "react19-vite8-version-case"],
+      "notes": ["Two executable React version cases are recorded below; this record does not claim all React versions or combinations."],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
+      "id": "next-version-matrix",
+      "framework": "Next.js exact-version matrix",
+      "status": "PASS",
+      "cases": ["next15-react19-version-case", "next16-react19-version-case"],
+      "notes": ["Two executable Next.js major-version cases are recorded below; this record does not claim all Next.js versions or configurations."],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
+      "id": "vite-version-matrix",
+      "framework": "Vite exact-version matrix",
+      "status": "PASS",
+      "cases": ["react18-vite7-version-case", "react19-vite8-version-case"],
+      "notes": ["Two executable Vite major-version cases are recorded below; this record does not claim all Vite versions or plugin combinations."],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
       "id": "react18-vite7-version-case",
       "framework": "React 18.3.1 + Vite 7.3.6",
       "status": "PASS",
@@ -743,7 +767,7 @@
       ]
     },
     {
-      "id": "spring-runtime",
+      "id": "spring-boot-runtime",
       "framework": "Spring Boot",
       "status": "PASS",
       "repoOrigin": "https://github.com/atlas-labs/springboot-cert",
