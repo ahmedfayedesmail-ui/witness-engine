@@ -90,23 +90,32 @@ Do not assume the local runner is permanent infrastructure.
 
 ## 3. CURRENT GIT STATE — VERY IMPORTANT
 
-Current branch:
+Primary release-candidate branch:
 **commercial/live-runtime-hardening-2026-10-07**
 
-Remote tracking:
+Primary remote tracking:
 origin/commercial/live-runtime-hardening-2026-10-07
 
-Current committed HEAD at last verification:
-**e4b38671991fce713f66dd37800206f84e579826**
+Primary committed HEAD at last verification:
+**889fae8399a00db3ff07ed50f121f94419d34f3e**
 
-HEAD meaning:
-**docs: add canonical WITNESS continuation handoff**
+Primary HEAD meaning:
+**security: define production rate-limit contract**
+
+Current implementation continuation branch:
+**commercial/private-repository-proof-2026-10-07**
+
+Current continuation HEAD:
+**90b905ed97197aa8e3398abc3a9290164fd862c7**
+
+Continuation HEAD meaning:
+**feat: add fail-closed private repository proof boundary**
 
 The branch contains PR #146 work and the professional customer experience hardening.
 
-### Critical local-worktree preservation note
+### Historical local-worktree preservation note
 
-At handoff creation time the working tree contains **two intentional uncommitted changes**:
+At handoff creation time the working tree contained **two intentional changes** that are now committed in **e4b3867** and therefore clean in the current worktree:
 
 1. scripts/run-cross-origin-distributed-cert.mjs
    - run directory is now overridable with:
@@ -120,12 +129,7 @@ At handoff creation time the working tree contains **two intentional uncommitted
    - avoids polluting the repository with generated run artifacts;
    - preserves the same assertions.
 
-These changes have been locally validated.
-
-**DO NOT DISCARD THESE TWO CHANGES.**
-They were intentionally made to make cross-origin certification safer and less stateful.
-
-Before this document is committed, include those changes in the continuity record. After committing them, the working tree should become clean again.
+These changes were locally validated and then committed in **e4b3867**. **DO NOT DISCARD THESE TWO CHANGES** if they ever reappear as uncommitted work; they make cross-origin certification safer and less stateful. The current worktree must remain clean unless a later change explicitly modifies them.
 
 ---
 
@@ -137,8 +141,8 @@ PR:
 Base:
 **integration/release-candidate-2026-10-07**
 
-Current remote PR head:
-**0e30596f3f41388d1c0b6df0e8eee871cc785d6f**
+Current remote PR head at the last GitHub verification:
+**889fae8399a00db3ff07ed50f121f94419d34f3e**
 
 PR status:
 - OPEN
