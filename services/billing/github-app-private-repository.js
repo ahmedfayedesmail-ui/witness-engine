@@ -590,7 +590,13 @@ async function createScopedInstallationToken({
     endpoint: GITHUB_API_BASE + '/app/installations/' + encodeURIComponent(String(installationId)) + '/access_tokens',
     method: 'POST',
     token: appJwt,
-    body: {repository_ids: [assertPositiveInteger(repositoryId, 'repositoryId')]},
+    body: {
+      repository_ids: [assertPositiveInteger(repositoryId, 'repositoryId')],
+      permissions: {
+        contents: 'read',
+        metadata: 'read'
+      }
+    },
     fetchImpl,
     timeoutMs
   });

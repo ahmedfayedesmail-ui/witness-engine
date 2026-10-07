@@ -227,6 +227,8 @@ test('successful private repository proof uses OAuth user authorization and repo
 
   const tokenCreation = mock.calls.find((call) => call.tag === 'access-token');
   assert.match(tokenCreation.init.body, /"repository_ids":\[4001\]/);
+  assert.match(tokenCreation.init.body, /"contents":"read"/);
+  assert.match(tokenCreation.init.body, /"metadata":"read"/);
 
   const serializedProof = JSON.stringify(proof);
   assert.equal(serializedProof.includes('ghu_TRANSIENT_USER_TOKEN'), false);
