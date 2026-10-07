@@ -105,7 +105,7 @@ function pickServer(spec,pathItem,operation,baseUrl,{allowedOrigins=[]}={}){
   return {url:expanded.url,blockedOrigin:null,serverSource:source};
 }
 
-export function buildApiPlan(spec,{baseUrl}={}){
+export function buildApiPlan(spec,{baseUrl,allowedOrigins=[]}={}){
   if(!spec || typeof spec!=='object') throw new TypeError('OpenAPI document must be an object.');
   if(!/^3\.(0|1|2)(?:\.|$)/.test(String(spec.openapi||''))) throw new Error('Unsupported OpenAPI version.');
   const authorizedBase=new URL(String(baseUrl||''));
