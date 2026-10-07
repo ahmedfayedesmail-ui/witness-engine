@@ -76,3 +76,17 @@ test('authorization grants are tamper-evident',async()=>{
   const forged={...grant,scopes:['read','safe-exploration','destructive']};
   assert.throws(()=>validateAuthorization(forged,{url:'http://127.0.0.1:8787'}));
 });
+
+
+test('restricted IPv4-mapped IPv6 and special-purpose ranges are denied', () => {
+  assert.equal(isPrivateAddress('::ffff:10.0.0.1'), 'private');
+  assert.equal(isPrivateAddress('::ffff:192.168.1.5'), 'private');
+  assert.equal(isPrivateAddress('::ffff:172.16.0.1'), 'private');
+  assert.equal(isPrivateAddress('::ffff:127.0.0.1'), 'loopback');
+  assert.equal(isPrivateAddress('0.0.0.1'), 'unspecified');
+  assert.equal(isPrivateAddress('224.0.0.1'), 'multicast-or-reserved');
+  assert.equal(isPrivateAddress('255.255.255.255'), 'multicast-or-reserved');
+  assert.equal(isPrivateAddress('198.18.0.1'), 'benchmarking');
+  assert.equal(isPrivateAddress('8.8.8.8'), null);
+  assert.equal(isPrivateAddress('2001:4860:4860::8888'), null);
+});
