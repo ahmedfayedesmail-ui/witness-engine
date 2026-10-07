@@ -105,11 +105,10 @@ Primary HEAD meaning:
 Current implementation continuation branch:
 **commercial/private-repository-proof-2026-10-07**
 
-Current continuation HEAD:
-**79e6704a8d8bbf6526c31b4e5536e7bff31995d9**
+Latest implementation commit on the continuation branch:
+**d41f5828019cfc120659cd3996a5efdb9e06bba1**
 
-Continuation HEAD meaning:
-**docs: record private proof and rate-limit gate status**
+Subsequent commits 79e6704 and bec625f are handoff/gate-documentation updates only; the current branch HEAD includes the implementation plus the updated continuity record.
 
 The branch contains PR #146 work and the professional customer experience hardening.
 
