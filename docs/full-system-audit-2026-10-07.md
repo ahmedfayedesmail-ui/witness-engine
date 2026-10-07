@@ -185,6 +185,7 @@ A rerun is not a root-cause fix.
 | AUD-I-002 | I | Private repository checkout remains unsupported until GitHub App proof | OPEN | Least-privilege App + E2E evidence |
 | AUD-I-003 | I | Production WAF/rate-limit entitlement not proven | OPEN | Provider entitlement evidence |
 | AUD-I-004 | I | Production/legal alignment not fully verified | OPEN | Live deployment + legal surface verification |
+| AUD-H-014 | H/I | GitHub repository is private, while the website labels it “Public repository” and invites visitors to review source/history | OPEN | Align website, README, package/release messaging with actual repository visibility |
 | AUD-D-001 | D/E | Baseline safe exploration can leave the authorized origin without explicit allowlisting; PR #152 contains root fix | OPEN / PR #152 | Merge + CI + browser regression |
 
 This document is a checklist/control plane, not evidence by itself. Each CLOSED/VERIFIED item must point to concrete evidence.
