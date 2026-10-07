@@ -65,13 +65,51 @@ export function generateChallenge(url,{method='https-file',ttlHours=1}={}){
   };
 }
 
+function classifyIPv4(address){
+  const parts=String(address).split('.');
+  if(parts.length!==4 || parts.some(part=>!/^(?:0|[1-9][0-9]{0,2})$/.test(part))) return null;
+  const nums=parts.map(Number);
+  if(nums.some(part=>part<0 || part>255)) return null;
+  const n=(((nums[0]*256)+nums[1])*256+nums[2])*256+nums[3];
+  if(n>=0 && n<=0x00ffffff) return 'unspecified';
+  if(n>=0x0a000000 && n<=0x0affffff) return 'private';
+  if(n>=0x64400000 && n<=0x647fffff) return 'shared-address-space';
+  if(n>=0x7f000000 && n<=0x7fffffff) return 'loopback';
+  if(n>=0xa9fe0000 && n<=0xa9feffff) return 'link-local';
+  if(n>=0xac100000 && n<=0xac1fffff) return 'private';
+  if(n>=0xc0000000 && n<=0xc00000ff) return 'special-purpose';
+  if(n>=0xc6120000 && n<=0xc613ffff) return 'benchmarking';
+  if(n>=0xc6336400 && n<=0xc63364ff) return 'documentation';
+  if(n>=0xc0a80000 && n<=0xc0a8ffff) return 'private';
+  if(n>=0xe0000000 && n<=0xffffffff) return 'multicast-or-reserved';
+  return null;
+}
+
+function mappedIPv4FromIPv6(address){
+  const x=String(address).toLowerCase();
+  const match=x.match(/^::ffff:(?:0:)?([0-9a-f:.]+)$/);
+  if(!match) return null;
+  const tail=match[1];
+  if(tail.includes('.')) return tail;
+  if(/^[0-9a-f]{1,8}$/.test(tail)){
+    const n=Number.parseInt(tail,16) >>> 0;
+    return [n>>>24,(n>>>16)&255,(n>>>8)&255,n&255].join('.');
+  }
+  return null;
+}
+
 export function isPrivateAddress(address){
   const ipVersion=net.isIP(address);
-  if(ipVersion===4){return BLOCKED_PRIVATE_V4.find(([re])=>re.test(address))?.[1] || null;}
+  if(ipVersion===4) return classifyIPv4(address);
   if(ipVersion===6){
-    const x=address.toLowerCase();
-    if(x==='::1' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe80:')) return 'private';
-    if(x==='::' || x.startsWith('::ffff:127.')) return 'unspecified';
+    const x=String(address).toLowerCase();
+    const mapped=mappedIPv4FromIPv6(x);
+    if(mapped) return classifyIPv4(mapped);
+    if(x==='::1') return 'loopback';
+    if(x==='::') return 'unspecified';
+    if(x.startsWith('fc') || x.startsWith('fd')) return 'private';
+    if(x.startsWith('fe80:')) return 'link-local';
+    if(x.startsWith('ff')) return 'multicast-or-reserved';
   }
   return null;
 }
