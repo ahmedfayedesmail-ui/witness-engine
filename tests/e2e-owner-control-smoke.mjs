@@ -125,7 +125,7 @@ async function main() {
     console.log('OWNER_STATUS',ownerStatusText);
     assert.match(ownerStatusText,/MANUAL_OVERRIDE/,ownerStatusText);
     await assert.equal(await page.locator('#ownerDownloadLink').count(),1);
-    assert.equal(await page.locator('#ownerDownloadLink').getAttribute('download'),'license.json');
+    assert.equal(await page.locator('#ownerDownloadLink').getAttribute('download'),'witness-license.json');
     const downloadHref=await page.locator('#ownerDownloadLink').getAttribute('href');
     assert.ok(downloadHref?.startsWith('blob:'));
     const downloadedLicense=await page.evaluate(async () => {
@@ -134,7 +134,7 @@ async function main() {
       if(!response.ok) throw new Error('blob fetch failed');
       return response.json();
     });
-    assert.equal(await page.locator('#ownerDownloadLink').getAttribute('download'),'license.json');
+    assert.equal(await page.locator('#ownerDownloadLink').getAttribute('download'),'witness-license.json');
     assert.equal(downloadedLicense.schema,'witness-license.v1');
     assert.equal(downloadedLicense.payload.plan,'free');
     assert.equal(downloadedLicense.payload.status,'active');
