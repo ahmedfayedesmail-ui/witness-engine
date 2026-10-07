@@ -94,7 +94,8 @@ export async function buildProofIntake({
   try { parsedUrl = new URL(url); } catch { throw new Error('targetUrl must be a valid http/https URL.'); }
   if (!['http:', 'https:'].includes(parsedUrl.protocol)) throw new Error('targetUrl must use http or https.');
   const grant = await readAuthorization(grantPath);
-  validateAuthorization(grant, {url, requiredScopes:['read','safe-exploration']});
+  const boundRepo = grant.authorizationType === 'local-repository' ? grant.repo?.root : null;
+  validateAuthorization(grant, {url, repo: boundRepo, requiredScopes:['read','safe-exploration']});
   const authorizationMode = authorizationModeFor(grant);
   const applicationId = stableId('app', {name:applicationName, domain:applicationDomain, origin:parsedUrl.origin});
   const criticalWorkflows = buildCriticalWorkflowsArtifact({workflowName:criticalWorkflowName, workflowPersona:persona, workflowRoute:route, workflowAction:action, workflowDestination:destination});
