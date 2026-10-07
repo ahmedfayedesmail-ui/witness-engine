@@ -50,16 +50,65 @@ function expectedStatuses(operation){
   return Object.keys(operation?.responses||{}).filter(key=>/^\d{3}$/.test(key)).map(Number).sort((a,b)=>a-b);
 }
 
-function pickServers(spec,baseUrl){
-  const server=spec?.servers?.[0]?.url;
-  if(!server) return baseUrl;
-  try{return new URL(server,baseUrl).toString().replace(/\/$/,'');}catch{return baseUrl;}
+function serverDefinitions(spec,pathItem,operation){
+  if(Array.isArray(operation?.servers)) return operation.servers.length ? operation.servers : [{url:'/'}];
+  if(Array.isArray(pathItem?.servers)) return pathItem.servers.length ? pathItem.servers : [{url:'/'}];
+  if(Array.isArray(spec?.servers)) return spec.servers.length ? spec.servers : [{url:'/'}];
+  return [{url:'/'}];
+}
+
+function expandServerUrl(server,baseUrl){
+  if(!server || typeof server.url!=='string' || !server.url) return {url:null,reason:'invalid-openapi-server-url'};
+  let value=server.url;
+  const names=[...(value.match(/\{([^}]+)\}/g)||[])].map(token=>token.slice(1,-1));
+  for(const name of names){
+    const variable=server.variables?.[name];
+    if(!variable || variable.default===undefined || variable.default===null) return {url:null,reason:'missing-server-variable-default:'+name};
+    if(Array.isArray(variable.enum) && !variable.enum.map(String).includes(String(variable.default))){
+      return {url:null,reason:'server-variable-default-not-allowed:'+name};
+    }
+    value=value.replaceAll('{'+name+'}',String(variable.default));
+  }
+  if(/\{[^}]+\}/.test(value)) return {url:null,reason:'unresolved-server-variable'};
+  try{
+    const resolved=new URL(value,baseUrl);
+    if(!['http:','https:'].includes(resolved.protocol)) return {url:null,reason:'invalid-openapi-server-protocol'};
+    if(resolved.username || resolved.password) return {url:null,reason:'openapi-server-credentials-not-allowed'};
+    if(resolved.search || resolved.hash) return {url:null,reason:'openapi-server-query-or-fragment-not-allowed'};
+    return {url:resolved.toString().replace(/\/$/,'')};
+  }catch{
+    return {url:null,reason:'invalid-openapi-server-url'};
+  }
+}
+
+function appendOpenApiPath(serverUrl,rawPath){
+  if(typeof rawPath!=='string' || !rawPath.startsWith('/') || rawPath.startsWith('//')){
+    return {url:null,reason:'invalid-openapi-path'};
+  }
+  try{
+    const server=new URL(serverUrl);
+    const prefix=server.pathname.replace(/\/+$/,'');
+    return {url:server.origin+prefix+rawPath,reason:null};
+  }catch{
+    return {url:null,reason:'invalid-openapi-server-url'};
+  }
+}
+
+function pickServer(spec,pathItem,operation,baseUrl,{allowedOrigins=[]}={}){
+  const base=new URL(String(baseUrl));
+  const source=serverDefinitions(spec,pathItem,operation)[0];
+  const expanded=expandServerUrl(source,String(base));
+  if(!expanded.url) return {...expanded,serverSource:source};
+  const serverOrigin=new URL(expanded.url).origin;
+  const allowed=new Set([base.origin,...allowedOrigins.map(value => { try { return new URL(String(value)).origin; } catch { return null; } }).filter(Boolean)]);
+  if(!allowed.has(serverOrigin)) return {url:expanded.url,blockedOrigin:serverOrigin,serverSource:source};
+  return {url:expanded.url,blockedOrigin:null,serverSource:source};
 }
 
 export function buildApiPlan(spec,{baseUrl}={}){
   if(!spec || typeof spec!=='object') throw new TypeError('OpenAPI document must be an object.');
   if(!/^3\.(0|1|2)(?:\.|$)/.test(String(spec.openapi||''))) throw new Error('Unsupported OpenAPI version.');
-  const root=pickServers(spec,String(baseUrl||''));
+  const authorizedBase=new URL(String(baseUrl||''));
   const operations=[];
   const blocked=[];
   for(const [route,item] of Object.entries(spec.paths||{})){
@@ -70,14 +119,24 @@ export function buildApiPlan(spec,{baseUrl}={}){
       if(!['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'].includes(method)) continue;
       const parameters=[...inherited,...(operation?.parameters||[])];
       const materialized=materializePathTemplate(route,parameters);
-      const target=materialized.url ? new URL(materialized.url,root).toString() : null;
-      const entry={method,route,url:target,expectedStatuses:expectedStatuses(operation),operationId:operation?.operationId||null,description:operation?.summary||operation?.description||null};
+      const selected=pickServer(spec,item,operation,String(authorizedBase),{allowedOrigins});
+      const appended=materialized.url && selected.url ? appendOpenApiPath(selected.url,materialized.url) : {url:null,reason:null};
+      const target=appended.url;
+      const entry={
+        method,route,url:target,
+        expectedStatuses:expectedStatuses(operation),
+        operationId:operation?.operationId||null,
+        description:operation?.summary||operation?.description||null,
+        serverUrl:selected.url||null
+      };
       if(!SAFE_METHODS.has(method)) blocked.push({...entry,reason:'unsafe-method-not-executed'});
-      else if(!target) blocked.push({...entry,reason:materialized.reason||'unresolved-url'});
+      else if(selected.reason) blocked.push({...entry,reason:selected.reason});
+      else if(selected.blockedOrigin) blocked.push({...entry,reason:'cross-origin-server-not-allowlisted',serverOrigin:selected.blockedOrigin});
+      else if(!target) blocked.push({...entry,reason:materialized.reason||appended.reason||'unresolved-url'});
       else operations.push(entry);
     }
   }
-  return {schema:'witness-api-plan.v1',baseUrl:root,operations,blocked};
+  return {schema:'witness-api-plan.v1',baseUrl:String(authorizedBase),operations,blocked};
 }
 
 export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,licensePublicKeyFile,repoPath=process.cwd(),repoUrl=null,output='./runs/api-scan',timeoutMs=15000}={}){
