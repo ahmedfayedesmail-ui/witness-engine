@@ -158,34 +158,32 @@ test('architecture evidence detects SQLite only from an explicit sqlite dependen
 
 
 test('repository ignores local production secrets and Authority vault', async () => {
-  const fs = await import('node:fs/promises');
-  const os = await import('node:os');
-  const path = await import('node:path');
-  const { execFile } = await import('node:child_process');
-  const { promisify } = await import('node:util');
-  const exec = promisify(execFile);
+  const { spawn } = await import('node:child_process');
   const root = process.cwd();
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-ignore-'));
-  try {
-    await fs.writeFile(path.join(temp, '.env.production'), 'WITNESS_SECRET=synthetic');
-    await fs.mkdir(path.join(temp, '.witness-vault'), {recursive:true});
-    await fs.writeFile(path.join(temp, '.witness-vault', 'authority-private.pem'), 'synthetic-private-key');
-    await fs.writeFile(path.join(temp, '.witness-vault', 'authority-public.pem'), 'synthetic-public-key');
-    await fs.writeFile(path.join(temp, 'README.tmp'), 'synthetic');
-    const {stdout} = await exec('git', [
-      '-C', root, 'check-ignore', '--no-index',
-      '--stdin'
-    ], {input: [
-      '.env.production',
-      '.witness-vault/authority-private.pem',
-      '.witness-vault/authority-public.pem',
-      'README.tmp'
-    ].join('\n') + '\n'});
-    const ignored = stdout.split(/\r?\n/).filter(Boolean);
-    assert.equal(ignored.includes('.env.production'), true);
-    assert.equal(ignored.includes('.witness-vault/authority-private.pem'), true);
-    assert.equal(ignored.includes('.witness-vault/authority-public.pem'), true);
-  } finally {
-    await fs.rm(temp, {recursive:true,force:true});
-  }
+
+  const checkIgnore = (entries) => new Promise((resolve, reject) => {
+    const child = spawn('git', ['-C', root, 'check-ignore', '--no-index', '--stdin'], {
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', chunk => { stdout += String(chunk); });
+    child.stderr.on('data', chunk => { stderr += String(chunk); });
+    child.on('error', reject);
+    child.on('close', code => {
+      if (code !== 0) reject(new Error(`git check-ignore exited with ${code}: ${stderr}`));
+      else resolve(stdout.split(/\r?\n/).filter(Boolean));
+    });
+    child.stdin.end(entries.join('\n') + '\n');
+  });
+
+  const ignored = await checkIgnore([
+    '.env.production',
+    '.witness-vault/authority-private.pem',
+    '.witness-vault/authority-public.pem'
+  ]);
+
+  assert.equal(ignored.includes('.env.production'), true);
+  assert.equal(ignored.includes('.witness-vault/authority-private.pem'), true);
+  assert.equal(ignored.includes('.witness-vault/authority-public.pem'), true);
 });
