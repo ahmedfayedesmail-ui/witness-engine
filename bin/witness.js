@@ -39,6 +39,7 @@ import { getCommercialPlan } from '../src/commercial-config.js';
 import { scanApi } from '../src/api-scan.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
+import { createResendLicenseDeliveryProvider } from '../services/billing/resend-delivery.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -156,7 +157,18 @@ async function main(){
     if (process.env.WITNESS_AUTHORITY_DATABASE_URL && process.env.WITNESS_AUTHORITY_KEY_FILE && process.env.WITNESS_AUTHORITY_KEY_ID) {
       const runtime = await createConfiguredAuthority();
       const ownerPublicKeys = await loadOwnerPublicKeys({kid: process.env.WITNESS_OWNER_AUTH_KEY_ID || 'owner-default'});
-      ownerControl = {authority: runtime.authority, ownerPublicKeys};
+      let deliveryProvider = null;
+      if (
+        String(process.env.WITNESS_EMAIL_PROVIDER || '').toLowerCase() === 'resend' &&
+        process.env.WITNESS_RESEND_API_KEY &&
+        process.env.WITNESS_LICENSE_EMAIL_FROM
+      ) {
+        deliveryProvider = createResendLicenseDeliveryProvider({
+          apiKey: process.env.WITNESS_RESEND_API_KEY,
+          from: process.env.WITNESS_LICENSE_EMAIL_FROM
+        });
+      }
+      ownerControl = {authority: runtime.authority, ownerPublicKeys, deliveryProvider};
     }
     const s=await startDashboard({host,port,ownerControl});
     console.log(`WITNESS Control Plane: ${s.url}`);

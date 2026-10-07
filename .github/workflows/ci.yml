@@ -7,7 +7,7 @@ on:
 
 jobs:
   test-and-package:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
     steps:
@@ -34,7 +34,7 @@ jobs:
 
 
   authority-postgres-integration:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
     services:
@@ -64,9 +64,6 @@ jobs:
       - name: Install dependencies
         run: npm install --ignore-scripts
 
-      - name: Install PostgreSQL driver for adapter verification
-        run: npm install --ignore-scripts --no-save pg@8
-
       - name: Run PostgreSQL authority adapter integration
         env:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
@@ -74,7 +71,7 @@ jobs:
 
 
   billing-postgres-integration:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
     services:
@@ -104,9 +101,6 @@ jobs:
       - name: Install dependencies
         run: npm install --ignore-scripts
 
-      - name: Install PostgreSQL driver for billing verification
-        run: npm install --ignore-scripts --no-save pg@8
-
       - name: Run PostgreSQL billing idempotency integration
         env:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_billing_test
@@ -119,7 +113,7 @@ jobs:
 
 
   onboarding-preflight:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
     steps:
@@ -143,7 +137,7 @@ jobs:
 
 
   commercial-e2e-gate:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
     steps:
@@ -177,7 +171,7 @@ jobs:
           if-no-files-found: error
 
   browser-smoke:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
     steps:
@@ -234,7 +228,7 @@ jobs:
 
 
   lease-orchestration-postgres-integration:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
     services:
@@ -264,16 +258,13 @@ jobs:
       - name: Install dependencies
         run: npm install --ignore-scripts
 
-      - name: Install PostgreSQL driver for lease orchestration verification
-        run: npm install --ignore-scripts --no-save pg@8
-
       - name: Run PostgreSQL lease orchestration integration
         env:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
         run: node ./tests/postgres-lease-orchestration.integration.mjs
 
   compatibility-matrix:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
     steps:

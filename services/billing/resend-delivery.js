@@ -97,6 +97,7 @@ export function createResendLicenseDeliveryProvider({
       const to = assertEmail(message.to, 'to');
       const subject = assertString(message.subject, 'subject', 256);
       const text = assertString(message.text, 'text', 20000);
+      const html = message.html === undefined || message.html === null ? null : assertContent(message.html, 'html', 200000);
       const attachments = assertAttachments(message.attachments);
 
       if (deliveryId.length > 256) {
@@ -108,6 +109,7 @@ export function createResendLicenseDeliveryProvider({
         to: [to],
         subject,
         text,
+        ...(html ? {html} : {}),
         ...(attachments.length
           ? {
               attachments: attachments.map((attachment) => ({

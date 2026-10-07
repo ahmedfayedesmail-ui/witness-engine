@@ -4,6 +4,8 @@ import { issueManualOverride } from '../services/license-authority/manual-overri
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys, readOwnerAuthorization } from '../src/owner-authorization.js';
 import { PERPETUAL_LICENSE_EXPIRES_AT } from '../src/commercial-config.js';
+import { buildCustomerLicenseMessage } from '../src/license-delivery.js';
+import { createResendLicenseDeliveryProvider } from '../services/billing/resend-delivery.js';
 
 function arg(name, fallback = undefined) {
   const i = process.argv.indexOf(name);
@@ -15,7 +17,7 @@ function usage() {
 WITNESS Authority Control
 
 Usage:
-  witness-auth issue --customer <id> --repo <normalized-url> --plan <plan> --expires <ISO|+30d> --owner-auth <grant.json> --owner-public-key <pem|json> --output <license.json>
+  witness-auth issue --customer <id> --repo <normalized-url> --plan <plan> --expires <ISO|+30d> --owner-auth <grant.json> --owner-public-key <pem|json> --output <license.json> [--customer-email <email> --send-email]
   witness-auth issue --customer <id> --repo <normalized-url> --free --expires +30d --owner-auth <grant.json> --owner-public-key <pem|json> --output <license.json>
   witness-auth issue --customer <owner-id> --repo <normalized-url> --plan enterprise-shield --perpetual --addon protection-engine --owner-auth <grant.json> --owner-public-key <pem|json> --output <license.json>
 
@@ -24,6 +26,9 @@ Deployment:
   WITNESS_AUTHORITY_KEY_FILE
   WITNESS_AUTHORITY_KEY_ID
   WITNESS_OWNER_PUBLIC_KEY / WITNESS_OWNER_PUBLIC_KEYS
+  WITNESS_EMAIL_PROVIDER=resend
+  WITNESS_RESEND_API_KEY=<server-side secret>
+  WITNESS_LICENSE_EMAIL_FROM=WITNESS Engine <licensing@witness-engine.com>
 `);
   return 2;
 }
@@ -58,6 +63,8 @@ async function main() {
   const ownerAuthFile = arg('--owner-auth', process.env.WITNESS_OWNER_AUTH_FILE);
   const ownerPublicKeyFile = arg('--owner-public-key', null);
   const output = arg('--output', './license.json');
+  const customerEmail = arg('--customer-email', null);
+  const sendEmail = process.argv.includes('--send-email');
 
   if (!customerId || !repoUrl || !ownerAuthFile) {
     throw new Error('issue requires --customer --repo --owner-auth.');
@@ -84,6 +91,35 @@ async function main() {
     });
 
     await fs.writeFile(output, JSON.stringify(result.license, null, 2), {mode:0o600});
+
+    let delivery = null;
+    if (sendEmail) {
+      if (!customerEmail) {
+        throw new Error('--send-email requires --customer-email <email>.');
+      }
+      if (String(process.env.WITNESS_EMAIL_PROVIDER || '').toLowerCase() !== 'resend') {
+        throw new Error('--send-email requires WITNESS_EMAIL_PROVIDER=resend.');
+      }
+      const deliveryProvider = createResendLicenseDeliveryProvider({
+        apiKey: process.env.WITNESS_RESEND_API_KEY,
+        from: process.env.WITNESS_LICENSE_EMAIL_FROM
+      });
+      const message = buildCustomerLicenseMessage({
+        license: result.license,
+        customerEmail
+      });
+      delivery = await deliveryProvider.send({
+        deliveryId: 'witness-manual-license:' + result.licenseId,
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
+        license: result.license,
+        activationId: 'manual:' + result.licenseId,
+        attachments: [message.attachment]
+      });
+    }
+
     console.log(JSON.stringify({
       ok: true,
       billingStatus: result.billingStatus,
@@ -92,7 +128,8 @@ async function main() {
       addOnIds: result.addOnIds,
       repoUrl: result.repoUrl,
       expiresAt: result.expiresAt,
-      output
+      output,
+      delivery
     }, null, 2));
     return 0;
   } finally {

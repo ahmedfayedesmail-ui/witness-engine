@@ -552,6 +552,41 @@ export class LicenseAuthority {
     return this.store.getLicense(licenseId);
   }
 
+  async recordAuditEvent({
+    licenseId,
+    event,
+    metadata = {}
+  } = {}) {
+    assertString(licenseId, 'licenseId');
+    assertString(event, 'audit event', 256);
+    if (metadata === null || typeof metadata !== 'object' || Array.isArray(metadata)) {
+      throw new LicenseAuthorityError('AUTHORITY_METADATA_INVALID', 'Audit metadata must be an object.');
+    }
+
+    return this.store.transaction(async (tx) => {
+      const record = await tx.getLicense(licenseId);
+      if (!record) {
+        throw new LicenseAuthorityError('LICENSE_NOT_FOUND', 'License "' + licenseId + '" was not found.');
+      }
+
+      const now = this.clock();
+      assertClock(now);
+
+      const entry = {
+        schema: AUTHORITY_AUDIT_SCHEMA,
+        licenseId,
+        event,
+        previousState: record.state,
+        state: record.state,
+        changedAt: now.toISOString(),
+        metadata: clone(metadata)
+      };
+
+      await tx.appendAudit(entry);
+      return clone(entry);
+    });
+  }
+
   async applyEvent(licenseId, event, { metadata = {} } = {}) {
     assertString(licenseId, 'licenseId');
 

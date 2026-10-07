@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="WITNESS Engine customer getting-started guide for licensed teams.">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>WITNESS Engine — Getting Started</title>
+<style>
+:root{--ink:#111418;--muted:#66707a;--line:#e4e8ec;--paper:#f4f6f8;--card:#fff;--soft:#f7f8fa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{width:min(860px,calc(100% - 32px));margin:42px auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;overflow:hidden;box-shadow:0 24px 70px rgba(17,20,24,.10)}
+.hero{padding:34px;background:linear-gradient(145deg,#111418,#252b31);color:#fff}
+.brand{font-size:11px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;opacity:.76}
+.eyebrow{display:inline-flex;margin-top:18px;padding:7px 10px;border:1px solid rgba(255,255,255,.14);border-radius:999px;font-size:11px;font-weight:800;color:#eef2f5}
+h1{margin:13px 0 0;font-size:38px;line-height:1.05;letter-spacing:-.04em}
+.sub{max-width:650px;margin:11px 0 0;color:#c6cdd3;font-size:14px;line-height:1.7}
+.body{padding:32px}
+.intro{padding:16px 18px;border:1px solid var(--line);border-radius:15px;background:var(--soft);color:#56606a;font-size:13px;line-height:1.65}
+.steps{display:grid;gap:12px;margin-top:20px}
+.step{display:grid;grid-template-columns:36px 1fr;gap:14px;padding:18px;border:1px solid var(--line);border-radius:17px;background:#fff}
+.number{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#151a20;color:#fff;font-size:12px;font-weight:900}
+.step h2{margin:1px 0 5px;font-size:16px;letter-spacing:-.02em}
+.step p{margin:0;color:var(--muted);font-size:12px;line-height:1.65}
+.code{margin-top:11px;padding:13px 14px;border-radius:12px;background:#151a20;color:#f4f6f8;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:auto}
+.note{margin-top:20px;padding:16px 18px;border:1px solid #dce6e1;border-radius:15px;background:#f2f8f5;color:#355e50;font-size:12px;line-height:1.65}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border:1px solid #1c2228;border-radius:12px;text-decoration:none;font-weight:850}
+.primary{background:#151a20;color:#fff}.secondary{background:#fff;color:#232a31;border-color:var(--line)}
+.help{margin-top:24px;padding-top:20px;border-top:1px solid var(--line);color:#737c85;font-size:12px;line-height:1.65}
+.help a{color:#232a31;font-weight:800}
+footer{padding:20px 32px;border-top:1px solid var(--line);color:#7d858e;font-size:11px}
+footer a{color:inherit}
+@media(max-width:640px){main{margin:22px auto}.hero,.body{padding:24px}h1{font-size:31px}.step{grid-template-columns:30px 1fr}.number{width:30px;height:30px}.actions .btn{width:100%}footer{padding:18px 24px}}
+</style>
+</head>
+<body>
+<main>
+<div class="card">
+<header class="hero">
+<div class="brand">WITNESS ENGINE</div>
+<div class="eyebrow">Customer getting started</div>
+<h1>From license to first verified run.</h1>
+<p class="sub">A short, evidence-first path for getting WITNESS running in an authorized environment without sending your source code or secrets to a browser form.</p>
+</header>
+<section class="body">
+<div class="intro"><strong>Keep the license unchanged.</strong> The attached <strong>witness-license.json</strong> file is signed and machine-readable. Store the original file securely and use the exact copy when WITNESS verifies your entitlement.</div>
+
+<div class="steps">
+<div class="step"><div class="number">1</div><div><h2>Install WITNESS</h2><p>Use Node.js 20 or newer, then install the current CLI package.</p><div class="code">npm install @witness-engine/cli</div></div></div>
+
+<div class="step"><div class="number">2</div><div><h2>Check your environment</h2><p>Run the deterministic preflight before you start a scan. It identifies local setup issues without granting authorization.</p><div class="code">npx witness doctor</div></div></div>
+
+<div class="step"><div class="number">3</div><div><h2>Verify your WITNESS license</h2><p>Verify the signature, repository binding, lifecycle status, validity window, and entitled features.</p><div class="code">witness license verify \
+  --license ./witness-license.json \
+  --repo . \
+  --public-key ./witness-license-public.pem</div></div></div>
+
+<div class="step"><div class="number">4</div><div><h2>Authorize the target you control</h2><p>Authorization is explicit. For a staging target, use the target challenge/verify flow. For a local repository you control, use the local authorization flow.</p><div class="code">witness target challenge --url https://staging.example
+
+# or for a controlled local target
+witness target authorize-local \
+  --url http://127.0.0.1:4173/ \
+  --repo /path/to/your/repository \
+  --output ./local-grant.json</div></div></div>
+
+<div class="step"><div class="number">5</div><div><h2>Run a bounded safe scan</h2><p>Give WITNESS the authorized target, repository, and grant. Destructive actions remain blocked by default.</p><div class="code">witness scan \
+  --url https://staging.example \
+  --repo /path/to/your/repository \
+  --grant ./grant.json \
+  --mode full \
+  --personas auto \
+  --explore \
+  --output ./witness-run</div></div></div>
+
+<div class="step"><div class="number">6</div><div><h2>Inspect and verify the evidence</h2><p>Open the generated Behavioral Audit and independently verify the evidence bundle.</p><div class="code">witness verify --bundle ./witness-run</div></div></div>
+</div>
+
+<div class="note"><strong>What WITNESS will not do:</strong> it will not fabricate authentication, treat URL reachability as permission, or turn a bounded observation into a stronger causal claim than the evidence supports.</div>
+
+<div class="actions">
+<a class="btn primary" href="https://github.com/ahmedfayedesmail-ui/witness-engine/blob/main/docs/quick-start-guide.md" target="_blank" rel="noopener">Open full quickstart</a>
+<a class="btn secondary" href="mailto:support@witness-engine.com?subject=WITNESS%20getting%20started">Contact support</a>
+<a class="btn secondary" href="/">Back to WITNESS Engine</a>
+</div>
+
+<div class="help">For a private repository, use the authenticated repository workflow provided for your account. Self-serve checkout currently proves control only through the public-repository challenge path; WITNESS does not treat a pasted repository URL as proof of private-repository authorization.</div>
+</section>
+<footer>WITNESS Engine · v0.9.1 · Evidence-first · Authorization-gated · <a href="mailto:support@witness-engine.com">support@witness-engine.com</a></footer>
+</div>
+</main>
+</body>
+</html>

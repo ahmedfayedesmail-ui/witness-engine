@@ -10,6 +10,7 @@ import { LicenseAuthority, createMemoryAuthorityStore } from '../services/licens
 import { createLicenseSigningBytes } from '../src/license.js';
 import { OWNER_AUTH_SCHEMA, createOwnerAuthorizationSigningBytes } from '../src/owner-authorization.js';
 import { PLAN_FEATURES } from '../src/entitlements.js';
+import { createMemoryLicenseDeliverySink } from '../services/billing/fulfillment.js';
 
 function createKeyProvider(privateKey) {
   return Object.freeze({
@@ -82,6 +83,7 @@ async function main() {
     keyProvider:createKeyProvider(authorityPair.privateKey)
   });
   const ownerGrant=createOwnerGrant(ownerPair.privateKey);
+  const deliverySink=createMemoryLicenseDeliverySink();
 
   const workspace=path.join(root,'workspace');
   const {server,url}=await startDashboard({
@@ -93,7 +95,8 @@ async function main() {
     licenseRepoUrl:'https://github.com/example/witness-engine',
     ownerControl:{
       authority,
-      ownerPublicKeys:{'ci-owner-key':ownerPair.publicKey.export({format:'pem',type:'spki'})}
+      ownerPublicKeys:{'ci-owner-key':ownerPair.publicKey.export({format:'pem',type:'spki'})},
+      deliveryProvider:deliverySink
     }
   });
 
@@ -101,22 +104,24 @@ async function main() {
   try {
     const page=await browser.newPage();
     await page.goto(url,{waitUntil:'domcontentloaded'});
-    await assert.equal(await page.locator('h2', {hasText:'Owner Commercial Control'}).count(), 1);
+    await assert.equal(await page.locator('h2', {hasText:'Owner license issuance'}).count(), 1);
     await page.fill('#ownerCustomer','customer-ui-001');
+    await page.fill('#ownerEmail','customer-ui@example.com');
     await page.fill('#ownerRepo','https://github.com/example/acme-app');
     await page.selectOption('#ownerPlan','free');
     await page.fill('#ownerExpires','+30d');
+    await page.getByText('Advanced: Owner authorization grant').click();
     await page.fill('#ownerGrant',JSON.stringify(ownerGrant));
 
     const healthBeforeIssue = await page.evaluate(()=>fetch('/api/health').then(r=>r.json()));
     assert.equal(healthBeforeIssue.ownerControl,true);
 
     await page.getByRole('button',{name:'Generate Free Lease'}).click();
-    await page.waitForFunction(() => /MANUAL_OVERRIDE/.test(
-      document.querySelector('#ownerStatus')?.textContent || ''
-    ));
+    await page.waitForTimeout(750);
+    const ownerStatusText=await page.locator('#ownerStatus').textContent();
+    assert.match(ownerStatusText,/MANUAL_OVERRIDE/,ownerStatusText);
     await assert.equal(await page.locator('#ownerDownloadLink').count(),1);
-    assert.equal(await page.locator('#ownerDownloadLink').getAttribute('download'),'license.json');
+    assert.equal(await page.locator('#ownerDownloadLink').getAttribute('download'),'witness-license.json');
     const downloadHref=await page.locator('#ownerDownloadLink').getAttribute('href');
     assert.ok(downloadHref?.startsWith('blob:'));
     const downloadedLicense=await page.evaluate(async () => {
@@ -125,7 +130,7 @@ async function main() {
       if(!response.ok) throw new Error('blob fetch failed');
       return response.json();
     });
-    assert.equal(await page.locator('#ownerDownloadLink').getAttribute('download'),'license.json');
+    assert.equal(await page.locator('#ownerDownloadLink').getAttribute('download'),'witness-license.json');
     assert.equal(downloadedLicense.schema,'witness-license.v1');
     assert.equal(downloadedLicense.payload.plan,'free');
     assert.equal(downloadedLicense.payload.status,'active');

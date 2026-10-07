@@ -5,10 +5,11 @@ import { createPemEd25519KeyProvider } from './pem-key-provider.js';
 export async function createConfiguredAuthority({
   databaseUrl = process.env.WITNESS_AUTHORITY_DATABASE_URL,
   keyPath = process.env.WITNESS_AUTHORITY_KEY_FILE,
+  keyPem = process.env.WITNESS_AUTHORITY_PRIVATE_KEY,
   kid = process.env.WITNESS_AUTHORITY_KEY_ID
 } = {}) {
   if (!databaseUrl) throw new Error('WITNESS_AUTHORITY_DATABASE_URL is required for the production Authority runtime.');
-  if (!keyPath) throw new Error('WITNESS_AUTHORITY_KEY_FILE is required for the production Authority runtime.');
+  if (!keyPath && !keyPem) throw new Error('WITNESS_AUTHORITY_KEY_FILE or WITNESS_AUTHORITY_PRIVATE_KEY is required for the production Authority runtime.');
   if (!kid) throw new Error('WITNESS_AUTHORITY_KEY_ID is required for the production Authority runtime.');
 
   let pg;
@@ -20,7 +21,7 @@ export async function createConfiguredAuthority({
 
   const pool = new pg.Pool({connectionString: databaseUrl, max: 10});
   const store = createPostgresAuthorityStore({pool});
-  const keyProvider = createPemEd25519KeyProvider({keyPath, kid});
+  const keyProvider = createPemEd25519KeyProvider({keyPath, keyPem, kid});
   return Object.freeze({
     authority: new LicenseAuthority({store, keyProvider}),
     pool
