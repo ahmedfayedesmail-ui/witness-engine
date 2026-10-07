@@ -1894,12 +1894,17 @@ The latest verified full suite after the #147 contract addition:
 **0 skipped**
 **0 cancelled**
 
-The latest verified full suite after the #145 private-repository service boundary addition:
-**482 tests**
-**482 pass**
+The latest verified full suite after the Lemon live preflight and current commercial security contract updates:
+**490 tests**
+**490 pass**
 **0 fail**
 **0 skipped**
 **0 cancelled**
+
+The latest focused commercial preflight/rate-limit contract selection:
+**11 tests**
+**11 pass**
+**0 fail**
 
 A targeted name-pattern run during handoff selected:
 **100 tests**
@@ -2356,3 +2361,32 @@ New launch gate:
 Safety rule:
 
 Do not promote the current release-candidate to the public production domain or enable live paid checkout until the production secrets/Authority runtime, commercial hosting entitlement, distributed edge protection, real provider callback chain, and controlled payment evidence are all independently verified.
+
+
+## 67. CURRENT LEMON + VERCEL OPERATOR GATE
+
+### Lemon Squeezy — owner manual action now required
+
+The WITNESS Engine store activation email has been received and recorded as provider account/store activation evidence.
+
+Next provider-side steps:
+1. Enter Live Mode.
+2. Ensure Pro is $499 USD monthly.
+3. Ensure Enterprise Shield is $1,499 USD monthly.
+4. Ensure Protection Engine is $999 USD one-time and Enterprise-only.
+5. Generate a Live API key. Never paste the key into chat.
+6. Create the Live webhook pointing to https://witness-engine.com/api/webhooks/lemonsqueezy
+7. Record the live Store ID and three live variant IDs in deployment secrets.
+8. Store the live webhook signing secret in the deployment secret store. Never paste it into chat.
+
+The new read-only Lemon preflight verifies store identity, USD currency, exact prices, subscription type, published state, and test-mode=false before any live transaction is attempted.
+
+### Vercel — owner manual action now required
+
+1. Open the Vercel team that owns witness-engine-sales.
+2. Confirm the actual subscription/plan in Billing/Settings.
+3. Because WITNESS is a paid commercial product, do not run the commercial sales surface under Hobby.
+4. Record the observed plan without sharing credentials.
+5. Configure the WITNESS aggregate WAF rate limit only after the exact approved production deployment is in place.
+
+Live checkout remains a human approval gate under issue #142.
