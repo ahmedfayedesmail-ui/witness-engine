@@ -119,6 +119,14 @@ The browser provides the signed Owner authorization grant. The server verifies i
 
 The license download contains only the signed license envelope. Private signing material never enters the response or browser bundle.
 
+## Professional customer delivery
+
+The customer-facing message is defined by `witness-customer-license-delivery.v1` in `src/license-delivery.js`. The visible email presents plan, repository, license id, validity, onboarding steps and support contact. The signed `witness-license.json` remains an attachment rather than inline JSON.
+
+Owner manual issuance can explicitly send the resulting signed license to the supplied customer email when an approved delivery provider is configured. Email delivery is preflighted before issuance when enabled so a missing provider does not create an active license while returning a misleading delivery failure.
+
+The same delivery renderer is used by automatic fulfillment, so the manual and paid customer experiences do not diverge in wording or attachment format.
+
 ## Billing boundary
 
 Lemon Squeezy is the current implemented billing-provider candidate / Merchant of Record path. Provider selection remains subject to the provider-readiness gate; no provider is final or live solely because an adapter exists.
