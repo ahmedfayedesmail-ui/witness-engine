@@ -35,6 +35,32 @@ export function createBillingAdapter({
         ...verified.event,
         eventHash: verified.eventHash
       };
+
+      if (!mapping.authorityEvent) {
+        if (mapping.refundDecision?.disposition === 'reject-ambiguous') {
+          throw new Error('Billing refund is ambiguous and cannot mutate or finalize entitlement state.');
+        }
+
+        const recorded = await recordBillingEvent(idempotencyStore, eventWithHash, {
+          status: 'processed',
+          result: {
+            authorityState: null,
+            authorityEvent: null,
+            licenseId: mapping.licenseId,
+            observedOnly: true,
+            refundDecision: mapping.refundDecision || null
+          }
+        });
+        return Object.freeze({
+          status: recorded.action === 'duplicate' ? 'duplicate' : 'processed',
+          eventHash: verified.eventHash,
+          authorityEvent: null,
+          licenseId: mapping.licenseId,
+          authorityState: null,
+          observedOnly: true,
+          refundDecision: mapping.refundDecision || null
+        });
+      }
       const recorded = await recordBillingEvent(idempotencyStore, eventWithHash, {status: 'processing'});
       if (recorded.action === 'duplicate') {
         return Object.freeze({

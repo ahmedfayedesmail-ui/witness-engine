@@ -23,7 +23,7 @@ A provider that is merely documented or available in a sandbox remains a candida
 | Webhook | IMPLEMENTED / LIVE UNPROVEN | Raw-body HMAC-SHA256, X-Signature, X-Event-Name binding, custom-data correlation, and supported subscription events are implemented. Lemon documents the same signing and webhook model. |
 | Fulfillment | LOCAL PROVEN / LIVE UNPROVEN | Local WITNESS tests prove authenticated payment → fulfillment → signed license delivery and replay safety. No real-money customer fulfillment evidence is recorded. |
 | Authority / lease | LOCAL PROVEN / LIVE UNPROVEN | Local tests prove payment/renewal/cancel mappings through the existing Authority and lease boundary. |
-| Refund / cancellation | INCOMPLETE | subscription_cancelled is mapped to cancel. Refund events remain intentionally unmapped until an explicit WITNESS refund business policy is defined and proven. |
+| Refund / cancellation | LOCAL PROVEN / LIVE UNPROVEN | subscription_cancelled maps to cancel. `subscription_payment_refunded` now applies the explicit neutral refund policy: full final refund -> Authority revoke; partial final refund -> durable observation-only; ambiguous/non-final/invalid refund evidence -> fail closed. Exact replay and conflicting authenticated content are covered by regression evidence. |
 | Security / launch | INCOMPLETE | Security regression evidence exists locally; public legal surface is corrected on the release candidate, but production/domain verification and provider launch evidence remain open. |
 
 Industry references:

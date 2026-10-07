@@ -867,6 +867,63 @@ export function createLicenseFulfillmentService({
     });
   }
 
+  async function revokeActivation({
+    activationId,
+    provider = 'unknown',
+    reason = 'refund-full'
+  } = {}) {
+    const id = assertActivationId(activationId);
+    const providerName = assertString(provider, 'provider', 128);
+    const revocationReason = assertString(reason, 'reason', 128);
+
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+
+      const record = await tx.get(id);
+      if (!record) {
+        fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
+      }
+
+      const authorityRecord = await authority.getLicense(record.licenseId);
+      if (!authorityRecord) {
+        fail('FULFILLMENT_LICENSE_NOT_FOUND', 'Authority license does not exist for the fulfillment record.');
+      }
+
+      if (['expired', 'revoked'].includes(authorityRecord.state)) {
+        if (authorityRecord.state === 'revoked' && record.revocation?.reason === revocationReason) {
+          return Object.freeze({status: 'duplicate', activation: clone(record)});
+        }
+        fail('FULFILLMENT_REVOKE_STATE_INVALID', 'Refund revocation cannot change a terminal Authority record.', {
+          state: authorityRecord.state
+        });
+      }
+
+      const updatedAuthority = await authority.applyEvent(record.licenseId, 'revoke', {
+        metadata: {
+          billingProvider: providerName,
+          reason: revocationReason,
+          activationId: id
+        }
+      });
+
+      const updatedAt = assertClock(clock);
+      const updated = {
+        ...record,
+        status: 'cancelled',
+        updatedAt: updatedAt.toISOString(),
+        revocation: {
+          reason: revocationReason,
+          provider: providerName,
+          authorityState: updatedAuthority.state,
+          revokedAt: updatedAt.toISOString()
+        }
+      };
+
+      await tx.put(updated);
+      return Object.freeze({status: 'processed', activation: clone(updated)});
+    });
+  }
+
   async function cancelActivation({
     activationId,
     provider = 'unknown',
@@ -937,6 +994,7 @@ export function createLicenseFulfillmentService({
     fulfillPayment,
     fulfillAndDeliverPayment,
     deliverLicense,
-    cancelActivation
+    cancelActivation,
+    revokeActivation
   });
 }
