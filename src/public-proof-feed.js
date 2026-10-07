@@ -91,12 +91,15 @@ export function buildPublicProof({ result, manifest, generatedAt = new Date().to
 
   const runId = String(result.runId || manifest.meta?.runId || '').trim();
   if (!runId) throw new Error('Public proof source runId is required.');
+  const repositoryHead = String(result.repository?.git?.headFull || '').trim();
+  if (!/^[0-9a-f]{40}$/i.test(repositoryHead)) throw new Error('Public proof source repository head is required.');
 
   return {
     schema: PUBLIC_PROOF_SCHEMA,
     generatedAt,
     source: {
       runId,
+      repositoryHead,
       evidenceSha256: String(manifest.evidenceSha256),
       evidencePublisherSignature: manifest.publisherSignature
     },
