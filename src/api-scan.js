@@ -71,7 +71,7 @@ function pickServers(spec,baseUrl,{allowedOrigins=[]}={}){
     }
     return {root:resolved.toString().replace(/\/$/,'') ,blockedOrigin:null};
   }catch{
-    return {root:base.origin,blockedOrigin:null};
+    return {root:null,blockedOrigin:null,invalidServer:true};
   }
 }
 
@@ -93,6 +93,7 @@ export function buildApiPlan(spec,{baseUrl,allowedOrigins=[]}={}){
       const target=materialized.url && root ? new URL(materialized.url,root).toString() : null;
       const entry={method,route,url:target,expectedStatuses:expectedStatuses(operation),operationId:operation?.operationId||null,description:operation?.summary||operation?.description||null};
       if(!SAFE_METHODS.has(method)) blocked.push({...entry,reason:'unsafe-method-not-executed'});
+      else if(selected.invalidServer) blocked.push({...entry,reason:'invalid-openapi-server-url'});
       else if(selected.blockedOrigin) blocked.push({...entry,reason:'cross-origin-server-not-allowlisted',serverOrigin:selected.blockedOrigin});
       else if(!target) blocked.push({...entry,reason:materialized.reason||'unresolved-url'});
       else operations.push(entry);
