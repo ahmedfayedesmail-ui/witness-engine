@@ -14,13 +14,16 @@ async function read(path) {
 }
 
 test('customer-facing website copy is clean, UTF-8 and proof-conservative', async () => {
-  const [index, complete, download] = await Promise.all([
+  const [index, complete, download, gettingStarted, vercel] = await Promise.all([
     read('site/index.html'),
     read('site/checkout/complete.html'),
-    read('site/license-download.html')
+    read('site/license-download.html'),
+    read('site/get-started.html'),
+    read('vercel.json')
   ]);
+  const vercelConfig = JSON.parse(vercel);
 
-  for (const page of [index, complete, download]) {
+  for (const page of [index, complete, download, gettingStarted]) {
     assert.doesNotMatch(page, /Â|Ã|ðŸ|â˜|â€”|â€“|â€œ|â€˜|â€™|â€¦/);
   }
 
@@ -39,6 +42,22 @@ test('customer-facing website copy is clean, UTF-8 and proof-conservative', asyn
   assert.match(download, /Download signed license/);
   assert.match(download, /time-limited and bound to this customer/i);
   assert.doesNotMatch(download, /sessionStorage/);
+
+  assert.match(gettingStarted, /From license to first verified run\./);
+  assert.match(gettingStarted, /npm install @witness-engine\/cli/);
+  assert.match(gettingStarted, /witness license verify/);
+  assert.match(gettingStarted, /witness target authorize-local/);
+  assert.match(gettingStarted, /witness scan/);
+  assert.match(gettingStarted, /Self-serve checkout currently proves control only through the public-repository challenge path/i);
+
+  const headerText = vercelConfig.headers.flatMap(entry => entry.headers || []);
+  const headerMap = new Map(headerText.map(entry => [entry.key.toLowerCase(), entry.value]));
+  assert.equal(headerMap.get('x-content-type-options'), 'nosniff');
+  assert.equal(headerMap.get('x-frame-options'), 'DENY');
+  assert.equal(headerMap.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.equal(headerMap.get('permissions-policy'), 'camera=(), microphone=(), geolocation=(), payment=()');
+  assert.ok(vercelConfig.headers.some(entry => entry.source === '/license-download'));
+  assert.ok(vercelConfig.headers.some(entry => entry.source === '/checkout/complete'));
 });
 
 test('public error responses provide a safe customer message and support reference', () => {
@@ -56,4 +75,13 @@ test('public error responses provide a safe customer message and support referen
   assert.match(result.payload.message, /too many attempts/i);
   assert.doesNotMatch(result.payload.message, /internal implementation detail/);
   assert.equal(result.payload.requestId, requestId);
+
+  const internal = publicErrorResponse(
+    {code: 'FULFILLMENT_UNEXPECTED_INTERNAL_STATE', message: 'database details'},
+    requestId
+  );
+  assert.equal(internal.status, 500);
+  assert.equal(internal.payload.error, 'FULFILLMENT_UNEXPECTED_INTERNAL_STATE');
+  assert.match(internal.payload.message, /could not complete that request/i);
+  assert.doesNotMatch(internal.payload.message, /database details/);
 });

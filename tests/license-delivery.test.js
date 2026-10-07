@@ -38,7 +38,8 @@ test('customer license message is professional and keeps raw license JSON out of
   assert.match(message.subject, /Pro/);
   assert.match(message.text, /Your WITNESS Engine license is ready/);
   assert.match(message.html, /Your license is ready\./);
-  assert.match(message.html, /Download/);
+  assert.match(message.html, /Open Getting Started/);
+  assert.match(message.text, /Getting started: https:\/\/witness-engine\.com\/get-started/);
   assert.doesNotMatch(message.text, /"signature"/);
   assert.doesNotMatch(message.html, /"signature"/);
   assert.doesNotMatch(message.html, /base64url/);

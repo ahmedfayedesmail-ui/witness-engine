@@ -107,8 +107,10 @@ export function publicErrorResponse(error, requestId = null) {
     /^LIVE_CONFIG_|^LIVE_ACTIVATION_|^LIVE_EMAIL_|^LIVE_PUBLIC_/.test(code) ? 503 :
     /^PUBLIC_CHECKOUT_PROVIDER_|^CHECKOUT_PROVIDER_/.test(code) ? 502 :
     /^LICENSE_DOWNLOAD_PROVIDER_/.test(code) ? 502 :
-    /^LICENSE_DOWNLOAD_(BINDING_INVALID|NOT_ACTIVE|AUDIT_UNAVAILABLE)$/.test(code) ? 403 :
-    400;
+    code === 'LICENSE_DOWNLOAD_AUDIT_UNAVAILABLE' ? 503 :
+    /^LICENSE_DOWNLOAD_(BINDING_INVALID|NOT_ACTIVE)$/.test(code) ? 403 :
+    /^PUBLIC_/.test(code) || /^CHECKOUT_(CHALLENGE_|EMAIL_|INPUT_|CUSTOMER_|LICENSE_|PLAN_|REPOSITORY_|ACTIVATION_|URL_)/.test(code) ? 400 :
+    500;
   return {
     status,
     payload: {

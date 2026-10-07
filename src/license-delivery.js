@@ -69,6 +69,7 @@ export function buildCustomerLicenseMessage({
   license,
   customerEmail,
   downloadUrl = null,
+  onboardingUrl = 'https://witness-engine.com/get-started',
   supportEmail = WITNESS_SUPPORT_EMAIL,
   productName = 'WITNESS Engine'
 } = {}) {
@@ -86,6 +87,7 @@ export function buildCustomerLicenseMessage({
   const safeDownloadUrl = downloadUrl === null || downloadUrl === undefined
     ? null
     : assertHttpsUrl(downloadUrl, 'downloadUrl');
+  const safeOnboardingUrl = assertHttpsUrl(onboardingUrl, 'onboardingUrl');
 
   const subject = productName + ' — your ' + plan + ' license is ready';
 
@@ -104,11 +106,12 @@ export function buildCustomerLicenseMessage({
     ] : []),
     'Your signed license is attached as witness-license.json.',
     'The attachment is the machine-readable license WITNESS uses for local verification.',
+    'Getting started: ' + safeOnboardingUrl,
     '',
     'Next steps',
     '1. Download the attached witness-license.json file.',
     '2. Keep the file unchanged; its signature is part of the verification process.',
-    '3. Follow your WITNESS onboarding instructions to configure the trusted public key and run your first scan.',
+    '3. Follow the WITNESS getting-started guide to configure the trusted public key and run your first scan.',
     '',
     'Need help? Contact ' + support + '.',
     '',
@@ -133,8 +136,9 @@ export function buildCustomerLicenseMessage({
     '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Valid until</td><td style="padding:8px 0;text-align:right;font-weight:750;">' + escapeHtml(expiresAt) + '</td></tr>',
     '</table>',
     ...(safeDownloadUrl ? [
-      '<div style="margin-bottom:22px;text-align:center;"><a href="' + escapeHtml(safeDownloadUrl) + '" style="display:inline-block;padding:13px 20px;background:#15171a;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:800;">Download License</a></div>'
+      '<div style="margin-bottom:12px;text-align:center;"><a href="' + escapeHtml(safeDownloadUrl) + '" style="display:inline-block;padding:13px 20px;background:#15171a;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:800;">Download License</a></div>'
     ] : []),
+    '<div style="margin-bottom:22px;text-align:center;"><a href="' + escapeHtml(safeOnboardingUrl) + '" style="display:inline-block;padding:11px 18px;background:#eef0f3;color:#20252b;border-radius:10px;text-decoration:none;font-weight:800;">Open Getting Started</a></div>',
     '<div style="padding:18px;border:1px solid #e3e6ea;border-radius:14px;background:#f7f8fa;">',
     '<div style="font-weight:800;margin-bottom:7px;">Your license is attached</div>',
     '<div style="font-size:13px;line-height:1.6;color:#5d646d;">Download <strong>witness-license.json</strong>. WITNESS uses this signed machine-readable file for local verification. Do not edit it after download.</div>',
