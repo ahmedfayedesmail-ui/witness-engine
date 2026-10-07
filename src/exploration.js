@@ -95,38 +95,52 @@ export function selectSafeActions(inventory, limit=12, {currentUrl=null, allowed
   return scored.slice(0,limit).map(({_sourceIndex,...item})=>item);
 }
 
-export async function snapshotPage(page) {
-  return page.evaluate(() => {
-    const text=(document.body?.innerText || '').replace(/\s+/g,' ').trim();
-    let hash=0; for(let i=0;i<text.length;i+=1) hash=((hash<<5)-hash+text.charCodeAt(i))|0;
-    const visibleButtons=[...document.querySelectorAll('a[href],button,[role="button"]')].filter(el=>{const r=el.getBoundingClientRect(); return r.width>0 && r.height>0;});
-    const formCount=document.querySelectorAll('form').length;
-    const active=document.activeElement;
-    const storageKeys=[]; try{storageKeys.push(...Object.keys(localStorage||{}).slice(0,60));}catch{}
-    let state='neutral';
-    if(/forbidden|access denied|permission denied|403/i.test(text)) state='forbidden';
-    else if(/sign in|log in|login|authentication required|session expired/i.test(text)) state='auth-required';
-    else if(/page not found|404|not found/i.test(text)) state='not-found';
-    else if(/error|failed|failure|invalid|something went wrong/i.test(text)) state='error';
-    else if(/success|successful|saved|completed|created|updated|welcome|thank you/i.test(text)) state='success';
-    return {
-      url:location.href,
-      title:document.title,
-      text:text.slice(0,5000),
-      textHash:String(hash>>>0),
-      state,
-      viewport:{width:innerWidth,height:innerHeight},
-      interactiveCount:visibleButtons.length,
-      formCount,
-      focusedElement:active?.tagName ? { tag:active.tagName.toLowerCase(), id:active.id || '', aria:active.getAttribute?.('aria-label') || '' } : null,
-      localStorageKeys:[...new Set(storageKeys)].sort(),
-      documentLanguage:String(document.documentElement?.getAttribute('lang') || document.documentElement?.lang || ''),
-      documentDirection:String(document.documentElement?.getAttribute('dir') || document.documentElement?.dir || getComputedStyle(document.documentElement || document.body).direction || ''),
-      documentOverflow:{scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,overflowX:document.documentElement.scrollWidth-document.documentElement.clientWidth}
-    };
-  });
+function isTransientNavigationError(error){
+  const message=String(error?.message||error||'');
+  return /execution context was destroyed|target closed|frame was detached|most likely because of a navigation/i.test(message);
 }
 
+export async function snapshotPage(page, { retries=3, retryDelayMs=100 } = {}) {
+  let lastError=null;
+  for(let attempt=0; attempt<=retries; attempt++){
+    try{
+      return await page.evaluate(() => {
+        const text=(document.body?.innerText || '').replace(/\s+/g,' ').trim();
+        let hash=0; for(let i=0;i<text.length;i+=1) hash=((hash<<5)-hash+text.charCodeAt(i))|0;
+        const visibleButtons=[...document.querySelectorAll('a[href],button,[role="button"]')].filter(el=>{const r=el.getBoundingClientRect(); return r.width>0 && r.height>0;});
+        const formCount=document.querySelectorAll('form').length;
+        const active=document.activeElement;
+        const storageKeys=[]; try{storageKeys.push(...Object.keys(localStorage||{}).slice(0,60));}catch{}
+        let state='neutral';
+        if(/forbidden|access denied|permission denied|403/i.test(text)) state='forbidden';
+        else if(/sign in|log in|login|authentication required|session expired/i.test(text)) state='auth-required';
+        else if(/page not found|404|not found/i.test(text)) state='not-found';
+        else if(/error|failed|failure|invalid|something went wrong/i.test(text)) state='error';
+        else if(/success|successful|saved|completed|created|updated|welcome|thank you/i.test(text)) state='success';
+        return {
+          url:location.href,
+          title:document.title,
+          text:text.slice(0,5000),
+          textHash:String(hash>>>0),
+          state,
+          viewport:{width:innerWidth,height:innerHeight},
+          interactiveCount:visibleButtons.length,
+          formCount,
+          focusedElement:active?.tagName ? { tag:active.tagName.toLowerCase(), id:active.id || '', aria:active.getAttribute?.('aria-label') || '' } : null,
+          localStorageKeys:[...new Set(storageKeys)].sort(),
+          documentLanguage:String(document.documentElement?.getAttribute('lang') || document.documentElement?.lang || ''),
+          documentDirection:String(document.documentElement?.getAttribute('dir') || document.documentElement?.dir || getComputedStyle(document.documentElement || document.body).direction || ''),
+          documentOverflow:{scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,overflowX:document.documentElement.scrollWidth-document.documentElement.clientWidth}
+        };
+      });
+    } catch(error){
+      lastError=error;
+      if(!isTransientNavigationError(error) || attempt>=retries) throw error;
+      try{ await page.waitForTimeout(retryDelayMs); }catch{}
+    }
+  }
+  throw lastError || new Error('Page snapshot failed.');
+}
 
 function settlementKey(snapshot) {
   return [
