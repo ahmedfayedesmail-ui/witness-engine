@@ -44,3 +44,20 @@ test('production rate-limit contract stays release-gated until direct evidence e
   assert.equal(contract.releaseGate.requiresCrossInstanceEvidence, true);
   assert.equal(contract.releaseGate.doNotClaimComplete, true);
 });
+
+
+test('extractClientIp prefers Vercel canonical client IP over x-forwarded-for', async () => {
+  const { extractClientIp } = await import('../services/billing/public-abuse-guard.js');
+  assert.equal(
+    extractClientIp({headers:{'x-vercel-forwarded-for':'198.51.100.10','x-forwarded-for':'203.0.113.8, 198.51.100.10'},socket:{remoteAddress:'127.0.0.1'}}),
+    '198.51.100.10'
+  );
+  assert.equal(
+    extractClientIp({headers:{'x-real-ip':'198.51.100.11','x-forwarded-for':'203.0.113.9'},socket:{remoteAddress:'127.0.0.1'}}),
+    '198.51.100.11'
+  );
+  assert.equal(
+    extractClientIp({headers:{'x-forwarded-for':'203.0.113.10, 198.51.100.11'},socket:{remoteAddress:'127.0.0.1'}}),
+    '203.0.113.10'
+  );
+});

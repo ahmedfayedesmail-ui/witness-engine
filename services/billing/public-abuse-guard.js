@@ -46,8 +46,13 @@ export function assertWithinPublicRateLimit({
 }
 
 export function extractClientIp(req) {
+  // On Vercel, x-vercel-forwarded-for is the platform's canonical client-IP header.
+  // Prefer it over x-forwarded-for so an upstream proxy cannot replace the value used
+  // as the abuse/rate-limit identity. In other environments, fall back safely.
+  const canonical = req?.headers?.['x-vercel-forwarded-for'];
   const forwarded = req?.headers?.['x-forwarded-for'];
-  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-  const first = typeof raw === 'string' ? raw.split(',')[0].trim() : '';
-  return first || req?.socket?.remoteAddress || 'unknown';
+  const real = req?.headers?.['x-real-ip'];
+  const pick = value => Array.isArray(value) ? value[0] : value;
+  const first = value => typeof value === 'string' ? value.split(',')[0].trim() : '';
+  return first(pick(canonical)) || first(pick(real)) || first(pick(forwarded)) || req?.socket?.remoteAddress || 'unknown';
 }
