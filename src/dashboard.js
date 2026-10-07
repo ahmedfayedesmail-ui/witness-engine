@@ -264,21 +264,27 @@ export async function startDashboard({host='127.0.0.1',port=4317,workspace=path.
       if(req.method==='POST'&&u.pathname==='/api/owner/issue'){
         if(!ownerControl?.authority||!ownerControl?.ownerPublicKeys){json(res,503,{error:'Owner control is not configured on this deployment.'});return;}
         const body=await readBody(req);
-        const result=await issueManualOverride({authority:ownerControl.authority,ownerAuthorization:body.ownerAuthorization,ownerPublicKeys:ownerControl.ownerPublicKeys,customerId:body.customerId,repoUrl:body.repoUrl,plan:body.plan||'free',expiresAt:body.expiresAt,free:Boolean(body.free),perpetual:Boolean(body.perpetual),addOnIds:Array.isArray(body.addOnIds)?body.addOnIds:[]});
         const customerEmail = typeof body.customerEmail === 'string' && body.customerEmail.trim()
           ? body.customerEmail.trim()
           : null;
         const sendEmail = body.sendEmail !== false;
-        let delivery = null;
         if (sendEmail) {
           if (!customerEmail) {
             json(res,400,{error:'Customer email is required when email delivery is enabled.'});
             return;
           }
-          if (!ownerControl.deliveryProvider) {
-            json(res,503,{error:'Email delivery is not configured on this control-plane deployment. Download the license or configure the approved delivery provider.'});
+          if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(customerEmail)) {
+            json(res,400,{error:'Customer email is not valid.'});
             return;
           }
+          if (!ownerControl.deliveryProvider) {
+            json(res,503,{error:'Email delivery is not configured on this control-plane deployment. Disable email delivery to download the license, or configure the approved delivery provider.'});
+            return;
+          }
+        }
+        const result=await issueManualOverride({authority:ownerControl.authority,ownerAuthorization:body.ownerAuthorization,ownerPublicKeys:ownerControl.ownerPublicKeys,customerId:body.customerId,repoUrl:body.repoUrl,plan:body.plan||'free',expiresAt:body.expiresAt,free:Boolean(body.free),perpetual:Boolean(body.perpetual),addOnIds:Array.isArray(body.addOnIds)?body.addOnIds:[]});
+        let delivery = null;
+        if (sendEmail) {
           const message = buildCustomerLicenseMessage({
             license: result.license,
             customerEmail
