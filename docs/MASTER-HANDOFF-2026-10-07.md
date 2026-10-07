@@ -2317,3 +2317,38 @@ The handoff exists to preserve intent, known state, boundaries, and unfinished w
 
 **WITNESS is locally strong and customer UX is now deliberately professional, but PR #146 is still a release candidate; hosted CI, distributed rate limiting, private-repo proof, real Resend/support routing, real Lemon lifecycle/refund evidence, production deployment/legal alignment, and real customer value remain explicit gates.**
 
+## 66. CONTINUATION CHECKPOINT - LEMON ACTIVATION + PRODUCTION SURFACE AUDIT
+
+Observed 2026-10-07 after owner received Lemon Squeezy store activation email:
+
+- Lemon Squeezy store WITNESS Engine is confirmed as activated by owner-provided provider email evidence.
+- This is provider account/store activation evidence only.
+- It does not by itself prove live mode is currently selected, live API key/webhook configured, live products/variants copied, a real charge, signed live webhook receipt, Authority fulfillment, Resend delivery, cancellation, or refund behavior.
+- Official Lemon Squeezy going-live guidance requires a live-mode API key, live webhooks pointing to the production application, and live-mode products/variant IDs before the production integration can be considered ready.
+
+Vercel production surface audit:
+
+- Connected Vercel project: witness-engine-sales
+- project id: prj_Dhl4efn1bOMIz0NGzOdfo5u6CWdM
+- custom domain: witness-engine.com
+- latest observed production deployment is a READY deployment from older main commit 7993df6db9dd44d9a62609b6c759fd2b2c7f1c88, not the current release-candidate branch.
+- direct HTTPS checks to witness-engine.com returned HTTP 200 for /, but the current production deployment returned HTTP 404 for the new public commercial API paths: /api/checkout, /api/checkout/challenge, /api/checkout/verify, /api/license/status, /api/license/download.
+- Therefore the current public domain is not proof of the release-candidate commercial API being deployed and must not be used as live billing evidence.
+- visible Vercel production environment entries currently expose only the public proof JSON and public Ed25519 verification key; no production live billing secrets are visible. Hidden production env count reported 0 by the connected project-env API.
+- local operator machine has no populated .env.production and no Authority private key in .witness-vault; Git ignore protects both locations.
+- firewall read/write API attempts for the project both returned Vercel not-found. No WAF/rate-limit rule activation is claimed.
+
+New launch gate:
+
+- #149 tracks verification of the actual Vercel commercial hosting plan entitlement before live sales.
+- #147 remains open: distributed edge rate limiting is contracted but not externally verified.
+- #118 remains open: production-domain alignment to the approved release remains a separate gate.
+- #142 remains open: controlled Lemon live checkout-to-license evidence remains a human approval gate.
+- #141 remains open: real Resend sender/receipt evidence.
+- #136 remains open: support mailbox routing evidence.
+- #120 remains open: explicit refund entitlement policy decision + controlled provider evidence.
+- #111 remains open: hosted GitHub Actions infrastructure/capacity blocker.
+
+Safety rule:
+
+Do not promote the current release-candidate to the public production domain or enable live paid checkout until the production secrets/Authority runtime, commercial hosting entitlement, distributed edge protection, real provider callback chain, and controlled payment evidence are all independently verified.
