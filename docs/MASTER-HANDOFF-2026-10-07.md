@@ -106,10 +106,10 @@ Current implementation continuation branch:
 **commercial/private-repository-proof-2026-10-07**
 
 Current continuation HEAD:
-**d41f5828019cfc120659cd3996a5efdb9e06bba1**
+**79e6704a8d8bbf6526c31b4e5536e7bff31995d9**
 
 Continuation HEAD meaning:
-**security: scope GitHub installation token permissions**
+**docs: record private proof and rate-limit gate status**
 
 The branch contains PR #146 work and the professional customer experience hardening.
 
