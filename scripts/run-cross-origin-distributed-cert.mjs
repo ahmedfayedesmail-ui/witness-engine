@@ -9,7 +9,7 @@ import {normalizeDistributedTrace,correlateTrace} from '../src/distributed-obser
 const execFileAsync=promisify(execFile);
 const ROOT=process.cwd();
 const fixture=path.join(ROOT,'fixtures','compatibility-cross-origin','server.mjs');
-const runDir=path.join(ROOT,'runs','cross-origin-distributed-cert');
+const runDir=process.env.WITNESS_CROSS_ORIGIN_CERT_RUN_DIR || path.join(ROOT,'runs','cross-origin-distributed-cert');
 const licenseDir=path.join(runDir,'license');
 const grantPath=path.join(runDir,'grant.json');
 const tracePath=path.join(runDir,'runtime-trace.json');
