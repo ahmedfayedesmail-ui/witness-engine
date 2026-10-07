@@ -218,7 +218,7 @@ async function issueOwner(){
     };
     const out=await api('/api/owner/issue',body);
     renderOwnerSummary(out);
-    let message='License issued successfully.\\nPlan: '+out.summary.plan+'\\nLicense ID: '+out.summary.licenseId;
+    let message='License issued successfully.\\nPlan: '+out.summary.plan+'\\nBilling status: '+out.summary.billingStatus+'\\nLicense ID: '+out.summary.licenseId;
     if(out.delivery?.status) message+='\\nEmail delivery: '+out.delivery.status+(out.delivery.messageId?' ('+out.delivery.messageId+')':'');
     setStatus('ownerStatus',message,'success');
     if(ownerDownloadUrl) URL.revokeObjectURL(ownerDownloadUrl);
