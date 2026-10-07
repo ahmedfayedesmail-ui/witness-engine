@@ -273,7 +273,7 @@ export async function startDashboard({host='127.0.0.1',port=4317,workspace=path.
             json(res,400,{error:'Customer email is required when email delivery is enabled.'});
             return;
           }
-          if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(customerEmail)) {
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
             json(res,400,{error:'Customer email is not valid.'});
             return;
           }
