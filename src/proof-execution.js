@@ -27,7 +27,8 @@ export function prepareProofExecution({
   authorization,
   criticalWorkflows,
   outputDir,
-  targetUrl = null
+  targetUrl = null,
+  repoPath = null
 } = {}) {
   if (!verifyApplicationCard(applicationCard)) {
     throw new Error('applicationCard must be a valid witness-application-card.v1 artifact.');
@@ -66,6 +67,7 @@ export function prepareProofExecution({
 
   validateAuthorization(authorization, {
     url: runUrl,
+    repo: authorization.authorizationType === 'local-repository' ? repoPath : null,
     requiredScopes: ['read', 'safe-exploration']
   });
 
@@ -89,7 +91,8 @@ export function prepareProofExecution({
       scopes: [...new Set(authorization.scopes || [])],
       fingerprint: authorization.fingerprint || null
     },
-    outputDir: String(outputDir).trim()
+    outputDir: String(outputDir).trim(),
+    repositoryRoot: authorization.authorizationType === 'local-repository' ? path.resolve(String(repoPath || '')) : null
   };
 }
 
