@@ -6,15 +6,21 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 const execFileAsync=promisify(execFile);
 
-test('websocket and service-worker runtime behavior is measured without retaining secret payloads',async()=>{
+test('websocket and service-worker runtime behavior remains deterministic without retaining secret payloads',async()=>{
   const root=process.cwd();
-  await execFileAsync(process.execPath,[path.join(root,'scripts','run-web-runtime-cert.mjs')],{cwd:root,maxBuffer:4*1024*1024});
-  const report=JSON.parse(await fs.readFile(path.join(root,'runs','web-runtime-cert','result.json'),'utf8'));
-  assert.equal(report.status,'PASS');
-  assert.equal(report.checks.websocketObserved,true);
-  assert.equal(report.checks.serviceWorkerObserved,true);
-  assert.equal(report.checks.serviceWorkerRegistrations,true);
-  assert.equal(report.checks.noWebSocketSecret,true);
-  assert.equal(report.checks.noServiceWorkerSecret,true);
-  assert.equal(report.summary.confirmedFindings,0);
+  const reports=[];
+  for(let attempt=0;attempt<2;attempt++){
+    await execFileAsync(process.execPath,[path.join(root,'scripts','run-web-runtime-cert.mjs')],{cwd:root,maxBuffer:4*1024*1024});
+    const report=JSON.parse(await fs.readFile(path.join(root,'runs','web-runtime-cert','result.json'),'utf8'));
+    assert.equal(report.status,'PASS');
+    assert.equal(report.checks.websocketObserved,true);
+    assert.equal(report.checks.serviceWorkerObserved,true);
+    assert.equal(report.checks.serviceWorkerRegistrations,true);
+    assert.equal(report.checks.noWebSocketSecret,true);
+    assert.equal(report.checks.noServiceWorkerSecret,true);
+    assert.equal(report.summary.confirmedFindings,0);
+    assert.equal(Number.isInteger(report.fixturePort),true);
+    assert.ok(report.fixturePort>0);
+    reports.push(report);
+  }
 });
