@@ -195,11 +195,18 @@ export async function readAuthorization(file){
   return raw;
 }
 
-export function validateAuthorization(grant,{url,requiredScopes=['read'],nowValue=new Date()}={}){
+export function validateAuthorization(grant,{url,repo=null,requiredScopes=['read'],nowValue=new Date()}={}){
   if(!grant || grant.schema!==GRANT_SCHEMA) throw new Error('Missing or invalid WITNESS authorization grant.');
   if(!verifyAuthorizationSignature(grant)) throw new Error('Authorization grant signature verification failed.');
   const target=normalizeTarget(url);
   if(grant.target?.origin!==target.origin) throw new Error(`Authorization is scoped to ${grant.target?.origin}, not ${target.origin}.`);
+  if(grant.authorizationType==='local-repository'){
+    if(!grant.repo?.root) throw new Error('Local-repository authorization grant is missing its repository binding.');
+    if(!repo) throw new Error('Local-repository authorization validation requires the repository path.');
+    const expectedRoot=path.resolve(String(grant.repo.root));
+    const suppliedRoot=path.resolve(String(repo));
+    if(expectedRoot!==suppliedRoot) throw new Error(`Authorization is bound to repository ${expectedRoot}, not ${suppliedRoot}.`);
+  }
   if(new Date(grant.expiresAt).getTime()<=nowValue.getTime()) throw new Error('WITNESS authorization grant has expired.');
   for(const scope of requiredScopes){if(!grant.scopes?.includes(scope)) throw new Error(`Authorization grant is missing scope: ${scope}.`);}
   return true;
