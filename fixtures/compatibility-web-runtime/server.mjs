@@ -1,14 +1,13 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 
-const port=Number(process.env.PORT||5195);
+const requestedPort=Number(process.env.PORT??0);
 const WS_PATH='/socket';
 const WS_SECRET='SYNTHETIC-WEBSOCKET-SECRET-NOT-REAL';
 const SW_SECRET='SYNTHETIC-SERVICE-WORKER-SECRET-NOT-REAL';
-const WS_URL='ws://127.0.0.1:'+port+WS_PATH+'?token='+encodeURIComponent(WS_SECRET);
 
 function home(){
-  const script='(async()=>{try{await navigator.serviceWorker.register("/sw.js");await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller){location.replace("/controlled");return;}}catch(e){document.getElementById("status").textContent="sw-error";}})();';
+  const script='(async()=>{try{await navigator.serviceWorker.register("/sw.js");await navigator.serviceWorker.ready;const controlled=await waitForController();if(controlled){location.replace("/controlled");return;}document.getElementById("status").textContent="not-controlled";}catch(e){document.getElementById("status").textContent="sw-error";}})();';
   return '<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Web Runtime Compatibility Fixture</title></head><body><h1>Web Runtime Compatibility Fixture</h1><p id="status">booting</p><script>'+script+'</script><a href="/controlled">Controlled runtime</a></body></html>';
 }
 
@@ -47,4 +46,4 @@ server.on('upgrade',(req,socket)=>{
   sendWs(socket,'synthetic-ws-ready'); socket.on('error',()=>{});
 });
 
-server.listen(port,'127.0.0.1',()=>console.log('web-runtime fixture '+port+' ready'));
+server.listen(requestedPort,'127.0.0.1',()=>{const address=server.address();console.log('web-runtime fixture '+address.port+' ready');});
