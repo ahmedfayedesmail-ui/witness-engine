@@ -64,3 +64,8 @@ The existing authorization-first control plane remains unchanged. Package public
 ## Deliberate non-goals
 
 The public release does not add hosted storage, cloud credentials, arbitrary third-party crawling, destructive browser actions, or an AI authority over release decisions.
+
+
+## Repository visibility
+
+The WITNESS engineering repository is private. Public customer distribution is through the npm package and public product documentation; no public-source-access promise is made by the release contract.
