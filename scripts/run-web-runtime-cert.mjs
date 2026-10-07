@@ -15,11 +15,27 @@ const grantPath=path.join(runDir,'grant.json');
 await fs.rm(runDir,{recursive:true,force:true});
 await fs.mkdir(licenseDir,{recursive:true});
 await execFileAsync(process.execPath,[path.join(ROOT,'tests','create-ci-license.mjs'),licenseDir],{cwd:ROOT,maxBuffer:2*1024*1024});
-await execFileAsync(process.execPath,[path.join(ROOT,'bin','witness.js'),'target','authorize-local','--url','http://127.0.0.1:5195','--repo',ROOT,'--output',grantPath],{cwd:ROOT,maxBuffer:2*1024*1024});
-
-const server=spawn(process.execPath,[fixture],{cwd:ROOT,env:{...process.env,PORT:'5195'},stdio:['ignore','pipe','pipe']});
-server.stdout.on('data',d=>process.stdout.write(d));
+const server=spawn(process.execPath,[fixture],{cwd:ROOT,env:{...process.env,PORT:'0'},stdio:['ignore','pipe','pipe']});
+let readyBuffer='';
+const serverReady=new Promise((resolve,reject)=>{
+  const onStdout=d=>{
+    const text=String(d);
+    process.stdout.write(text);
+    readyBuffer+=text;
+    const match=readyBuffer.match(/web-runtime fixture (\d+) ready/);
+    if(match) resolve(Number(match[1]));
+    if(readyBuffer.length>20000) readyBuffer=readyBuffer.slice(-20000);
+  };
+  server.stdout.on('data',onStdout);
+  server.once('error',reject);
+});
 server.stderr.on('data',d=>process.stderr.write(d));
+const port=await Promise.race([
+  serverReady,
+  new Promise((_,reject)=>setTimeout(()=>reject(new Error('timeout waiting for fixture readiness')),10000))
+]);
+const startUrl='http://127.0.0.1:'+port+'/';
+await execFileAsync(process.execPath,[path.join(ROOT,'bin','witness.js'),'target','authorize-local','--url',startUrl,'--repo',ROOT,'--output',grantPath],{cwd:ROOT,maxBuffer:2*1024*1024});
 
 async function wait(url,timeout=10000){
   const started=Date.now();
@@ -31,9 +47,9 @@ async function wait(url,timeout=10000){
 }
 
 try{
-  await wait('http://127.0.0.1:5195/');
+  await wait(startUrl);
   const result=await scanApplication({
-    url:'http://127.0.0.1:5195/',
+    url:startUrl,
     output:path.join(runDir,'scan'),
     repo:null,
     maxPages:4,
@@ -58,7 +74,7 @@ try{
     noConfirmedFindings:result.summary.confirmedFindings===0
   };
   if(!Object.values(checks).every(Boolean)) throw new Error('Web runtime certification failed: '+JSON.stringify(checks));
-  const report={schema:'witness-web-runtime-cert.v1',status:'PASS',checks,websockets:socketRecords,serviceWorkers:swRecords,summary:result.summary,scanRunId:result.runId};
+  const report={schema:'witness-web-runtime-cert.v1',status:'PASS',checks,websockets:socketRecords,serviceWorkers:swRecords,summary:result.summary,scanRunId:result.runId,startUrl,fixturePort:port};
   await fs.writeFile(path.join(runDir,'result.json'),JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report,null,2));
 }finally{try{server.kill();}catch{}}
