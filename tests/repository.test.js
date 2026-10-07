@@ -155,3 +155,35 @@ test('architecture evidence detects SQLite only from an explicit sqlite dependen
   assert.equal(evidence.dataLayer.status,'INFERRED');
   assert.equal(evidence.dataLayer.signals[0],'package.json dependency sqlite3');
 });
+
+
+test('repository ignores local production secrets and Authority vault', async () => {
+  const { spawn } = await import('node:child_process');
+  const root = process.cwd();
+
+  const checkIgnore = (entries) => new Promise((resolve, reject) => {
+    const child = spawn('git', ['-C', root, 'check-ignore', '--no-index', '--stdin'], {
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', chunk => { stdout += String(chunk); });
+    child.stderr.on('data', chunk => { stderr += String(chunk); });
+    child.on('error', reject);
+    child.on('close', code => {
+      if (code !== 0) reject(new Error(`git check-ignore exited with ${code}: ${stderr}`));
+      else resolve(stdout.split(/\r?\n/).filter(Boolean));
+    });
+    child.stdin.end(entries.join('\n') + '\n');
+  });
+
+  const ignored = await checkIgnore([
+    '.env.production',
+    '.witness-vault/authority-private.pem',
+    '.witness-vault/authority-public.pem'
+  ]);
+
+  assert.equal(ignored.includes('.env.production'), true);
+  assert.equal(ignored.includes('.witness-vault/authority-private.pem'), true);
+  assert.equal(ignored.includes('.witness-vault/authority-public.pem'), true);
+});
