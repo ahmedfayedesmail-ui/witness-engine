@@ -104,7 +104,7 @@ async function main() {
   try {
     const page=await browser.newPage();
     await page.goto(url,{waitUntil:'domcontentloaded'});
-    await assert.equal(await page.locator('h2', {hasText:'Owner Commercial Control'}).count(), 1);
+    await assert.equal(await page.locator('h2', {hasText:'Owner license issuance'}).count(), 1);
     await page.fill('#ownerCustomer','customer-ui-001');
     await page.fill('#ownerEmail','customer-ui@example.com');
     await page.fill('#ownerRepo','https://github.com/example/acme-app');
