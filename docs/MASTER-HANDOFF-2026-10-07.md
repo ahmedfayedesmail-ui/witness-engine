@@ -673,7 +673,7 @@ It is NOT a complete production global abuse-control boundary in a multi-instanc
 
 Selected production architecture:
 - Vercel WAF as the distributed edge layer;
-- one aggregate rule because the current Vercel Hobby project supports one rate-limit rule per project;
+- one aggregate rule is the current WITNESS contract design; the actual Vercel plan and rule entitlement must be verified before activation;
 - fixed window: 600 seconds;
 - aggregate limit: 60 requests;
 - counting key: client IP;
