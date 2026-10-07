@@ -76,3 +76,34 @@ test('authorization grants are tamper-evident',async()=>{
   const forged={...grant,scopes:['read','safe-exploration','destructive']};
   assert.throws(()=>validateAuthorization(forged,{url:'http://127.0.0.1:8787'}));
 });
+
+
+test('local-repository authorization is bound to the exact repository root', async () => {
+  const fs = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const {execFile} = await import('node:child_process');
+  const {promisify} = await import('node:util');
+  const exec = promisify(execFile);
+
+  const repoA = await fs.mkdtemp(path.join(os.tmpdir(),'witness-auth-repo-a-'));
+  const repoB = await fs.mkdtemp(path.join(os.tmpdir(),'witness-auth-repo-b-'));
+  await exec('git',['init','-q'],{cwd:repoA});
+  await exec('git',['init','-q'],{cwd:repoB});
+
+  const grant = await createLocalAuthorization({
+    url:'http://127.0.0.1:8787',
+    repo:repoA,
+    ttlHours:1
+  });
+
+  assert.equal(validateAuthorization(grant,{url:'http://127.0.0.1:8787',repo:repoA}),true);
+  assert.throws(
+    () => validateAuthorization(grant,{url:'http://127.0.0.1:8787',repo:repoB}),
+    /bound to repository/
+  );
+  assert.throws(
+    () => validateAuthorization(grant,{url:'http://127.0.0.1:8787'}),
+    /repository path/
+  );
+});
