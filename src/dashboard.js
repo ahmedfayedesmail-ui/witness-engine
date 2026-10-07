@@ -61,7 +61,8 @@ a{color:inherit}.shell{max-width:1080px;margin:0 auto;padding:28px 20px 52px}.he
         </div>
         <label class="checkline"><input id="ownerPerpetual" type="checkbox"> Developer perpetual Enterprise Shield license</label>
         <label class="checkline"><input id="ownerProtection" type="checkbox"> Include Protection Engine add-on (Enterprise only)</label>
-        <label class="checkline"><input id="ownerSendEmail" type="checkbox" checked> Email the license to the customer</label>
+        <label class="checkline"><input id="ownerSendEmail" type="checkbox"> Email the license to the customer</label>
+        <div id="ownerEmailCapability" class="help">Checking email delivery configuration...</div>
         <div class="note">The customer receives a professional email with plan/repository details and the signed <strong>witness-license.json</strong> as an attachment. The raw license is not rendered inside the customer email.</div>
         <details class="details">
           <summary>Advanced: Owner authorization grant</summary>
@@ -234,7 +235,22 @@ async function issueFree(){
   document.querySelector('#ownerProtection').checked=false;
   await issueOwner();
 }
+async function loadCapabilities(){
+  try{
+    const data=await fetch('/api/health').then(r=>r.json());
+    const node=document.querySelector('#ownerEmailCapability');
+    if(data.customerEmailDelivery){
+      document.querySelector('#ownerSendEmail').checked=true;
+      node.textContent='Customer email delivery is configured for this control plane.';
+    }else{
+      node.textContent='Email delivery is not configured here. Keep this unchecked to issue and download the signed license only.';
+    }
+  }catch{
+    document.querySelector('#ownerEmailCapability').textContent='Email delivery availability could not be checked.';
+  }
+}
 loadPlans();
+loadCapabilities();
 </script>
 </body>
 </html>`;
@@ -254,7 +270,7 @@ export async function startDashboard({host='127.0.0.1',port=4317,workspace=path.
     try{
       const u=new URL(req.url,`http://${req.headers.host||host}`);
       if(req.method==='GET'&&u.pathname==='/'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(html());return;}
-      if(req.method==='GET'&&u.pathname==='/api/health'){json(res,200,{ok:true,product:'WITNESS',version:'0.5.0',controlPlane:'loopback-only',ownerControl:Boolean(ownerControl?.authority&&ownerControl?.ownerPublicKeys)});return;}
+      if(req.method==='GET'&&u.pathname==='/api/health'){json(res,200,{ok:true,product:'WITNESS',version:'0.5.0',controlPlane:'loopback-only',ownerControl:Boolean(ownerControl?.authority&&ownerControl?.ownerPublicKeys),customerEmailDelivery:Boolean(ownerControl?.deliveryProvider)});return;}
       if(req.method==='GET'&&u.pathname==='/api/commercial-config'){json(res,200,{schema:'witness-commercial-config.v1',plans:COMMERCIAL_PLANS});return;}
       if(req.method==='GET'&&u.pathname==='/api/doctor'){json(res,200,await doctor());return;}
       if(req.method==='POST'&&u.pathname==='/api/challenge'){const body=await readBody(req);json(res,200,{challenge:generateChallenge(body.url,{method:body.method||'https-file',ttlHours:1})});return;}
