@@ -103,7 +103,10 @@ async function main() {
   const browser=await chromium.launch({headless:true});
   try {
     const page=await browser.newPage();
+    page.on('console',message=>console.log('BROWSER_CONSOLE',message.type(),message.text()));
+    page.on('pageerror',error=>console.log('BROWSER_PAGEERROR',error.message));
     await page.goto(url,{waitUntil:'domcontentloaded'});
+    console.log('ISSUE_OWNER_TYPE',await page.evaluate(()=>typeof issueOwner));
     await assert.equal(await page.locator('h2', {hasText:'Owner license issuance'}).count(), 1);
     await page.fill('#ownerCustomer','customer-ui-001');
     await page.fill('#ownerEmail','customer-ui@example.com');
