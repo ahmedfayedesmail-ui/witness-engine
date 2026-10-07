@@ -117,11 +117,9 @@ async function main() {
     assert.equal(healthBeforeIssue.ownerControl,true);
 
     await page.getByRole('button',{name:'Generate Free Lease'}).click();
-    await page.waitForFunction(() => {
-      const status=document.querySelector('#ownerStatus')?.textContent || '';
-      return /MANUAL_OVERRIDE/.test(status) || /ISSUANCE ERROR:/.test(status);
-    }, {timeout:10000});
+    await page.waitForTimeout(750);
     const ownerStatusText=await page.locator('#ownerStatus').textContent();
+    console.log('OWNER_STATUS',ownerStatusText);
     assert.match(ownerStatusText,/MANUAL_OVERRIDE/,ownerStatusText);
     await assert.equal(await page.locator('#ownerDownloadLink').count(),1);
     assert.equal(await page.locator('#ownerDownloadLink').getAttribute('download'),'license.json');
