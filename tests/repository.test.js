@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { inspectRepository, inferArchitectureEvidence } from '../src/repository.js';
 import { fileURLToPath } from 'node:url';
-import { classifyAction, selectSafeActions, isNavigationAllowed, navigationOrigin } from '../src/exploration.js';
+import { classifyAction, selectSafeActions, isNavigationAllowed, navigationOrigin, snapshotPage } from '../src/exploration.js';
 import { prioritizeActions } from '../src/planner.js';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -173,4 +173,25 @@ test('navigation allowlist normalizes origins and fails closed for malformed ent
   assert.equal(navigationOrigin('/x?ok=1','https://app.test/'),'https://app.test');
   assert.equal(navigationOrigin('javascript:alert(1)','https://app.test/'),null);
   assert.equal(isNavigationAllowed('/x','https://app.test/',['not a url']),true);
+});
+
+
+test('snapshotPage retries transient execution-context teardown caused by navigation', async () => {
+  let calls=0;
+  const page={
+    waitForTimeout:async()=>{},
+    evaluate:async()=>{
+      calls+=1;
+      if(calls===1) throw new Error('Execution context was destroyed, most likely because of a navigation');
+      return {
+        url:'https://app.test/next',title:'Next',text:'ready',textHash:'1',state:'neutral',
+        viewport:{width:1280,height:720},interactiveCount:0,formCount:0,focusedElement:null,
+        localStorageKeys:[],documentLanguage:'en',documentDirection:'ltr',
+        documentOverflow:{scrollWidth:1280,clientWidth:1280,overflowX:0}
+      };
+    }
+  };
+  const snapshot=await snapshotPage(page);
+  assert.equal(calls,2);
+  assert.equal(snapshot.url,'https://app.test/next');
 });
