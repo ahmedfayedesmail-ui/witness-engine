@@ -12,6 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 async function startStaticSite() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-landing-'));
   await fs.copyFile(path.join(ROOT, 'site/index.html'), path.join(dir, 'index.html'));
+  await fs.copyFile(path.join(ROOT, 'site/get-started.html'), path.join(dir, 'get-started.html'));
   await fs.writeFile(path.join(dir, 'witness-public-proof.json'), JSON.stringify({
     schema: 'witness-public-proof.v1',
     source: {runId: 'landing-smoke'},
@@ -29,7 +30,17 @@ async function startStaticSite() {
   }));
   const server = http.createServer(async (req, res) => {
     const urlPath = new URL(req.url, 'http://127.0.0.1').pathname;
-    const filePath = path.join(dir, urlPath === '/' ? 'index.html' : urlPath.slice(1));
+    if (urlPath === '/favicon.ico') {
+      res.writeHead(204, {'cache-control': 'no-store'});
+      res.end();
+      return;
+    }
+    const routeMap = Object.freeze({
+      '/': 'index.html',
+      '/get-started': 'get-started.html'
+    });
+    const relativePath = routeMap[urlPath] || urlPath.slice(1);
+    const filePath = path.join(dir, relativePath);
     if (!filePath.startsWith(dir + path.sep)) {
       res.writeHead(403); res.end('forbidden'); return;
     }
@@ -78,8 +89,13 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     await expectText(page.locator('#modalTitle'), 'Start with the Free path');
     assert.equal(await page.locator('#modal .command').textContent(), 'npm install @witness-engine/cli');
     assert.ok(await page.locator('#modal a[href*="npmjs.com/package/@witness-engine/cli"]').count());
-    assert.ok(await page.locator('#modal a[href*="docs/quick-start-guide.md"]').count());
-    await page.getByRole('button', {name:'Close'}).click();
+    assert.ok(await page.locator('#modal a[href="/get-started"]').count());
+    await page.getByRole('link', {name:'Open Getting Started'}).click();
+    await page.waitForLoadState('networkidle');
+    await expectText(page.locator('h1'), 'From license to first verified run.');
+    assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'), 'noindex,nofollow,noarchive');
+    await page.goBack({waitUntil:'networkidle'});
+    await page.reload({waitUntil:'networkidle'});
 
     await page.getByRole('button', {name:'Open navigation'}).click();
     assert.equal(await page.locator('#mobileLinks.open').count(), 1);
@@ -120,8 +136,17 @@ test('public landing page has working navigation, proof, free start, pricing, ad
 
     const desktopErrors = [...errors];
     assert.deepEqual(desktopErrors, [], 'landing page emitted browser errors: ' + desktopErrors.join(' | '));
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1),
+      'desktop landing page has horizontal overflow'
+    );
 
     await page.setViewportSize({width:390,height:844});
+    await page.reload({waitUntil:'networkidle'});
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1),
+      'mobile landing page has horizontal overflow'
+    );
     await page.getByRole('button', {name:'Open navigation'}).click();
     assert.equal(await page.locator('#mobileLinks.open').count(), 1);
     assert.ok(await page.locator('#mobileLinks a[href="#addons"]').count());
