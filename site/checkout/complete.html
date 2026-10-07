@@ -3,21 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WITNESS Engine — Checkout</title>
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="WITNESS Engine checkout confirmation and secure fulfillment status.">
+<title>WITNESS Engine — Secure Checkout Confirmation</title>
 <style>
-body{margin:0;background:#f5f6f8;color:#15171a;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-main{max-width:650px;margin:10vh auto;padding:0 18px}.card{background:#fff;border:1px solid #e2e5e9;border-radius:18px;overflow:hidden}.head{padding:30px;background:#15171a;color:#fff}h1{margin:8px 0 0;font-size:30px}.body{padding:30px;line-height:1.7;color:#4d555f}.note{padding:16px;border-radius:12px;background:#f7f8fa}.brand{font-size:12px;letter-spacing:.12em;font-weight:800;opacity:.8}a{color:#15171a;font-weight:750}
+:root{--ink:#111418;--muted:#66707a;--line:#e4e8ec;--paper:#f4f6f8;--card:#fff;--soft:#f7f8fa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{width:min(760px,calc(100% - 32px));margin:48px auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;overflow:hidden;box-shadow:0 24px 70px rgba(17,20,24,.10)}
+.hero{padding:34px;background:linear-gradient(145deg,#111418,#252b31);color:#fff}
+.brand{font-size:11px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;opacity:.76}
+.badge{display:inline-flex;align-items:center;margin-top:18px;padding:7px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.14);font-size:11px;font-weight:800;color:#e8edf1}
+h1{margin:13px 0 0;font-size:36px;line-height:1.06;letter-spacing:-.04em}
+.sub{margin:10px 0 0;color:#c7ced4;font-size:14px;line-height:1.65}
+.body{padding:32px}
+.note{padding:16px 18px;border:1px solid var(--line);border-radius:15px;background:var(--soft);color:#58616b;font-size:13px;line-height:1.65}
+.note strong{color:#20262d}
+.steps{display:grid;gap:10px;margin-top:20px}
+.step{display:grid;grid-template-columns:34px 1fr;gap:14px;padding:17px;border:1px solid var(--line);border-radius:16px;background:#fff}
+.number{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#151a20;color:#fff;font-size:12px;font-weight:900}
+.step strong{display:block;font-size:13px}
+.step p{margin:6px 0 0;color:var(--muted);font-size:12px;line-height:1.55}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border:1px solid #1c2228;border-radius:12px;text-decoration:none;font-weight:850}
+.primary{background:#151a20;color:#fff}.secondary{background:#fff;color:#232a31;border-color:var(--line)}
+.help{margin-top:22px;font-size:12px;color:#777f88;line-height:1.6}
+.help a{color:#232a31;font-weight:800}
+footer{padding:20px 32px;border-top:1px solid var(--line);color:#7d858e;font-size:11px}
+footer a{color:inherit}
+@media(max-width:640px){main{margin:22px auto}.hero,.body{padding:24px}h1{font-size:31px}.actions .btn{width:100%}footer{padding:18px 24px}}
 </style>
 </head>
 <body>
-<main><div class="card">
-<div class="head"><div class="brand">WITNESS ENGINE</div><h1>Payment submitted</h1></div>
-<div class="body">
-<p>Thank you. The payment provider has returned you to WITNESS.</p>
-<div class="note"><strong>Important:</strong> WITNESS does not trust browser success parameters. Your paid entitlement is activated only after an authenticated Lemon Squeezy webhook is validated and applied to Authority.</div>
-<p>Once fulfillment completes, your signed license is delivered to the email address used during checkout. The email contains both the signed attachment and a secure download link.</p>
-<p><a href="/">Return to WITNESS Engine</a></p>
-</div>
-</div></main>
+<main>
+  <div class="card">
+    <header class="hero">
+      <div class="brand">WITNESS ENGINE</div>
+      <div class="badge">Secure checkout confirmation</div>
+      <h1>Thanks — we’re confirming your purchase.</h1>
+      <p class="sub">You have returned from the payment provider. WITNESS will issue the license only after the authenticated provider event is validated and applied to the current Authority state.</p>
+    </header>
+    <section class="body">
+      <div class="note">
+        <strong>Important:</strong> this browser return is not proof of payment, and this page never trusts browser “success” parameters. Please do not submit a second payment while confirmation is pending.
+      </div>
+
+      <div class="steps" aria-label="Fulfillment steps">
+        <div class="step"><div class="number">1</div><div><strong>Payment provider confirms the transaction</strong><p>Lemon Squeezy sends the authenticated billing event to the WITNESS webhook.</p></div></div>
+        <div class="step"><div class="number">2</div><div><strong>WITNESS verifies and fulfills the activation</strong><p>The payment, repository, plan, customer, and entitlement are checked against the configured commercial contract and Authority.</p></div></div>
+        <div class="step"><div class="number">3</div><div><strong>Your signed license is delivered</strong><p>The checkout email receives the exact <strong>witness-license.json</strong> attachment plus a secure customer download link.</p></div></div>
+      </div>
+
+      <div class="actions">
+        <a class="btn primary" href="/">Return to WITNESS Engine</a>
+        <a class="btn secondary" href="mailto:support@witness-engine.com?subject=WITNESS%20checkout%20confirmation">Contact support</a>
+      </div>
+
+      <div class="help">
+        Use the same email address that you entered at checkout. For support, include the repository and the approximate checkout time; never send payment secrets, API keys, or the contents of a private credential.
+      </div>
+    </section>
+    <footer>
+      WITNESS Engine · Secure, evidence-driven commercial fulfillment ·
+      <a href="mailto:support@witness-engine.com">support@witness-engine.com</a>
+    </footer>
+  </div>
+</main>
 </body>
 </html>

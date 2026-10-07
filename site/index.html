@@ -1,11 +1,11 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="WITNESS learns your application's behavior and catches dangerous changes before they ship.">
 <meta name="theme-color" content="#111214">
-<title>WITNESS â€” Know what changed before it ships.</title>
+<title>WITNESS — Know what changed before it ships.</title>
 <style>
 :root{--ink:#111214;--muted:#69707a;--line:#e4e0d8;--paper:#fbfaf7;--panel:#fff;--dark:#15171a;--dark2:#22252a;--gold:#c8a35c;--green:#247b4e;--red:#b13b3b;--shadow:0 24px 70px rgba(17,18,20,.11);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:var(--paper)}
 *{box-sizing:border-box}
@@ -147,13 +147,13 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 .compat-band{padding:58px 0;background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.compat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:24px}.compat-card{padding:16px 17px;border:1px solid #e2ddd4;border-radius:14px;background:#fbfaf7}.compat-card strong{display:block;font-size:12px}.compat-card span{display:block;margin-top:6px;color:#707780;font-size:10px;line-height:1.52}.compat-boundary{margin-top:13px;padding:12px 13px;border-radius:11px;background:#f5f2ec;color:#656d76;font-size:10px;line-height:1.55}</style>
 </head>
 <body>
-<div class="palestine-bar" role="note" aria-label="Statement of solidarity">FREE PALESTINE ðŸ‡µðŸ‡¸</div>
+<div class="palestine-bar" role="note" aria-label="Statement of solidarity">FREE PALESTINE <span aria-hidden="true">🇵🇸</span></div>
 <div class="page">
 <header class="topbar">
   <div class="container nav">
     <a class="brand" href="#top" aria-label="WITNESS home"><span class="brand-mark">W</span><span class="brand-name">WITNESS</span></a>
     <div class="nav-actions">
-      <button class="menu-btn" id="menuButton" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="mobileLinks">â˜°</button>
+      <button class="menu-btn" id="menuButton" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="mobileLinks">☰</button>
     </div>
   </div>
   <div class="container mobile-links" id="mobileLinks">
@@ -166,7 +166,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 <section class="hero" id="product">
   <div class="container hero-grid">
     <div>
-      <div class="kicker">Behavior Â· evidence Â· release control</div>
+      <div class="kicker">Behavior · evidence · release control</div>
       <h1>Know what changed before it ships.</h1>
       <p class="hero-lead">WITNESS learns your application's behavior and catches dangerous changes before they ship.</p>
       <p class="hero-copy">A local-first security layer for SaaS teams shipping sensitive workflows. Observe authorized behavior, test safe paths, and leave a record you can verify.</p>
@@ -185,12 +185,12 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
         </div>
         <div class="rule"></div>
         <div class="hero-result">
-          <div class="hero-result-value"><span data-proof="confirmedFindings">â€”</span> <span id="findingLabel">confirmed finding</span></div>
+          <div class="hero-result-value"><span data-proof="confirmedFindings">—</span> <span id="findingLabel">confirmed finding</span></div>
           <div class="hero-result-note" id="findingSeverity">Authenticated runtime result</div>
         </div>
-        <div class="hero-supporting"><span><b data-proof="pagesVisited">â€”</b> pages</span><span><b data-proof="actionsInventoried">â€”</b> business actions</span><span><b data-proof="safeActionsExecuted">â€”</b> safe transitions</span></div>
+        <div class="hero-supporting"><span><b data-proof="pagesVisited">—</b> pages</span><span><b data-proof="actionsInventoried">—</b> business actions</span><span><b data-proof="safeActionsExecuted">—</b> safe transitions</span></div>
         <div class="goldline"></div>
-        <div class="proof-source"><strong id="runLabel">Loading authenticated proofâ€¦</strong><br>Read from the signed public proof feed. No marketing values are hard-coded.</div>
+        <div class="proof-source"><strong id="runLabel">Loading authenticated proof…</strong><br>Read from the signed public proof feed. No marketing values are hard-coded.</div>
       </div>
     </aside>
   </div>
@@ -215,13 +215,13 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
   <div class="container">
     <div class="section-head">
       <div class="section-kicker">Deep Behavioral Intelligence</div>
-      <h2 class="section-title">Go from â€œchangedâ€ to evidence-backed explanation.</h2>
+      <h2 class="section-title">Go from “changed” to evidence-backed explanation.</h2>
       <p class="section-copy">WITNESS now exposes a bounded behavioral analysis chain that separates observation, intervention support, replay evidence, reachable invalid state, historical localization, and verified proof.</p>
     </div>
     <div class="deep-grid">
       <article class="deep-card"><div class="deep-no">01 / COUNTERFACTUAL</div><h3>Test safe alternatives.</h3><p>Plan bounded timing, ordering, retry, concurrency, and replay interventions. Unknown or production execution stays blocked by default.</p></article>
       <article class="deep-card"><div class="deep-no">02 / REACHABILITY</div><h3>Show the bad state was reachable.</h3><p>Preserve the initial state, violating transition, invariant, evidence, and a bounded replayable path instead of only reporting a bad final output.</p></article>
-      <article class="deep-card"><div class="deep-no">03 / CAUSALITY</div><h3>Keep the claim at the evidence level.</h3><p>E0â€“E5 separates hypothesis, observation, repetition, intervention support, replay-proven evidence, and full causal proof. The verifier controls causal wording.</p></article>
+      <article class="deep-card"><div class="deep-no">03 / CAUSALITY</div><h3>Keep the claim at the evidence level.</h3><p>E0–E5 separates hypothesis, observation, repetition, intervention support, replay-proven evidence, and full causal proof. The verifier controls causal wording.</p></article>
       <article class="deep-card"><div class="deep-no">04 / ARCHAEOLOGY</div><h3>Trace behavior through history.</h3><p>Connect behavior memory, Git revisions, known-good/known-bad windows, and historical replay without confusing localization with commit causality.</p></article>
     </div>
     <div class="deep-note"><b>Trust boundary:</b> Deep case analysis is fail-closed and evidence-driven. Historical replay is isolated; counterfactual execution is fixture-only; no feature claim here means arbitrary production root-cause automation.</div>
@@ -251,13 +251,13 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
         <div class="section-kicker">Authenticated runtime proof</div>
         <h3 id="audit-title" style="margin:7px 0 0;font-size:23px;letter-spacing:-.03em">Behavioral audit</h3>
         <div class="result-summary">
-          <div class="result-summary-main"><span id="proofResultHeadline">â€” confirmed finding</span><small id="proofSeverity">Severity pending</small></div>
-          <div class="result-summary-support"><span><b data-proof="pagesVisited">â€”</b> pages explored</span><span><b data-proof="actionsInventoried">â€”</b> business actions inventoried</span><span><b data-proof="safeActionsExecuted">â€”</b> safe transitions recorded</span></div>
+          <div class="result-summary-main"><span id="proofResultHeadline">— confirmed finding</span><small id="proofSeverity">Severity pending</small></div>
+          <div class="result-summary-support"><span><b data-proof="pagesVisited">—</b> pages explored</span><span><b data-proof="actionsInventoried">—</b> business actions inventoried</span><span><b data-proof="safeActionsExecuted">—</b> safe transitions recorded</span></div>
         </div>
         <div class="audit">
-          <div class="audit-row"><div class="audit-label">Confirmed findings</div><div class="audit-value"><span data-proof="confirmedFindings">â€”</span> total Â· <span data-proof="medium">â€”</span> Medium Â· <span data-proof="low">â€”</span> Low Â· <span data-proof="high">â€”</span> High</div></div>
-          <div class="audit-row"><div class="audit-label">Business-truth checks</div><div class="audit-value" data-proof="businessTruthChecks">â€”</div></div>
-          <div class="audit-row"><div class="audit-label">Business-truth contradictions</div><div class="audit-value" data-proof="businessTruthContradictions">â€”</div></div>
+          <div class="audit-row"><div class="audit-label">Confirmed findings</div><div class="audit-value"><span data-proof="confirmedFindings">—</span> total · <span data-proof="medium">—</span> Medium · <span data-proof="low">—</span> Low · <span data-proof="high">—</span> High</div></div>
+          <div class="audit-row"><div class="audit-label">Business-truth checks</div><div class="audit-value" data-proof="businessTruthChecks">—</div></div>
+          <div class="audit-row"><div class="audit-label">Business-truth contradictions</div><div class="audit-value" data-proof="businessTruthContradictions">—</div></div>
         </div>
         <div class="small-note" id="truthNote">The wording above reflects the authenticated run.</div>
         <div class="proof-meaning" id="proofMeaning">This public summary is evidence from one authenticated run, not a claim that every business-truth path was tested.</div>
@@ -307,7 +307,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
       <article class="value-card"><div class="value-no">02 / WITNESS</div><h3>Prove one thing better.</h3><p>Use authorized exploration, replay, deep behavior analysis, or release evidence to answer the exact question.</p></article>
       <article class="value-card"><div class="value-no">03 / DECIDE</div><h3>Pay only when the proof is useful.</h3><p>Customer outcomes stay separate from WITNESS run metrics. No fabricated ROI, no universal compatibility claim.</p></article>
     </div>
-    <div class="deep-note"><b>Our commercial promise:</b> WITNESS is designed to earn its price through measurable investigation, risk, or governance valueâ€”not through a longer feature list.</div>
+    <div class="deep-note"><b>Our commercial promise:</b> WITNESS is designed to earn its price through measurable investigation, risk, or governance value—not through a longer feature list.</div>
     <div class="actions" style="margin-top:18px"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Proof%20of%20Value">Request a Proof of Value</a><a class="btn btn-secondary" href="#pricing">Compare plans</a></div>
   </div>
 </section>
@@ -326,7 +326,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
         <div class="price-name">Pro</div><div class="price-amount">$499</div><div class="price-period">per repository / month</div>
         <p class="price-description">Behavioral intelligence for engineers and growing product teams.</p>
         <ul class="price-features"><li>Full Scan</li><li>Auto-generation</li><li>Behavioral Causality / Time-Travel Diagnosis</li><li>Behavioral Archaeology + historical replay</li><li>Bounded Counterfactual Analysis</li><li>Reachable Invalid-State Analysis</li><li>Any repository visibility</li></ul>
-        <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="pro" style="background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.18);color:#fff">Get Pro Â· $499/mo</button></div>
+        <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="pro" style="background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.18);color:#fff">Get Pro · $499/mo</button></div>
         <div class="price-note">Checkout activates when the verified Lemon Squeezy product URL is connected.</div>
       </article>
       <article class="price-card" id="addons">
@@ -338,7 +338,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
           <label class="enterprise-addon-trigger">
             <input type="checkbox" id="enterpriseAddonToggle" aria-describedby="enterpriseAddonDescription">
             <span class="enterprise-addon-copy">
-              <strong>Protection Engine Add-on Â· $999 one-time</strong>
+              <strong>Protection Engine Add-on · $999 one-time</strong>
               <small id="enterpriseAddonDescription">Critical Workflow Protection, protection checks, signed defense proof, protection-specific verification, and regression prevention around protected workflows.</small>
             </span>
             <em class="enterprise-addon-tag">OPTIONAL</em>
@@ -368,13 +368,13 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 </main>
 
 <footer class="footer">
-  <div class="container footer-row"><div><div class="footer-brand">WITNESS ENGINE</div><div style="margin-top:7px">v0.9.1 Â· Local-first Â· Evidence-first Â· Authorization-gated</div></div><nav class="footer-links" aria-label="Legal and support"><a href="/terms.html">Terms & Conditions</a><a href="/privacy.html">Privacy Policy</a><a href="/refund-policy.html">Refund Policy</a><a href="mailto:support@witness-engine.com">Support</a></nav></div>
+  <div class="container footer-row"><div><div class="footer-brand">WITNESS ENGINE</div><div style="margin-top:7px">v0.9.1 · Local-first · Evidence-first · Authorization-gated</div></div><nav class="footer-links" aria-label="Legal and support"><a href="/terms.html">Terms & Conditions</a><a href="/privacy.html">Privacy Policy</a><a href="/refund-policy.html">Refund Policy</a><a href="mailto:support@witness-engine.com">Support</a></nav></div>
 </footer>
 </div>
 
 <div class="modal-backdrop" id="modalBackdrop" role="presentation">
   <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="modal-head"><div><div class="section-kicker">WITNESS</div><h3 id="modalTitle">â€”</h3><p class="modal-copy" id="modalCopy">â€”</p></div><button class="close-btn" type="button" id="closeModal" aria-label="Close">Ã—</button></div>
+    <div class="modal-head"><div><div class="section-kicker">WITNESS</div><h3 id="modalTitle">—</h3><p class="modal-copy" id="modalCopy">—</p></div><button class="close-btn" type="button" id="closeModal" aria-label="Close">×</button></div>
     <div id="modalBody"></div>
   </div>
 </div>
@@ -437,17 +437,17 @@ function openModal(type){
     free:{
       title:'Start with the Free path',
       copy:'The website does not pretend to run a local scan inside the browser. It gives you the real CLI start path and opens the official project resources.',
-      body:'<div class="command">npm install @witness-engine/cli</div><div class="modal-actions"><button class="btn btn-primary" data-copy="npm install @witness-engine/cli" data-copy-label="Copy install command">Copy install command</button><a class="btn btn-secondary" href="https://www.npmjs.com/package/@witness-engine/cli" target="_blank" rel="noopener">Open npm</a><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine/blob/main/docs/quick-start-guide.md" target="_blank" rel="noopener">Open quickstart</a></div><div class="small-note">Next: install â†’ prove control of an authorized target â†’ run a bounded scan â†’ inspect and verify the evidence.</div>'
+      body:'<div class="command">npm install @witness-engine/cli</div><div class="modal-actions"><button class="btn btn-primary" data-copy="npm install @witness-engine/cli" data-copy-label="Copy install command">Copy install command</button><a class="btn btn-secondary" href="https://www.npmjs.com/package/@witness-engine/cli" target="_blank" rel="noopener">Open npm</a><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine/blob/main/docs/quick-start-guide.md" target="_blank" rel="noopener">Open quickstart</a></div><div class="small-note">Next: install → prove control of an authorized target → run a bounded scan → inspect and verify the evidence.</div>'
     },
     pro:{
       title:'Pro activation',
       copy:'The Pro button is now a real activation state instead of a dead anchor. Payment is deliberately blocked until the verified Lemon Squeezy checkout URL is connected.',
-      body:'<div class="option"><strong>Pro Â· $499 / repository / month</strong><span>Ready for checkout URL</span></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Pro%20activation&body=I%20want%20to%20activate%20WITNESS%20Pro." data-mail>Contact support</a><button class="btn btn-secondary" data-copy="WITNESS Pro â€” $499/month per repository" data-copy-label="Copy plan details">Copy plan details</button><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine" target="_blank" rel="noopener">Review product</a></div><div class="small-note">No fake payment flow. Once the live Lemon Squeezy variant is verified, this exact CTA can become the checkout link without changing the page structure.</div>'
+      body:'<div class="option"><strong>Pro · $499 / repository / month</strong><span>Ready for checkout URL</span></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Pro%20activation&body=I%20want%20to%20activate%20WITNESS%20Pro." data-mail>Contact support</a><button class="btn btn-secondary" data-copy="WITNESS Pro — $499/month per repository" data-copy-label="Copy plan details">Copy plan details</button><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine" target="_blank" rel="noopener">Review product</a></div><div class="small-note">No fake payment flow. Once the live Lemon Squeezy variant is verified, this exact CTA can become the checkout link without changing the page structure.</div>'
     },
     enterprise:{
       title:'Enterprise Shield',
       copy:'Enterprise is a sales-led activation. The page exposes the actual product scope without inventing a public email address or a fake checkout.',
-      body:'<div class="option-grid"><div class="option"><strong>Multi-persona collision</strong><span>Included</span></div><div class="option"><strong>Evidence Dashboard</strong><span>Included</span></div><div class="option"><strong>Cross-origin observation</strong><span>Included</span></div><div class="option"><strong>Strict release gate</strong><span>Included</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20Shield&body=I%20want%20to%20discuss%20Enterprise%20Shield." data-mail>Contact support</a><button class="btn btn-secondary" data-copy="Enterprise Shield â€” $1,499/month per repository" data-copy-label="Copy plan details">Copy plan details</button><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine" target="_blank" rel="noopener">Review product</a></div><div class="small-note">When the sales channel is confirmed, this CTA can be wired to it without inventing a destination.</div>'
+      body:'<div class="option-grid"><div class="option"><strong>Multi-persona collision</strong><span>Included</span></div><div class="option"><strong>Evidence Dashboard</strong><span>Included</span></div><div class="option"><strong>Cross-origin observation</strong><span>Included</span></div><div class="option"><strong>Strict release gate</strong><span>Included</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20Shield&body=I%20want%20to%20discuss%20Enterprise%20Shield." data-mail>Contact support</a><button class="btn btn-secondary" data-copy="Enterprise Shield — $1,499/month per repository" data-copy-label="Copy plan details">Copy plan details</button><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine" target="_blank" rel="noopener">Review product</a></div><div class="small-note">When the sales channel is confirmed, this CTA can be wired to it without inventing a destination.</div>'
     },
     addons:{
       title:'Enterprise Add-on',

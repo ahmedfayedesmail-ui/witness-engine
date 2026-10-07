@@ -4,18 +4,22 @@ import { normalizePublicRepository, normalizePublicAddOns, assertCustomerEmail, 
 import { verifyCheckoutRepositoryChallenge } from '../services/billing/checkout-challenge.js';
 import { createLiveBillingRuntime } from '../services/billing/live-runtime.js';
 import { extractClientIp, assertWithinPublicRateLimit } from '../services/billing/public-abuse-guard.js';
-import { readJsonRequest, requestHeader, sendJson, publicErrorResponse } from '../services/billing/public-http.js';
+import { readJsonRequest, requestHeader, sendJson, publicErrorResponse, publicRequestId, setPublicRequestId } from '../services/billing/public-http.js';
 
 export const config = { api: { bodyParser: false } };
 
-function opaqueRequestId() {
-  return 'req_' + randomBytes(12).toString('hex');
-}
-
 export default async function handler(req, res) {
+  const requestId = publicRequestId();
+  setPublicRequestId(res, requestId);
+
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
-    sendJson(res, 405, {ok:false, error:'METHOD_NOT_ALLOWED'});
+    sendJson(res, 405, {
+      ok: false,
+      error: 'METHOD_NOT_ALLOWED',
+      message: 'This endpoint only accepts secure POST requests.',
+      requestId
+    });
     return;
   }
 
@@ -45,7 +49,12 @@ export default async function handler(req, res) {
     });
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(Math.ceil(rate.retryAfterMs / 1000)));
-      sendJson(res, 429, {ok:false, error:'PUBLIC_RATE_LIMITED'});
+      sendJson(res, 429, {
+        ok: false,
+        error: 'PUBLIC_RATE_LIMITED',
+        message: 'There have been too many attempts. Please wait a few minutes and try again.',
+        requestId
+      });
       return;
     }
 
@@ -55,7 +64,12 @@ export default async function handler(req, res) {
     });
 
     if (binding.repoUrl !== repoUrl) {
-      sendJson(res, 400, {ok:false, error:'PUBLIC_CHECKOUT_REPOSITORY_MISMATCH'});
+      sendJson(res, 400, {
+        ok: false,
+        error: 'PUBLIC_CHECKOUT_REPOSITORY_MISMATCH',
+        message: 'The repository verification does not match this checkout request. Please restart checkout from the same repository.',
+        requestId
+      });
       return;
     }
 
@@ -89,10 +103,9 @@ export default async function handler(req, res) {
 
     const summary = checkoutResponseSummary(result);
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('X-Witness-Request-Id', opaqueRequestId());
-    sendJson(res, 200, {ok:true, ...summary});
+    sendJson(res, 200, {ok: true, ...summary, requestId});
   } catch (error) {
-    const mapped = publicErrorResponse(error);
+    const mapped = publicErrorResponse(error, requestId);
     sendJson(res, mapped.status, mapped.payload);
   } finally {
     try {
