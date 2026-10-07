@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { verifyApplicationCard, verifyProofEngagement } from './proof-engagement.js';
 import { verifyProofFriction } from './proof-friction.js';
 import { verifyAuthorizationSignature, normalizeTarget } from './authorization.js';
@@ -59,6 +60,13 @@ export function buildRealWorldExecutionRecord({ applicationCard, engagement, aut
   if (auth.authorizationType !== 'local-repository' && auth.authorizationType !== 'domain-verified') throw new Error('An explicit WITNESS authorization grant is required.');
   if (!verifyAuthorizationSignature(auth)) throw new Error('authorization grant signature verification failed.');
   if (auth.target?.origin !== normalizedTarget.origin) throw new Error('authorization grant target does not match application target.');
+  if (auth.authorizationType === 'local-repository') {
+    const authorizedRoot = path.resolve(String(auth.repo?.root || ''));
+    const resultRoot = path.resolve(String(result.repository?.root || ''));
+    if (!auth.repo?.root || !result.repository?.root || authorizedRoot !== resultRoot) {
+      throw new Error('authorization grant repository does not match the repository measured by WITNESS.');
+    }
+  }
   for (const scope of ['read','safe-exploration']) if (!auth.scopes?.includes(scope)) throw new Error('authorization grant is missing required scope: ' + scope + '.');
   const workflows = normalizeCriticalWorkflows(criticalWorkflows);
   if (!criticalWorkflowId || !workflows.some(workflow => workflow.id === criticalWorkflowId)) throw new Error('criticalWorkflowId must reference a configured workflow.');
