@@ -32,6 +32,7 @@ async function createSignedRun(dir, {privateKey, kid='proof-test-key'} = {}) {
   const result = {
     schema: 'witness-scan.v5',
     runId: 'velora-monster-test',
+    repository: {git: {headFull: '0123456789abcdef0123456789abcdef01234567'}},
     summary: {
       pagesVisited: 40,
       statesObserved: 65,
