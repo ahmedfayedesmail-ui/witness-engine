@@ -155,3 +155,37 @@ test('architecture evidence detects SQLite only from an explicit sqlite dependen
   assert.equal(evidence.dataLayer.status,'INFERRED');
   assert.equal(evidence.dataLayer.signals[0],'package.json dependency sqlite3');
 });
+
+
+test('repository ignores local production secrets and Authority vault', async () => {
+  const fs = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const exec = promisify(execFile);
+  const root = process.cwd();
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-ignore-'));
+  try {
+    await fs.writeFile(path.join(temp, '.env.production'), 'WITNESS_SECRET=synthetic');
+    await fs.mkdir(path.join(temp, '.witness-vault'), {recursive:true});
+    await fs.writeFile(path.join(temp, '.witness-vault', 'authority-private.pem'), 'synthetic-private-key');
+    await fs.writeFile(path.join(temp, '.witness-vault', 'authority-public.pem'), 'synthetic-public-key');
+    await fs.writeFile(path.join(temp, 'README.tmp'), 'synthetic');
+    const {stdout} = await exec('git', [
+      '-C', root, 'check-ignore', '--no-index',
+      '--stdin'
+    ], {input: [
+      '.env.production',
+      '.witness-vault/authority-private.pem',
+      '.witness-vault/authority-public.pem',
+      'README.tmp'
+    ].join('\n') + '\n'});
+    const ignored = stdout.split(/\r?\n/).filter(Boolean);
+    assert.equal(ignored.includes('.env.production'), true);
+    assert.equal(ignored.includes('.witness-vault/authority-private.pem'), true);
+    assert.equal(ignored.includes('.witness-vault/authority-public.pem'), true);
+  } finally {
+    await fs.rm(temp, {recursive:true,force:true});
+  }
+});
