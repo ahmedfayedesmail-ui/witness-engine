@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS } from '../../src/commercial-config.js';
 import { normalizeRepositoryUrl } from '../../src/license.js';
 import { LicenseAuthorityError } from '../../src/license-authority.js';
+import { buildCustomerLicenseMessage } from '../../src/license-delivery.js';
 
 export const LICENSE_FULFILLMENT_CONTRACT = 'witness-billing-fulfillment.v1';
 export const REPOSITORY_BINDING_SCHEMA = 'witness-repository-binding.v1';
@@ -380,37 +381,20 @@ export function createMemoryLicenseDeliverySink() {
 
 function buildDeliveryMessage(record) {
   const deliveryId = 'witness-license:' + record.activationId + ':' + record.latestPayment.eventId;
-  const licenseText = JSON.stringify(record.license, null, 2) + '\n';
-  const expiry = record.license.payload.expiresAt;
-
-  const text = [
-    'Your WITNESS Engine license is ready.',
-    '',
-    'Plan: ' + record.plan,
-    'Repository: ' + record.repoUrl,
-    'License ID: ' + record.license.payload.licenseId,
-    'Valid until: ' + expiry,
-    '',
-    'The signed license is attached as witness-license.json.',
-    'WITNESS verifies the license locally using the trusted Ed25519 public key.',
-    '',
-    'Keep this file private. Do not modify it after delivery.'
-  ].join('\n');
+  const customerMessage = buildCustomerLicenseMessage({
+    license: record.license,
+    customerEmail: record.customerEmail
+  });
 
   return Object.freeze({
     deliveryId,
     activationId: record.activationId,
-    to: record.customerEmail,
-    subject: 'Your WITNESS ' + record.plan + ' license',
-    text,
+    to: customerMessage.to,
+    subject: customerMessage.subject,
+    text: customerMessage.text,
+    html: customerMessage.html,
     license: clone(record.license),
-    attachments: Object.freeze([
-      Object.freeze({
-        filename: 'witness-license.json',
-        contentType: 'application/json',
-        content: licenseText
-      })
-    ])
+    attachments: Object.freeze([customerMessage.attachment])
   });
 }
 
