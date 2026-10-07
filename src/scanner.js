@@ -36,7 +36,8 @@ function sameOrigin(a,b){try{return new URL(a).origin===new URL(b).origin;}catch
 function focusMatch(value,focus){if(!focus)return true; return String(value||'').toLowerCase().includes(String(focus).toLowerCase());}
 function uniqueBy(items,keyFn){return [...new Map(items.map(v=>[keyFn(v),v])).values()];}
 function isHttp(value){try{return ['http:','https:'].includes(new URL(value).protocol);}catch{return false;}}
-function safeError(e){return String(e?.message||e||'unknown error').slice(0,1200);}\nfunction isTransientNavigationError(error){
+function safeError(e){return String(e?.message||e||'unknown error').slice(0,1200);}
+function isTransientNavigationError(error){
   const message=String(error?.message||error||'');
   return /execution context was destroyed|target closed|frame was detached|most likely because of a navigation/i.test(message);
 }
