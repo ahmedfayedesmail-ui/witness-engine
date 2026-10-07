@@ -1,0 +1,38 @@
+{
+  "schema": "witness-public-rate-limit.v1",
+  "purpose": "Production distributed abuse-control contract for WITNESS public commercial endpoints.",
+  "enforcement": {
+    "provider": "vercel-waf",
+    "layer": "edge",
+    "algorithm": "fixed_window",
+    "windowSeconds": 600,
+    "limit": 60,
+    "keys": ["ip"],
+    "exceededAction": "deny",
+    "scope": "aggregate-public-commercial-api"
+  },
+  "matchedPaths": [
+    "/api/checkout",
+    "/api/checkout/challenge",
+    "/api/checkout/verify",
+    "/api/license/status",
+    "/api/license/download"
+  ],
+  "applicationDefenseInDepth": {
+    "enabled": true,
+    "implementation": "services/billing/public-abuse-guard.js",
+    "semantics": "endpoint-specific process-local limits remain active as a secondary layer"
+  },
+  "planConstraint": {
+    "currentVercelPlan": "hobby",
+    "rateLimitRulesPerProject": 1,
+    "countingAlgorithm": "fixed_window"
+  },
+  "releaseGate": {
+    "requiresActiveVercelRule": true,
+    "requiresDirectVercelEvidence": true,
+    "requiresBurstEvidence": true,
+    "requiresCrossInstanceEvidence": true,
+    "doNotClaimComplete": true
+  }
+}

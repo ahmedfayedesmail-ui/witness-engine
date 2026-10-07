@@ -97,10 +97,10 @@ Remote tracking:
 origin/commercial/live-runtime-hardening-2026-10-07
 
 Current committed HEAD at last verification:
-**0e30596f3f41388d1c0b6df0e8eee871cc785d6f**
+**e4b38671991fce713f66dd37800206f84e579826**
 
 HEAD meaning:
-**test: verify clean legal customer routes**
+**docs: add canonical WITNESS continuation handoff**
 
 The branch contains PR #146 work and the professional customer experience hardening.
 
@@ -181,10 +181,14 @@ PR scope includes:
 
 ### Latest verified local evidence for PR #146
 
-At the time of this handoff:
+At the time of this handoff baseline:
 
 - full serial Node suite: **462/462 PASS**
 - customer/commercial targeted suite: **13/13 PASS** (earlier targeted contract)
+
+After the follow-up #147 contract was added:
+- full serial Node suite: **465/465 PASS**
+- #147 rate-limit contract + public commercial security targeted suite: **9/9 PASS**
 - final customer-experience contract: **2/2 PASS**
 - browser customer smoke: **PASS (1/1)** in the latest completed customer QA cycle
 - npm run pack:check: **PASS**
@@ -660,10 +664,35 @@ process-local limiter exists and is useful as defense-in-depth.
 
 It is NOT a complete production global abuse-control boundary in a multi-instance/serverless environment.
 
+Selected production architecture:
+- Vercel WAF as the distributed edge layer;
+- one aggregate rule because the current Vercel Hobby project supports one rate-limit rule per project;
+- fixed window: 600 seconds;
+- aggregate limit: 60 requests;
+- counting key: client IP;
+- matched paths: /api/checkout, /api/checkout/challenge, /api/checkout/verify, /api/license/status, /api/license/download;
+- exceeded action: deny;
+- existing endpoint-specific process-local limits remain as defense-in-depth.
+
+Source-of-truth contract:
+- docs/public-rate-limit-production.v1.json
+- docs/public-rate-limit-production.v1.md
+- tests/public-rate-limit-contract.test.js
+
+Fresh local evidence:
+- #147 contract tests: 3/3 PASS;
+- public commercial security + #147 contract tests: 9/9 PASS;
+- full serial Node suite after the addition: 465/465 PASS;
+- git diff --check: PASS.
+
+External verification is still OPEN/UNVERIFIED:
+- direct Vercel firewall configuration could not be read or created through the connected Vercel API tooling;
+- the authorized Windows machine does not currently have the `vercel` CLI installed;
+- therefore no active Vercel WAF rule is claimed;
+- burst and cross-instance/region evidence are still required.
+
 Required:
-- choose/document production enforcement;
-- Vercel WAF/rate-limiting or durable shared counter;
-- retain endpoint-specific limits;
+- verify the actual production WAF rule;
 - test burst/concurrency;
 - test across multiple instances/regions where relevant;
 - record actual aggregate behavior;
@@ -1805,9 +1834,16 @@ Use controlled local/manual workflow only.
 
 ## 50. TEST COUNT INTERPRETATION
 
-The latest verified full suite before handoff:
+The latest verified full suite before the #147 contract addition:
 **462 tests**
 **462 pass**
+**0 fail**
+**0 skipped**
+**0 cancelled**
+
+The latest verified full suite after the #147 contract addition:
+**465 tests**
+**465 pass**
 **0 fail**
 **0 skipped**
 **0 cancelled**
@@ -2029,6 +2065,8 @@ Commercial:
 - services/billing/public-checkout.js
 - services/billing/public-http.js
 - services/billing/public-abuse-guard.js
+- docs/public-rate-limit-production.v1.json
+- docs/public-rate-limit-production.v1.md
 
 Public API:
 - api/checkout.js
