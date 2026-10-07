@@ -117,7 +117,7 @@ export async function runInitialBusinessTruthChecks({page,browserSnapshot,person
 export async function scanApplication({
   url, output, repo=null, maxPages=30, focus=null, headed=false, mode='full', personas=['guest'],
   allowSafeActions=false, maxActionsPerPage=6, changeBase='HEAD~1', personaProfiles={}, baseline=null, authorization=null, allowPrivate=false, discoveryOnly=false, memoryFile=null, contracts=null, businessTruth=null,
-  workflowConfig=null,
+  workflowConfig=null, allowedNavigationOrigins=[],
   evidenceSigningKeyFile=null, evidenceSigningKeyId=null,
   licenseFile=null, licensePublicKeyFile=null, licenseRepoUrl=null
 }){
@@ -324,6 +324,7 @@ export async function scanApplication({
             saveScreenshot,
             writeReplay: writeReplayScript,
             workflowConfig,
+            allowedNavigationOrigins,
             onStep: async ({transition,before,after,action,status,actionUrl}) => {
               const visibleNetwork=uniqueBy(actionNetwork,v=>[v.method||'',v.url||'',v.status||'',v.error||''].join('|')).slice(0,40);
               const contradictions=detectContradictions({before,after,network:visibleNetwork});
