@@ -711,6 +711,14 @@ Issue:
 Current boundary:
 private repository checkout is NOT supported publicly.
 
+Implementation status:
+A fail-closed GitHub App service boundary now exists on the continuation branch:
+- services/billing/github-app-private-repository.js
+- tests/github-app-private-repository.test.js
+- docs/private-repository-checkout.v1.md
+
+The service does not expose a customer route and does not enable private checkout.
+
 Recommended design:
 GitHub App, not customer-pasted PAT.
 
@@ -1848,6 +1856,13 @@ The latest verified full suite after the #147 contract addition:
 **0 skipped**
 **0 cancelled**
 
+The latest verified full suite after the #145 private-repository service boundary addition:
+**482 tests**
+**482 pass**
+**0 fail**
+**0 skipped**
+**0 cancelled**
+
 A targeted name-pattern run during handoff selected:
 **100 tests**
 **100 pass**
@@ -2056,6 +2071,8 @@ Never convert “we have the code” into “the dependency is operational.”
 Commercial:
 - src/commercial-config.js
 - services/billing/live-activation-gate.js
+- services/billing/github-app-private-repository.js
+- services/billing/github-app-private-repository.js
 - services/billing/checkout-service.js
 - services/billing/lemon-squeezy-checkout.js
 - services/billing/fulfillment.js
@@ -2097,6 +2114,8 @@ Commercial operations:
 - docs/commercial-owner-control.md
 - docs/resend-license-delivery.md
 - docs/public-checkout-security.v1.md
+- docs/public-rate-limit-production.v1.md
+- docs/private-repository-checkout.v1.md
 
 ---
 
