@@ -47,6 +47,18 @@ test('live activation gate accepts explicit Lemon Squeezy configuration and retu
   assert.equal(rendered.includes('lemon_webhook_secret_example'), false);
 });
 
+test('live activation accepts a serverless Authority private key instead of a filesystem key path', () => {
+  const env = baseEnv();
+  delete env.WITNESS_AUTHORITY_KEY_FILE;
+  env.WITNESS_AUTHORITY_PRIVATE_KEY = '-----BEGIN PRIVATE KEY-----\\nserverless-test-key\\n-----END PRIVATE KEY-----';
+
+  const config = loadLiveBillingConfig({env});
+  const summary = createSafeLiveActivationSummary(config);
+  assert.equal(summary.authority.keyFileConfigured, false);
+  assert.equal(summary.authority.privateKeyConfigured, true);
+  assert.equal(JSON.stringify(summary).includes('serverless-test-key'), false);
+});
+
 test('live activation refuses missing explicit confirmation', () => {
   const env = baseEnv();
   delete env.WITNESS_LIVE_ACTIVATION_CONFIRM;

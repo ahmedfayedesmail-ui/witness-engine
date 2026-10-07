@@ -17,6 +17,13 @@ test('production rate-limit contract is explicitly distributed and aggregate', (
   assert.equal(contract.enforcement.exceededAction, 'deny');
 });
 
+test('production rate-limit contract requires a verified commercial Vercel entitlement', () => {
+  assert.equal(contract.planConstraint.currentVercelPlan, 'unknown');
+  assert.equal(contract.planConstraint.minimumCommercialHostingPlan, 'pro_or_enterprise');
+  assert.equal(contract.planConstraint.wafRateLimitingEntitlement, 'verify_on_actual_account');
+  assert.equal(contract.planConstraint.commercialHostingPlanRequired, true);
+});
+
 test('production rate-limit contract covers every public commercial endpoint', () => {
   assert.deepEqual(contract.matchedPaths.sort(), [
     '/api/checkout',
@@ -30,6 +37,7 @@ test('production rate-limit contract covers every public commercial endpoint', (
 });
 
 test('production rate-limit contract stays release-gated until direct evidence exists', () => {
+  assert.equal(contract.releaseGate.requiresCommercialHostingPlanEvidence, true);
   assert.equal(contract.releaseGate.requiresActiveVercelRule, true);
   assert.equal(contract.releaseGate.requiresDirectVercelEvidence, true);
   assert.equal(contract.releaseGate.requiresBurstEvidence, true);

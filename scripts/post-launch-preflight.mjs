@@ -5,6 +5,8 @@ import process from 'node:process';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadLiveBillingConfig, createSafeLiveActivationSummary, assertNoLiveSecretsReturned } from '../services/billing/live-activation-gate.js';
 import { readPublicProof, verifyPublicProof } from '../src/public-proof-feed.js';
+import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS } from '../src/commercial-config.js';
+import { verifyLemonSqueezyLiveConfiguration } from '../services/billing/lemon-squeezy-live-preflight.js';
 
 const root = path.resolve(process.cwd());
 
@@ -67,6 +69,7 @@ const report = {
     publicSite: null,
     publicProof: null,
     billingHealth: null,
+    lemonSqueezyLiveConfiguration: null,
     lemonSqueezyWebhookEndpoint: null
   },
   limitations: [
@@ -75,6 +78,34 @@ const report = {
     'Provider-delivered live webhook evidence requires a provider-side event plus application-side receipt and verification evidence.'
   ]
 };
+
+const commercialVariantSpecs = [
+  {
+    id: liveConfig.secretValues.lemonSqueezyProVariantId,
+    priceMinor: Math.round(COMMERCIAL_PLANS.pro.priceUsd * 100),
+    isSubscription: true,
+    label: 'Pro'
+  },
+  {
+    id: liveConfig.secretValues.lemonSqueezyEnterpriseVariantId,
+    priceMinor: Math.round(COMMERCIAL_PLANS['enterprise-shield'].priceUsd * 100),
+    isSubscription: true,
+    label: 'Enterprise Shield'
+  },
+  {
+    id: liveConfig.secretValues.lemonSqueezyEnterpriseProtectionVariantId,
+    priceMinor: Math.round(COMMERCIAL_ADDONS['protection-engine'].priceUsd * 100),
+    isSubscription: false,
+    label: 'Protection Engine'
+  }
+];
+
+report.checks.lemonSqueezyLiveConfiguration = await verifyLemonSqueezyLiveConfiguration({
+  apiKey: liveConfig.secretValues.lemonSqueezyApiKey,
+  storeId: liveConfig.secretValues.lemonSqueezyStoreId,
+  variantSpecs: commercialVariantSpecs,
+  expectedCurrency: COMMERCIAL_CURRENCY
+});
 
 const runtime = await createConfiguredAuthority({
   databaseUrl: liveConfig.secretValues.authorityDatabaseUrl,

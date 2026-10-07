@@ -90,23 +90,31 @@ Do not assume the local runner is permanent infrastructure.
 
 ## 3. CURRENT GIT STATE — VERY IMPORTANT
 
-Current branch:
+Primary release-candidate branch:
 **commercial/live-runtime-hardening-2026-10-07**
 
-Remote tracking:
+Primary remote tracking:
 origin/commercial/live-runtime-hardening-2026-10-07
 
-Current committed HEAD at last verification:
-**e4b38671991fce713f66dd37800206f84e579826**
+Primary committed HEAD at last verification:
+**51196b551e9904560c9790ddfba77077e1905269**
 
-HEAD meaning:
-**docs: add canonical WITNESS continuation handoff**
+Primary HEAD meaning:
+**security: define production rate-limit contract**
+
+Current implementation continuation branch:
+**commercial/private-repository-proof-2026-10-07**
+
+Latest implementation commit on the continuation branch:
+**d41f5828019cfc120659cd3996a5efdb9e06bba1**
+
+Subsequent commits 79e6704 and bec625f are handoff/gate-documentation updates only; the current branch HEAD includes the implementation plus the updated continuity record.
 
 The branch contains PR #146 work and the professional customer experience hardening.
 
-### Critical local-worktree preservation note
+### Historical local-worktree preservation note
 
-At handoff creation time the working tree contains **two intentional uncommitted changes**:
+At handoff creation time the working tree contained **two intentional changes** that are now committed in **e4b3867** and therefore clean in the current worktree:
 
 1. scripts/run-cross-origin-distributed-cert.mjs
    - run directory is now overridable with:
@@ -120,12 +128,7 @@ At handoff creation time the working tree contains **two intentional uncommitted
    - avoids polluting the repository with generated run artifacts;
    - preserves the same assertions.
 
-These changes have been locally validated.
-
-**DO NOT DISCARD THESE TWO CHANGES.**
-They were intentionally made to make cross-origin certification safer and less stateful.
-
-Before this document is committed, include those changes in the continuity record. After committing them, the working tree should become clean again.
+These changes were locally validated and then committed in **e4b3867**. **DO NOT DISCARD THESE TWO CHANGES** if they ever reappear as uncommitted work; they make cross-origin certification safer and less stateful. The current worktree must remain clean unless a later change explicitly modifies them.
 
 ---
 
@@ -137,8 +140,8 @@ PR:
 Base:
 **integration/release-candidate-2026-10-07**
 
-Current remote PR head:
-**0e30596f3f41388d1c0b6df0e8eee871cc785d6f**
+Current remote PR head at the last GitHub verification:
+**889fae8399a00db3ff07ed50f121f94419d34f3e**
 
 PR status:
 - OPEN
@@ -526,7 +529,11 @@ Reason:
 - Paddle is contingency/parallel evaluation only.
 
 Important:
-Lemon Squeezy account activation/KYC has not yet been fully proven.
+Lemon Squeezy store activation is now evidenced by the owner-received activation email on 2026-10-07.
+
+This proves the store-activation/KYC approval step only.
+
+It does NOT prove live-mode selection, live API key/webhook configuration, live product/variant IDs, real payment, authenticated webhook receipt, Authority fulfillment, Resend delivery, cancellation, or refund behavior.
 
 Therefore:
 **Never claim live Lemon billing is operational until Issue #142 evidence exists.**
@@ -666,7 +673,7 @@ It is NOT a complete production global abuse-control boundary in a multi-instanc
 
 Selected production architecture:
 - Vercel WAF as the distributed edge layer;
-- one aggregate rule because the current Vercel Hobby project supports one rate-limit rule per project;
+- one aggregate rule is the current WITNESS contract design; the actual Vercel plan and rule entitlement must be verified before activation;
 - fixed window: 600 seconds;
 - aggregate limit: 60 requests;
 - counting key: client IP;
@@ -710,6 +717,39 @@ Issue:
 
 Current boundary:
 private repository checkout is NOT supported publicly.
+
+Implementation status:
+A fail-closed GitHub App service boundary now exists on the continuation branch:
+- services/billing/github-app-private-repository.js
+- tests/github-app-private-repository.test.js
+- docs/private-repository-checkout.v1.md
+- .env.production.example
+
+Draft PR:
+#148 — feat: add fail-closed private repository proof boundary
+Head:
+d41f5828019cfc120659cd3996a5efdb9e06bba1
+Base:
+commercial/live-runtime-hardening-2026-10-07
+
+Local evidence:
+- private-repository focused suite: 17/17 PASS;
+- full serial Node suite: 482/482 PASS, exit code 0;
+- package safety: 209 files / 338 KB / safePublishSet=true;
+- doctor: READY;
+- syntax check: PASS;
+- git diff --check: PASS.
+
+Security boundary:
+- GitHub App JWT is RS256 and short-lived;
+- OAuth user authorization uses S256 PKCE;
+- exact installation and App identity are verified;
+- exact repository and private visibility are verified;
+- installation access token is scoped to the exact repository ID and explicitly requests only contents:read + metadata:read;
+- raw user/installation tokens are never returned in the proof;
+- checkout state requires a durable single-use replay guard.
+
+The service does not expose a customer route and does not enable private checkout.
 
 Recommended design:
 GitHub App, not customer-pasted PAT.
@@ -1562,13 +1602,19 @@ Do not confuse source correctness with live-site correctness.
 
 #147
 Distributed production-grade rate limiting.
-Status: OPEN.
+Status: OPEN / CONTRACTED LOCALLY, EXTERNAL VERIFICATION UNPROVEN.
+Selected design: Vercel WAF aggregate edge rule + existing endpoint-specific in-process limits. The earlier contract assumed Hobby; the exact Vercel commercial plan entitlement is now tracked separately in #149 and must be verified before live sales.
+Contract: docs/public-rate-limit-production.v1.json + docs/public-rate-limit-production.v1.md.
+Local contract tests: 3/3 PASS.
+External gate still required: active Vercel rule evidence + burst/concurrency + cross-instance/region evidence.
 Gate: commercial/security hardening.
 
 #145
 Private repository GitHub App verification.
-Status: OPEN.
-Gate: feature + security + real GitHub evidence.
+Status: OPEN / IMPLEMENTED SERVICE BOUNDARY, EXTERNAL VERIFICATION UNPROVEN.
+Draft PR: #148, head d41f5828019cfc120659cd3996a5efdb9e06bba1.
+Local focused suite: 17/17 PASS; full serial suite: 482/482 PASS.
+Gate: real GitHub App registration + least-privilege permissions + controlled private-repository E2E evidence + replay/revocation evidence + compatibility record.
 
 #144
 Expose safe paid checkout initiation.
@@ -1848,6 +1894,18 @@ The latest verified full suite after the #147 contract addition:
 **0 skipped**
 **0 cancelled**
 
+The latest verified full suite after the Lemon live preflight and current commercial security contract updates:
+**490 tests**
+**490 pass**
+**0 fail**
+**0 skipped**
+**0 cancelled**
+
+The latest focused commercial preflight/rate-limit contract selection:
+**11 tests**
+**11 pass**
+**0 fail**
+
 A targeted name-pattern run during handoff selected:
 **100 tests**
 **100 pass**
@@ -2056,6 +2114,8 @@ Never convert “we have the code” into “the dependency is operational.”
 Commercial:
 - src/commercial-config.js
 - services/billing/live-activation-gate.js
+- services/billing/github-app-private-repository.js
+- services/billing/github-app-private-repository.js
 - services/billing/checkout-service.js
 - services/billing/lemon-squeezy-checkout.js
 - services/billing/fulfillment.js
@@ -2097,6 +2157,8 @@ Commercial operations:
 - docs/commercial-owner-control.md
 - docs/resend-license-delivery.md
 - docs/public-checkout-security.v1.md
+- docs/public-rate-limit-production.v1.md
+- docs/private-repository-checkout.v1.md
 
 ---
 
@@ -2262,5 +2324,83 @@ The handoff exists to preserve intent, known state, boundaries, and unfinished w
 
 ## 65. ONE-LINE CONTINUATION SUMMARY
 
-**WITNESS is locally strong and customer UX is now deliberately professional, but PR #146 is still a release candidate; hosted CI, distributed rate limiting, private-repo proof, real Resend/support routing, real Lemon lifecycle/refund evidence, production deployment/legal alignment, and real customer value remain explicit gates.**
+**WITNESS is locally strong and customer UX is deliberately professional; the Lemon Squeezy store is now activated, but PR #146 remains a release candidate and hosted CI, distributed rate limiting, private-repo proof, real Resend/support routing, real Lemon transaction/webhook/refund evidence, production deployment/legal alignment, and real customer value remain explicit gates.**
 
+## 66. CONTINUATION CHECKPOINT - LEMON ACTIVATION + PRODUCTION SURFACE AUDIT
+
+Observed 2026-10-07 after owner received Lemon Squeezy store activation email:
+
+- Lemon Squeezy store WITNESS Engine is confirmed as activated by owner-provided provider email evidence.
+- This is provider account/store activation evidence only.
+- It does not by itself prove live mode is currently selected, live API key/webhook configured, live products/variants copied, a real charge, signed live webhook receipt, Authority fulfillment, Resend delivery, cancellation, or refund behavior.
+- Official Lemon Squeezy going-live guidance requires a live-mode API key, live webhooks pointing to the production application, and live-mode products/variant IDs before the production integration can be considered ready.
+
+Vercel production surface audit:
+
+- Connected Vercel project: witness-engine-sales
+- project id: prj_Dhl4efn1bOMIz0NGzOdfo5u6CWdM
+- custom domain: witness-engine.com
+- latest observed production deployment is a READY deployment from older main commit 7993df6db9dd44d9a62609b6c759fd2b2c7f1c88, not the current release-candidate branch.
+- direct HTTPS checks to witness-engine.com returned HTTP 200 for /, but the current production deployment returned HTTP 404 for the new public commercial API paths: /api/checkout, /api/checkout/challenge, /api/checkout/verify, /api/license/status, /api/license/download.
+- Therefore the current public domain is not proof of the release-candidate commercial API being deployed and must not be used as live billing evidence.
+- visible Vercel production environment entries currently expose only the public proof JSON and public Ed25519 verification key; no production live billing secrets are visible. Hidden production env count reported 0 by the connected project-env API.
+- local operator machine has no populated .env.production and no Authority private key in .witness-vault; Git ignore protects both locations.
+- firewall read/write API attempts for the project both returned Vercel not-found. No WAF/rate-limit rule activation is claimed.
+
+New launch gate:
+
+- #149 tracks verification of the actual Vercel commercial hosting plan entitlement before live sales.
+- #147 remains open: distributed edge rate limiting is contracted but not externally verified.
+- #118 remains open: production-domain alignment to the approved release remains a separate gate.
+- #142 remains open: controlled Lemon live checkout-to-license evidence remains a human approval gate.
+- #141 remains open: real Resend sender/receipt evidence.
+- #136 remains open: support mailbox routing evidence.
+- #120 remains open: explicit refund entitlement policy decision + controlled provider evidence.
+- #111 remains open: hosted GitHub Actions infrastructure/capacity blocker.
+
+Safety rule:
+
+Do not promote the current release-candidate to the public production domain or enable live paid checkout until the production secrets/Authority runtime, commercial hosting entitlement, distributed edge protection, real provider callback chain, and controlled payment evidence are all independently verified.
+
+
+## 67. CURRENT LEMON + VERCEL OPERATOR GATE
+
+### Lemon Squeezy — owner manual action now required
+
+The WITNESS Engine store activation email has been received and recorded as provider account/store activation evidence.
+
+Next provider-side steps:
+1. Enter Live Mode.
+2. Ensure Pro is $499 USD monthly.
+3. Ensure Enterprise Shield is $1,499 USD monthly.
+4. Ensure Protection Engine is $999 USD one-time and Enterprise-only.
+5. Generate a Live API key. Never paste the key into chat.
+6. Create the Live webhook pointing to https://witness-engine.com/api/webhooks/lemonsqueezy
+7. Record the live Store ID and three live variant IDs in deployment secrets.
+8. Store the live webhook signing secret in the deployment secret store. Never paste it into chat.
+
+The new read-only Lemon preflight verifies store identity, USD currency, exact prices, subscription type, published state, and test-mode=false before any live transaction is attempted.
+
+### Vercel — owner manual action now required
+
+1. Open the Vercel team that owns witness-engine-sales.
+2. Confirm the actual subscription/plan in Billing/Settings.
+3. Because WITNESS is a paid commercial product, do not run the commercial sales surface under Hobby.
+4. Record the observed plan without sharing credentials.
+5. Configure the WITNESS aggregate WAF rate limit only after the exact approved production deployment is in place.
+
+Live checkout remains a human approval gate under issue #142.
+
+
+## 68. LATEST VERIFIED COMMIT CHECKPOINT
+
+Continuation branch latest committed HEAD:
+**51196b551e9904560c9790ddfba77077e1905269**
+
+This checkpoint contains the private-repository proof boundary, Lemon Live read-only preflight, corrected Vercel commercial/rate-limit entitlement contract, and the latest continuity record.
+
+Latest full local suite on this branch state: **490/490 PASS, 0 fail, 0 skipped, 0 cancelled, exit code 0**.
+Latest focused commercial preflight/rate-limit suite: **11/11 PASS**.
+Package safety: **210 files / 342 KB / safePublishSet=true**.
+Doctor: **READY**.
+Worktree was clean after validation.

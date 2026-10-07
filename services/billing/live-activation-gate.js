@@ -19,7 +19,6 @@ const REQUIRED_LIVE_ENV = Object.freeze([
   'WITNESS_RESEND_API_KEY',
   'WITNESS_LICENSE_EMAIL_FROM',
   'WITNESS_AUTHORITY_DATABASE_URL',
-  'WITNESS_AUTHORITY_KEY_FILE',
   'WITNESS_AUTHORITY_KEY_ID',
   'WITNESS_PUBLIC_SITE_URL'
 ]);
@@ -34,6 +33,11 @@ function required(env, name) {
     fail('LIVE_CONFIG_MISSING', 'Required live billing configuration is missing.', {name});
   }
   return value.trim();
+}
+
+function optional(env, name) {
+  const value = env?.[name];
+  return typeof value === 'string' ? value.trim() : '';
 }
 
 function assertIntegerText(value, name) {
@@ -89,7 +93,13 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
   const licenseEmailFrom = required(env, 'WITNESS_LICENSE_EMAIL_FROM');
 
   const authorityDatabaseUrl = required(env, 'WITNESS_AUTHORITY_DATABASE_URL');
-  const authorityKeyFile = required(env, 'WITNESS_AUTHORITY_KEY_FILE');
+  const authorityKeyFile = optional(env, 'WITNESS_AUTHORITY_KEY_FILE');
+  const authorityPrivateKey = optional(env, 'WITNESS_AUTHORITY_PRIVATE_KEY');
+  if (!authorityKeyFile && !authorityPrivateKey) {
+    fail('LIVE_CONFIG_MISSING', 'Authority signing configuration is missing.', {
+      names: ['WITNESS_AUTHORITY_KEY_FILE', 'WITNESS_AUTHORITY_PRIVATE_KEY']
+    });
+  }
   const authorityKeyId = required(env, 'WITNESS_AUTHORITY_KEY_ID');
   let publicSiteUrl;
   try {
@@ -124,6 +134,7 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
     authority: Object.freeze({
       databaseConfigured: Boolean(authorityDatabaseUrl),
       keyFileConfigured: Boolean(authorityKeyFile),
+      privateKeyConfigured: Boolean(authorityPrivateKey),
       keyId: authorityKeyId
     }),
     publicSiteUrl: publicSiteUrl.toString().replace(/\/$/, ''),
@@ -141,6 +152,7 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
       licenseEmailFrom,
       authorityDatabaseUrl,
       authorityKeyFile,
+      authorityPrivateKey,
       authorityKeyId
     })
   });
@@ -167,6 +179,7 @@ export function createSafeLiveActivationSummary(config) {
     authority: {
       databaseConfigured: config.authority.databaseConfigured,
       keyFileConfigured: config.authority.keyFileConfigured,
+      privateKeyConfigured: config.authority.privateKeyConfigured,
       keyId: config.authority.keyId
     },
     publicSiteUrl: config.publicSiteUrl,

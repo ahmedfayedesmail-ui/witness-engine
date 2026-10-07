@@ -18,6 +18,38 @@ function assertString(value, name, max = 256) {
   }
 }
 
+function parseEd25519PrivateKey(pem) {
+  try {
+    const keyObject = crypto.createPrivateKey(pem);
+    if (keyObject.asymmetricKeyType !== 'ed25519') {
+      throw new Error('not ed25519');
+    }
+    return keyObject;
+  } catch (error) {
+    throw new LicenseAuthorityError(
+      'AUTHORITY_SIGNING_KEY_INVALID',
+      'Authority signing key must be a valid Ed25519 private key.',
+      { cause: String(error?.message || error).slice(0, 200) }
+    );
+  }
+}
+
+function loadEd25519PrivateKeyFromPem(pem) {
+  if (typeof pem !== 'string' || !pem.trim()) {
+    throw new LicenseAuthorityError(
+      'AUTHORITY_KEY_PEM_UNAVAILABLE',
+      'Authority signing key PEM is unavailable.'
+    );
+  }
+  if (Buffer.byteLength(pem, 'utf8') > MAX_AUTHORITY_KEY_FILE_BYTES) {
+    throw new LicenseAuthorityError(
+      'AUTHORITY_KEY_FILE_TOO_LARGE',
+      'Authority signing key PEM exceeds the maximum supported size.'
+    );
+  }
+  return parseEd25519PrivateKey(pem);
+}
+
 async function loadEd25519PrivateKey(keyPath) {
   const resolved = path.resolve(keyPath);
 
@@ -71,27 +103,21 @@ async function loadEd25519PrivateKey(keyPath) {
     );
   }
 
-  try {
-    const keyObject = crypto.createPrivateKey(pem);
-    if (keyObject.asymmetricKeyType !== 'ed25519') {
-      throw new Error('not ed25519');
-    }
-    return keyObject;
-  } catch (error) {
-    throw new LicenseAuthorityError(
-      'AUTHORITY_SIGNING_KEY_INVALID',
-      'Authority signing key must be a valid Ed25519 private key.',
-      { cause: String(error?.message || error).slice(0, 200) }
-    );
-  }
+  return parseEd25519PrivateKey(pem);
 }
 
 export function createPemEd25519KeyProvider({
   keyPath,
+  keyPem,
   kid,
   purpose = LICENSE_LEASE_SIGNING_PURPOSE
 } = {}) {
-  assertString(keyPath, 'keyPath');
+  if (!keyPath && !keyPem) {
+    throw new LicenseAuthorityError('AUTHORITY_KEY_PROVIDER_INVALID', 'Either keyPath or keyPem must be provided.');
+  }
+  if (keyPath) assertString(keyPath, 'keyPath');
+  if (keyPem) assertString(keyPem, 'keyPem', MAX_AUTHORITY_KEY_FILE_BYTES);
+
   assertString(kid, 'kid', 128);
   assertString(purpose, 'purpose', 128);
 
@@ -107,7 +133,9 @@ export function createPemEd25519KeyProvider({
       }
 
       if (!keyPromise) {
-        keyPromise = loadEd25519PrivateKey(keyPath);
+        keyPromise = keyPem
+          ? Promise.resolve(loadEd25519PrivateKeyFromPem(keyPem))
+          : loadEd25519PrivateKey(keyPath);
       }
 
       const keyObject = await keyPromise;

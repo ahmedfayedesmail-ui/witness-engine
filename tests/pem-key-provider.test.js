@@ -43,6 +43,27 @@ test('PEM authority key provider signs without crossing the raw-key boundary', a
   }
 });
 
+test('PEM authority key provider can sign from serverless environment PEM without exposing raw key through the signer', async () => {
+  const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
+  const keyPem = privateKey.export({type:'pkcs8', format:'pem'});
+  const provider = createPemEd25519KeyProvider({
+    keyPem,
+    kid: 'authority-serverless-2026-10',
+    purpose: 'license-lease'
+  });
+
+  assert.equal(Object.prototype.hasOwnProperty.call(provider, 'privateKey'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(provider, 'keyPem'), false);
+
+  const signer = await provider.getSigner({purpose:'license-lease'});
+  const bytes = Buffer.from('witness-serverless-authority-boundary');
+  const signature = await signer.sign(bytes);
+  assert.equal(
+    crypto.verify(null, bytes, publicKey, Buffer.from(signature, 'base64url')),
+    true
+  );
+});
+
 test('PEM authority key provider rejects unsafe permissions, oversized files and non-Ed25519 keys', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-authority-key-invalid-'));
   const keyPath = path.join(dir, 'authority.pem');

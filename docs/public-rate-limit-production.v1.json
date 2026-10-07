@@ -24,11 +24,13 @@
     "semantics": "endpoint-specific process-local limits remain active as a secondary layer"
   },
   "planConstraint": {
-    "currentVercelPlan": "hobby",
-    "rateLimitRulesPerProject": 1,
-    "countingAlgorithm": "fixed_window"
+    "currentVercelPlan": "unknown",
+    "minimumCommercialHostingPlan": "pro_or_enterprise",
+    "commercialHostingPlanRequired": true,
+    "wafRateLimitingEntitlement": "verify_on_actual_account"
   },
   "releaseGate": {
+    "requiresCommercialHostingPlanEvidence": true,
     "requiresActiveVercelRule": true,
     "requiresDirectVercelEvidence": true,
     "requiresBurstEvidence": true,
