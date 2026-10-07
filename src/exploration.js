@@ -57,13 +57,37 @@ function safeActionPriority(item) {
   return 20;
 }
 
-export function selectSafeActions(inventory, limit=12) {
+export function navigationOrigin(href, currentUrl) {
+  try {
+    const resolved = new URL(String(href || ''), String(currentUrl || ''));
+    if (!['http:','https:'].includes(resolved.protocol)) return null;
+    return resolved.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function isNavigationAllowed(href, currentUrl, allowedOrigins=[]) {
+  const origin = navigationOrigin(href, currentUrl);
+  if (!origin) return false;
+  const currentOrigin = navigationOrigin('.', currentUrl);
+  const configuredOrigins = new Set(
+    (Array.isArray(allowedOrigins) ? allowedOrigins : [])
+      .map(value => { try { return new URL(String(value)).origin; } catch { return null; } })
+      .filter(Boolean)
+  );
+  if (currentOrigin) configuredOrigins.add(currentOrigin);
+  return configuredOrigins.has(origin);
+}
+
+export function selectSafeActions(inventory, limit=12, {currentUrl=null, allowedOrigins=[]}={}) {
   const scored=[];
   for(const [sourceIndex,item] of inventory.entries()){
     if(item.disabled || item.visible === false) continue;
     const label=actionLabel(item);
     const kind=classifyAction(label,item.tag);
     if(kind==='safe-candidate' || kind==='link-navigation'){
+      if(kind==='link-navigation' && currentUrl && !isNavigationAllowed(item.href, currentUrl, allowedOrigins)) continue;
       scored.push({ ...item, kind, selector:selectorForAction(item), _sourceIndex:sourceIndex });
     }
   }
