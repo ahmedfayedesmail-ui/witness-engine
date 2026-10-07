@@ -25,6 +25,7 @@ The compatibility target is a measured compatibility envelope: each supported ca
 | Exact Node.js 20.20.2 runtime | Measured-EOL technical compatibility only; not production support | Node 20 runtime evidence |
 | Reverse proxy + strict CSP | Measured for the recorded synthetic proxy/backend shape | Compatibility evidence registry |
 | Human authentication / anti-bot controls | Boundary-only; actions requiring CAPTCHA, OTP, MFA, passkeys or similar human verification are never auto-executed | Safety policy + classifier regression tests |
+| Authorized safe-exploration navigation | Same-origin to the authorized target by default; cross-origin navigation requires an explicit origin allowlist | Navigation boundary regression tests + browser proof |
 | Unknown/unsafe network targets | Denied by default | Negative authorization tests |
 
 ## Compatibility boundary

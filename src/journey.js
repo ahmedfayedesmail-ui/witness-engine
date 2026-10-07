@@ -11,7 +11,7 @@ function safeError(e){ return String(e?.message || e || 'unknown error').slice(0
  * re-entry probe for navigation actions. It never submits or executes
  * destructive actions.
  */
-export async function exploreJourneys({ page, startUrl, persona, maxTransitions=8, evidenceAppend=async()=>{}, output=null, saveScreenshot=async()=>null, writeReplay=async()=>null, onStep=async()=>{}, workflowConfig=null } = {}) {
+export async function exploreJourneys({ page, startUrl, persona, maxTransitions=8, evidenceAppend=async()=>{}, output=null, saveScreenshot=async()=>null, writeReplay=async()=>null, onStep=async()=>{}, workflowConfig=null, allowedNavigationOrigins=[] } = {}) {
   const journeys = [];
   const findings = [];
   const visitedStates = new Set();
@@ -23,7 +23,7 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
     visitedStates.add(beforeKey);
     const inventory = await collectActionInventory(page);
     const preferredActions = preferredActionsForRoute(workflowConfig, persona, page.url());
-    const actions = prioritizeActions(selectSafeActions(inventory, 12), {preferredActions});
+    const actions = prioritizeActions(selectSafeActions(inventory, 12, {currentUrl: page.url(), allowedOrigins: allowedNavigationOrigins}), {preferredActions});
     if(!actions.length) break;
 
     let progressed = false;

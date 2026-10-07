@@ -37,6 +37,27 @@ function focusMatch(value,focus){if(!focus)return true; return String(value||'')
 function uniqueBy(items,keyFn){return [...new Map(items.map(v=>[keyFn(v),v])).values()];}
 function isHttp(value){try{return ['http:','https:'].includes(new URL(value).protocol);}catch{return false;}}
 function safeError(e){return String(e?.message||e||'unknown error').slice(0,1200);}
+function isTransientNavigationError(error){
+  const message=String(error?.message||error||'');
+  return /execution context was destroyed|target closed|frame was detached|most likely because of a navigation/i.test(message);
+}
+
+export async function evaluateWithNavigationRetry(page, fn, {
+  retries=3,
+  settle={maxWaitMs:1800,intervalMs:120,stableSamples:2}
+} = {}){
+  let lastError=null;
+  for(let attempt=0; attempt<=retries; attempt++){
+    try{
+      return await page.evaluate(fn);
+    }catch(error){
+      lastError=error;
+      if(!isTransientNavigationError(error) || attempt>=retries) throw error;
+      await settlePage(page,settle);
+    }
+  }
+  throw lastError || new Error('Navigation evaluation failed.');
+}
 function safeNetworkEndpoint(value){try{const u=new URL(String(value));return {endpoint:(u.protocol+'//'+u.host+u.pathname).slice(0,1200),queryPresent:Boolean(u.search),fragmentPresent:Boolean(u.hash)};}catch{return {endpoint:String(value).split('?')[0].split('#')[0].slice(0,1200),queryPresent:String(value).includes('?'),fragmentPresent:String(value).includes('#')};}}
 
 export function buildDeepBehaviorScanSurface(result = {}){
@@ -117,7 +138,7 @@ export async function runInitialBusinessTruthChecks({page,browserSnapshot,person
 export async function scanApplication({
   url, output, repo=null, maxPages=30, focus=null, headed=false, mode='full', personas=['guest'],
   allowSafeActions=false, maxActionsPerPage=6, changeBase='HEAD~1', personaProfiles={}, baseline=null, authorization=null, allowPrivate=false, discoveryOnly=false, memoryFile=null, contracts=null, businessTruth=null,
-  workflowConfig=null,
+  workflowConfig=null, allowedNavigationOrigins=[],
   evidenceSigningKeyFile=null, evidenceSigningKeyId=null,
   licenseFile=null, licensePublicKeyFile=null, licenseRepoUrl=null
 }){
@@ -259,7 +280,7 @@ export async function scanApplication({
         await page.goto(current,{waitUntil:'domcontentloaded',timeout:45000});
         const settlement=await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2});
         record.pageSettlement=settlement.settlement;
-        record.serviceWorkers=await page.evaluate(async()=>{
+        record.serviceWorkers=await evaluateWithNavigationRetry(page,async()=>{
           try{const registrations=await navigator.serviceWorker.getRegistrations();return {available:true,controller:navigator.serviceWorker.controller?.scriptURL || null,registrations:registrations.map(reg=>({scope:reg.scope,scriptUrl:reg.active?.scriptURL || null,state:reg.active?.state || null,controlled:reg.active?.scriptURL===navigator.serviceWorker.controller?.scriptURL && Boolean(navigator.serviceWorker.controller)}))};}
           catch(error){return {available:false,controller:null,registrations:[],error:String(error?.message||error).slice(0,400)};}
         });
@@ -324,6 +345,7 @@ export async function scanApplication({
             saveScreenshot,
             writeReplay: writeReplayScript,
             workflowConfig,
+            allowedNavigationOrigins,
             onStep: async ({transition,before,after,action,status,actionUrl}) => {
               const visibleNetwork=uniqueBy(actionNetwork,v=>[v.method||'',v.url||'',v.status||'',v.error||''].join('|')).slice(0,40);
               const contradictions=detectContradictions({before,after,network:visibleNetwork});
