@@ -11,12 +11,27 @@ function home(){
   return '<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Web Runtime Compatibility Fixture</title></head><body><h1>Web Runtime Compatibility Fixture</h1><p id="status">booting</p><script>'+script+'</script><a href="/controlled">Controlled runtime</a></body></html>';
 }
 
+function waitForController(){
+  if(navigator.serviceWorker.controller) return Promise.resolve(true);
+  return new Promise(resolve=>{
+    let settled=false;
+    let timer;
+    const finish=()=>{if(settled)return;settled=true;clearTimeout(timer);navigator.serviceWorker.removeEventListener("controllerchange",onChange);resolve(Boolean(navigator.serviceWorker.controller));};
+    const onChange=()=>finish();
+    timer=setTimeout(finish,5000);
+    navigator.serviceWorker.addEventListener("controllerchange",onChange);
+    if(navigator.serviceWorker.controller) finish();
+  });
+}
+
 function controlled(){
+  const wsUrl='ws://127.0.0.1:'+server.address().port+WS_PATH+'?token='+encodeURIComponent(WS_SECRET);
   const script='(async()=>{'+
     'const out=document.getElementById("sw-status"),wsOut=document.getElementById("ws-status"),count=document.getElementById("fetch-count");'+
-    'try{const regs=await navigator.serviceWorker.getRegistrations();out.textContent=(Boolean(navigator.serviceWorker.controller)&&regs.some(r=>r.active))?"controlled-active":"not-controlled";}catch(e){out.textContent="sw-inspection-error";}'+
+    'const controlled=await waitForController();out.textContent=controlled?"controlled-active":"not-controlled";'+
+    'if(!controlled){count.textContent="sw-not-controlled";return;}'+
     'try{const results=await Promise.all(Array.from({length:5},(_,i)=>fetch("/sw-data/"+i,{cache:"no-store"})));count.textContent=String(results.filter(r=>r.ok).length);}catch(e){count.textContent="fetch-error";}'+
-    'const ws=new WebSocket('+JSON.stringify(WS_URL)+');'+
+    'const ws=new WebSocket('+JSON.stringify(wsUrl)+');'+
     'ws.onopen=()=>{ws.send("hello")};ws.onmessage=event=>{if(String(event.data)==="synthetic-ws-ready"){wsOut.textContent="websocket-ready";ws.close();}};ws.onerror=()=>{wsOut.textContent="websocket-error"};ws.onclose=()=>{if(wsOut.textContent!=="websocket-ready")wsOut.textContent="websocket-closed"};'+
     '})()';
   return '<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Controlled Web Runtime</title></head><body><h1>Controlled Web Runtime</h1><p id="sw-status">checking service worker</p><p id="ws-status">connecting websocket</p><p id="fetch-count">0</p><script>'+script+'</script></body></html>';
