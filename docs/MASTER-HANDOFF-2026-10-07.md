@@ -106,10 +106,10 @@ Current implementation continuation branch:
 **commercial/private-repository-proof-2026-10-07**
 
 Current continuation HEAD:
-**90b905ed97197aa8e3398abc3a9290164fd862c7**
+**d41f5828019cfc120659cd3996a5efdb9e06bba1**
 
 Continuation HEAD meaning:
-**feat: add fail-closed private repository proof boundary**
+**security: scope GitHub installation token permissions**
 
 The branch contains PR #146 work and the professional customer experience hardening.
 
@@ -720,6 +720,31 @@ A fail-closed GitHub App service boundary now exists on the continuation branch:
 - services/billing/github-app-private-repository.js
 - tests/github-app-private-repository.test.js
 - docs/private-repository-checkout.v1.md
+- .env.production.example
+
+Draft PR:
+#148 — feat: add fail-closed private repository proof boundary
+Head:
+d41f5828019cfc120659cd3996a5efdb9e06bba1
+Base:
+commercial/live-runtime-hardening-2026-10-07
+
+Local evidence:
+- private-repository focused suite: 17/17 PASS;
+- full serial Node suite: 482/482 PASS, exit code 0;
+- package safety: 209 files / 338 KB / safePublishSet=true;
+- doctor: READY;
+- syntax check: PASS;
+- git diff --check: PASS.
+
+Security boundary:
+- GitHub App JWT is RS256 and short-lived;
+- OAuth user authorization uses S256 PKCE;
+- exact installation and App identity are verified;
+- exact repository and private visibility are verified;
+- installation access token is scoped to the exact repository ID and explicitly requests only contents:read + metadata:read;
+- raw user/installation tokens are never returned in the proof;
+- checkout state requires a durable single-use replay guard.
 
 The service does not expose a customer route and does not enable private checkout.
 
@@ -1574,13 +1599,19 @@ Do not confuse source correctness with live-site correctness.
 
 #147
 Distributed production-grade rate limiting.
-Status: OPEN.
+Status: OPEN / CONTRACTED LOCALLY, EXTERNAL VERIFICATION UNPROVEN.
+Selected design: Vercel WAF aggregate edge rule on Hobby + existing endpoint-specific in-process limits.
+Contract: docs/public-rate-limit-production.v1.json + docs/public-rate-limit-production.v1.md.
+Local contract tests: 3/3 PASS.
+External gate still required: active Vercel rule evidence + burst/concurrency + cross-instance/region evidence.
 Gate: commercial/security hardening.
 
 #145
 Private repository GitHub App verification.
-Status: OPEN.
-Gate: feature + security + real GitHub evidence.
+Status: OPEN / IMPLEMENTED SERVICE BOUNDARY, EXTERNAL VERIFICATION UNPROVEN.
+Draft PR: #148, head d41f5828019cfc120659cd3996a5efdb9e06bba1.
+Local focused suite: 17/17 PASS; full serial suite: 482/482 PASS.
+Gate: real GitHub App registration + least-privilege permissions + controlled private-repository E2E evidence + replay/revocation evidence + compatibility record.
 
 #144
 Expose safe paid checkout initiation.
