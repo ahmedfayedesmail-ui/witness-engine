@@ -11,6 +11,7 @@ import { listEvidenceRuns, getEvidenceRun, readEvidenceTimeline, verifyEvidenceR
 import { authorizeFeatures } from './entitlements.js';
 import { COMMERCIAL_PLANS } from './commercial-config.js';
 import { issueManualOverride } from '../services/license-authority/manual-override.js';
+import { buildCustomerLicenseMessage } from './license-delivery.js';
 
 function json(res,status,payload){const body=JSON.stringify(payload);res.writeHead(status,{'content-type':'application/json; charset=utf-8'});res.end(body);}
 async function readBody(req){let raw='';for await(const chunk of req)raw+=chunk;if(raw.length>1_000_000)throw new Error('Request body too large.');return raw?JSON.parse(raw):{};}
@@ -263,8 +264,49 @@ export async function startDashboard({host='127.0.0.1',port=4317,workspace=path.
       if(req.method==='POST'&&u.pathname==='/api/owner/issue'){
         if(!ownerControl?.authority||!ownerControl?.ownerPublicKeys){json(res,503,{error:'Owner control is not configured on this deployment.'});return;}
         const body=await readBody(req);
-        const result=await issueManualOverride({authority:ownerControl.authority,ownerAuthorization:body.ownerAuthorization,ownerPublicKeys:ownerControl.ownerPublicKeys,customerId:body.customerId,repoUrl:body.repoUrl,plan:body.plan||'free',expiresAt:body.expiresAt,free:Boolean(body.free),perpetual:Boolean(body.perpetual)});
-        json(res,200,{summary:{ok:true,billingStatus:result.billingStatus,licenseId:result.licenseId,plan:result.plan,repoUrl:result.repoUrl,expiresAt:result.expiresAt},license:result.license});
+        const result=await issueManualOverride({authority:ownerControl.authority,ownerAuthorization:body.ownerAuthorization,ownerPublicKeys:ownerControl.ownerPublicKeys,customerId:body.customerId,repoUrl:body.repoUrl,plan:body.plan||'free',expiresAt:body.expiresAt,free:Boolean(body.free),perpetual:Boolean(body.perpetual),addOnIds:Array.isArray(body.addOnIds)?body.addOnIds:[]});
+        const customerEmail = typeof body.customerEmail === 'string' && body.customerEmail.trim()
+          ? body.customerEmail.trim()
+          : null;
+        const sendEmail = body.sendEmail !== false;
+        let delivery = null;
+        if (sendEmail) {
+          if (!customerEmail) {
+            json(res,400,{error:'Customer email is required when email delivery is enabled.'});
+            return;
+          }
+          if (!ownerControl.deliveryProvider) {
+            json(res,503,{error:'Email delivery is not configured on this control-plane deployment. Download the license or configure the approved delivery provider.'});
+            return;
+          }
+          const message = buildCustomerLicenseMessage({
+            license: result.license,
+            customerEmail
+          });
+          delivery = await ownerControl.deliveryProvider.send({
+            deliveryId:'witness-manual-license:' + result.licenseId,
+            to:message.to,
+            subject:message.subject,
+            text:message.text,
+            html:message.html,
+            license:result.license,
+            activationId:'manual:' + result.licenseId,
+            attachments:[message.attachment]
+          });
+        }
+        json(res,200,{
+          summary:{
+            ok:true,
+            billingStatus:result.billingStatus,
+            licenseId:result.licenseId,
+            plan:result.plan,
+            repoUrl:result.repoUrl,
+            expiresAt:result.expiresAt,
+            addOnIds:result.addOnIds
+          },
+          delivery,
+          license:result.license
+        });
         return;
       }
       if(req.method==='GET'&&u.pathname==='/evidence'){
