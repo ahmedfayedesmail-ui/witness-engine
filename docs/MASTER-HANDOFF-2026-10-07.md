@@ -97,7 +97,7 @@ Primary remote tracking:
 origin/commercial/live-runtime-hardening-2026-10-07
 
 Primary committed HEAD at last verification:
-**889fae8399a00db3ff07ed50f121f94419d34f3e**
+**51196b551e9904560c9790ddfba77077e1905269**
 
 Primary HEAD meaning:
 **security: define production rate-limit contract**
@@ -2390,3 +2390,17 @@ The new read-only Lemon preflight verifies store identity, USD currency, exact p
 5. Configure the WITNESS aggregate WAF rate limit only after the exact approved production deployment is in place.
 
 Live checkout remains a human approval gate under issue #142.
+
+
+## 68. LATEST VERIFIED COMMIT CHECKPOINT
+
+Continuation branch latest committed HEAD:
+**51196b551e9904560c9790ddfba77077e1905269**
+
+This checkpoint contains the private-repository proof boundary, Lemon Live read-only preflight, corrected Vercel commercial/rate-limit entitlement contract, and the latest continuity record.
+
+Latest full local suite on this branch state: **490/490 PASS, 0 fail, 0 skipped, 0 cancelled, exit code 0**.
+Latest focused commercial preflight/rate-limit suite: **11/11 PASS**.
+Package safety: **210 files / 342 KB / safePublishSet=true**.
+Doctor: **READY**.
+Worktree was clean after validation.
