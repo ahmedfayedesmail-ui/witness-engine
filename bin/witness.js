@@ -206,7 +206,7 @@ async function main(){
     const url=arg('--url'); const persona=arg('--persona','customer'); const grantFile=arg('--grant'); const output=arg('--output');
     if(!url||!grantFile||!output)throw new Error('auth requires --url --grant --output');
     const grant=await readAuthorization(grantFile);
-    const { validateAuthorization }=await import('../src/authorization.js'); validateAuthorization(grant,{url,requiredScopes:['read','safe-exploration']});
+    const { validateAuthorization }=await import('../src/authorization.js'); validateAuthorization(grant,{url,repo: grant.authorizationType === 'local-repository' ? repo : null,requiredScopes:['read','safe-exploration']});
     let playwright; try{playwright=await import('playwright');}catch{throw new Error('Playwright is not installed. Install it, then run this command again.');}
     const browser=await playwright.chromium.launch({headless:false});
     const context=await browser.newContext({viewport:{width:390,height:844}}); const page=await context.newPage();
@@ -584,6 +584,7 @@ async function main(){
         authorization,
         criticalWorkflows,
         targetUrl:arg('--target-url',null),
+        repoPath:arg('--repo',authorization.repo?.root || null),
         outputDir
       });
       const evidencePublicKeyFile=arg('--evidence-public-key',null);
