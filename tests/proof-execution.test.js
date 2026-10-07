@@ -155,3 +155,64 @@ test('proof execution record requires a signed critical workflow proof', () => {
     result:{runId:'run-required-proof',repository:{git:{head:'abc'}},summary:{blocked:[]},pages:[]}
   }),/workflowProof is required/);
 });
+
+
+test('proof execution enforces local authorization repository scope', async () => {
+  const fs = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const { createLocalAuthorization } = await import('../src/authorization.js');
+  const { prepareProofExecution } = await import('../src/proof-execution.js');
+
+  const exec = promisify(execFile);
+  const repoA = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-proof-repo-a-'));
+  const repoB = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-proof-repo-b-'));
+  await exec('git', ['init', '-q'], {cwd: repoA});
+  await exec('git', ['init', '-q'], {cwd: repoB});
+
+  const authorization = await createLocalAuthorization({
+    url:'http://127.0.0.1:39001',
+    repo:repoA,
+    ttlHours:1
+  });
+
+  const workflow = {
+    schema:'witness-critical-workflows.v1',
+    version:1,
+    workflows:[{
+      id:'workflow-test',
+      label:'Test',
+      steps:[{id:'step-1',label:'Test',persona:'guest',route:'/'}]
+    }]
+  };
+
+  const applicationCard = {
+    schema:'witness-application-card.v1',
+    version:1,
+    applicationId:'app-test',
+    name:'Test',
+    domain:'test',
+    criticalWorkflows:[{id:'workflow-test',name:'Test'}],
+    environment:{type:'local',baseUrl:'http://127.0.0.1:39001'},
+    fingerprint:'fingerprint'
+  };
+
+  const engagement = {
+    schema:'witness-proof-engagement.v1',
+    version:1,
+    applicationId:'app-test',
+    applicationFingerprint:'fingerprint',
+    criticalWorkflowId:'workflow-test'
+  };
+
+  assert.throws(() => prepareProofExecution({
+    applicationCard,
+    engagement,
+    authorization,
+    criticalWorkflows:workflow,
+    outputDir:'./runs/test',
+    repoPath:repoB
+  }), /bound to repository/);
+});
