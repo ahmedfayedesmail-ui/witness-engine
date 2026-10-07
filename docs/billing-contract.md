@@ -52,12 +52,14 @@ The current WITNESS implementation instantiates **Lemon Squeezy as the active pr
 
 The live adapter is `witness-lemonsqueezy-billing-adapter.v1`.
 
-Accepted live webhook events:
+Accepted webhook events:
 - `subscription_created`
 - `subscription_payment_success`
 - `subscription_cancelled`
+- `subscription_payment_refunded`
 
-The adapter verifies Lemon Squeezy's raw-body HMAC signature before JSON parsing and verifies the `X-Event-Name` header against `meta.event_name`.
+The adapter verifies Lemon Squeezy's raw-body HMAC signature before JSON parsing and verifies the `X-Event-Name` header against `meta.event_name`. Refund handling uses the subscription-invoice `total`, `refunded_amount`, and final refund status as provider evidence.
+`order_refunded` order-level events remain outside the automatic subscription entitlement mapping and therefore fail closed until a separate entitlement mapping is explicitly designed and proven.
 
 It binds the authenticated event to:
 - the configured Lemon Squeezy store;
@@ -88,8 +90,17 @@ For Lemon Squeezy:
 - `subscription_payment_success + billing_reason=renewal -> renew`
 - `subscription_cancelled -> cancel`
 - `subscription_created` is recorded as an observed event and does not activate an entitlement by itself.
+- final full `subscription_payment_refunded -> revoke`
+- final partial `subscription_payment_refunded` is recorded as an observed financial event with no Authority mutation
 
-Refunds and other non-enabled events remain fail-closed.
+### Refund entitlement policy
+Schema: `witness-refund-entitlement-policy.v1`
+
+WITNESS uses **online Authority/lease as the current entitlement source of truth**. Offline-signed licenses remain cryptographically verifiable artifacts, but offline verification does not infer current refund revocation.
+
+A final full refund revokes the associated future entitlement at Authority with event `revoke`. A final partial refund is observation-only. Missing, contradictory, non-final, or over-refunded values fail closed and do not mutate Authority. Historical evidence, issued licenses, and audit records are preserved rather than deleted or rewritten.
+
+The fulfillment boundary marks the activation as stopped and records the revocation reason while retaining the existing signed license and payment history. Exact replay is duplicate-safe; the same event identity with different authenticated content is a conflict.
 
 ## Defense requirements
 
@@ -123,6 +134,7 @@ This contract does not store:
 - raw payment card data;
 - tax/accounting policy;
 - settlement configuration;
-- automatic refund policy without explicit business mapping.
+- provider-specific refund policy without the neutral refund entitlement contract;
+- offline revocation inference from a signed license alone.
 
 Those are separate operational boundaries.

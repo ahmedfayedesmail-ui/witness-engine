@@ -664,3 +664,41 @@ test('checkout metadata exposes only correlation fields', async () => {
   ]);
   assert.equal(result.checkoutMetadata.witness_addon_ids, undefined);
 });
+
+
+test('full refund revocation stops future fulfillment while preserving delivered license evidence', async () => {
+  const {service, authority} = createFixture({deliveryProvider: createMemoryLicenseDeliverySink()});
+  await prepared(service);
+
+  const paymentResult = await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment()
+  });
+  assert.equal(paymentResult.status, 'processed');
+
+  const revoked = await service.revokeActivation({
+    activationId: 'activation_001',
+    provider: 'lemon-squeezy',
+    reason: 'refund-full'
+  });
+
+  assert.equal(revoked.status, 'processed');
+  assert.equal(revoked.activation.status, 'cancelled');
+  assert.equal(revoked.activation.revocation.reason, 'refund-full');
+  assert.equal(revoked.activation.license.schema, 'witness-license.v1');
+  assert.equal(revoked.activation.latestPayment.eventId, 'evt_initial_001');
+  assert.equal((await authority.getLicense('lic_activation_001')).state, 'revoked');
+
+  await assert.rejects(
+    service.fulfillPayment({
+      activationId: 'activation_001',
+      payment: payment({
+        eventId: 'evt_renewal_after_refund',
+        eventHash: 'e'.repeat(64),
+        billingReason: 'renewal',
+        entitlementExpiresAt: '2026-12-04T10:00:00.000Z'
+      })
+    }),
+    error => error.code === 'FULFILLMENT_ACTIVATION_CANCELLED'
+  );
+});
