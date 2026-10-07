@@ -82,7 +82,7 @@ export async function buildFirstRunOnboarding({
   if (grantFile && url) {
     try {
       authorizationGrant = await readAuthorization(grantFile);
-      validateAuthorization(authorizationGrant, {url});
+      validateAuthorization(authorizationGrant, {url, repo: authorizationGrant.authorizationType === 'local-repository' ? repoPath : null});
     } catch (error) {
       authorizationError = String(error?.message || error);
     }
