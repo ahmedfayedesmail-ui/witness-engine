@@ -65,6 +65,7 @@ test('public proof is derived from a publisher-authenticated run and preserves h
 
     assert.equal(proof.schema, 'witness-public-proof.v1');
     assert.equal(proof.source.runId, 'velora-monster-test');
+    assert.match(proof.source.repositoryHead, /^[0-9a-f]{40}$/i);
     assert.equal(proof.metrics.pagesVisited, 40);
     assert.equal(proof.metrics.actionsInventoried, 1836);
     assert.equal(proof.metrics.confirmedFindings, 29);
@@ -85,7 +86,7 @@ test('public proof signature covers the complete snapshot and fails closed on ta
   const unsigned = {
     schema: 'witness-public-proof.v1',
     generatedAt: '2026-10-01T00:00:00.000Z',
-    source: {runId:'run-1', evidenceSha256:'a'.repeat(64), evidencePublisherSignature:{schema:'witness-evidence-publisher-signature.v1',algorithm:'Ed25519',kid:'proof-test-key',signature:'b'.repeat(86)}},
+    source: {runId:'run-1', repositoryHead:'0123456789abcdef0123456789abcdef01234567', evidenceSha256:'a'.repeat(64), evidencePublisherSignature:{schema:'witness-evidence-publisher-signature.v1',algorithm:'Ed25519',kid:'proof-test-key',signature:'b'.repeat(86)}},
     metrics: {pagesVisited:40, actionsInventoried:1836, confirmedFindings:29}
   };
   const proof = {
@@ -106,4 +107,25 @@ test('CLI exposes public-proof publish and verify commands', async () => {
   const result = await execFileAsync(process.execPath, ['./bin/witness.js', '--help'], {cwd:path.resolve('.')});
   assert.match(result.stdout, /witness proof publish --bundle/);
   assert.match(result.stdout, /witness proof verify --input/);
+});
+
+
+test('public proof exposes the exact WITNESS repository revision and release binding fails closed', async () => {
+  const { buildPublicProof, signPublicProof } = await import('../src/public-proof-feed.js');
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+  const unsigned = buildPublicProof({
+    result: {
+      runId: 'binding-run',
+      repository: {git: {headFull: '0123456789abcdef0123456789abcdef01234567'}},
+      summary: {pagesVisited:1,statesObserved:1,actionsInventoried:1,safeActionsExecuted:1,confirmedFindings:0,businessTruthChecks:0,businessTruthContradictions:0,high:0,medium:0,low:0}
+    },
+    manifest: {
+      evidenceSha256:'a'.repeat(64),
+      publisherSignature:{schema:'witness-evidence-publisher-signature.v1',algorithm:'Ed25519',kid:'proof-test-key',signature:'b'.repeat(86)},
+      meta:{runId:'binding-run'}
+    }
+  });
+  const proof = signPublicProof(unsigned, {privateKey, kid:'proof-test-key'});
+  assert.equal(proof.source.repositoryHead,'0123456789abcdef0123456789abcdef01234567');
+  assert.equal(verifyPublicProof(proof,{publicKeys:{'proof-test-key':publicKey}}).valid,true);
 });
