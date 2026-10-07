@@ -99,3 +99,126 @@ test('API scan reports an exact OpenAPI response-status violation', async()=>{
   assert.equal(result.findings[0].actualStatus,200);
   assert.deepEqual(result.findings[0].expectedStatuses,[201]);
 });
+
+
+test('API plan honors OpenAPI server precedence from root to path to operation', () => {
+  const plan = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{url:'https://api.example/root'}],
+    paths:{
+      '/root':{
+        get:{responses:{'200':{description:'ok'}}}
+      },
+      '/path':{
+        servers:[{url:'https://api.example/path'}],
+        get:{responses:{'200':{description:'ok'}}}
+      },
+      '/operation':{
+        servers:[{url:'https://api.example/path-item'}],
+        get:{
+          servers:[{url:'https://api.example/operation'}],
+          responses:{'200':{description:'ok'}}
+        }
+      }
+    }
+  }, {baseUrl:'https://authorized.example'});
+
+  assert.equal(plan.operations.length,3);
+  assert.equal(plan.operations.find(item => item.route === '/root').serverUrl,'https://api.example/root');
+  assert.equal(plan.operations.find(item => item.route === '/path').serverUrl,'https://api.example/path');
+  assert.equal(plan.operations.find(item => item.route === '/operation').serverUrl,'https://api.example/operation');
+});
+
+test('API plan appends OpenAPI paths to server prefixes without RFC URL-path replacement', () => {
+  const plan = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{url:'https://api.example/prefix'}],
+    paths:{
+      '/health':{get:{responses:{'200':{description:'ok'}}}},
+      '/v1/items/{id}':{
+        get:{
+          parameters:[{in:'path',name:'id',example:'abc/123'}],
+          responses:{'200':{description:'ok'}}
+        }
+      }
+    }
+  }, {baseUrl:'https://authorized.example'});
+
+  assert.equal(plan.operations.find(item => item.route === '/health').url,'https://api.example/prefix/health');
+  assert.equal(plan.operations.find(item => item.route === '/v1/items/{id}').url,'https://api.example/prefix/v1/items/abc%2F123');
+});
+
+test('API plan expands server variables from their declared defaults', () => {
+  const plan = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{
+      url:'https://{region}.api.example/{version}',
+      variables:{
+        region:{default:'eu'},
+        version:{default:'v2',enum:['v1','v2']}
+      }
+    }],
+    paths:{'/health':{get:{responses:{'200':{description:'ok'}}}}}
+  }, {baseUrl:'https://authorized.example',allowedOrigins:['https://eu.api.example']});
+
+  assert.equal(plan.operations.length,1);
+  assert.equal(plan.operations[0].serverUrl,'https://eu.api.example/v2');
+  assert.equal(plan.operations[0].url,'https://eu.api.example/v2/health');
+});
+
+test('API plan fails closed for server variables with missing or invalid defaults', () => {
+  const missing = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{url:'https://{region}.api.example',variables:{}}],
+    paths:{'/health':{get:{responses:{'200':{description:'ok'}}}}}
+  }, {baseUrl:'https://authorized.example'});
+  assert.equal(missing.operations.length,0);
+  assert.equal(missing.blocked[0].reason,'missing-server-variable-default:region');
+
+  const invalid = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{url:'https://{region}.api.example',variables:{region:{default:'mars',enum:['eu','us']}}}],
+    paths:{'/health':{get:{responses:{'200':{description:'ok'}}}}}
+  }, {baseUrl:'https://authorized.example'});
+  assert.equal(invalid.operations.length,0);
+  assert.equal(invalid.blocked[0].reason,'server-variable-default-not-allowed:region');
+});
+
+test('API plan blocks operation-level cross-origin servers unless explicitly allowlisted', () => {
+  const blocked = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{url:'https://authorized.example'}],
+    paths:{
+      '/safe':{get:{responses:{'200':{description:'ok'}}}},
+      '/shadow':{
+        get:{
+          servers:[{url:'https://shadow.example'}],
+          responses:{'200':{description:'ok'}}
+        }
+      }
+    }
+  }, {baseUrl:'https://authorized.example'});
+
+  assert.equal(blocked.operations.length,1);
+  assert.equal(blocked.operations[0].route,'/safe');
+  assert.equal(blocked.blocked.length,1);
+  assert.equal(blocked.blocked[0].route,'/shadow');
+  assert.equal(blocked.blocked[0].reason,'cross-origin-server-not-allowlisted');
+  assert.equal(blocked.blocked[0].serverOrigin,'https://shadow.example');
+
+  const allowed = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{url:'https://authorized.example'}],
+    paths:{
+      '/shadow':{
+        get:{
+          servers:[{url:'https://shadow.example'}],
+          responses:{'200':{description:'ok'}}
+        }
+      }
+    }
+  }, {baseUrl:'https://authorized.example',allowedOrigins:['https://shadow.example']});
+
+  assert.equal(allowed.operations.length,1);
+  assert.equal(allowed.operations[0].url,'https://shadow.example/shadow');
+});
