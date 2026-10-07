@@ -176,11 +176,15 @@ A rerun is not a root-cause fix.
 | AUD-D-001 | D/E | Safe exploration can leave the authorized origin without explicit allowlisting on the baseline; PR #152 contains a root fix | OPEN / FIX PENDING | Merge + CI + browser regression |
 | AUD-G-001 | G | Docker/containerd experienced SIGBUS/read-only failure, leaving a CI worker stuck in cleanup and blocking queued jobs | OPEN / INFRA | Reproduce, harden startup/health/recovery, add runner recovery evidence |
 | AUD-G-002 | G | Commander/WSL environment lacked `ProgramData`, and Linux-vs-Windows npm resolution caused false infrastructure symptoms | OPEN / INFRA | Define deterministic toolchain environment contract |
+| AUD-G-013 | G | CI/release workflows use `npm install` although a lockfile exists | OPEN | Move automation to lockfile-strict installs and prove clean reproducibility |
+| AUD-G-014 | G | Publish workflow still uses GitHub-hosted `ubuntu-latest`; current self-hosted recovery does not cover release publishing | OPEN | Decide and test an explicit release-publishing architecture; do not assume self-hosted OIDC support |
 | AUD-J-001 | J | Juice Shop v20.2.0 target build has external SBOM-generation defect unrelated to WITNESS | BOUNDED / EXTERNAL | Record deviation; do not mask |
 | AUD-J-002 | J | First Juice Shop proof produced findings after external navigation contamination; not customer-value evidence | OPEN | Re-run after origin-boundary fix |
+| AUD-A-011 | A | Release-candidate lineage is 165 commits ahead of main; site/docs contain links to main | OPEN | Establish one explicit customer/release documentation source of truth |
 | AUD-I-001 | I | Live billing remains unproven | OPEN / HUMAN-GATE | Controlled real-money evidence |
 | AUD-I-002 | I | Private repository checkout remains unsupported until GitHub App proof | OPEN | Least-privilege App + E2E evidence |
 | AUD-I-003 | I | Production WAF/rate-limit entitlement not proven | OPEN | Provider entitlement evidence |
 | AUD-I-004 | I | Production/legal alignment not fully verified | OPEN | Live deployment + legal surface verification |
+| AUD-D-001 | D/E | Baseline safe exploration can leave the authorized origin without explicit allowlisting; PR #152 contains root fix | OPEN / PR #152 | Merge + CI + browser regression |
 
 This document is a checklist/control plane, not evidence by itself. Each CLOSED/VERIFIED item must point to concrete evidence.
