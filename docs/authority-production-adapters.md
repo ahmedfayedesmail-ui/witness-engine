@@ -67,7 +67,7 @@ The Authority Core records the selected `kid`; it does not manage private keys o
 The production runtime requires:
 
 - `WITNESS_AUTHORITY_DATABASE_URL`
-- `WITNESS_AUTHORITY_KEY_FILE`
+- either `WITNESS_AUTHORITY_KEY_FILE` for a filesystem-backed deployment or `WITNESS_AUTHORITY_PRIVATE_KEY` for a serverless secret-backed deployment
 - `WITNESS_AUTHORITY_KEY_ID`
 
 The Node PostgreSQL driver is a deployment dependency and is intentionally not bundled into the WITNESS CLI.
