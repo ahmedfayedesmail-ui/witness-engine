@@ -58,7 +58,7 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
         let reentryAfter = null;
         try {
           await page.goBack({ waitUntil:'domcontentloaded', timeout: 15000 });
-          await page.waitForTimeout(200);
+          await settlePage(page);
           const origin = page.url();
           if(origin === actionUrl){
             const refreshedInventory = await collectActionInventory(page);
@@ -117,7 +117,14 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
           break;
         }
       }
-      try { await page.goto(actionUrl, { waitUntil:'domcontentloaded', timeout:15000 }); await page.waitForTimeout(150); } catch {}
+      try {
+        const from = page.url();
+        await page.goto(actionUrl, { waitUntil:'domcontentloaded', timeout:15000 });
+        const settled = await settlePage(page);
+        await evidenceAppend('journey.recovery',{persona,from,to:actionUrl,status:'recovered',settlement:settled.settlement});
+      } catch(error) {
+        await evidenceAppend('journey.recovery',{persona,from:page.url(),to:actionUrl,status:'recovery-failed',error:safeError(error)});
+      }
     }
 
     if(!progressed) break;
