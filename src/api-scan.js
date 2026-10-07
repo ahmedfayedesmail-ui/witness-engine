@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import {URL} from 'node:url';
 import {createEvidenceStore} from './evidence.js';
 import {normalizeRuntimeObservation} from './runtime-observation.js';
-import {readAuthorization,validateAuthorization} from './authorization.js';
+import {readAuthorization,validateAuthorization,assertSafeNetworkTarget} from './authorization.js';
 import {readLicenseFile,loadLicensePublicKeys,assertValidLicense,resolveRepositoryUrl} from './license.js';
 
 export const API_SCAN_SCHEMA='witness-api-scan.v1';
@@ -50,16 +50,36 @@ function expectedStatuses(operation){
   return Object.keys(operation?.responses||{}).filter(key=>/^\d{3}$/.test(key)).map(Number).sort((a,b)=>a-b);
 }
 
-function pickServers(spec,baseUrl){
-  const server=spec?.servers?.[0]?.url;
-  if(!server) return baseUrl;
-  try{return new URL(server,baseUrl).toString().replace(/\/$/,'');}catch{return baseUrl;}
+function normalizeAllowedOrigins(values=[]){
+  return new Set(
+    [values]
+      .flat()
+      .map(value => { try { return new URL(String(value)).origin; } catch { return null; } })
+      .filter(Boolean)
+  );
 }
 
-export function buildApiPlan(spec,{baseUrl}={}){
+function pickServers(spec,baseUrl,{allowedOrigins=[]}={}){
+  const base = new URL(String(baseUrl));
+  const server=spec?.servers?.[0]?.url;
+  if(!server) return {root:base.origin,blockedOrigin:null};
+  try{
+    const resolved=new URL(server,base);
+    const allowed=normalizeAllowedOrigins([base.origin,...allowedOrigins]);
+    if(!allowed.has(resolved.origin)){
+      return {root:null,blockedOrigin:resolved.origin};
+    }
+    return {root:resolved.toString().replace(/\/$/,'') ,blockedOrigin:null};
+  }catch{
+    return {root:base.origin,blockedOrigin:null};
+  }
+}
+
+export function buildApiPlan(spec,{baseUrl,allowedOrigins=[]}={}){
   if(!spec || typeof spec!=='object') throw new TypeError('OpenAPI document must be an object.');
   if(!/^3\.(0|1|2)(?:\.|$)/.test(String(spec.openapi||''))) throw new Error('Unsupported OpenAPI version.');
-  const root=pickServers(spec,String(baseUrl||''));
+  const selected=pickServers(spec,String(baseUrl||''),{allowedOrigins});
+  const root=selected.root;
   const operations=[];
   const blocked=[];
   for(const [route,item] of Object.entries(spec.paths||{})){
@@ -70,9 +90,10 @@ export function buildApiPlan(spec,{baseUrl}={}){
       if(!['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'].includes(method)) continue;
       const parameters=[...inherited,...(operation?.parameters||[])];
       const materialized=materializePathTemplate(route,parameters);
-      const target=materialized.url ? new URL(materialized.url,root).toString() : null;
+      const target=materialized.url && root ? new URL(materialized.url,root).toString() : null;
       const entry={method,route,url:target,expectedStatuses:expectedStatuses(operation),operationId:operation?.operationId||null,description:operation?.summary||operation?.description||null};
       if(!SAFE_METHODS.has(method)) blocked.push({...entry,reason:'unsafe-method-not-executed'});
+      else if(selected.blockedOrigin) blocked.push({...entry,reason:'cross-origin-server-not-allowlisted',serverOrigin:selected.blockedOrigin});
       else if(!target) blocked.push({...entry,reason:materialized.reason||'unresolved-url'});
       else operations.push(entry);
     }
@@ -80,14 +101,14 @@ export function buildApiPlan(spec,{baseUrl}={}){
   return {schema:'witness-api-plan.v1',baseUrl:root,operations,blocked};
 }
 
-export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,licensePublicKeyFile,repoPath=process.cwd(),repoUrl=null,output='./runs/api-scan',timeoutMs=15000}={}){
+export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,licensePublicKeyFile,repoPath=process.cwd(),repoUrl=null,output='./runs/api-scan',timeoutMs=15000,allowedOrigins=[]}={}){
   if(!baseUrl||!openApiFile||!grantFile||!licenseFile) throw new Error('API scan requires baseUrl, openApiFile, grantFile and licenseFile.');
   const outputPath=path.resolve(output);
   await fs.mkdir(outputPath,{recursive:true});
   const spec=JSON.parse(await fs.readFile(path.resolve(openApiFile),'utf8'));
-  const plan=buildApiPlan(spec,{baseUrl});
+  const plan=buildApiPlan(spec,{baseUrl,allowedOrigins});
   const grant=await readAuthorization(grantFile);
-  validateAuthorization(grant,{url:baseUrl,requiredScopes:['read']});
+  validateAuthorization(grant,{url:baseUrl,repo:grant.authorizationType === 'local-repository' ? repoPath : null,requiredScopes:['read']});
   const license=await readLicenseFile(licenseFile);
   const publicKeys=await loadLicensePublicKeys({filePath:licensePublicKeyFile,kid:license?.kid});
   const resolvedRepoUrl=repoUrl || await resolveRepositoryUrl(repoPath);
@@ -102,6 +123,10 @@ export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,license
     let response;
     let error=null;
     try{
+      await assertSafeNetworkTarget(operation.url,{allowPrivate:grant.authorizationType==='local-repository'});
+      const operationOrigin=new URL(operation.url).origin;
+      const authorizedOrigins=new Set([new URL(baseUrl).origin,...allowedOrigins.map(value => { try { return new URL(String(value)).origin; } catch { return null; } }).filter(Boolean)]);
+      if(!authorizedOrigins.has(operationOrigin)) throw new Error('API operation origin is not authorized by the target grant.');
       response=await fetch(operation.url,{method:operation.method,redirect:'manual',signal:AbortSignal.timeout(timeoutMs)});
     }catch(err){error=String(err?.message||err);}
     if(error){
