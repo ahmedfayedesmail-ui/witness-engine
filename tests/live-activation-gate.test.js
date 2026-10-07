@@ -17,12 +17,15 @@ function baseEnv() {
     WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID: '123456',
     WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID: '654321',
     WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID: '777888',
+    WITNESS_CHECKOUT_CHALLENGE_SECRET: '0123456789abcdef0123456789abcdef',
+    WITNESS_LICENSE_DOWNLOAD_SECRET: 'abcdef0123456789abcdef0123456789',
     WITNESS_EMAIL_PROVIDER: 'resend',
     WITNESS_RESEND_API_KEY: 'placeholder',
     WITNESS_LICENSE_EMAIL_FROM: 'WITNESS Engine <licensing@witness-engine.com>',
     WITNESS_AUTHORITY_DATABASE_URL: 'postgres://user:pass@example.invalid/witness',
     WITNESS_AUTHORITY_KEY_FILE: 'C:\\secure\\witness-authority-key.pem',
-    WITNESS_AUTHORITY_KEY_ID: 'authority-live-1'
+    WITNESS_AUTHORITY_KEY_ID: 'authority-live-1',
+    WITNESS_PUBLIC_SITE_URL: 'https://witness-engine.com/'
   };
 }
 

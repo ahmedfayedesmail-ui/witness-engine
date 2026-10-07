@@ -11,7 +11,10 @@ export const LICENSE_DELIVERY_CONTRACT = 'witness-license-delivery.v1';
 const STATES = new Set(['prepared', 'fulfilled', 'delivered', 'cancelled']);
 const BILLING_REASONS = new Set(['initial', 'renewal']);
 export const DEFAULT_DELIVERY_SENDING_STALE_MS = 60_000;
+export const DEFAULT_CHECKOUT_CREATION_STALE_MS = 60_000;
+export const DEFAULT_PREPARED_ACTIVATION_TTL_MS = 30 * 60 * 1000;
 const MAX_DELIVERY_SENDING_STALE_MS = 300_000;
+const MAX_CHECKOUT_CREATION_STALE_MS = 300_000;
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -381,11 +384,12 @@ export function createMemoryLicenseDeliverySink() {
   });
 }
 
-function buildDeliveryMessage(record) {
+function buildDeliveryMessage(record, downloadUrl = null) {
   const deliveryId = 'witness-license:' + record.activationId + ':' + record.latestPayment.eventId;
   const customerMessage = buildCustomerLicenseMessage({
     license: record.license,
-    customerEmail: record.customerEmail
+    customerEmail: record.customerEmail,
+    downloadUrl
   });
 
   return Object.freeze({
@@ -405,8 +409,11 @@ export function createLicenseFulfillmentService({
   store = createMemoryLicenseFulfillmentStore(),
   deliveryProvider = null,
   variantResolver = null,
+  licenseDownloadUrlBuilder = null,
   clock = () => new Date(),
-  deliverySendingStaleMs = DEFAULT_DELIVERY_SENDING_STALE_MS
+  deliverySendingStaleMs = DEFAULT_DELIVERY_SENDING_STALE_MS,
+  checkoutCreationStaleMs = DEFAULT_CHECKOUT_CREATION_STALE_MS,
+  preparedActivationTtlMs = DEFAULT_PREPARED_ACTIVATION_TTL_MS
 } = {}) {
   if (!authority ||
       typeof authority.createLicense !== 'function' ||
@@ -436,7 +443,28 @@ export function createLicenseFulfillmentService({
     );
   }
 
+  if (!Number.isSafeInteger(checkoutCreationStaleMs) ||
+      checkoutCreationStaleMs < 1_000 ||
+      checkoutCreationStaleMs > MAX_CHECKOUT_CREATION_STALE_MS) {
+    fail(
+      'FULFILLMENT_CHECKOUT_STALE_TIMEOUT_INVALID',
+      'checkoutCreationStaleMs must be between 1000 and ' + MAX_CHECKOUT_CREATION_STALE_MS + ' milliseconds.'
+    );
+  }
+
+  if (!Number.isSafeInteger(preparedActivationTtlMs) ||
+      preparedActivationTtlMs < 5 * 60 * 1000 ||
+      preparedActivationTtlMs > 24 * 60 * 60 * 1000) {
+    fail(
+      'FULFILLMENT_PREPARED_TTL_INVALID',
+      'preparedActivationTtlMs must be between 5 minutes and 24 hours.'
+    );
+  }
+
   if (deliveryProvider !== null) assertLicenseDeliveryBoundary(deliveryProvider);
+  if (licenseDownloadUrlBuilder !== null && typeof licenseDownloadUrlBuilder !== 'function') {
+    fail('FULFILLMENT_DOWNLOAD_URL_BUILDER_INVALID', 'licenseDownloadUrlBuilder must be a function when configured.');
+  }
   void initialClock;
 
   async function prepareActivation({
@@ -464,6 +492,7 @@ export function createLicenseFulfillmentService({
     const binding = validateRepositoryBinding(repositoryBinding, normalizedRepo, assertClock(clock));
 
     return store.transaction(async (tx) => {
+      const now = assertClock(clock);
       if (typeof tx.lock === 'function') await tx.lock(id);
 
       const existing = await tx.get(id);
@@ -480,9 +509,16 @@ export function createLicenseFulfillmentService({
           fail('FULFILLMENT_ACTIVATION_CONFLICT', 'activationId is already bound to different customer, plan or repository data.');
         }
 
+        if (existing.status === 'prepared' && existing.preparedExpiresAt) {
+          const preparedExpiry = Date.parse(existing.preparedExpiresAt);
+          if (!Number.isFinite(preparedExpiry) || preparedExpiry <= now.getTime()) {
+            fail('FULFILLMENT_ACTIVATION_EXPIRED', 'Prepared activation has expired; start a new checkout request.');
+          }
+        }
+
         return Object.freeze({
           status: 'duplicate',
-          activation: existing,
+          activation: clone(existing),
           checkoutMetadata: clone(existing.checkoutMetadata)
         });
       }
@@ -515,7 +551,6 @@ export function createLicenseFulfillmentService({
         }
       }
 
-      const now = assertClock(clock);
       const checkoutMetadata = {
         witness_activation_id: id,
         witness_license_id: licenseId,
@@ -541,6 +576,9 @@ export function createLicenseFulfillmentService({
         latestPayment: null,
         license: null,
         delivery: null,
+        checkout: null,
+        checkoutCreation: null,
+        preparedExpiresAt: new Date(now.getTime() + preparedActivationTtlMs).toISOString(),
         createdAt: now.toISOString(),
         updatedAt: now.toISOString(),
         checkoutMetadata
@@ -555,6 +593,133 @@ export function createLicenseFulfillmentService({
     });
   }
 
+  async function beginCheckoutCreation({activationId, claimId = crypto.randomUUID()} = {}) {
+    const id = assertActivationId(activationId);
+    const claim = assertString(claimId, 'checkoutClaimId', 256);
+
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+      const current = await tx.get(id);
+      if (!current) fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
+
+      if (current.status !== 'prepared') {
+        fail('FULFILLMENT_CHECKOUT_STATE_INVALID', 'Checkout creation requires a prepared activation.');
+      }
+
+      const now = assertClock(clock);
+      if (current.preparedExpiresAt) {
+        const preparedExpiry = Date.parse(current.preparedExpiresAt);
+        if (!Number.isFinite(preparedExpiry) || preparedExpiry <= now.getTime()) {
+          fail('FULFILLMENT_ACTIVATION_EXPIRED', 'Prepared activation has expired; start a new checkout request.');
+        }
+      }
+
+      if (current.checkout?.status === 'created') {
+        return Object.freeze({
+          status: 'duplicate',
+          activation: clone(current),
+          checkout: clone(current.checkout)
+        });
+      }
+
+      const existingClaim = current.checkoutCreation;
+      if (existingClaim?.status === 'creating') {
+        const startedAt = Date.parse(existingClaim.startedAt);
+        if (!Number.isFinite(startedAt) || now.getTime() - startedAt < checkoutCreationStaleMs) {
+          fail(
+            'FULFILLMENT_CHECKOUT_IN_FLIGHT',
+            'A checkout creation attempt is already in flight; retry after it settles.',
+            {retryAfterMs: checkoutCreationStaleMs}
+          );
+        }
+      }
+
+      const updated = {
+        ...current,
+        checkoutCreation: {
+          status: 'creating',
+          claimId: claim,
+          startedAt: now.toISOString()
+        },
+        updatedAt: now.toISOString()
+      };
+      await tx.put(updated);
+      return Object.freeze({
+        status: 'claimed',
+        activation: clone(updated)
+      });
+    });
+  }
+
+  async function recordCheckout({activationId, claimId, checkout} = {}) {
+    const id = assertActivationId(activationId);
+    const claim = assertString(claimId, 'checkoutClaimId', 256);
+    if (!checkout || typeof checkout !== 'object' || Array.isArray(checkout)) {
+      fail('FULFILLMENT_CHECKOUT_REQUIRED', 'A created checkout object is required.');
+    }
+
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+      const current = await tx.get(id);
+      if (!current) fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
+
+      if (current.checkout?.status === 'created') {
+        const sameCheckout = current.checkout.checkoutId === checkout.checkoutId &&
+          current.checkout.checkoutUrl === checkout.checkoutUrl;
+        if (!sameCheckout) {
+          fail('FULFILLMENT_CHECKOUT_CONFLICT', 'Activation is already bound to a different provider checkout.');
+        }
+        return Object.freeze({
+          status: 'duplicate',
+          activation: clone(current),
+          checkout: clone(current.checkout)
+        });
+      }
+
+      if (current.checkoutCreation?.claimId !== claim) {
+        fail('FULFILLMENT_CHECKOUT_CLAIM_MISMATCH', 'Checkout creation claim is no longer valid.');
+      }
+
+      const now = assertClock(clock);
+      const created = {
+        ...checkout,
+        status: 'created',
+        createdAt: now.toISOString()
+      };
+      const updated = {
+        ...current,
+        checkout: created,
+        checkoutCreation: null,
+        updatedAt: now.toISOString()
+      };
+      await tx.put(updated);
+      return Object.freeze({
+        status: 'processed',
+        activation: clone(updated),
+        checkout: clone(created)
+      });
+    });
+  }
+
+  async function failCheckoutCreation({activationId, claimId, error = null} = {}) {
+    const id = assertActivationId(activationId);
+    const claim = assertString(claimId, 'checkoutClaimId', 256);
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+      const current = await tx.get(id);
+      if (!current || current.checkoutCreation?.claimId !== claim) return null;
+      const now = assertClock(clock);
+      const updated = {
+        ...current,
+        checkoutCreation: null,
+        checkoutCreationError: error ? String(error).slice(0, 500) : null,
+        updatedAt: now.toISOString()
+      };
+      await tx.put(updated);
+      return Object.freeze({status: 'reset', activation: clone(updated)});
+    });
+  }
+
   async function fulfillPayment({activationId, payment} = {}) {
     const id = assertActivationId(activationId);
 
@@ -565,6 +730,12 @@ export function createLicenseFulfillmentService({
       if (!record) fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
 
       const now = assertClock(clock);
+      if (record.status === 'prepared' && record.preparedExpiresAt) {
+        const preparedExpiry = Date.parse(record.preparedExpiresAt);
+        if (!Number.isFinite(preparedExpiry) || preparedExpiry <= now.getTime()) {
+          fail('FULFILLMENT_ACTIVATION_EXPIRED', 'Prepared activation has expired; the payment cannot activate this license.');
+        }
+      }
       const checkedPayment = await validatePayment(record, payment, now, variantResolver);
 
       const prior = record.paymentHistory.find((entry) => entry.eventId === checkedPayment.eventId);
@@ -715,6 +886,12 @@ export function createLicenseFulfillmentService({
       }
 
       const now = assertClock(clock);
+      if (current.status === 'fulfilled' && current.preparedExpiresAt) {
+        const preparedExpiry = Date.parse(current.preparedExpiresAt);
+        if (!Number.isFinite(preparedExpiry)) {
+          fail('FULFILLMENT_PREPARED_TTL_INVALID', 'Stored prepared activation expiry is invalid.');
+        }
+      }
       if (current.delivery?.status === 'sending') {
         const sendingAt = current.delivery.sendingAt;
         if (typeof sendingAt !== 'string' || !Number.isFinite(Date.parse(sendingAt))) {
@@ -737,7 +914,20 @@ export function createLicenseFulfillmentService({
         }
       }
 
-      message = buildDeliveryMessage(current);
+      const priorDownloadUrl = current.delivery?.downloadUrl || null;
+      let downloadUrl = priorDownloadUrl;
+      if (!downloadUrl && licenseDownloadUrlBuilder) {
+        downloadUrl = await licenseDownloadUrlBuilder({
+          activationId: current.activationId,
+          licenseId: current.licenseId,
+          customerId: current.customerId,
+          repoUrl: current.repoUrl,
+          license: clone(current.license)
+        });
+        downloadUrl = assertString(downloadUrl, 'downloadUrl', 4096);
+      }
+
+      message = buildDeliveryMessage(current, downloadUrl);
       const priorAttempts = Number.isSafeInteger(current.delivery?.attempts)
         ? current.delivery.attempts
         : 0;
@@ -751,7 +941,8 @@ export function createLicenseFulfillmentService({
           deliveryId: message.deliveryId,
           status: 'sending',
           attempts: attempt,
-          sendingAt: assertClock(clock).toISOString()
+          sendingAt: assertClock(clock).toISOString(),
+          ...(downloadUrl ? {downloadUrl} : {})
         },
         updatedAt: now.toISOString()
       };
@@ -977,6 +1168,9 @@ export function createLicenseFulfillmentService({
 
   return Object.freeze({
     prepareActivation,
+    beginCheckoutCreation,
+    recordCheckout,
+    failCheckoutCreation,
     fulfillPayment,
     fulfillAndDeliverPayment,
     deliverLicense,

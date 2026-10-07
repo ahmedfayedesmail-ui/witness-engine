@@ -104,3 +104,21 @@ test('Resend delivery sends HTML, attachment and deterministic idempotency key',
   assert.equal(payload.attachments[0].filename, 'witness-license.json');
   assert.equal(payload.attachments[0].content_type, 'application/json');
 });
+
+test('customer license message includes a secure download action without exposing license JSON', () => {
+  const message = buildCustomerLicenseMessage({
+    license: license(),
+    customerEmail: 'customer@example.com',
+    downloadUrl: 'https://witness-engine.com/license-download#token=opaque-token'
+  });
+
+  assert.match(message.text, /Download your license: https:\/\/witness-engine\.com\/license-download#token=opaque-token/);
+  assert.match(message.html, /Download License/);
+  assert.match(message.html, /https:\/\/witness-engine\.com\/license-download#token=opaque-token/);
+  assert.doesNotMatch(message.html, /"signature"/);
+  assert.throws(() => buildCustomerLicenseMessage({
+    license: license(),
+    customerEmail: 'customer@example.com',
+    downloadUrl: 'http://witness-engine.com/license-download'
+  }));
+});

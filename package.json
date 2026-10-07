@@ -73,5 +73,8 @@
   "publishConfig": {
     "access": "public"
   },
-  "author": "Ahmed Fayed Abdel Mohsen Ismail"
+  "author": "Ahmed Fayed Abdel Mohsen Ismail",
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
 }

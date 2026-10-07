@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>WITNESS Engine — License Download</title>
+<style>
+body{margin:0;background:#f5f6f8;color:#15171a;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:680px;margin:8vh auto;padding:0 18px}
+.card{background:#fff;border:1px solid #e2e5e9;border-radius:18px;overflow:hidden;box-shadow:0 18px 50px rgba(21,23,26,.08)}
+header{padding:30px;background:#15171a;color:#fff}
+.brand{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.8}
+h1{margin:10px 0 0;font-size:32px;letter-spacing:-.03em}
+section{padding:30px}
+dl{display:grid;grid-template-columns:140px 1fr;gap:12px 18px;margin:0}
+dt{color:#737b84;font-size:13px}
+dd{margin:0;font-weight:700;word-break:break-word}
+.actions{margin-top:28px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+button,a{border:0;border-radius:10px;padding:12px 18px;font-weight:800;text-decoration:none;cursor:pointer}
+button{background:#15171a;color:#fff}
+.secondary{background:#eef0f3;color:#20252b}
+.notice{padding:14px 16px;border-radius:12px;background:#f7f8fa;color:#5d646d;line-height:1.6;font-size:13px}
+.hidden{display:none}
+.error{color:#a61b1b}
+footer{padding:18px 30px;border-top:1px solid #eceef1;color:#7a818a;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<div class="card">
+<header><div class="brand">WITNESS ENGINE</div><h1>Your license is ready</h1></header>
+<section>
+<div id="loading" class="notice">Checking your secure download link…</div>
+<div id="content" class="hidden">
+<p>Your signed WITNESS license is available. The download is served only after the current Authority state and customer/repository binding are verified.</p>
+<dl>
+<dt>Plan</dt><dd id="plan"></dd>
+<dt>Repository</dt><dd id="repo"></dd>
+<dt>License ID</dt><dd id="licenseId"></dd>
+<dt>Valid until</dt><dd id="validUntil"></dd>
+</dl>
+<div class="actions">
+<button id="download">Download License</button>
+<a class="secondary" href="https://witness-engine.com/">Back to WITNESS Engine</a>
+</div>
+<div class="notice" style="margin-top:18px">The download is the signed <strong>witness-license.json</strong> file. Keep it unchanged so WITNESS can verify its signature.</div>
+</div>
+<div id="error" class="hidden error"></div>
+</section>
+<footer>Need help? Contact <a href="mailto:support@witness-engine.com" style="padding:0;color:inherit;text-decoration:underline">support@witness-engine.com</a>.</footer>
+</div>
+</main>
+<script>
+(() => {
+  const tokenKey = 'witness_license_download_token';
+  const hash = location.hash.startsWith('#') ? location.hash.slice(1) : '';
+  const params = new URLSearchParams(hash);
+  const token = params.get('token');
+  history.replaceState(null, '', location.pathname);
+  if (!token) return showError('This download link is incomplete or has expired. Please use the link from your WITNESS license email.');
+  sessionStorage.setItem(tokenKey, token);
+
+  async function postJson(url, body) {
+    const response = await fetch(url, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      credentials:'same-origin',
+      body:JSON.stringify(body)
+    });
+    let payload = null;
+    try { payload = await response.json(); } catch {}
+    if (!response.ok) throw new Error(payload?.error || 'Request failed.');
+    return payload;
+  }
+
+  async function load() {
+    try {
+      const payload = await postJson('/api/license/status', {token});
+      document.getElementById('plan').textContent = payload.license.plan;
+      document.getElementById('repo').textContent = payload.license.repository;
+      document.getElementById('licenseId').textContent = payload.license.licenseId;
+      document.getElementById('validUntil').textContent =
+        payload.license.validUntil.startsWith('9999-12-31T23:59:59.999Z') ? 'Perpetual' : payload.license.validUntil;
+      document.getElementById('loading').classList.add('hidden');
+      document.getElementById('content').classList.remove('hidden');
+    } catch (error) {
+      sessionStorage.removeItem(tokenKey);
+      document.getElementById('loading').classList.add('hidden');
+      showError(error.message || 'The download link could not be verified.');
+    }
+  }
+
+  document.getElementById('download').addEventListener('click', async () => {
+    const button = document.getElementById('download');
+    button.disabled = true;
+    button.textContent = 'Preparing…';
+    try {
+      const response = await fetch('/api/license/download', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        credentials:'same-origin',
+        body:JSON.stringify({token:sessionStorage.getItem(tokenKey)})
+      });
+      if (!response.ok) {
+        let message = 'The license could not be downloaded.';
+        try { const payload = await response.json(); message = payload.error || message; } catch {}
+        throw new Error(message);
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'witness-license.json';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      showError(error.message || 'The license could not be downloaded.');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Download License';
+    }
+  });
+
+  function showError(message) {
+    const node = document.getElementById('error');
+    node.textContent = message;
+    node.classList.remove('hidden');
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

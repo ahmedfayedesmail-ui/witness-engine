@@ -91,10 +91,11 @@ test('checkout service prepares a durable pending activation before creating pro
 
 test('checkout service replay reuses the same prepared activation and remains deterministic', async () => {
   const {fulfillmentService} = createFixture();
-  const checkoutIds = [];
+  let providerCalls = 0;
   const checkoutProvider = {
     async create({activation}) {
-      checkoutIds.push(activation.licenseId);
+      providerCalls += 1;
+      assert.equal(activation.status, 'prepared');
       return {
         status: 'created',
         checkoutId: 'chk_fixture_replay',
@@ -117,9 +118,10 @@ test('checkout service replay reuses the same prepared activation and remains de
   const second = await service.createPaidCheckout(input);
 
   assert.equal(first.status, 'created');
-  assert.equal(second.status, 'duplicate-prepared');
+  assert.equal(second.status, 'duplicate');
   assert.equal(first.activation.licenseId, second.activation.licenseId);
-  assert.deepEqual(checkoutIds, ['lic_checkout_replay_001', 'lic_checkout_replay_001']);
+  assert.equal(providerCalls, 1);
+  assert.deepEqual(second.checkout, first.checkout);
 });
 
 test('checkout service rejects an unverified repository binding before provider access', async () => {

@@ -8,6 +8,7 @@ import { createResendLicenseDeliveryProvider } from './resend-delivery.js';
 import { createLemonSqueezyCheckoutProvider } from './lemon-squeezy-checkout.js';
 import { createCheckoutService } from './checkout-service.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig } from './live-activation-gate.js';
+import { issueLicenseDownloadToken } from './license-download-token.js';
 
 export function resolveLiveLemonVariant({env, plan, addOnIds = []} = {}) {
   if (plan === 'pro') return String(env.WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID);
@@ -41,6 +42,16 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
     authority,
     store: fulfillmentStore,
     deliveryProvider,
+    licenseDownloadUrlBuilder: async ({activationId, licenseId, customerId, repoUrl}) => {
+      const token = issueLicenseDownloadToken({
+        secret: config.secretValues.licenseDownloadSecret,
+        activationId,
+        licenseId,
+        customerId,
+        repoUrl
+      });
+      return config.publicSiteUrl + '/license-download#token=' + token;
+    },
     variantResolver: async ({provider, plan, addOnIds = []}) => {
       if (provider !== 'lemon-squeezy') {
         throw new Error('Unsupported fulfillment provider: ' + String(provider));

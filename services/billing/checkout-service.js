@@ -62,23 +62,72 @@ export function createCheckoutService({fulfillmentService, checkoutProvider} = {
         fail('CHECKOUT_SERVICE_PREPARE_INVALID', 'Fulfillment preparation did not return an activation.');
       }
 
-      const checkout = await checkoutProvider.create({
-        activation: prepared.activation,
-        customerEmail,
-        customerName,
-        redirectUrl,
-        receiptButtonText
-      });
-
-      if (!checkout || checkout.status !== 'created') {
-        fail('CHECKOUT_SERVICE_PROVIDER_RESULT_INVALID', 'Checkout provider did not create a checkout.');
+      if (prepared.activation.checkout?.status === 'created') {
+        return Object.freeze({
+          status: 'duplicate',
+          activation: prepared.activation,
+          checkout: prepared.activation.checkout
+        });
       }
 
-      return Object.freeze({
-        status: prepared.status === 'duplicate' ? 'duplicate-prepared' : 'created',
-        activation: prepared.activation,
-        checkout
+      if (typeof fulfillmentService.beginCheckoutCreation !== 'function' ||
+          typeof fulfillmentService.recordCheckout !== 'function' ||
+          typeof fulfillmentService.failCheckoutCreation !== 'function') {
+        fail(
+          'CHECKOUT_SERVICE_FULFILLMENT_CONTRACT_INCOMPLETE',
+          'Checkout service requires durable checkout-creation claim support.'
+        );
+      }
+
+      const claim = await fulfillmentService.beginCheckoutCreation({
+        activationId: prepared.activation.activationId
       });
+
+      if (claim.status === 'duplicate') {
+        return Object.freeze({
+          status: 'duplicate',
+          activation: claim.activation,
+          checkout: claim.checkout
+        });
+      }
+
+      const checkoutClaimId = claim.activation.checkoutCreation?.claimId;
+      if (!checkoutClaimId) {
+        fail('CHECKOUT_SERVICE_CLAIM_INVALID', 'Checkout creation claim did not return a claim id.');
+      }
+
+      try {
+        const checkout = await checkoutProvider.create({
+          activation: claim.activation,
+          customerEmail,
+          customerName,
+          redirectUrl,
+          receiptButtonText
+        });
+
+        if (!checkout || checkout.status !== 'created') {
+          fail('CHECKOUT_SERVICE_PROVIDER_RESULT_INVALID', 'Checkout provider did not create a checkout.');
+        }
+
+        const recorded = await fulfillmentService.recordCheckout({
+          activationId: claim.activation.activationId,
+          claimId: checkoutClaimId,
+          checkout
+        });
+
+        return Object.freeze({
+          status: recorded.status === 'duplicate' ? 'duplicate' : 'created',
+          activation: recorded.activation,
+          checkout: recorded.checkout
+        });
+      } catch (error) {
+        await fulfillmentService.failCheckoutCreation({
+          activationId: claim.activation.activationId,
+          claimId: checkoutClaimId,
+          error: error?.code || error?.message || String(error)
+        }).catch(() => {});
+        throw error;
+      }
     }
   });
 }

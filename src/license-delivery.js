@@ -28,6 +28,18 @@ function formatPlan(plan) {
   return config?.displayName || plan;
 }
 
+function assertHttpsUrl(value, name) {
+  const raw = assertString(value, name, 4096);
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    fail(name + ' must be a valid URL.');
+  }
+  if (url.protocol !== 'https:') fail(name + ' must use HTTPS.');
+  return url.toString();
+}
+
 function formatExpiry(expiresAt) {
   const value = assertString(expiresAt, 'license.payload.expiresAt', 128);
   const timestamp = Date.parse(value);
@@ -56,6 +68,7 @@ function assertLicense(license) {
 export function buildCustomerLicenseMessage({
   license,
   customerEmail,
+  downloadUrl = null,
   supportEmail = WITNESS_SUPPORT_EMAIL,
   productName = 'WITNESS Engine'
 } = {}) {
@@ -70,6 +83,9 @@ export function buildCustomerLicenseMessage({
   const repoUrl = license.payload.repoUrl;
   const licenseId = license.payload.licenseId;
   const expiresAt = formatExpiry(license.payload.expiresAt);
+  const safeDownloadUrl = downloadUrl === null || downloadUrl === undefined
+    ? null
+    : assertHttpsUrl(downloadUrl, 'downloadUrl');
 
   const subject = productName + ' — your ' + plan + ' license is ready';
 
@@ -81,6 +97,11 @@ export function buildCustomerLicenseMessage({
     'License ID: ' + licenseId,
     'Valid until: ' + expiresAt,
     '',
+    ...(safeDownloadUrl ? [
+      'Download your license: ' + safeDownloadUrl,
+      'The download link is a secure, time-limited link for your customer copy.',
+      ''
+    ] : []),
     'Your signed license is attached as witness-license.json.',
     'The attachment is the machine-readable license WITNESS uses for local verification.',
     '',
@@ -111,6 +132,9 @@ export function buildCustomerLicenseMessage({
     '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">License ID</td><td style="padding:8px 0;text-align:right;font-weight:650;">' + escapeHtml(licenseId) + '</td></tr>',
     '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Valid until</td><td style="padding:8px 0;text-align:right;font-weight:750;">' + escapeHtml(expiresAt) + '</td></tr>',
     '</table>',
+    ...(safeDownloadUrl ? [
+      '<div style="margin-bottom:22px;text-align:center;"><a href="' + escapeHtml(safeDownloadUrl) + '" style="display:inline-block;padding:13px 20px;background:#15171a;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:800;">Download License</a></div>'
+    ] : []),
     '<div style="padding:18px;border:1px solid #e3e6ea;border-radius:14px;background:#f7f8fa;">',
     '<div style="font-weight:800;margin-bottom:7px;">Your license is attached</div>',
     '<div style="font-size:13px;line-height:1.6;color:#5d646d;">Download <strong>witness-license.json</strong>. WITNESS uses this signed machine-readable file for local verification. Do not edit it after download.</div>',

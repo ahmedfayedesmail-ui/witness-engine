@@ -13,12 +13,15 @@ const REQUIRED_LIVE_ENV = Object.freeze([
   'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID',
   'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID',
   'WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID',
+  'WITNESS_CHECKOUT_CHALLENGE_SECRET',
+  'WITNESS_LICENSE_DOWNLOAD_SECRET',
   'WITNESS_EMAIL_PROVIDER',
   'WITNESS_RESEND_API_KEY',
   'WITNESS_LICENSE_EMAIL_FROM',
   'WITNESS_AUTHORITY_DATABASE_URL',
   'WITNESS_AUTHORITY_KEY_FILE',
-  'WITNESS_AUTHORITY_KEY_ID'
+  'WITNESS_AUTHORITY_KEY_ID',
+  'WITNESS_PUBLIC_SITE_URL'
 ]);
 
 function fail(code, message, details = {}) {
@@ -67,6 +70,15 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
   const proVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID');
   const enterpriseVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID');
   const enterpriseProtectionVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID');
+  const checkoutChallengeSecret = required(env, 'WITNESS_CHECKOUT_CHALLENGE_SECRET');
+  const licenseDownloadSecret = required(env, 'WITNESS_LICENSE_DOWNLOAD_SECRET');
+  if (Buffer.byteLength(checkoutChallengeSecret, 'utf8') < 32) {
+    fail('LIVE_CONFIG_SECRET_WEAK', 'WITNESS_CHECKOUT_CHALLENGE_SECRET must be at least 32 UTF-8 bytes.');
+  }
+  if (Buffer.byteLength(licenseDownloadSecret, 'utf8') < 32) {
+    fail('LIVE_CONFIG_SECRET_WEAK', 'WITNESS_LICENSE_DOWNLOAD_SECRET must be at least 32 UTF-8 bytes.');
+  }
+
   const emailProvider = required(env, 'WITNESS_EMAIL_PROVIDER').toLowerCase();
   if (emailProvider !== 'resend') {
     fail('LIVE_EMAIL_PROVIDER_UNSUPPORTED', 'Only the explicitly configured Resend delivery provider is supported by the live activation gate.', {
@@ -79,6 +91,18 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
   const authorityDatabaseUrl = required(env, 'WITNESS_AUTHORITY_DATABASE_URL');
   const authorityKeyFile = required(env, 'WITNESS_AUTHORITY_KEY_FILE');
   const authorityKeyId = required(env, 'WITNESS_AUTHORITY_KEY_ID');
+  let publicSiteUrl;
+  try {
+    publicSiteUrl = new URL(required(env, 'WITNESS_PUBLIC_SITE_URL'));
+  } catch {
+    fail('LIVE_PUBLIC_SITE_URL_INVALID', 'WITNESS_PUBLIC_SITE_URL must be a valid URL.');
+  }
+  if (publicSiteUrl.protocol !== 'https:') {
+    fail('LIVE_PUBLIC_SITE_URL_INSECURE', 'WITNESS_PUBLIC_SITE_URL must use HTTPS.');
+  }
+  if (publicSiteUrl.search || publicSiteUrl.hash || (publicSiteUrl.pathname !== '/' && publicSiteUrl.pathname !== '')) {
+    fail('LIVE_PUBLIC_SITE_URL_INVALID', 'WITNESS_PUBLIC_SITE_URL must be an HTTPS site origin without a path, query or fragment.');
+  }
 
   return Object.freeze({
     mode: LIVE_BILLING_MODE,
@@ -102,6 +126,7 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
       keyFileConfigured: Boolean(authorityKeyFile),
       keyId: authorityKeyId
     }),
+    publicSiteUrl: publicSiteUrl.toString().replace(/\/$/, ''),
     secretValues: Object.freeze({
       lemonSqueezyWebhookSecret: webhookSecret,
       lemonSqueezyApiKey: apiKey,
@@ -109,6 +134,8 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
       lemonSqueezyProVariantId: String(proVariantId),
       lemonSqueezyEnterpriseVariantId: String(enterpriseVariantId),
       lemonSqueezyEnterpriseProtectionVariantId: String(enterpriseProtectionVariantId),
+      checkoutChallengeSecret,
+      licenseDownloadSecret,
       emailProvider,
       resendApiKey,
       licenseEmailFrom,
@@ -142,6 +169,7 @@ export function createSafeLiveActivationSummary(config) {
       keyFileConfigured: config.authority.keyFileConfigured,
       keyId: config.authority.keyId
     },
+    publicSiteUrl: config.publicSiteUrl,
     requiredEnvironment: [...REQUIRED_LIVE_ENV]
   });
 }

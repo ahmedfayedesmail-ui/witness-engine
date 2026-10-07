@@ -8,16 +8,13 @@ import {spawn} from 'node:child_process';
 const ROOT=process.cwd();
 const SERVER=path.join(ROOT,'fixtures/edge-proxy-csp/server.mjs');
 
-function freePort(){return 54000+Math.floor(Math.random()*500);}
-
 test('reverse proxy strict CSP and backend forwarding remain measurable and safe',async()=>{
-  const port=freePort();
-  const backendPort=freePort();
-  const child=spawn(process.execPath,[SERVER],{cwd:ROOT,env:{...process.env,PORT:String(port),BACKEND_PORT:String(backendPort)},stdio:['ignore','pipe','pipe']});
+  let port=0;
+  const child=spawn(process.execPath,[SERVER],{cwd:ROOT,env:{...process.env,PORT:'0',BACKEND_PORT:'0'},stdio:['ignore','pipe','pipe']});
   try{
     await new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>reject(new Error('fixture-start-timeout')),10000);
-      child.stdout.on('data',d=>{if(String(d).includes('EDGE_READY')){clearTimeout(timer);resolve();}});
+      child.stdout.on('data',d=>{const match=String(d).match(/EDGE_READY (\d+)/);if(match){port=Number(match[1]);clearTimeout(timer);resolve();}});
       child.stderr.on('data',d=>{const s=String(d);if(s.includes('EADDRINUSE')){clearTimeout(timer);reject(new Error(s));}});
       child.once('error',reject);
       child.once('exit',code=>{if(code!==null&&code!==0)reject(new Error('fixture-exited:'+code));});
