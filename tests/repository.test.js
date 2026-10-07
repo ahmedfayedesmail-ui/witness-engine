@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { inspectRepository, inferArchitectureEvidence } from '../src/repository.js';
 import { fileURLToPath } from 'node:url';
-import { classifyAction, selectSafeActions } from '../src/exploration.js';
+import { classifyAction, selectSafeActions, isNavigationAllowed, navigationOrigin } from '../src/exploration.js';
 import { prioritizeActions } from '../src/planner.js';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -154,4 +154,23 @@ test('architecture evidence detects SQLite only from an explicit sqlite dependen
   assert.deepEqual(evidence.dataLayer.value,['SQLite']);
   assert.equal(evidence.dataLayer.status,'INFERRED');
   assert.equal(evidence.dataLayer.signals[0],'package.json dependency sqlite3');
+});
+
+
+test('safe action selection blocks cross-origin navigation by default', () => {
+  const items = [
+    {index:0,locatorIndex:0,visible:true,tag:'a',text:'External',aria:'',href:'https://example.com/other'},
+    {index:1,locatorIndex:1,visible:true,tag:'a',text:'Internal',aria:'',href:'/internal'}
+  ];
+  const actions = selectSafeActions(items, 12, {currentUrl:'https://app.test/'});
+  assert.equal(actions.length,1);
+  assert.equal(actions[0].href,'/internal');
+  assert.equal(isNavigationAllowed('https://example.com/other','https://app.test/'),false);
+  assert.equal(isNavigationAllowed('https://example.com/other','https://app.test/',['https://example.com']),true);
+});
+
+test('navigation allowlist normalizes origins and fails closed for malformed entries', () => {
+  assert.equal(navigationOrigin('/x?ok=1','https://app.test/'),'https://app.test');
+  assert.equal(navigationOrigin('javascript:alert(1)','https://app.test/'),null);
+  assert.equal(isNavigationAllowed('/x','https://app.test/',['not a url']),true);
 });
