@@ -155,3 +155,83 @@ test('proof execution record requires a signed critical workflow proof', () => {
     result:{runId:'run-required-proof',repository:{git:{head:'abc'}},summary:{blocked:[]},pages:[]}
   }),/workflowProof is required/);
 });
+
+
+test('proof execution enforces local authorization repository scope', async () => {
+  const fs = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const { createLocalAuthorization } = await import('../src/authorization.js');
+  const exec = promisify(execFile);
+
+  const repoA = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-proof-repo-a-'));
+  const repoB = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-proof-repo-b-'));
+  await exec('git', ['init', '-q'], {cwd: repoA});
+  await exec('git', ['init', '-q'], {cwd: repoB});
+
+  const authorization = await createLocalAuthorization({
+    url:'http://127.0.0.1:39001',
+    repo:repoA,
+    ttlHours:1
+  });
+
+  const criticalWorkflows = buildCriticalWorkflowsArtifact({
+    workflowName:'Open home',
+    workflowPersona:'guest',
+    workflowRoute:'/'
+  });
+  const workflow = criticalWorkflows.workflows[0];
+
+  const applicationCard = buildApplicationCard({
+    applicationId:'app-proof-local-binding-001',
+    name:'Local Binding Fixture',
+    domain:'test',
+    framework:'NOT_MEASURED',
+    frontendArchitecture:'NOT_MEASURED',
+    backendArchitecture:'NOT_MEASURED',
+    repositoryShape:'NOT_MEASURED',
+    authenticationModel:'NOT_MEASURED',
+    personas:['guest'],
+    criticalWorkflows:[{id:workflow.id,name:'Open home'}],
+    environment:{type:'local',baseUrl:'http://127.0.0.1:39001'},
+    authorization:{mode:'customer-owned',authorizedBy:'test-owner',scopeReference:'LOCAL-AUTH-001'},
+    allowedTestScope:{observations:['read','safe-exploration']},
+    forbiddenActions:[],
+    expectedCapabilities:[],
+    knownLimitations:[]
+  });
+  const engagement = buildProofEngagement({
+    engagementId:'pov-proof-local-binding-001',
+    applicationCard,
+    criticalWorkflowId:workflow.id,
+    objective:'Verify local authorization is bound to the exact repository.',
+    baseline:{},
+    witnessRuns:[],
+    outcome:{status:'PENDING'},
+    commercial:{decision:'PENDING'}
+  });
+
+  assert.throws(
+    () => prepareProofExecution({
+      applicationCard,
+      engagement,
+      authorization,
+      criticalWorkflows,
+      outputDir:'./runs/test',
+      repoPath:repoB
+    }),
+    /bound to repository/
+  );
+
+  const validPlan = prepareProofExecution({
+    applicationCard,
+    engagement,
+    authorization,
+    criticalWorkflows,
+    outputDir:'./runs/test',
+    repoPath:repoA
+  });
+  assert.equal(validPlan.schema, PROOF_EXECUTION_SCHEMA);
+});

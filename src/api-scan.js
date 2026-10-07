@@ -87,7 +87,7 @@ export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,license
   const spec=JSON.parse(await fs.readFile(path.resolve(openApiFile),'utf8'));
   const plan=buildApiPlan(spec,{baseUrl});
   const grant=await readAuthorization(grantFile);
-  validateAuthorization(grant,{url:baseUrl,requiredScopes:['read']});
+  validateAuthorization(grant,{url:baseUrl,repo:grant.authorizationType === 'local-repository' ? repoPath : null,requiredScopes:['read']});
   const license=await readLicenseFile(licenseFile);
   const publicKeys=await loadLicensePublicKeys({filePath:licensePublicKeyFile,kid:license?.kid});
   const resolvedRepoUrl=repoUrl || await resolveRepositoryUrl(repoPath);

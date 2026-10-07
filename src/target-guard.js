@@ -4,7 +4,7 @@ export async function assertScanTarget({url,authorization=null,repo=null,mode='f
   await assertSafeNetworkTarget(url,{allowPrivate:Boolean(allowPrivate || authorization?.authorizationType==='local-repository')});
   if(discoveryOnly) throw new Error('Public discovery crawling is not enabled. Use `witness target probe` for a minimal read-only preflight, or verify the target before scanning.');
   if(authorization){
-    validateAuthorization(authorization,{url,requiredScopes:['read','safe-exploration']});
+    validateAuthorization(authorization,{url,repo,requiredScopes:['read','safe-exploration']});
     return {authorized:true,authorizationType:authorization.authorizationType,scopes:authorization.scopes};
   }
   if(repo && allowPrivate){
