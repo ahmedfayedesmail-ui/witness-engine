@@ -218,8 +218,9 @@ export async function inspectRepository(root, { maxFiles = 5000 } = {}) {
   try {
     const { stdout: top } = await execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd: resolved });
     const { stdout: head } = await execFileAsync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: resolved });
+    const { stdout: headFull } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: resolved });
     const { stdout: branch } = await execFileAsync('git', ['branch', '--show-current'], { cwd: resolved });
-    git = { isRepo: true, root: top.trim(), branch: branch.trim() || null, head: head.trim() || null };
+    git = { isRepo: true, root: top.trim(), branch: branch.trim() || null, head: head.trim() || null, headFull: headFull.trim() || null };
   } catch {}
 
   return {
