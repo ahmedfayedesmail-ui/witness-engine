@@ -42,8 +42,15 @@ const publicKey = await readPublicKey();
 const verification = verifyPublicProof(proof, { publicKeys: publicKey });
 if (!verification.valid) throw new Error('Public proof signature verification failed: ' + (verification.reason || 'invalid-signature'));
 if (proof.schema !== 'witness-public-proof.v1') throw new Error('Unexpected public proof schema.');
-if (!proof.source || !proof.source.runId || !proof.source.evidenceSha256 || !proof.source.evidencePublisherSignature) {
+if (!proof.source || !proof.source.runId || !proof.source.repositoryHead || !proof.source.evidenceSha256 || !proof.source.evidencePublisherSignature) {
   throw new Error('Public proof is missing source provenance.');
+}
+const expectedHead = String(process.env.VERCEL_GIT_COMMIT_SHA || process.env.WITNESS_PUBLIC_PROOF_EXPECTED_HEAD || '').trim();
+if (!/^[0-9a-f]{40}$/i.test(expectedHead)) {
+  throw new Error('Public proof release binding requires VERCEL_GIT_COMMIT_SHA or WITNESS_PUBLIC_PROOF_EXPECTED_HEAD.');
+}
+if (proof.source.repositoryHead.toLowerCase() !== expectedHead.toLowerCase()) {
+  throw new Error('Public proof release binding mismatch: proof revision does not match this WITNESS build revision.');
 }
 
 await fs.mkdir(siteDir, { recursive: true });
@@ -80,7 +87,7 @@ if (criticalWorkflowRaw && criticalWorkflowRaw.trim()) {
 }
 
 console.log(JSON.stringify({
-  ok: true, outputFile, schema: proof.schema, sourceRunId: proof.source.runId,
+  ok: true, outputFile, schema: proof.schema, sourceRunId: proof.source.runId, sourceRepositoryHead: proof.source.repositoryHead, expectedBuildHead: expectedHead,
   evidenceSha256Present: Boolean(proof.source.evidenceSha256),
   publisherSignatureVerified: verification.valid,
   metrics: proof.metrics,
