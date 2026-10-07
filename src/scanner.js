@@ -307,7 +307,7 @@ export async function scanApplication({
               f.evidence.screenshot=screenshot;
               record.artifacts.push(screenshot);
             }
-            try{f.evidence.replayScript=await writeReplayScript(output,f);}catch{}
+            try{f.evidence.replayScript=await writeReplayScript(output,f);}catch(error){f.evidence.replayScriptStatus={status:'failed',error:safeError(error)};await evidence.append('replay.failed',{code:f.code,persona:f.persona,replayScriptStatus:f.evidence.replayScriptStatus});}
             findings.push(f);
             await evidence.append('finding.confirmed',f);
           }
@@ -339,7 +339,7 @@ export async function scanApplication({
                   f.evidence.reproduction=normalizeReproduction({url:actionUrl,persona:persona.id,action:action.text||action.aria,before,after,selector:action.selector});
                   const screenshot=await saveScreenshot(page,output,`${persona.id}-${f.code}-${pages.length+1}-${record.transitions.length+1}`);
                   if(screenshot){f.evidence.screenshot=screenshot; record.artifacts.push(screenshot);}
-                  try{f.evidence.replayScript=await writeReplayScript(output,f);}catch{}
+                  try{f.evidence.replayScript=await writeReplayScript(output,f);}catch(error){f.evidence.replayScriptStatus={status:'failed',error:safeError(error)};await evidence.append('replay.failed',{code:f.code,persona:f.persona,replayScriptStatus:f.evidence.replayScriptStatus});}
                   allBehaviorFindings.push(f);
                   findings.push(f);
                   await evidence.append('finding.confirmed',f);
@@ -354,7 +354,7 @@ export async function scanApplication({
                 const f={...c,page:actionUrl,persona:persona.id,evidence:evidencePayload};
                 const screenshot=await saveScreenshot(page,output,`${persona.id}-${c.code}-${pages.length+1}-${record.transitions.length}`);
                 if(screenshot){f.evidence.screenshot=screenshot; record.artifacts.push(screenshot);}
-                try{f.evidence.replayScript=await writeReplayScript(output,f);}catch{}
+                try{f.evidence.replayScript=await writeReplayScript(output,f);}catch(error){f.evidence.replayScriptStatus={status:'failed',error:safeError(error)};await evidence.append('replay.failed',{code:f.code,persona:f.persona,replayScriptStatus:f.evidence.replayScriptStatus});}
                 findings.push(f);
                 await evidence.append('finding.confirmed',f);
               }
