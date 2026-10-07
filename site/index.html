@@ -429,7 +429,7 @@ async function loadProof(){
         ? '0 business-truth contradictions were observed across the recorded business-truth checks.'
         : 'Business-truth observations are shown exactly as recorded in the authenticated proof feed.';
     setStatus('Authenticated proof feed loaded.','ok');
-  }catch(error){setStatus('Proof feed unavailable: '+error.message,'bad');}
+  }catch(error){setStatus('Live proof snapshot is temporarily unavailable. Please try again shortly.','bad');}
 }
 
 function openModal(type){

@@ -25,6 +25,7 @@ test('customer-facing website copy is clean, UTF-8 and proof-conservative', asyn
   }
 
   assert.match(index, /Behavior · evidence · release control/);
+  assert.match(index, /Live proof snapshot is temporarily unavailable/);
   assert.match(index, /E0–E5/);
   assert.match(index, /Get Pro · \$499\/mo/);
   assert.match(index, /Protection Engine Add-on · \$999 one-time/);
