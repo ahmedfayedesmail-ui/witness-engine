@@ -129,3 +129,14 @@ test('API plan keeps relative OpenAPI servers on the authorized origin', () => {
   }, {baseUrl:'https://public.example'});
   assert.equal(plan.operations[0].url,'https://public.example/v2/health');
 });
+
+
+test('API plan blocks malformed OpenAPI server URLs instead of silently falling back', () => {
+  const plan = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{url:'://not-a-url'}],
+    paths:{'/health':{get:{responses:{'200':{description:'ok'}}}}}
+  }, {baseUrl:'https://public.example'});
+  assert.equal(plan.operations.length,0);
+  assert.equal(plan.blocked[0].reason,'invalid-openapi-server-url');
+});
