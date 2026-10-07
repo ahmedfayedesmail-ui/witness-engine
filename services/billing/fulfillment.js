@@ -334,7 +334,7 @@ export function assertLicenseDeliveryBoundary(provider) {
   if (!provider || typeof provider !== 'object' || typeof provider.send !== 'function') {
     fail(
       'FULFILLMENT_DELIVERY_PROVIDER_INVALID',
-      'License delivery provider must implement send({deliveryId,to,subject,text,license,activationId}).'
+      'License delivery provider must implement send({deliveryId,to,subject,text,html,license,activationId,attachments}).'
     );
   }
   return provider;
@@ -348,6 +348,7 @@ export function createMemoryLicenseDeliverySink() {
       assertEmail(message?.to);
       assertString(message?.subject, 'subject', 256);
       assertString(message?.text, 'text', 20000);
+      if (message.html !== undefined && message.html !== null) assertString(message.html, 'html', 200000);
 
       if (!message.license || typeof message.license !== 'object') {
         fail('FULFILLMENT_DELIVERY_LICENSE_REQUIRED', 'Delivery message requires the signed WITNESS license.');
@@ -363,6 +364,7 @@ export function createMemoryLicenseDeliverySink() {
         to: message.to,
         subject: message.subject,
         text: message.text,
+        html: message.html || null,
         license: clone(message.license),
         attachments: clone(message.attachments || [])
       });
