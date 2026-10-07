@@ -25,9 +25,9 @@
   },
   "planConstraint": {
     "currentVercelPlan": "unknown",
-    "minimumVercelPlanForWafRateLimiting": "pro_or_enterprise",
+    "minimumCommercialHostingPlan": "pro_or_enterprise",
     "commercialHostingPlanRequired": true,
-    "hobbyRateLimitingRuleCount": "not_applicable_until_entitlement_is_verified"
+    "wafRateLimitingEntitlement": "verify_on_actual_account"
   },
   "releaseGate": {
     "requiresCommercialHostingPlanEvidence": true,
