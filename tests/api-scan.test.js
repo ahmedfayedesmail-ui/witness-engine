@@ -121,7 +121,7 @@ test('API plan honors OpenAPI server precedence from root to path to operation',
         }
       }
     }
-  }, {baseUrl:'https://authorized.example'});
+  }, {baseUrl:'https://authorized.example',allowedOrigins:['https://api.example']});
 
   assert.equal(plan.operations.length,3);
   assert.equal(plan.operations.find(item => item.route === '/root').serverUrl,'https://api.example/root');
@@ -142,7 +142,7 @@ test('API plan appends OpenAPI paths to server prefixes without RFC URL-path rep
         }
       }
     }
-  }, {baseUrl:'https://authorized.example'});
+  }, {baseUrl:'https://authorized.example',allowedOrigins:['https://api.example']});
 
   assert.equal(plan.operations.find(item => item.route === '/health').url,'https://api.example/prefix/health');
   assert.equal(plan.operations.find(item => item.route === '/v1/items/{id}').url,'https://api.example/prefix/v1/items/abc%2F123');
