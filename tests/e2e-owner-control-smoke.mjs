@@ -110,6 +110,7 @@ async function main() {
     await page.fill('#ownerRepo','https://github.com/example/acme-app');
     await page.selectOption('#ownerPlan','free');
     await page.fill('#ownerExpires','+30d');
+    await page.getByText('Advanced: Owner authorization grant').click();
     await page.fill('#ownerGrant',JSON.stringify(ownerGrant));
 
     const healthBeforeIssue = await page.evaluate(()=>fetch('/api/health').then(r=>r.json()));
