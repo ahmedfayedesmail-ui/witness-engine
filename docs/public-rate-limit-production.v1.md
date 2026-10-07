@@ -10,11 +10,15 @@ It does not replace the endpoint-specific application limiter. It adds a distrib
 
 Provider: Vercel WAF rate limiting.
 
-Current account plan: Hobby.
+The actual Vercel team subscription/plan is currently **not verified by the connected Vercel project API** and must not be inferred from project metadata.
 
-Because Hobby permits one rate-limit rule per project, the production rule is intentionally aggregate rather than one rule per endpoint.
+Current contract therefore uses an explicit prerequisite:
 
-Policy:
+- minimum Vercel plan for WAF rate limiting: **Pro or Enterprise**
+- commercial WITNESS hosting must use a plan that permits commercial usage
+- exact current account entitlement must be recorded before activation
+
+Policy once entitlement is verified:
 
 - paths: /api/checkout, /api/checkout/challenge, /api/checkout/verify, /api/license/status, /api/license/download
 - algorithm: fixed window
@@ -23,7 +27,7 @@ Policy:
 - key: client IP
 - exceeded action: deny
 
-Vercel documents WAF rate limiting as available on all plans; Hobby supports fixed-window counting with IP or JA4 keys and one rate-limit rule per project.
+Current Vercel documentation lists rate limiting as a Pro/Enterprise capability, and Vercel's general guidance states commercial deployments should not use the Hobby plan. This is why WITNESS now treats the plan itself as an explicit launch gate rather than assuming Hobby.
 
 ## Why aggregate + application-specific
 
@@ -59,10 +63,11 @@ The rule is not considered DONE merely because this contract file exists.
 Required external evidence before closing the gate:
 
 1. Direct Vercel firewall configuration evidence showing the active rule.
-2. A controlled burst proving requests are allowed below the threshold and denied above it.
-3. Evidence that the decision is enforced outside a single function instance.
-4. Cross-instance / region behavior recorded where the deployment architecture makes that applicable.
-5. Evidence retained without customer secrets or provider credentials.
+2. Verified Vercel commercial hosting plan/entitlement.
+3. A controlled burst proving requests are allowed below the threshold and denied above it.
+4. Evidence that the decision is enforced outside a single function instance.
+5. Cross-instance / region behavior recorded where the deployment architecture makes that applicable.
+6. Evidence retained without customer secrets or provider credentials.
 
 Until those artifacts exist:
 
@@ -70,7 +75,9 @@ Until those artifacts exist:
 
 ## Current operational blocker
 
-As of 2026-10-07, the connected Vercel API tooling can identify the witness-engine-sales project but cannot read or create its firewall configuration; it returns a firewall-config not-found / permission-boundary response.
+As of 2026-10-07, the connected Vercel API tooling can identify the witness-engine-sales project but cannot read or create its firewall configuration; it returns a Vercel not-found response.
+
+The same tooling does not expose the team's current subscription/plan in the returned project metadata.
 
 The local authorized development machine also does not currently have the Vercel CLI installed.
 
