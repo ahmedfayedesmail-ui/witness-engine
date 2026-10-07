@@ -10,6 +10,7 @@ import { LicenseAuthority, createMemoryAuthorityStore } from '../services/licens
 import { createLicenseSigningBytes } from '../src/license.js';
 import { OWNER_AUTH_SCHEMA, createOwnerAuthorizationSigningBytes } from '../src/owner-authorization.js';
 import { PLAN_FEATURES } from '../src/entitlements.js';
+import { createMemoryLicenseDeliverySink } from '../services/billing/fulfillment.js';
 
 function createKeyProvider(privateKey) {
   return Object.freeze({
@@ -82,6 +83,7 @@ async function main() {
     keyProvider:createKeyProvider(authorityPair.privateKey)
   });
   const ownerGrant=createOwnerGrant(ownerPair.privateKey);
+  const deliverySink=createMemoryLicenseDeliverySink();
 
   const workspace=path.join(root,'workspace');
   const {server,url}=await startDashboard({
@@ -93,7 +95,8 @@ async function main() {
     licenseRepoUrl:'https://github.com/example/witness-engine',
     ownerControl:{
       authority,
-      ownerPublicKeys:{'ci-owner-key':ownerPair.publicKey.export({format:'pem',type:'spki'})}
+      ownerPublicKeys:{'ci-owner-key':ownerPair.publicKey.export({format:'pem',type:'spki'})},
+      deliveryProvider:deliverySink
     }
   });
 
@@ -103,6 +106,7 @@ async function main() {
     await page.goto(url,{waitUntil:'domcontentloaded'});
     await assert.equal(await page.locator('h2', {hasText:'Owner Commercial Control'}).count(), 1);
     await page.fill('#ownerCustomer','customer-ui-001');
+    await page.fill('#ownerEmail','customer-ui@example.com');
     await page.fill('#ownerRepo','https://github.com/example/acme-app');
     await page.selectOption('#ownerPlan','free');
     await page.fill('#ownerExpires','+30d');
