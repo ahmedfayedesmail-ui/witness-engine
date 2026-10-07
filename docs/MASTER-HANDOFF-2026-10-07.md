@@ -529,7 +529,11 @@ Reason:
 - Paddle is contingency/parallel evaluation only.
 
 Important:
-Lemon Squeezy account activation/KYC has not yet been fully proven.
+Lemon Squeezy store activation is now evidenced by the owner-received activation email on 2026-10-07.
+
+This proves the store-activation/KYC approval step only.
+
+It does NOT prove live-mode selection, live API key/webhook configuration, live product/variant IDs, real payment, authenticated webhook receipt, Authority fulfillment, Resend delivery, cancellation, or refund behavior.
 
 Therefore:
 **Never claim live Lemon billing is operational until Issue #142 evidence exists.**
@@ -1599,7 +1603,7 @@ Do not confuse source correctness with live-site correctness.
 #147
 Distributed production-grade rate limiting.
 Status: OPEN / CONTRACTED LOCALLY, EXTERNAL VERIFICATION UNPROVEN.
-Selected design: Vercel WAF aggregate edge rule on Hobby + existing endpoint-specific in-process limits.
+Selected design: Vercel WAF aggregate edge rule + existing endpoint-specific in-process limits. The earlier contract assumed Hobby; the exact Vercel commercial plan entitlement is now tracked separately in #149 and must be verified before live sales.
 Contract: docs/public-rate-limit-production.v1.json + docs/public-rate-limit-production.v1.md.
 Local contract tests: 3/3 PASS.
 External gate still required: active Vercel rule evidence + burst/concurrency + cross-instance/region evidence.
@@ -2315,7 +2319,7 @@ The handoff exists to preserve intent, known state, boundaries, and unfinished w
 
 ## 65. ONE-LINE CONTINUATION SUMMARY
 
-**WITNESS is locally strong and customer UX is now deliberately professional, but PR #146 is still a release candidate; hosted CI, distributed rate limiting, private-repo proof, real Resend/support routing, real Lemon lifecycle/refund evidence, production deployment/legal alignment, and real customer value remain explicit gates.**
+**WITNESS is locally strong and customer UX is deliberately professional; the Lemon Squeezy store is now activated, but PR #146 remains a release candidate and hosted CI, distributed rate limiting, private-repo proof, real Resend/support routing, real Lemon transaction/webhook/refund evidence, production deployment/legal alignment, and real customer value remain explicit gates.**
 
 ## 66. CONTINUATION CHECKPOINT - LEMON ACTIVATION + PRODUCTION SURFACE AUDIT
 
