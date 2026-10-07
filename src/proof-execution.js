@@ -91,8 +91,7 @@ export function prepareProofExecution({
       scopes: [...new Set(authorization.scopes || [])],
       fingerprint: authorization.fingerprint || null
     },
-    outputDir: String(outputDir).trim(),
-    repositoryRoot: authorization.authorizationType === 'local-repository' ? path.resolve(String(repoPath || '')) : null
+    outputDir: String(outputDir).trim()
   };
 }
 
