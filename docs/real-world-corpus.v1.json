@@ -19,6 +19,23 @@
       "repeatability": "MEASURED",
       "valueStatus": "PENDING_NO_CUSTOMER_ATTESTATION",
       "notes": "Owner-controlled product validation. No external customer ROI or purchase claim."
+    },
+    {
+      "applicationId": "app-juice-search-real-20261006",
+      "status": "MEASURED_PRODUCT_VALIDATION",
+      "domain": "ecommerce / security training",
+      "framework": "Angular (inferred)",
+      "environment": "local owner-controlled",
+      "authorization": "local-repository",
+      "criticalWorkflow": "Guest searches for Apple Juice and sees a consistent result",
+      "targetRepositoryHead": "5658473cf8814459bf89000ce373b20ed0b4eb37",
+      "runs": [
+        "ca0104c3-492c-417e-9bd2-79c48e70d003"
+      ],
+      "repeatability": "NOT_MEASURED_FOR_THIS_WORKFLOW",
+      "businessTruth": "CONSISTENT",
+      "valueStatus": "PENDING_NO_CUSTOMER_ATTESTATION",
+      "notes": "Historical technical validation from 2026-10-06. The WITNESS run predates current main 26e5456f; do not treat this entry as current-main release certification. Customer value/economics remain unproven."
     }
   ],
   "plannedCoverage": [
