@@ -5,6 +5,8 @@ import { createLemonSqueezyBillingAdapter, createLemonSqueezySubscriptionResolve
 import { createPostgresLicenseFulfillmentStore } from './postgres-fulfillment-store.js';
 import { createLicenseFulfillmentService } from './fulfillment.js';
 import { createResendLicenseDeliveryProvider } from './resend-delivery.js';
+import { createLemonSqueezyCheckoutProvider } from './lemon-squeezy-checkout.js';
+import { createCheckoutService } from './checkout-service.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig } from './live-activation-gate.js';
 
 export function resolveLiveLemonVariant({env, plan, addOnIds = []} = {}) {
@@ -47,6 +49,12 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
     }
   });
   const leaseOrchestrator = createLeaseOrchestrator({authority});
+  const checkoutProvider = createLemonSqueezyCheckoutProvider({
+    apiKey: config.secretValues.lemonSqueezyApiKey,
+    storeId: config.secretValues.lemonSqueezyStoreId,
+    variantResolver: async ({plan, addOnIds = []}) => resolveLiveLemonVariant({env, plan, addOnIds})
+  });
+  const checkoutService = createCheckoutService({fulfillmentService, checkoutProvider});
   const subscriptionResolver = createLemonSqueezySubscriptionResolver({
     apiKey: config.secretValues.lemonSqueezyApiKey
   });
@@ -69,6 +77,8 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
     fulfillmentStore,
     fulfillmentService,
     deliveryProvider,
+    checkoutProvider,
+    checkoutService,
     leaseOrchestrator,
     subscriptionResolver,
     pool
