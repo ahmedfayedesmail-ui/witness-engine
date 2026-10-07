@@ -18,7 +18,7 @@ function replaySettlementSource(){
     '    const text = (document.body?.innerText || "").replace(/\\s+/g, " ").trim();',
     '    let hash = 0;',
     '    for (let i = 0; i < text.length; i += 1) hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;',
-    '    const interactiveCount = [...document.querySelectorAll("a[href],button,[role=\"button\"]")].filter(node => {',
+    '    const interactiveCount = [...document.querySelectorAll("a[href],button,[role=\\\"button\\\"]")].filter(node => {',
     '      const rect = node.getBoundingClientRect();',
     '      const style = getComputedStyle(node);',
     '      return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden" && !node.hasAttribute("hidden");',
