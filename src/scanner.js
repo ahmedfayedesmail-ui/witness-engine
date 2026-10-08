@@ -259,12 +259,14 @@ export async function scanApplication({
         await page.goto(current,{waitUntil:'domcontentloaded',timeout:45000});
         let settlement=await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2});
         let recovered=false;
-        let observed;
         const observe=async operation=>{
           const result=await withNavigationRecovery(page,operation,{maxWaitMs:1800,intervalMs:100,stableSamples:2});
           if(result.recovered){
             recovered=true;
-            if(result.settlement) settlement={...settlement,settlement:result.settlement,snapshot:await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2}).then(x=>x.snapshot)};
+            settlement={
+              snapshot:result.snapshot,
+              settlement:result.settlement
+            };
           }
           return result.value;
         };
@@ -281,9 +283,7 @@ export async function scanApplication({
         record.forms=await observe(()=>page.locator('form').evaluateAll(forms=>forms.map((form,index)=>{const inputs=[...form.querySelectorAll('input,textarea,select')];const accessibleLabels=inputs.filter(el=>el.labels?.length||el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')).length;return {index,action:form.getAttribute('action')||'',method:(form.getAttribute('method')||'get').toLowerCase(),inputs:inputs.length,accessibleLabels};})));
         record.buttons=await observe(()=>page.locator('button,[role="button"]').evaluateAll(nodes=>nodes.map((b,index)=>({index,label:(b.getAttribute('aria-label')||b.innerText||'').trim().slice(0,160)}))));
         record.actions=await observe(()=>collectActionInventory(page));
-        if(recovered) {
-          record.pageSettlement=settlement.settlement;
-        }
+        if(recovered) record.pageSettlement=settlement.settlement;
         record.auth={required:initial.state==='auth-required',forbidden:initial.state==='forbidden',profileProvided:Boolean(contextOptions.storageState)};
         for(const link of record.links){const next=absUrl(current,link.href);if(next&&sameOrigin(url,next)&&!seen.has(next)&&focusMatch(next,focus))queue.push(next);}
         const pageFindings=detectPageIssues({...record,text:initial.text});
