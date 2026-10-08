@@ -44,10 +44,12 @@ test('browser navigation guard blocks a cross-origin HTTP redirect before the de
   const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
   let blocked = null;
 
+  let browser = null;
+  let context = null;
   try {
     const { chromium } = await import('playwright');
-    const browser = await chromium.launch({headless:true});
-    const context = await browser.newContext();
+    browser = await chromium.launch({headless:true});
+    context = await browser.newContext();
     const page = await context.newPage();
 
     await installNavigationBoundary({page,context,
@@ -484,11 +486,13 @@ test('browser navigation boundary covers popup redirect hops', async () => {
 
   const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
   let blocked = null;
+  let browser = null;
+  let context = null;
 
   try {
     const { chromium } = await import('playwright');
-    const browser = await chromium.launch({headless:true});
-    const context = await browser.newContext({serviceWorkers:'block'});
+    browser = await chromium.launch({headless:true});
+    context = await browser.newContext({serviceWorkers:'block'});
     const page = await context.newPage();
 
     await installNavigationBoundary({
@@ -499,19 +503,19 @@ test('browser navigation boundary covers popup redirect hops', async () => {
     });
 
     await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
-    const popupPromise = context.waitForEvent('page');
+    const popupPromise = context.waitForEvent('page',{timeout:5000});
     await page.locator('#open').click();
     const popup = await popupPromise;
     await popup.waitForLoadState('domcontentloaded',{timeout:3000}).catch(() => {});
     await popup.waitForTimeout(250);
 
+    console.log('POPUP_STATE',JSON.stringify({blocked,attackerHits,popupUrl:popup.url()}));
     assert.equal(blocked?.reason,'navigation-redirect-origin-not-allowed');
     assert.deepEqual(attackerHits, []);
-
-    await context.close();
-    await browser.close();
   } finally {
+    try { await context?.close(); } catch {}
+    try { await browser?.close(); } catch {}
     target.close();
     attacker.close();
   }
-});
+});;
