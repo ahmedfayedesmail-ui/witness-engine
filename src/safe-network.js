@@ -121,7 +121,10 @@ export async function safeFetch(url,{
       headers:buildHeaders(headers),
       lookup:(hostname,options,callback)=>{
         connectionLookup(hostname,options)
-          .then(result=>callback(null,result.address,result.family))
+          .then(result=>{
+            if(options?.all) callback(null,[{address:result.address,family:result.family}]);
+            else callback(null,result.address,result.family);
+          })
           .catch(error=>callback(error));
       },
       servername:target.hostname
