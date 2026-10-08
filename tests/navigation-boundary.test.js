@@ -107,3 +107,59 @@ test('browser navigation boundary preserves same-origin redirects', async () => 
     server.close();
   }
 });
+
+
+test('browser navigation boundary blocks a direct cross-origin document request', async () => {
+  const victimHits = [];
+  const target = http.createServer((req, res) => {
+    if (req.url === '/') {
+      const port = new URL(req.headers['x-attacker-url']).port;
+      res.writeHead(302, {location:'http://127.0.0.1:' + port + '/unused'});
+      res.end();
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  const attacker = http.createServer((req, res) => {
+    victimHits.push(req.url);
+    res.writeHead(200, {'content-type':'text/html'});
+    res.end('<!doctype html><title>Unexpected</title>');
+  });
+
+  await new Promise((resolve, reject) => attacker.listen(0, '127.0.0.1', resolve).once('error', reject));
+  await new Promise((resolve, reject) => target.listen(0, '127.0.0.1', resolve).once('error', reject));
+
+  const attackerPort = attacker.address().port;
+  const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
+
+  try {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({headless:true});
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    let blocked = null;
+    await installNavigationBoundary({
+      page,
+      context,
+      targetUrl,
+      onBlocked: async block => { blocked = block; }
+    });
+
+    const directExternalUrl = 'http://127.0.0.1:' + attackerPort + '/direct';
+    await assert.rejects(
+      page.goto(directExternalUrl, {waitUntil:'domcontentloaded',timeout:10000}),
+      /ERR_BLOCKED_BY_CLIENT|blocked/i
+    );
+    assert.equal(blocked?.reason,'navigation-origin-not-allowed');
+    assert.equal(blocked?.origin,'http://127.0.0.1:' + attackerPort);
+    assert.deepEqual(victimHits, []);
+
+    await context.close();
+    await browser.close();
+  } finally {
+    target.close();
+    attacker.close();
+  }
+});
