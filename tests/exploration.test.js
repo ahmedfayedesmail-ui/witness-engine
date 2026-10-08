@@ -49,7 +49,7 @@ test('safe-action selection blocks cross-origin, non-web and unsafe form navigat
     {text:'Open docs',tag:'a',href:'https://docs.example.test/',visible:true,disabled:false,type:'',formMethod:null,formAction:null},
     {text:'Run script',tag:'a',href:'javascript:alert(1)',visible:true,disabled:false,type:'',formMethod:null,formAction:null},
     {text:'Continue',tag:'button',href:'',visible:true,disabled:false,type:'submit',formMethod:'post',formAction:'/continue'},
-    {text:'Continue via GET',tag:'button',href:'',visible:true,disabled:false,type:'submit',formMethod:'get',formAction:'/next'}
+    {text:'Next',tag:'button',href:'',visible:true,disabled:false,type:'submit',formMethod:'get',formAction:'/next'}
   ];
   const selected=selectSafeActions(inventory,12,{baseUrl:'https://app.example.test/'});
   assert.deepEqual(selected.map(item => item.text),['Open dashboard','Continue via GET']);
