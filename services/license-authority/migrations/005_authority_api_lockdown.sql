@@ -60,6 +60,7 @@ BEGIN
     ) THEN
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
         EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon', table_name);
+        EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', table_name);
       END IF;
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
         EXECUTE format('REVOKE ALL ON TABLE public.%I FROM authenticated', table_name);
