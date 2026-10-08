@@ -1,5 +1,8 @@
 import { spawn } from 'node:child_process';
+import dns from 'node:dns/promises';
 import { createServer } from 'node:net';
+import net from 'node:net';
+import { isPrivateAddress } from './authorization.js';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +11,70 @@ const CHROMIUM = process.env.WITNESS_CHROMIUM_PATH || '/usr/bin/chromium';
 
 function sleep(ms){ return new Promise(resolve=>setTimeout(resolve,ms)); }
 function safeError(e){ return String(e?.message || e || 'unknown error').slice(0,1200); }
+
+export async function assertInsecureLocalTlsTarget(url,{lookup=dns.lookup}={}) {
+  let target;
+  try {
+    target = new URL(String(url || ''));
+  } catch {
+    throw new Error('INSECURE_LOCAL_TLS_TARGET_INVALID: target URL must be valid.');
+  }
+  if (!['http:','https:'].includes(target.protocol)) {
+    throw new Error('INSECURE_LOCAL_TLS_TARGET_INVALID: target must use HTTP or HTTPS.');
+  }
+
+  const literalRisk = isPrivateAddress(target.hostname);
+  if (net.isIP(target.hostname)) {
+    if (!literalRisk) throw new Error('INSECURE_LOCAL_TLS_TARGET_DENIED: insecure local TLS is restricted to private/loopback targets.');
+    return true;
+  }
+
+  if (!target.hostname.endsWith('.test') && !target.hostname.endsWith('.local') && target.hostname !== 'localhost') {
+    let addresses;
+    try { addresses = await lookup(target.hostname,{all:true}); }
+    catch { throw new Error('INSECURE_LOCAL_TLS_TARGET_DENIED: target hostname could not be proven local/private.'); }
+    if (!addresses.length || addresses.some(item => !isPrivateAddress(item.address))) {
+      throw new Error('INSECURE_LOCAL_TLS_TARGET_DENIED: insecure local TLS requires every resolved address to be private/loopback.');
+    }
+  }
+
+  if (target.hostname !== 'localhost' && target.hostname.endsWith('.local')) {
+    let addresses;
+    try { addresses = await lookup(target.hostname,{all:true}); }
+    catch { throw new Error('INSECURE_LOCAL_TLS_TARGET_DENIED: target hostname could not be proven local/private.'); }
+    if (!addresses.length || addresses.some(item => !isPrivateAddress(item.address))) {
+      throw new Error('INSECURE_LOCAL_TLS_TARGET_DENIED: insecure local TLS requires every resolved address to be private/loopback.');
+    }
+  }
+
+  return true;
+}
+
+export function assertBrowserSandboxContext({platform=process.platform,getuid=process.getuid}={}){
+  if(platform==='linux' && typeof getuid==='function' && getuid()===0){
+    throw new Error('BROWSER_SANDBOX_REQUIRED: native Chromium must not run as root because the Chromium sandbox is part of the WITNESS target-isolation boundary.');
+  }
+  return true;
+}
+
+export function buildChromiumLaunchArgs({executablePath=CHROMIUM,port,profileDir,headless=true,insecureLocalTls=false,insecureLocalTlsAuthorized=false}={}){
+  assertBrowserSandboxContext();
+  if(!port || !profileDir) throw new Error('Native Chromium launch requires a debugging port and isolated profile directory.');
+  const args=[
+    executablePath,
+    '--disable-gpu',
+    `--remote-debugging-port=${port}`,
+    `--user-data-dir=${profileDir}`,
+    '--disable-dev-shm-usage',
+    '--disable-background-networking',
+    '--disable-sync',
+    'about:blank'
+  ];
+  if(insecureLocalTls && !insecureLocalTlsAuthorized) throw new Error('INSECURE_LOCAL_TLS_UNAUTHORIZED: local TLS exception requires target-bound authorization.');
+  if(insecureLocalTls) args.splice(-1,0,'--ignore-certificate-errors','--allow-insecure-localhost');
+  if(headless) args.splice(1,0,'--headless=new');
+  return args;
+}
 
 async function freePort(){
   return await new Promise((resolve,reject)=>{
@@ -196,13 +263,25 @@ class NativeContext {
 }
 
 export class NativeChromiumRuntime {
-  constructor({executablePath=CHROMIUM,headless=true}={}){ this.executablePath=executablePath; this.headless=headless; this.connection=null; this.proc=null; this.profileDir=null; this.port=null; this.browserWs=null; }
+  constructor({executablePath=CHROMIUM,headless=true,targetUrl=null}={}){ this.executablePath=executablePath; this.headless=headless; this.targetUrl=targetUrl; this.connection=null; this.proc=null; this.profileDir=null; this.port=null; this.browserWs=null; }
   async launch(){
     this.port=await freePort();
     this.profileDir=await fs.mkdtemp(path.join(os.tmpdir(),'witness-chromium-'));
-    const args=[this.executablePath,'--no-sandbox','--disable-gpu',`--remote-debugging-port=${this.port}`,`--user-data-dir=${this.profileDir}`,'--disable-dev-shm-usage','--disable-background-networking','--disable-sync','--no-proxy-server','about:blank'];
-    if(process.env.WITNESS_ALLOW_INSECURE_LOCAL_TLS==='1') args.splice(-1,0,'--ignore-certificate-errors','--allow-insecure-localhost');
-    if(this.headless) args.splice(1,0,'--headless=new');
+    const insecureLocalTls = process.env.WITNESS_ALLOW_INSECURE_LOCAL_TLS === '1';
+    if (insecureLocalTls) {
+      if (!this.targetUrl) {
+        throw new Error('INSECURE_LOCAL_TLS_TARGET_REQUIRED: local TLS exception requires a target URL.');
+      }
+      await assertInsecureLocalTlsTarget(this.targetUrl);
+    }
+    const args=buildChromiumLaunchArgs({
+      executablePath:this.executablePath,
+      port:this.port,
+      profileDir:this.profileDir,
+      headless:this.headless,
+      insecureLocalTls,
+      insecureLocalTlsAuthorized:insecureLocalTls
+    });
     this.proc=spawn(args[0],args.slice(1),{stdio:['ignore','ignore','ignore']});
     const version=await waitForJson(`http://127.0.0.1:${this.port}/json/version`);
     this.browserWs=version.webSocketDebuggerUrl;

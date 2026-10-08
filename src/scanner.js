@@ -69,7 +69,7 @@ export function buildDeepBehaviorScanSurface(result = {}){
   };
 }
 
-async function loadPlaywright(){
+async function loadPlaywright({targetUrl=null}={}){
   try {
     const playwright = await import('playwright');
     const setup = await ensurePlaywrightChromium({playwright, quiet:true, install:true});
@@ -77,7 +77,7 @@ async function loadPlaywright(){
   } catch {}
   try {
     const { NativeChromiumRuntime, systemChromiumAvailable } = await import('./browser-native.js');
-    if ((await systemChromiumAvailable()).available) return { chromium: { launch: async ({headless=true}={}) => new NativeChromiumRuntime({headless}).launch() }, __witnessNativeCdp: true };
+    if ((await systemChromiumAvailable()).available) return { chromium: { launch: async ({headless=true}={}) => new NativeChromiumRuntime({headless,targetUrl}).launch() }, __witnessNativeCdp: true };
   } catch {}
   return null;
 }
@@ -173,7 +173,7 @@ export async function scanApplication({
   await fs.writeFile(path.join(output,'web-discovery.json'),JSON.stringify(webDiscovery,null,2));
   await evidence.append('web.discovery',webDiscovery);
 
-  const playwright=await loadPlaywright();
+  const playwright=await loadPlaywright({targetUrl:url});
   const browserRuntime = playwright?.__witnessNativeCdp ? 'native-cdp' : (playwright ? 'playwright' : 'unavailable');
   if(!playwright){
     const coverage=buildCoverage({repository,pages:[],personas:personaMatrix,mode,focus,changedFiles,startUrl:url});
