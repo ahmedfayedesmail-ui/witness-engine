@@ -6,6 +6,7 @@ import {
   PRIVATE_CHECKOUT_STATE_TTL_MS,
   buildGitHubAppInstallUrl,
   buildGitHubAppUserAuthorizationUrl,
+  buildGitHubAppUserAuthorizationUrlForState,
   createGitHubAppPkcePair,
   createGitHubAppJwt,
   inspectPrivateCheckoutState,
@@ -193,6 +194,48 @@ test('GitHub App OAuth authorization uses exact callback, signed state and S256 
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
 });
 
+test('private checkout state deterministically binds PKCE to the same signed transaction', () => {
+  const first = makeChallengeAndState();
+  const second = makeChallengeAndState();
+
+  const firstAuth = buildGitHubAppUserAuthorizationUrlForState({
+    clientId: 'Iv1.test-client',
+    callbackUrl: 'https://witness-engine.com/api/checkout/private/callback',
+    state: first.state.state,
+    stateSecret,
+    now
+  });
+  const secondAuth = buildGitHubAppUserAuthorizationUrlForState({
+    clientId: 'Iv1.test-client',
+    callbackUrl: 'https://witness-engine.com/api/checkout/private/callback',
+    state: second.state.state,
+    stateSecret,
+    now
+  });
+
+  const firstUrl = new URL(firstAuth.url);
+  const secondUrl = new URL(secondAuth.url);
+  assert.equal(firstUrl.searchParams.get('code_challenge_method'), 'S256');
+  assert.match(firstUrl.searchParams.get('code_challenge'), /^[A-Za-z0-9_-]{43}$/);
+  assert.match(secondUrl.searchParams.get('code_challenge'), /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(
+    firstUrl.searchParams.get('code_challenge'),
+    secondUrl.searchParams.get('code_challenge')
+  );
+
+  const firstAgain = buildGitHubAppUserAuthorizationUrlForState({
+    clientId: 'Iv1.test-client',
+    callbackUrl: 'https://witness-engine.com/api/checkout/private/callback',
+    state: first.state.state,
+    stateSecret,
+    now
+  });
+  assert.equal(
+    new URL(firstAgain.url).searchParams.get('code_challenge'),
+    firstUrl.searchParams.get('code_challenge')
+  );
+});
+
 test('successful private repository proof uses OAuth user authorization and repository-scoped installation token', async () => {
   const {challenge, state} = makeChallengeAndState();
   const queue = callsForSuccessfulVerification(challenge);
@@ -205,7 +248,7 @@ test('successful private repository proof uses OAuth user authorization and repo
     stateSecret,
     installationId: 9001,
     oauthCode: 'oauth-code',
-    codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    consume: async () => true,
     config: makeConfig(),
     fetchImpl: mock.fetchImpl,
     now
@@ -216,6 +259,8 @@ test('successful private repository proof uses OAuth user authorization and repo
   assert.equal(proof.method, 'github-app-installation-content');
   assert.equal(proof.repoUrl, repoUrl);
   assert.equal(proof.userId, 42);
+  assert.equal(proof.customerId, 'cust_opaque_123');
+  assert.equal(proof.activationId, 'activation_123');
   assert.equal(proof.installationId, 9001);
   assert.equal(proof.repositoryId, 4001);
 
@@ -235,6 +280,52 @@ test('successful private repository proof uses OAuth user authorization and repo
   assert.equal(serializedProof.includes('ghs_TRANSIENT_INSTALLATION_TOKEN'), false);
 });
 
+test('private repository proof consumes checkout state exactly once', async () => {
+  const {challenge, state} = makeChallengeAndState();
+  const queue = callsForSuccessfulVerification(challenge);
+  const mock = queueFetch(queue);
+  let consumed = false;
+  const consume = async () => {
+    if (consumed) return false;
+    consumed = true;
+    return true;
+  };
+
+  const first = await verifyPrivateRepositoryChallenge({
+    token: challenge.token,
+    challengeSecret,
+    stateToken: state.state,
+    stateSecret,
+    installationId: 9001,
+    oauthCode: 'oauth-code',
+    config: makeConfig(),
+    consume,
+    fetchImpl: mock.fetchImpl,
+    now
+  });
+
+  assert.equal(first.activationId, 'activation_123');
+  assert.equal(consumed, true);
+
+  await assert.rejects(
+    verifyPrivateRepositoryChallenge({
+      token: challenge.token,
+      challengeSecret,
+      stateToken: state.state,
+      stateSecret,
+      installationId: 9001,
+      oauthCode: 'oauth-code',
+      config: makeConfig(),
+      consume,
+      fetchImpl: async () => {
+        throw new Error('provider must not be called after state consumption');
+      },
+      now
+    }),
+    error => error.code === 'GITHUB_APP_STATE_REPLAYED'
+  );
+});
+
 test('wrong installation id is rejected before OAuth exchange', async () => {
   const {challenge, state} = makeChallengeAndState();
   const queue = callsForSuccessfulVerification(challenge);
@@ -248,7 +339,7 @@ test('wrong installation id is rejected before OAuth exchange', async () => {
       stateSecret,
       installationId: 9999,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: mock.fetchImpl,
       now
@@ -276,7 +367,7 @@ test('wrong GitHub App identity is rejected', async () => {
       stateSecret,
       installationId: 9001,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: mock.fetchImpl,
       now
@@ -299,7 +390,7 @@ test('uninstalled or revoked installation fails closed', async () => {
       stateSecret,
       installationId: 9001,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: mock.fetchImpl,
       now
@@ -324,7 +415,7 @@ test('organization approval boundary is enforced by the user installation list',
       stateSecret,
       installationId: 9001,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: mock.fetchImpl,
       now
@@ -347,7 +438,7 @@ test('expired or invalid user access token fails closed without exposing the tok
       stateSecret,
       installationId: 9001,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: mock.fetchImpl,
       now
@@ -370,7 +461,7 @@ test('insufficient repository permission fails before installation token creatio
       stateSecret,
       installationId: 9001,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: mock.fetchImpl,
       now
@@ -397,7 +488,7 @@ test('repository mismatch and public repository are rejected', async () => {
       stateSecret,
       installationId: 9001,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: mismatch.fetchImpl,
       now
@@ -421,7 +512,7 @@ test('repository mismatch and public repository are rejected', async () => {
       stateSecret,
       installationId: 9001,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: publicMock.fetchImpl,
       now
@@ -448,7 +539,7 @@ test('state and repository challenge substitution is rejected', async () => {
       stateSecret,
       installationId: 9001,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: async () => response(500, {}),
       now
@@ -465,7 +556,7 @@ test('state and repository challenge substitution is rejected', async () => {
       stateSecret,
       installationId: 9001,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: async () => response(500, {}),
       now
@@ -488,7 +579,7 @@ test('redirect and network failures fail closed without token leakage', async ()
       stateSecret,
       installationId: 9001,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: redirectMock.fetchImpl,
       now
@@ -505,7 +596,7 @@ test('redirect and network failures fail closed without token leakage', async ()
       stateSecret,
       installationId: 9001,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: async () => {
         throw new Error('simulated network failure');
@@ -534,7 +625,7 @@ test('nonce/content mismatch fails closed', async () => {
       stateSecret,
       installationId: 9001,
       oauthCode: 'oauth-code',
-      codeVerifier: 'verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      consume: async () => true,
       config: makeConfig(),
       fetchImpl: mock.fetchImpl,
       now
