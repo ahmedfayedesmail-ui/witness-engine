@@ -232,7 +232,7 @@ export async function scanApplication({
       const pageErrors=[], consoleErrors=[], failedRequests=[], actionNetwork=[];
       const blockedNavigations=[];
       const websockets=[];
-      await installNavigationBoundary({context,targetUrl:url,allowedOrigins:allowedNavigationOrigins,onBlocked:async block=>blockedNavigations.push({url:safeNetworkEndpoint(block.url),origin:block.origin,method:block.method,frameUrl:block.frameUrl})});
+      const navigationBoundary=await installNavigationBoundary({page,context,targetUrl:url,allowedOrigins:allowedNavigationOrigins,onBlocked:async block=>blockedNavigations.push({url:safeNetworkEndpoint(block.url),origin:block.origin,method:block.method,frameUrl:block.frameUrl})});
       const networkSeen=new Set();
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
       page.on('pageerror',e=>pageErrors.push(safeError(e)));
@@ -378,7 +378,7 @@ export async function scanApplication({
         if(blockedNavigations.length) await evidence.append('navigation.blocked',{page:current,blocks:[...blockedNavigations]});
         else { findings.push(f); await evidence.append('page.failed',{page:current,finding:f}); }
       }
-      pages.push(record); await page.close();
+      pages.push(record); await navigationBoundary.dispose(); await page.close();
     }
     await browser.close(); await evidence.append('persona.completed',{id:persona.id,pages:seen.size,authProfileProvided:Boolean(storageState)});
   }
