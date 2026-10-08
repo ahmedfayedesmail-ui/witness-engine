@@ -152,6 +152,7 @@ export async function withNavigationRecovery(page, operation, {
     return {
       value: await operation(),
       recovered: true,
+      snapshot: settlement.snapshot,
       settlement: settlement.settlement
     };
   }
@@ -160,19 +161,29 @@ export async function withNavigationRecovery(page, operation, {
 export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, stableSamples = 2 } = {}) {
   const startedAt = Date.now();
   let attempts = 0;
-  let stableCount = 1;
-  let previous = await snapshotPage(page);
+  let stableCount = 0;
+  let previous = null;
 
   while (Date.now() - startedAt < maxWaitMs) {
-    await page.waitForTimeout(intervalMs);
-    const current = await snapshotPage(page);
-    attempts += 1;
+    if (previous) {
+      await page.waitForTimeout(intervalMs);
+    }
 
-    if (settlementKey(current) === settlementKey(previous)) {
-      stableCount += 1;
-    } else {
+    let current;
+    try {
+      current = await snapshotPage(page);
+      attempts += 1;
+    } catch (error) {
+      if (!isTransientNavigationError(error)) throw error;
+      attempts += 1;
+      continue;
+    }
+
+    if (!previous || settlementKey(current) !== settlementKey(previous)) {
       stableCount = 1;
       previous = current;
+    } else {
+      stableCount += 1;
     }
 
     if (stableCount >= stableSamples) {
@@ -188,8 +199,10 @@ export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, sta
         }
       };
     }
+  }
 
-    previous = current;
+  if (!previous) {
+    throw new Error('PAGE_SETTLEMENT_UNOBSERVABLE: page never produced a readable snapshot.');
   }
 
   return {
