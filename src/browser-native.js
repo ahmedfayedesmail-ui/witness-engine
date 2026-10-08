@@ -9,6 +9,31 @@ const CHROMIUM = process.env.WITNESS_CHROMIUM_PATH || '/usr/bin/chromium';
 function sleep(ms){ return new Promise(resolve=>setTimeout(resolve,ms)); }
 function safeError(e){ return String(e?.message || e || 'unknown error').slice(0,1200); }
 
+export function assertBrowserSandboxContext({platform=process.platform,getuid=process.getuid}={}){
+  if(platform==='linux' && typeof getuid==='function' && getuid()===0){
+    throw new Error('BROWSER_SANDBOX_REQUIRED: native Chromium must not run as root because the Chromium sandbox is part of the WITNESS target-isolation boundary.');
+  }
+  return true;
+}
+
+export function buildChromiumLaunchArgs({executablePath=CHROMIUM,port,profileDir,headless=true,insecureLocalTls=false}={}){
+  assertBrowserSandboxContext();
+  if(!port || !profileDir) throw new Error('Native Chromium launch requires a debugging port and isolated profile directory.');
+  const args=[
+    executablePath,
+    '--disable-gpu',
+    `--remote-debugging-port=${port}`,
+    `--user-data-dir=${profileDir}`,
+    '--disable-dev-shm-usage',
+    '--disable-background-networking',
+    '--disable-sync',
+    'about:blank'
+  ];
+  if(insecureLocalTls) args.splice(-1,0,'--ignore-certificate-errors','--allow-insecure-localhost');
+  if(headless) args.splice(1,0,'--headless=new');
+  return args;
+}
+
 async function freePort(){
   return await new Promise((resolve,reject)=>{
     const s=createServer();
@@ -200,9 +225,13 @@ export class NativeChromiumRuntime {
   async launch(){
     this.port=await freePort();
     this.profileDir=await fs.mkdtemp(path.join(os.tmpdir(),'witness-chromium-'));
-    const args=[this.executablePath,'--no-sandbox','--disable-gpu',`--remote-debugging-port=${this.port}`,`--user-data-dir=${this.profileDir}`,'--disable-dev-shm-usage','--disable-background-networking','--disable-sync','--no-proxy-server','about:blank'];
-    if(process.env.WITNESS_ALLOW_INSECURE_LOCAL_TLS==='1') args.splice(-1,0,'--ignore-certificate-errors','--allow-insecure-localhost');
-    if(this.headless) args.splice(1,0,'--headless=new');
+    const args=buildChromiumLaunchArgs({
+      executablePath:this.executablePath,
+      port:this.port,
+      profileDir:this.profileDir,
+      headless:this.headless,
+      insecureLocalTls:process.env.WITNESS_ALLOW_INSECURE_LOCAL_TLS==='1'
+    });
     this.proc=spawn(args[0],args.slice(1),{stdio:['ignore','ignore','ignore']});
     const version=await waitForJson(`http://127.0.0.1:${this.port}/json/version`);
     this.browserWs=version.webSocketDebuggerUrl;
