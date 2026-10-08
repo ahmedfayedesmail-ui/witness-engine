@@ -1,4 +1,5 @@
 import { LicenseAuthorityError } from '../../src/license-authority.js';
+import { parseLemonSqueezyApiBaseUrl } from './lemon-squeezy-endpoint.js';
 
 export const LEMON_SQUEEZY_LIVE_PREFLIGHT_CONTRACT = 'witness-lemonsqueezy-live-preflight.v1';
 const DEFAULT_BASE_URL = 'https://api.lemonsqueezy.com';
@@ -94,9 +95,11 @@ export async function verifyLemonSqueezyLiveConfiguration({
     fail('LEMON_PREFLIGHT_TIMEOUT_INVALID', 'Preflight request timeout must be between 1000 and 30000 milliseconds.');
   }
 
-  const base = new URL(assertString(baseUrl, 'baseUrl'));
-  if (base.protocol !== 'https:') {
-    fail('LEMON_PREFLIGHT_BASE_URL_INSECURE', 'Lemon Squeezy preflight API must use HTTPS.');
+  let base;
+  try {
+    base = parseLemonSqueezyApiBaseUrl(baseUrl, {name:'baseUrl'});
+  } catch (error) {
+    fail('LEMON_PREFLIGHT_BASE_URL_INVALID', String(error?.message || error));
   }
   const headers = Object.freeze({
     Accept: 'application/vnd.api+json',
