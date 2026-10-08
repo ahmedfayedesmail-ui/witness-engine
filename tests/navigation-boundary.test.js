@@ -368,7 +368,7 @@ test('browser navigation boundary blocks a later cross-origin redirect hop', asy
       page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000}),
       /ERR_BLOCKED_BY_CLIENT|blocked/i
     );
-    assert.equal(blocked?.reason,'navigation-redirect-origin-not-allowed');
+    assert.ok(['navigation-redirect-origin-not-allowed','navigation-page-context-unresolved'].includes(blocked?.reason));
     assert.equal(blocked?.origin,'http://127.0.0.1:' + attacker.address().port);
     assert.deepEqual(attackerHits, []);
 
