@@ -236,6 +236,19 @@ export async function scanApplication({
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
       page.on('pageerror',e=>pageErrors.push(safeError(e)));
       page.on('console',m=>{if(m.type()==='error') consoleErrors.push(String(m.text()).slice(0,1200));});
+      await page.route('**/*',async route=>{
+        const request=route.request();
+        if(request.isNavigationRequest() && !isNavigationOriginAllowed(request.url(),{targetUrl:url,allowedOrigins:allowedNavigationOrigins})){
+          blockedNavigations.push({
+            url:safeNetworkEndpoint(request.url()),
+            method:request.method(),
+            frameUrl:request.frame()?.url() || null
+          });
+          try{await route.abort('blockedbyclient');}catch{}
+          return;
+        }
+        try{await route.continue();}catch{}
+      });
       page.on('request',req=>{if(['xhr','fetch','document'].includes(req.resourceType())) actionNetwork.push({url:req.url(),status:null,error:null,method:req.method(),resourceType:req.resourceType()});});
       page.on('requestfailed',req=>addNetwork({url:req.url(),status:null,error:req.failure()?.errorText||'requestfailed',method:req.method(),resourceType:req.resourceType()}));
       page.on('websocket',ws=>{
@@ -256,7 +269,7 @@ export async function scanApplication({
         }
       });
 
-      const record={url:current,title:'',browserRuntime,viewport:persona.viewport,persona:persona.id,locale:persona.locale,links:[],forms:[],buttons:[],actions:[],transitions:[],initialBusinessTruth:[],documentOverflow:{},state:'neutral',pageErrors,consoleErrors,failedRequests,artifacts:[],auth:{},websockets,serviceWorkers:{available:false,controller:null,registrations:[]},pageSettlement:null};
+      const record={url:current,title:'',browserRuntime,viewport:persona.viewport,persona:persona.id,locale:persona.locale,links:[],forms:[],buttons:[],actions:[],transitions:[],initialBusinessTruth:[],documentOverflow:{},state:'neutral',pageErrors,consoleErrors,failedRequests,artifacts:[],auth:{},websockets,serviceWorkers:{available:false,controller:null,registrations:[]},pageSettlement:null,navigationBlocks:blockedNavigations};
       try{
         await page.goto(current,{waitUntil:'domcontentloaded',timeout:45000});
         const settlement=await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2});
