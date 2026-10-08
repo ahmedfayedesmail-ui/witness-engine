@@ -202,7 +202,7 @@ test('browser network boundary blocks cross-origin fetch before the destination 
 
     assert.equal(victimHits.length, 0);
     assert.equal(blocks.at(-1)?.reason, 'network-origin-not-allowed');
-    assert.equal(blocks.at(-1)?.resourceType, undefined);
+    assert.equal(blocks.at(-1)?.resourceType, 'fetch');
 
     await context.close();
     await browser.close();
