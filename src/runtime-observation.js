@@ -38,7 +38,7 @@ export function sanitizeEvidenceText(value, maxLength = 1200) {
   return text.slice(0, maxLength);
 }
 
-function sanitizeUrl(value) {
+export function sanitizeUrl(value) {
   const raw = String(value ?? '');
   if (!raw) return raw;
   try {
