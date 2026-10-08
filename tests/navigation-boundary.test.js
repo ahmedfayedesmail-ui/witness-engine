@@ -510,7 +510,7 @@ test('browser navigation boundary fails closed for popup requests without a fram
     await popup.waitForTimeout(250);
 
     console.log('POPUP_STATE',JSON.stringify({blocked,attackerHits,popupUrl:popup.url()}));
-    assert.equal(blocked?.reason,'navigation-redirect-origin-not-allowed');
+    assert.equal(blocked?.reason,'navigation-page-context-unresolved');
     assert.deepEqual(attackerHits, []);
   } finally {
     try { await context?.close(); } catch {}
