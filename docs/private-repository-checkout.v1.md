@@ -25,7 +25,9 @@ The service provides:
 - bounded exact verification-file reading through the installation token;
 - exact challenge content verification;
 - no return of GitHub user/installation access tokens in the proof artifact;
-- durable single-use replay guard contract for checkout state.
+- state-bound PKCE transaction derivation;
+- durable single-use replay guard contract for checkout state;
+- returned proof explicitly carries customerId and activationId from the signed state.
 
 ## Provider flow
 
