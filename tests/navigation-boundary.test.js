@@ -368,7 +368,7 @@ test('browser navigation boundary blocks a later cross-origin redirect hop', asy
       page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000}),
       /ERR_BLOCKED_BY_CLIENT|blocked/i
     );
-    assert.ok(['navigation-redirect-origin-not-allowed','navigation-page-context-unresolved'].includes(blocked?.reason));
+    assert.equal(blocked?.reason,'navigation-page-context-unresolved');
     assert.equal(blocked?.origin,'http://127.0.0.1:' + attacker.address().port);
     assert.deepEqual(attackerHits, []);
 
@@ -453,7 +453,7 @@ test('browser network boundary blocks a later cross-origin fetch redirect hop', 
 });
 
 
-test('browser navigation boundary covers popup redirect hops', async () => {
+test('browser navigation boundary fails closed for popup requests without a frame context', async () => {
   const attackerHits = [];
   const attacker = http.createServer((req, res) => {
     attackerHits.push(req.url);
