@@ -173,9 +173,15 @@ export async function createLocalAuthorization({url,repo,ttlHours=DEFAULT_TTL_HO
   return signGrant(grant);
 }
 
-export async function issueRemoteAuthorization({url,verification,ttlHours=24,scopes=['read','safe-exploration','reproduction']}={}){
+export async function issueRemoteAuthorization({url,method='https-file',token=null,challenge=null,allowPrivate=false,ttlHours=24,scopes=['read','safe-exploration','reproduction']}={}){
+  if(!url) throw new Error('Remote authorization requires a target URL.');
   const target=normalizeTarget(url);
-  if(!verification || verification.origin!==target.origin) throw new Error('Verification proof does not match target origin.');
+  const verification=await verifyTargetOwnership(target.origin,{
+    method,
+    token,
+    challenge,
+    allowPrivate
+  });
   const grant={
     schema:GRANT_SCHEMA,
     version:1,
