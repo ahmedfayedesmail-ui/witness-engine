@@ -22,7 +22,7 @@ test('storage state validator fails closed on malformed shape', ()=>{
   assert.throws(()=>validateStorageState(null,{source:'unit'}),/expected an object/);
   assert.throws(()=>validateStorageState({cookies:{},origins:[]},{source:'unit'}),/cookies must be an array/);
   assert.throws(()=>validateStorageState({cookies:[],origins:{}},{source:'unit'}),/origins must be an array/);
-  assert.throws(()=>validateStorageState({cookies:[{name:'session'}],origins:[]},{source:'unit'}),/requires a non-empty domain/);
+  assert.throws(()=>validateStorageState({cookies:[{name:'session',value:'x'}],origins:[]},{source:'unit'}),/requires a non-empty domain/);
   assert.throws(()=>validateStorageState({cookies:[],origins:[{origin:'ftp://app.test'}]},{source:'unit'}),/must use http or https/);
   assert.throws(()=>validateStorageState({cookies:[],origins:[{origin:'https://app.test',localStorage:{}}]},{source:'unit'}),/localStorage must be an array/);
 });
