@@ -55,6 +55,17 @@ function sanitizeUrl(value) {
       }
     }
 
+    const sanitizedPath = parsed.pathname
+      .split('/')
+      .map(segment => {
+        if (/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}$/.test(segment) && segment.length > 32) return '[REDACTED]';
+        if (/^[^/\s@]+@[^/\s@]+\.[^/\s@]+$/.test(segment)) return '[REDACTED]';
+        if (/^(?:token|secret|key|code|invite|reset|auth)[-_]?[A-Za-z0-9._~-]{8,}$/i.test(segment)) return '[REDACTED]';
+        return segment;
+      })
+      .join('/');
+    parsed.pathname = sanitizedPath || '/';
+
     const result = parsed.toString();
     return result.slice(0, 4096);
   } catch {
