@@ -232,7 +232,7 @@ export async function scanApplication({
       const pageErrors=[], consoleErrors=[], failedRequests=[], actionNetwork=[];
       const blockedNavigations=[];
       const websockets=[];
-      await installNavigationBoundary(page,{targetUrl:url,allowedOrigins:allowedNavigationOrigins,onBlocked:async block=>blockedNavigations.push({url:safeNetworkEndpoint(block.url),origin:block.origin,method:block.method,frameUrl:block.frameUrl})});
+      await installNavigationBoundary({context,targetUrl:url,allowedOrigins:allowedNavigationOrigins,onBlocked:async block=>blockedNavigations.push({url:safeNetworkEndpoint(block.url),origin:block.origin,method:block.method,frameUrl:block.frameUrl})});
       const networkSeen=new Set();
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
       page.on('pageerror',e=>pageErrors.push(safeError(e)));
