@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeRuntimeObservation,sanitizeEvidencePayload,RUNTIME_OBSERVATION_SCHEMA} from '../src/runtime-observation.js';
+import {normalizeRuntimeObservation,sanitizeEvidencePayload,sanitizeEvidenceText,RUNTIME_OBSERVATION_SCHEMA} from '../src/runtime-observation.js';
 
 test('runtime observation normalizes HTTP/API evidence without retaining raw bodies', () => {
   const raw = {
@@ -87,4 +87,21 @@ test('runtime observation URL fallback redaction handles malformed URLs', () => 
   assert.equal(observation.request.url.includes('SYNTHETIC-TOKEN'),false);
   assert.equal(observation.request.url.includes('person@example.test'),false);
   assert.equal(observation.request.url.includes('#fragment'),false);
+});
+
+
+test('evidence text redacts embedded websocket/http credentials and sensitive query values', () => {
+  const input = "WebSocket connection to 'wss://app.example.test/socket?token=SYNTHETIC-TOKEN&email=person@example.test' failed: Authorization: Bearer SYNTHETIC-BEARER";
+  const output = sanitizeEvidenceText(input);
+  assert.equal(output.includes('SYNTHETIC-TOKEN'), false);
+  assert.equal(output.includes('person@example.test'), false);
+  assert.equal(output.includes('SYNTHETIC-BEARER'), false);
+  assert.match(output, /token=%5BREDACTED%5D/);
+  assert.match(output, /email=%5BREDACTED%5D/);
+  assert.match(output, /Bearer \[REDACTED\]/i);
+});
+
+test('evidence text redaction bounds error strings', () => {
+  const output = sanitizeEvidenceText('x'.repeat(5000));
+  assert.equal(output.length, 1200);
 });
