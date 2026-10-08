@@ -126,6 +126,45 @@ export async function snapshotPage(page) {
   });
 }
 
+export async function readServiceWorkerState(page, {maxAttempts = 3} = {}) {
+  let lastError;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      return await page.evaluate(async () => {
+        try {
+          const controller = navigator.serviceWorker.controller?.scriptURL || null;
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          return {
+            available: true,
+            controller,
+            registrations: registrations.map((reg) => ({
+              scope: reg.scope,
+              scriptUrl: reg.active?.scriptURL || null,
+              state: reg.active?.state || null,
+              controlled: Boolean(
+                navigator.serviceWorker.controller &&
+                reg.active?.scriptURL === navigator.serviceWorker.controller.scriptURL
+              )
+            }))
+          };
+        } catch (error) {
+          return {
+            available: false,
+            controller: null,
+            registrations: [],
+            error: String(error?.message || error).slice(0, 400)
+          };
+        }
+      });
+    } catch (error) {
+      lastError = error;
+      if (!isTransientNavigationContextError(error) || attempt === maxAttempts - 1) throw error;
+      await page.waitForLoadState('domcontentloaded', {timeout: 5000}).catch(() => {});
+      await page.waitForTimeout(50).catch(() => {});
+    }
+  }
+  throw lastError;
+}
 
 function settlementKey(snapshot) {
   return [
