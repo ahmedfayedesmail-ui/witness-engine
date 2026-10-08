@@ -102,7 +102,7 @@ export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,license
     let response;
     let error=null;
     try{
-      response=await fetch(operation.url,{method:operation.method,redirect:'manual',signal:AbortSignal.timeout(timeoutMs)});
+      response=await safeFetch(operation.url,{method:operation.method,timeoutMs,allowPrivate:grant.authorizationType==='local-repository',classifyAddress:isPrivateAddress});
     }catch(err){error=String(err?.message||err);}
     if(error){
       findings.push({code:'API-001',severity:'high',title:'API request failed',method:operation.method,url:operation.url,error});
