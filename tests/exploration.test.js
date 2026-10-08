@@ -59,3 +59,34 @@ test('settlePage retries transient execution-context loss caused by navigation',
   assert.equal(out.settlement.stable,true);
   assert.ok(evaluations >= 3);
 });
+
+
+test('settlePage resets stability when the main frame navigates', async () => {
+  let tick = 0;
+  const listeners = new Set();
+  const page = {
+    on: (event, handler) => {
+      if (event === 'framenavigated') listeners.add(handler);
+    },
+    off: (event, handler) => {
+      if (event === 'framenavigated') listeners.delete(handler);
+    },
+    mainFrame: () => page,
+    evaluate: async () => {
+      tick += 1;
+      return tick === 1
+        ? base
+        : {...base, url: 'https://app.test/controlled', textHash: 'controlled'};
+    },
+    waitForTimeout: async () => {
+      if (tick === 1) {
+        for (const handler of listeners) handler(page);
+      }
+    }
+  };
+
+  const out = await settlePage(page, {maxWaitMs: 50, intervalMs: 1, stableSamples: 2});
+  assert.equal(out.snapshot.url, 'https://app.test/controlled');
+  assert.equal(out.settlement.stable, true);
+  assert.equal(out.settlement.attempts, 2);
+});
