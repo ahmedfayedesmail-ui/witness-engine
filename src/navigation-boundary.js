@@ -65,7 +65,8 @@ export async function installNavigationBoundary({
         frameUrl: request.frame()?.url() || null,
         fromUrl: request.url(),
         status: null,
-        reason: documentRequest ? 'navigation-origin-not-allowed' : 'network-origin-not-allowed'
+        reason: documentRequest ? 'navigation-origin-not-allowed' : 'network-origin-not-allowed',
+        resourceType: request.resourceType()
       });
       try { await route.abort('blockedbyclient'); } catch {}
       return;
