@@ -7,11 +7,14 @@ import { buildCustomerLicenseMessage } from '../../src/license-delivery.js';
 export const LICENSE_FULFILLMENT_CONTRACT = 'witness-billing-fulfillment.v1';
 export const REPOSITORY_BINDING_SCHEMA = 'witness-repository-binding.v1';
 export const LICENSE_DELIVERY_CONTRACT = 'witness-license-delivery.v1';
+export const CHECKOUT_INITIATION_CONTRACT = 'witness-checkout-initiation.v1';
 
 const STATES = new Set(['prepared', 'fulfilled', 'delivered', 'cancelled']);
 const BILLING_REASONS = new Set(['initial', 'renewal']);
 export const DEFAULT_DELIVERY_SENDING_STALE_MS = 60_000;
+export const DEFAULT_CHECKOUT_CREATING_STALE_MS = 60_000;
 const MAX_DELIVERY_SENDING_STALE_MS = 300_000;
+const MAX_CHECKOUT_CREATING_STALE_MS = 300_000;
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -406,7 +409,8 @@ export function createLicenseFulfillmentService({
   deliveryProvider = null,
   variantResolver = null,
   clock = () => new Date(),
-  deliverySendingStaleMs = DEFAULT_DELIVERY_SENDING_STALE_MS
+  deliverySendingStaleMs = DEFAULT_DELIVERY_SENDING_STALE_MS,
+  checkoutCreatingStaleMs = DEFAULT_CHECKOUT_CREATING_STALE_MS
 } = {}) {
   if (!authority ||
       typeof authority.createLicense !== 'function' ||
@@ -433,6 +437,15 @@ export function createLicenseFulfillmentService({
     fail(
       'FULFILLMENT_DELIVERY_STALE_TIMEOUT_INVALID',
       'deliverySendingStaleMs must be between 1000 and ' + MAX_DELIVERY_SENDING_STALE_MS + ' milliseconds.'
+    );
+  }
+
+  if (!Number.isSafeInteger(checkoutCreatingStaleMs) ||
+      checkoutCreatingStaleMs < 1_000 ||
+      checkoutCreatingStaleMs > MAX_CHECKOUT_CREATING_STALE_MS) {
+    fail(
+      'FULFILLMENT_CHECKOUT_STALE_TIMEOUT_INVALID',
+      'checkoutCreatingStaleMs must be between 1000 and ' + MAX_CHECKOUT_CREATING_STALE_MS + ' milliseconds.'
     );
   }
 
@@ -674,6 +687,229 @@ export function createLicenseFulfillmentService({
         activation: clone(updated),
         license: clone(license),
         lease: clone(authorityResult.lease)
+      });
+    });
+  }
+
+
+  async function beginCheckout({activationId, requestFingerprint} = {}) {
+    const id = assertActivationId(activationId);
+    const fingerprint = assertString(requestFingerprint, 'requestFingerprint', 128);
+
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+
+      const current = await tx.get(id);
+      if (!current) {
+        fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
+      }
+
+      if (current.status === 'cancelled') {
+        fail('FULFILLMENT_CHECKOUT_CANCELLED', 'Cancelled activations cannot create checkout.');
+      }
+
+      if (current.status !== 'prepared') {
+        fail(
+          'FULFILLMENT_CHECKOUT_STATE_INVALID',
+          'Checkout initiation requires a prepared activation.',
+          {status: current.status}
+        );
+      }
+
+      const checkout = current.checkout || null;
+      if (checkout?.status === 'created') {
+        if (checkout.requestFingerprint !== fingerprint) {
+          fail(
+            'FULFILLMENT_CHECKOUT_CONFLICT',
+            'The activation already has a checkout bound to different request data.'
+          );
+        }
+        return Object.freeze({
+          status: 'duplicate',
+          activation: clone(current),
+          checkout: clone(checkout)
+        });
+      }
+
+      if (checkout?.status === 'creating') {
+        if (checkout.requestFingerprint !== fingerprint) {
+          fail(
+            'FULFILLMENT_CHECKOUT_CONFLICT',
+            'An in-flight checkout is bound to different request data.'
+          );
+        }
+
+        const startedAt = checkout.startedAt;
+        if (typeof startedAt !== 'string' || !Number.isFinite(Date.parse(startedAt))) {
+          fail(
+            'FULFILLMENT_CHECKOUT_STATE_INVALID',
+            'An in-flight checkout must contain a valid startedAt timestamp.'
+          );
+        }
+
+        const now = assertClock(clock);
+        const creatingAge = now.getTime() - Date.parse(startedAt);
+        if (creatingAge < 0 || creatingAge < checkoutCreatingStaleMs) {
+          fail(
+            'FULFILLMENT_CHECKOUT_IN_FLIGHT',
+            'A checkout creation attempt is already in flight; wait for it to settle before retrying.',
+            {
+              retryAfterMs: Math.max(
+                0,
+                checkoutCreatingStaleMs - Math.max(0, creatingAge)
+              )
+            }
+          );
+        }
+      } else if (checkout && !['failed', undefined].includes(checkout.status)) {
+        fail(
+          'FULFILLMENT_CHECKOUT_STATE_INVALID',
+          'Checkout record has an unsupported state.'
+        );
+      } else if (checkout?.status === 'failed' && checkout.requestFingerprint !== fingerprint) {
+        fail(
+          'FULFILLMENT_CHECKOUT_CONFLICT',
+          'The activation has a failed checkout attempt bound to different request data.'
+        );
+      }
+
+      const now = assertClock(clock);
+      const attempts = Number.isSafeInteger(checkout?.attempts)
+        ? checkout.attempts + 1
+        : 1;
+      const updated = {
+        ...current,
+        checkout: {
+          schema: CHECKOUT_INITIATION_CONTRACT,
+          requestFingerprint: fingerprint,
+          status: 'creating',
+          attempts,
+          startedAt: now.toISOString()
+        },
+        updatedAt: now.toISOString()
+      };
+
+      await tx.put(updated);
+      return Object.freeze({
+        status: 'claimed',
+        activation: clone(updated),
+        checkout: clone(updated.checkout)
+      });
+    });
+  }
+
+  async function completeCheckout({activationId, requestFingerprint, checkout} = {}) {
+    const id = assertActivationId(activationId);
+    const fingerprint = assertString(requestFingerprint, 'requestFingerprint', 128);
+    if (!checkout || typeof checkout !== 'object' || Array.isArray(checkout)) {
+      fail('FULFILLMENT_CHECKOUT_RESULT_INVALID', 'Checkout provider result must be an object.');
+    }
+    if (checkout.status !== 'created') {
+      fail('FULFILLMENT_CHECKOUT_RESULT_INVALID', 'Checkout provider result must have status created.');
+    }
+    const checkoutId = assertString(String(checkout.checkoutId ?? ''), 'checkoutId', 256);
+    const checkoutUrl = assertString(checkout.checkoutUrl, 'checkoutUrl', 4096);
+
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+
+      const current = await tx.get(id);
+      if (!current) {
+        fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
+      }
+
+      const currentCheckout = current.checkout;
+      if (currentCheckout?.status === 'created') {
+        if (currentCheckout.requestFingerprint !== fingerprint ||
+            currentCheckout.checkoutId !== checkoutId) {
+          fail(
+            'FULFILLMENT_CHECKOUT_CONFLICT',
+            'The activation is already bound to a different checkout result.'
+          );
+        }
+        return Object.freeze({
+          status: 'duplicate',
+          activation: clone(current),
+          checkout: clone(currentCheckout)
+        });
+      }
+
+      if (currentCheckout?.status !== 'creating' ||
+          currentCheckout.requestFingerprint !== fingerprint) {
+        fail(
+          'FULFILLMENT_CHECKOUT_STATE_INVALID',
+          'The checkout claim is no longer active for this request.'
+        );
+      }
+
+      const now = assertClock(clock);
+      const updated = {
+        ...current,
+        checkout: {
+          ...currentCheckout,
+          schema: CHECKOUT_INITIATION_CONTRACT,
+          status: 'created',
+          checkoutId,
+          checkoutUrl,
+          completedAt: now.toISOString()
+        },
+        updatedAt: now.toISOString()
+      };
+
+      await tx.put(updated);
+      return Object.freeze({
+        status: 'processed',
+        activation: clone(updated),
+        checkout: clone(updated.checkout)
+      });
+    });
+  }
+
+  async function failCheckout({activationId, requestFingerprint, error} = {}) {
+    const id = assertActivationId(activationId);
+    const fingerprint = assertString(requestFingerprint, 'requestFingerprint', 128);
+    const lastError = String(error?.message || error || 'checkout provider failure').slice(0, 500);
+
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+
+      const current = await tx.get(id);
+      if (!current) return Object.freeze({status: 'missing', activation: null, checkout: null});
+
+      const currentCheckout = current.checkout;
+      if (currentCheckout?.status === 'created') {
+        return Object.freeze({
+          status: 'duplicate',
+          activation: clone(current),
+          checkout: clone(currentCheckout)
+        });
+      }
+
+      if (currentCheckout?.status !== 'creating' ||
+          currentCheckout.requestFingerprint !== fingerprint) {
+        return Object.freeze({
+          status: 'superseded',
+          activation: clone(current),
+          checkout: clone(currentCheckout || null)
+        });
+      }
+
+      const now = assertClock(clock);
+      const updated = {
+        ...current,
+        checkout: {
+          ...currentCheckout,
+          schema: CHECKOUT_INITIATION_CONTRACT,
+          status: 'failed',
+          lastError
+        },
+        updatedAt: now.toISOString()
+      };
+      await tx.put(updated);
+      return Object.freeze({
+        status: 'failed',
+        activation: clone(updated),
+        checkout: clone(updated.checkout)
       });
     });
   }
@@ -977,6 +1213,9 @@ export function createLicenseFulfillmentService({
 
   return Object.freeze({
     prepareActivation,
+    beginCheckout,
+    completeCheckout,
+    failCheckout,
     fulfillPayment,
     fulfillAndDeliverPayment,
     deliverLicense,
