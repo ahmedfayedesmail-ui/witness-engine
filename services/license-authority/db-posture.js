@@ -45,7 +45,10 @@ async function inspectRoles(pool, names) {
 
 async function inspectConnection(pool) {
   const result = await pool.query(
-    'select current_user as current_user, current_role as current_role'
+    `select
+       current_user as current_user,
+       current_role as current_role,
+       coalesce((select rolbypassrls from pg_roles where rolname = current_user), false) as current_user_bypass_rls`
   );
   const row = result.rows?.[0];
   if (!row?.current_user || !row?.current_role) {
@@ -53,7 +56,8 @@ async function inspectConnection(pool) {
   }
   return {
     currentUser: String(row.current_user),
-    currentRole: String(row.current_role)
+    currentRole: String(row.current_role),
+    currentUserBypassRls: Boolean(row.current_user_bypass_rls)
   };
 }
 
