@@ -23,7 +23,7 @@ import { buildStateModel, compareStateModels } from './state-model.js';
 import { buildApplicationSentinel } from './sentinel.js';
 import { updateBehaviorMemory } from './memory.js';
 import { defaultContracts, evaluateContracts } from './contracts.js';
-import { loadBusinessTruthContractsObject, runBusinessTruthChecks } from './business-truth.js';
+import { checkApplies, loadBusinessTruthContractsObject, runBusinessTruthChecks } from './business-truth.js';
 import { ensurePlaywrightChromium } from './browser-setup.js';
 import { analyzePersonaCollisions } from './persona-collision.js';
 import { authorizeFeatures, requiredFeaturesForScan } from './entitlements.js';
@@ -112,6 +112,23 @@ export async function runInitialBusinessTruthChecks({page,browserSnapshot,person
     persona,
     checks:initialChecks
   });
+}
+
+function extendBoundaryForBusinessTruth(boundary,{checks=[],browserSnapshot=null,after=null,action=null,persona=null}={}){
+  if(!boundary?.networkOrigins) return;
+  const sourcePage=after || browserSnapshot || {};
+  for(const check of Array.isArray(checks)?checks:[]){
+    if(!checkApplies(check,{page:{...sourcePage,persona},after,action})) continue;
+    const observation=check?.api?.observation || {};
+    if(String(observation.mode || 'same-origin').toLowerCase()!=='cross-origin') continue;
+    const allowed=Array.isArray(observation.allowedOrigins) ? observation.allowedOrigins : (observation.allowedOrigins ? [observation.allowedOrigins] : []);
+    for(const value of allowed){
+      try{
+        const origin=new URL(String(value)).origin;
+        if(origin) boundary.networkOrigins.add(origin);
+      }catch{}
+    }
+  }
 }
 
 export async function scanApplication({
@@ -291,6 +308,7 @@ export async function scanApplication({
         }));
         if(record.serviceWorkers.available){record.serviceWorkers.controller=record.serviceWorkers.controller ? safeNetworkEndpoint(record.serviceWorkers.controller).endpoint : null;record.serviceWorkers.registrations=record.serviceWorkers.registrations.map(reg=>({...reg,scope:safeNetworkEndpoint(reg.scope).endpoint,scriptUrl:reg.scriptUrl?safeNetworkEndpoint(reg.scriptUrl).endpoint:null}));}
         const initial=settlement.snapshot
+        extendBoundaryForBusinessTruth(navigationBoundary,{checks:activeBusinessTruth,browserSnapshot:initial,persona:persona.id});
         record.pageSettlement=settlement.settlement;
         record.url=initial.url; record.title=initial.title; record.text=initial.text; record.textHash=initial.textHash; record.state=initial.state; record.viewport=initial.viewport; record.documentOverflow=initial.documentOverflow; record.documentLanguage=initial.documentLanguage; record.documentDirection=initial.documentDirection;
         record.links=await observe(()=>page.locator('a[href]').evaluateAll(nodes=>nodes.map(n=>({text:(n.textContent||'').trim().replace(/\s+/g,' ').slice(0,120),href:n.getAttribute('href')||''})).filter(x=>x.href)));
@@ -361,6 +379,7 @@ export async function scanApplication({
               const allBehaviorFindings=[...contradictions,...invariants,...contractFindings];
               let businessTruth={observations:[],findings:[]};
               if(activeBusinessTruth.length){
+                extendBoundaryForBusinessTruth(navigationBoundary,{checks:activeBusinessTruth,after,action,persona:persona.id});
                 businessTruth=await runBusinessTruthChecks({page,browserSnapshot:after,after,action,persona:persona.id,checks:activeBusinessTruth});
                 for(const observation of businessTruth.observations){ await evidence.append('business-truth.observed',observation); }
                 for(const finding of businessTruth.findings){
