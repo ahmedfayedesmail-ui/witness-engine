@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  # Keep only the newest CI run for each PR branch (or main) so stale queued runs cannot starve current evidence.
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test-and-package:
     runs-on: [self-hosted, linux, x64]
