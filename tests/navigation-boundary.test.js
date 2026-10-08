@@ -519,3 +519,56 @@ test('browser navigation boundary covers popup redirect hops', async () => {
     attacker.close();
   }
 });;
+
+
+test('browser network WebSocket boundary covers secondary pages in the same context', async () => {
+  const victimConnections = [];
+  const attacker = http.createServer();
+  attacker.on('upgrade', req => {
+    victimConnections.push(req.url);
+    req.socket.destroy();
+  });
+  const target = http.createServer((req, res) => {
+    res.writeHead(200, {'content-type':'text/html'});
+    res.end('<!doctype html><title>Target</title>');
+  });
+
+  await new Promise((resolve, reject) => attacker.listen(0, '127.0.0.1', resolve).once('error', reject));
+  await new Promise((resolve, reject) => target.listen(0, '127.0.0.1', resolve).once('error', reject));
+
+  const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
+  const websocketUrl = 'ws://127.0.0.1:' + attacker.address().port + '/secondary';
+  let blocks = [];
+
+  try {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({headless:true});
+    const context = await browser.newContext({serviceWorkers:'block'});
+    const page = await context.newPage();
+
+    await installNavigationBoundary({
+      page,
+      context,
+      targetUrl,
+      onBlocked: async block => { blocks.push(block); }
+    });
+
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
+    const secondary = await context.newPage();
+    await secondary.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
+    await secondary.evaluate(url => { const ws = new WebSocket(url); ws.addEventListener('error', () => {}); }, websocketUrl);
+    await secondary.waitForTimeout(300);
+
+    assert.deepEqual(victimConnections, []);
+    assert.equal(blocks.at(-1)?.reason, 'network-origin-not-allowed');
+    assert.equal(blocks.at(-1)?.resourceType, 'websocket');
+
+    await secondary.close();
+    await page.close();
+    await context.close();
+    await browser.close();
+  } finally {
+    target.close();
+    attacker.close();
+  }
+});
