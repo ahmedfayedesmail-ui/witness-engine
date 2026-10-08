@@ -83,6 +83,12 @@ export async function installNavigationBoundary({
       return;
     }
 
+    if (!destination) {
+      try { await response.dispose(); } catch {}
+      try { await route.continue(); } catch {}
+      return;
+    }
+
     try {
       await route.fulfill({response});
     } catch {
