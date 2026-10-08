@@ -52,26 +52,27 @@ export async function installNavigationBoundary({
 
   const handler = async route => {
     const request = route.request();
-    try {
-      if (!request.frame?.()) throw new Error('Frame for this navigation request is not available.');
-    } catch (error) {
-      await onBlocked({
-        url:request.url(),
-        origin:originOf(request.url()),
-        method:request.method(),
-        frameUrl:null,
-        fromUrl:request.url(),
-        status:null,
-        reason:'navigation-page-context-unresolved',
-        resourceType:request.resourceType(),
-        error:String(error?.message || error || 'unknown error').slice(0,800)
-      });
-      try { await route.abort('blockedbyclient'); } catch {}
-      return;
+    const documentRequest = isDocumentRequest(request);
+    if (documentRequest) {
+      try {
+        if (!request.frame?.()) throw new Error('Frame for this navigation request is not available.');
+      } catch (error) {
+        await onBlocked({
+          url:request.url(),
+          origin:originOf(request.url()),
+          method:request.method(),
+          frameUrl:null,
+          fromUrl:request.url(),
+          status:null,
+          reason:'navigation-page-context-unresolved',
+          resourceType:request.resourceType(),
+          error:String(error?.message || error || 'unknown error').slice(0,800)
+        });
+        try { await route.abort('blockedbyclient'); } catch {}
+        return;
+      }
     }
     const requestOrigin = originOf(request.url());
-
-    const documentRequest = isDocumentRequest(request);
     const allowedOriginsForRequest = documentRequest ? navigationOrigins : networkOrigins;
 
     if (!allowedOriginsForRequest.has(requestOrigin)) {
