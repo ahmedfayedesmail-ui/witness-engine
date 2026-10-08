@@ -3,16 +3,50 @@ import { BLOCKED_ACTION_TERMS, HUMAN_GATE_ACTION_TERMS, SAFE_ACTION_TERMS } from
 function normalize(value='') { return String(value).trim().replace(/\s+/g,' ').slice(0,160); }
 function escCss(value='') { return String(value).replaceAll('\\','\\\\').replaceAll('"','\\"'); }
 
-export function classifyAction(label, tag='button') {
+export function classifyAction(label, tag='button', item={}) {
   const value=normalize(label);
   if(!value) return 'unknown';
   if(BLOCKED_ACTION_TERMS.test(value)) return 'blocked-destructive';
   if(HUMAN_GATE_ACTION_TERMS.test(value)) return 'blocked-human-gate';
+  if(tag==='button' && (String(item.type || '').toLowerCase()==='submit' || !item.type) && String(item.formMethod || 'get').toLowerCase() !== 'get' && String(item.formMethod || 'get').toLowerCase() !== 'head') {
+    return 'review-required';
+  }
   if(/\bclose\b.*\b(?:banner|dialog|modal|overlay|notice|welcome)\b/i.test(value)) return 'safe-candidate';
   if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(value)) return 'safe-candidate';
   if(SAFE_ACTION_TERMS.test(value)) return 'safe-candidate';
   if(tag==='a') return 'link-navigation';
   return 'review-required';
+}
+
+function normalizeOriginSet(baseUrl,allowedOrigins=[]) {
+  const origins=new Set();
+  try { origins.add(new URL(String(baseUrl)).origin); } catch {}
+  for(const value of allowedOrigins || []) {
+    try { origins.add(new URL(String(value)).origin); } catch {}
+  }
+  return origins;
+}
+
+function allowedNavigationTarget(item,{baseUrl=null,allowedOrigins=[]}={}) {
+  const origins=normalizeOriginSet(baseUrl,allowedOrigins);
+  if(item?.tag==='a'){
+    try {
+      const target=new URL(String(item.href || ''),String(baseUrl || ''));
+      if(!['http:','https:'].includes(target.protocol)) return false;
+      return origins.has(target.origin);
+    } catch {
+      return false;
+    }
+  }
+  if(item?.tag==='button' && item.formAction){
+    try {
+      const target=new URL(String(item.formAction),String(baseUrl || ''));
+      return ['http:','https:'].includes(target.protocol) && origins.has(target.origin);
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function selectorForAction(item) {
@@ -40,6 +74,8 @@ export async function collectActionInventory(page) {
     aria:node.getAttribute('aria-label') || '',
     href:node.getAttribute('href') || '',
     type:node.getAttribute('type') || '',
+    formMethod:node.form ? String(node.form.getAttribute('method') || 'get').toLowerCase() : null,
+    formAction:node.form ? String(node.form.getAttribute('action') || location.href) : null,
     disabled:Boolean(node.disabled || node.getAttribute('aria-disabled') === 'true')
     };
   }));
@@ -57,13 +93,13 @@ function safeActionPriority(item) {
   return 20;
 }
 
-export function selectSafeActions(inventory, limit=12) {
+export function selectSafeActions(inventory, limit=12,{baseUrl=null,allowedOrigins=[]}={}) {
   const scored=[];
   for(const [sourceIndex,item] of inventory.entries()){
     if(item.disabled || item.visible === false) continue;
     const label=actionLabel(item);
-    const kind=classifyAction(label,item.tag);
-    if(kind==='safe-candidate' || kind==='link-navigation'){
+    const kind=classifyAction(label,item.tag,item);
+    if((kind==='safe-candidate' || kind==='link-navigation') && allowedNavigationTarget(item,{baseUrl,allowedOrigins})){
       scored.push({ ...item, kind, selector:selectorForAction(item), _sourceIndex:sourceIndex });
     }
   }
