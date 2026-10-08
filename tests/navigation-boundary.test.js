@@ -163,3 +163,156 @@ test('browser navigation boundary blocks a direct cross-origin document request'
     attacker.close();
   }
 });
+
+test('browser network boundary blocks cross-origin fetch before the destination receives the request', async () => {
+  const victimHits = [];
+  const attacker = http.createServer((req, res) => {
+    victimHits.push(req.url);
+    res.writeHead(204);
+    res.end();
+  });
+  const target = http.createServer((req, res) => {
+    res.writeHead(200, {'content-type':'text/html'});
+    res.end('<!doctype html><title>Target</title>');
+  });
+
+  await new Promise((resolve, reject) => attacker.listen(0, '127.0.0.1', resolve).once('error', reject));
+  await new Promise((resolve, reject) => target.listen(0, '127.0.0.1', resolve).once('error', reject));
+
+  const attackerUrl = 'http://127.0.0.1:' + attacker.address().port + '/exfil';
+  const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
+  let blocks = [];
+
+  try {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({headless:true});
+    const context = await browser.newContext({serviceWorkers:'block'});
+    const page = await context.newPage();
+
+    await installNavigationBoundary({
+      page,
+      context,
+      targetUrl,
+      onBlocked: async block => { blocks.push(block); }
+    });
+
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
+    await page.evaluate(url => fetch(url, {mode:'no-cors'}).catch(() => {}), attackerUrl);
+    await page.waitForTimeout(300);
+
+    assert.equal(victimHits.length, 0);
+    assert.equal(blocks.at(-1)?.reason, 'network-origin-not-allowed');
+    assert.equal(blocks.at(-1)?.resourceType, undefined);
+
+    await context.close();
+    await browser.close();
+  } finally {
+    target.close();
+    attacker.close();
+  }
+});
+
+
+test('browser network boundary preserves same-origin fetches and explicit network allowlists', async () => {
+  const targetHits = [];
+  const attackerHits = [];
+  const attacker = http.createServer((req, res) => {
+    attackerHits.push(req.url);
+    res.writeHead(204);
+    res.end();
+  });
+  const target = http.createServer((req, res) => {
+    targetHits.push(req.url);
+    res.writeHead(200, {'content-type':'text/plain'});
+    res.end('ok');
+  });
+
+  await new Promise((resolve, reject) => attacker.listen(0, '127.0.0.1', resolve).once('error', reject));
+  await new Promise((resolve, reject) => target.listen(0, '127.0.0.1', resolve).once('error', reject));
+
+  const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
+  const attackerUrl = 'http://127.0.0.1:' + attacker.address().port + '/allowed';
+  let blocks = [];
+
+  try {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({headless:true});
+    const context = await browser.newContext({serviceWorkers:'block'});
+    const page = await context.newPage();
+
+    await installNavigationBoundary({
+      page,
+      context,
+      targetUrl,
+      allowedNetworkOrigins: [attackerUrl],
+      onBlocked: async block => { blocks.push(block); }
+    });
+
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
+    const sameOriginResponse = await page.evaluate(() => fetch('/same-origin').then(r => r.status));
+    assert.equal(sameOriginResponse, 200);
+
+    const crossOriginResponse = await page.evaluate(url => fetch(url, {mode:'no-cors'}).then(() => 'sent'), attackerUrl);
+    assert.equal(crossOriginResponse, 'sent');
+    await page.waitForTimeout(300);
+
+    assert.ok(targetHits.includes('/same-origin'));
+    assert.ok(attackerHits.includes('/allowed'));
+    assert.equal(blocks.length, 0);
+
+    await context.close();
+    await browser.close();
+  } finally {
+    target.close();
+    attacker.close();
+  }
+});
+
+
+test('browser network boundary blocks cross-origin WebSocket connections before the server receives them', async () => {
+  const victimConnections = [];
+  const attacker = http.createServer();
+  attacker.on('upgrade', req => {
+    victimConnections.push(req.url);
+    req.socket.destroy();
+  });
+  const target = http.createServer((req, res) => {
+    res.writeHead(200, {'content-type':'text/html'});
+    res.end('<!doctype html><title>Target</title>');
+  });
+
+  await new Promise((resolve, reject) => attacker.listen(0, '127.0.0.1', resolve).once('error', reject));
+  await new Promise((resolve, reject) => target.listen(0, '127.0.0.1', resolve).once('error', reject));
+
+  const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
+  const websocketUrl = 'ws://127.0.0.1:' + attacker.address().port + '/socket';
+  let blocks = [];
+
+  try {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({headless:true});
+    const context = await browser.newContext({serviceWorkers:'block'});
+    const page = await context.newPage();
+
+    await installNavigationBoundary({
+      page,
+      context,
+      targetUrl,
+      onBlocked: async block => { blocks.push(block); }
+    });
+
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
+    await page.evaluate(url => { const ws = new WebSocket(url); ws.addEventListener('error', () => {}); }, websocketUrl);
+    await page.waitForTimeout(300);
+
+    assert.deepEqual(victimConnections, []);
+    assert.equal(blocks.at(-1)?.reason, 'network-origin-not-allowed');
+    assert.equal(blocks.at(-1)?.resourceType, 'websocket');
+
+    await context.close();
+    await browser.close();
+  } finally {
+    target.close();
+    attacker.close();
+  }
+});
