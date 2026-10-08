@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { URL } from 'node:url';
-import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, writeAuthorization, createLocalAuthorization } from './authorization.js';
+import { generateChallenge, issueRemoteAuthorization, writeAuthorization, createLocalAuthorization } from './authorization.js';
 import { scanApplication } from './scanner.js';
 import { buildReport } from './report.js';
 import { doctor } from './doctor.js';
@@ -274,7 +274,7 @@ export async function startDashboard({host='127.0.0.1',port=4317,workspace=path.
       if(req.method==='GET'&&u.pathname==='/api/commercial-config'){json(res,200,{schema:'witness-commercial-config.v1',plans:COMMERCIAL_PLANS});return;}
       if(req.method==='GET'&&u.pathname==='/api/doctor'){json(res,200,await doctor());return;}
       if(req.method==='POST'&&u.pathname==='/api/challenge'){const body=await readBody(req);json(res,200,{challenge:generateChallenge(body.url,{method:body.method||'https-file',ttlHours:1})});return;}
-      if(req.method==='POST'&&u.pathname==='/api/verify'){const body=await readBody(req);const verification=await verifyTargetOwnership(body.url,{method:body.method||'https-file',token:body.token||null,challenge:body.challenge||null,allowPrivate:Boolean(body.allowPrivate)});const grant=await issueRemoteAuthorization({url:body.url,verification,ttlHours:Number(body.ttlHours||24)});if(body.output)await writeAuthorization(body.output,grant);json(res,200,{grant});return;}
+      if(req.method==='POST'&&u.pathname==='/api/verify'){const body=await readBody(req);const grant=await issueRemoteAuthorization({url:body.url,method:body.method||'https-file',token:body.token||null,challenge:body.challenge||null,allowPrivate:Boolean(body.allowPrivate),ttlHours:Number(body.ttlHours||24)});if(body.output)await writeAuthorization(body.output,grant);json(res,200,{grant});return;}
       if(req.method==='POST'&&u.pathname==='/api/local-authorize'){const body=await readBody(req);const grant=await createLocalAuthorization({url:body.url,repo:body.repo,ttlHours:Number(body.ttlHours||24)});if(body.output)await writeAuthorization(body.output,grant);json(res,200,{grant});return;}
       if(req.method==='POST'&&u.pathname==='/api/scan'){const body=await readBody(req);const job=await startScanJob(body);json(res,202,{jobId:job.id,status:job.status});return;}
       if(req.method==='POST'&&u.pathname==='/api/owner/issue'){
