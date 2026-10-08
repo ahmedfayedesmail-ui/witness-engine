@@ -33,7 +33,8 @@ function ttlDate(hours){return new Date(now().getTime()+hours*3600_000);}
 export function normalizeTarget(url){
   const origin=originOf(url);
   const u=new URL(origin);
-  return {origin,protocol:u.protocol,hostname:u.hostname,port:u.port||null};
+  const hostname=String(u.hostname).replace(/^\[(.*)\]$/,'$1');
+  return {origin,protocol:u.protocol,hostname,port:u.port||null};
 }
 
 export function generateChallenge(url,{method='https-file',ttlHours=1}={}){
@@ -65,13 +66,76 @@ export function generateChallenge(url,{method='https-file',ttlHours=1}={}){
   };
 }
 
+function classifyIPv4(address){
+  const parts=String(address).split('.');
+  if(parts.length!==4 || parts.some(part=>!/^(?:0|[1-9][0-9]{0,2})$/.test(part))) return null;
+  const nums=parts.map(Number);
+  if(nums.some(part=>part<0 || part>255)) return null;
+  const n=(((nums[0]*256)+nums[1])*256+nums[2])*256+nums[3];
+  if(n>=0 && n<=0x00ffffff) return 'unspecified';
+  if(n>=0x0a000000 && n<=0x0affffff) return 'private';
+  if(n>=0x64400000 && n<=0x647fffff) return 'shared-address-space';
+  if(n>=0x7f000000 && n<=0x7fffffff) return 'loopback';
+  if(n>=0xa9fe0000 && n<=0xa9feffff) return 'link-local';
+  if(n>=0xac100000 && n<=0xac1fffff) return 'private';
+  if(n>=0xc0000000 && n<=0xc00000ff) return 'special-purpose';
+  if(n>=0xc6120000 && n<=0xc613ffff) return 'benchmarking';
+  if(n>=0xc6336400 && n<=0xc63364ff) return 'documentation';
+  if(n>=0xc0a80000 && n<=0xc0a8ffff) return 'private';
+  if(n>=0xe0000000 && n<=0xffffffff) return 'multicast-or-reserved';
+  return null;
+}
+
+function mappedIPv4FromIPv6(address){
+  const source=String(address).toLowerCase();
+  const parts=source.split('::');
+  if(parts.length>2) return null;
+  const parseGroup=(group)=>{
+    if(/^\d{1,3}(?:\.\d{1,3}){3}$/.test(group)){
+      const bytes=group.split('.').map(Number);
+      if(bytes.some(byte=>byte<0 || byte>255)) return null;
+      return [((bytes[0]<<8)|bytes[1]).toString(16),((bytes[2]<<8)|bytes[3]).toString(16)];
+    }
+    if(!/^[0-9a-f]{1,4}$/.test(group)) return null;
+    return [group];
+  };
+  let groups=[];
+  if(parts.length===1){
+    groups=source ? source.split(':') : [];
+    if(groups.length!==8) return null;
+  } else {
+    const left=parts[0] ? parts[0].split(':') : [];
+    const right=parts[1] ? parts[1].split(':') : [];
+    const expanded=[];
+    for(const group of [...left,...right]){
+      const parsed=parseGroup(group);
+      if(!parsed) return null;
+      expanded.push(...parsed);
+    }
+    const missing=8-expanded.length;
+    if(missing<1) return null;
+    groups=[...left.flatMap(group=>parseGroup(group)||[]),...Array(missing).fill('0'),...right.flatMap(group=>parseGroup(group)||[])];
+  }
+  if(groups.length!==8 || groups.some(group=>!/^[0-9a-f]{1,4}$/.test(group))) return null;
+  let value=0n;
+  for(const group of groups) value=(value<<16n)+BigInt(Number.parseInt(group,16));
+  if((value>>32n)!==0xffffn) return null;
+  const ipv4=Number(value & 0xffffffffn);
+  return [(ipv4>>>24)&255,(ipv4>>>16)&255,(ipv4>>>8)&255,ipv4&255].join('.');
+}
+
 export function isPrivateAddress(address){
   const ipVersion=net.isIP(address);
-  if(ipVersion===4){return BLOCKED_PRIVATE_V4.find(([re])=>re.test(address))?.[1] || null;}
+  if(ipVersion===4) return classifyIPv4(address);
   if(ipVersion===6){
-    const x=address.toLowerCase();
-    if(x==='::1' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe80:')) return 'private';
-    if(x==='::' || x.startsWith('::ffff:127.')) return 'unspecified';
+    const x=String(address).toLowerCase();
+    const mapped=mappedIPv4FromIPv6(x);
+    if(mapped) return classifyIPv4(mapped);
+    if(x==='::1') return 'loopback';
+    if(x==='::') return 'unspecified';
+    if(x.startsWith('fc') || x.startsWith('fd')) return 'private';
+    if(x.startsWith('fe80:')) return 'link-local';
+    if(x.startsWith('ff')) return 'multicast-or-reserved';
   }
   return null;
 }

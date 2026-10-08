@@ -4,7 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, validateAuthorization, validateChallenge, isPrivateAddress, createLocalAuthorization } from '../src/authorization.js';
+import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, validateAuthorization, validateChallenge, isPrivateAddress, createLocalAuthorization, normalizeTarget } from '../src/authorization.js';
 import { assertScanTarget } from '../src/target-guard.js';
 import { probeTarget } from '../src/target-probe.js';
 
@@ -75,4 +75,30 @@ test('authorization grants are tamper-evident',async()=>{
   assert.equal(validateAuthorization(grant,{url:'http://127.0.0.1:8787'}),true);
   const forged={...grant,scopes:['read','safe-exploration','destructive']};
   assert.throws(()=>validateAuthorization(forged,{url:'http://127.0.0.1:8787'}));
+});
+
+
+test('IPv6 URL hostnames are normalized without brackets before network classification', () => {
+  const target = normalizeTarget('http://[::1]:8080');
+  assert.equal(target.hostname,'::1');
+  assert.equal(isPrivateAddress(target.hostname),'loopback');
+
+  const mapped = normalizeTarget('http://[::ffff:c0a8:0105]:8080');
+  assert.equal(mapped.hostname,'::ffff:c0a8:105');
+  assert.equal(isPrivateAddress(mapped.hostname),'private');
+});
+
+test('restricted IPv4-mapped IPv6 and special-purpose ranges are denied', () => {
+  assert.equal(isPrivateAddress('::ffff:10.0.0.1'), 'private');
+  assert.equal(isPrivateAddress('::ffff:192.168.1.5'), 'private');
+  assert.equal(isPrivateAddress('::ffff:172.16.0.1'), 'private');
+  assert.equal(isPrivateAddress('::ffff:127.0.0.1'), 'loopback');
+  assert.equal(isPrivateAddress('::ffff:c0a8:0105'), 'private');
+  assert.equal(isPrivateAddress('0:0:0:0:0:ffff:c0a8:0105'), 'private');
+  assert.equal(isPrivateAddress('0.0.0.1'), 'unspecified');
+  assert.equal(isPrivateAddress('224.0.0.1'), 'multicast-or-reserved');
+  assert.equal(isPrivateAddress('255.255.255.255'), 'multicast-or-reserved');
+  assert.equal(isPrivateAddress('198.18.0.1'), 'benchmarking');
+  assert.equal(isPrivateAddress('8.8.8.8'), null);
+  assert.equal(isPrivateAddress('2001:4860:4860::8888'), null);
 });
