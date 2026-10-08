@@ -11,7 +11,7 @@ function safeError(e){ return String(e?.message || e || 'unknown error').slice(0
  * re-entry probe for navigation actions. It never submits or executes
  * destructive actions.
  */
-export async function exploreJourneys({ page, startUrl, persona, maxTransitions=8, evidenceAppend=async()=>{}, output=null, saveScreenshot=async()=>null, writeReplay=async()=>null, onStep=async()=>{}, workflowConfig=null } = {}) {
+export async function exploreJourneys({ page, startUrl, persona, maxTransitions=8, evidenceAppend=async()=>{}, output=null, saveScreenshot=async()=>null, writeReplay=async()=>null, onStep=async()=>{}, workflowConfig=null, allowedNavigationOrigins=[] } = {}) {
   const journeys = [];
   const findings = [];
   const visitedStates = new Set();
@@ -23,7 +23,7 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
     visitedStates.add(beforeKey);
     const inventory = await collectActionInventory(page);
     const preferredActions = preferredActionsForRoute(workflowConfig, persona, page.url());
-    const actions = prioritizeActions(selectSafeActions(inventory, 12), {preferredActions});
+    const actions = prioritizeActions(selectSafeActions(inventory, 12, {baseUrl:page.url(), allowedOrigins:allowedNavigationOrigins}), {preferredActions});
     if(!actions.length) break;
 
     let progressed = false;
@@ -44,9 +44,30 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
         settledAfter = settled.snapshot;
       } catch(e){ status='click-failed'; error=safeError(e); }
       const after = settledAfter || await snapshotPage(page);
-      const transition = { persona, from: actionUrl, action, status, error, before: actionBefore, after, settlement };
+      let navigationBoundary = null;
+      try {
+        const allowedOrigins = new Set([new URL(startUrl).origin, ...allowedNavigationOrigins]);
+        const afterOrigin = new URL(after.url || actionUrl).origin;
+        if (afterOrigin && !allowedOrigins.has(afterOrigin)) {
+          navigationBoundary = {
+            status:'cross-origin-navigation',
+            origin:afterOrigin,
+            allowedOrigins:[...allowedOrigins],
+            destination:after.url
+          };
+          status='cross-origin-navigation-blocked';
+          error='Safe exploration does not permit navigation outside the explicitly authorized origins.';
+          try {
+            await page.goBack({waitUntil:'domcontentloaded',timeout:15000});
+            await settlePage(page);
+          } catch {}
+        }
+      } catch {}
+
+      const transition = { persona, from: actionUrl, action, status, error, before: actionBefore, after, settlement, navigationBoundary };
       journeys.push(transition);
       await evidenceAppend('journey.step', transition);
+      if (navigationBoundary) await evidenceAppend('journey.navigation-boundary', navigationBoundary);
       await onStep({ transition, before: actionBefore, after, action, status, actionUrl });
 
       // Re-entry probe: navigate back to the exact pre-action route and repeat the

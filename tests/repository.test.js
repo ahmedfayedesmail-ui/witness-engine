@@ -34,14 +34,14 @@ test('human authentication and anti-bot gates are never selected as safe actions
     {index:1,locatorIndex:1,visible:true,tag:'button',text:'I am human',aria:"I'm not a robot"},
     {index:2,locatorIndex:2,visible:true,tag:'button',text:'Verify you are human',aria:'Continue'},
     {index:3,locatorIndex:3,visible:true,tag:'a',text:'Next',aria:'',href:'/next'}
-  ], 12);
+  ], 12, {baseUrl:'https://app.test/'});
   assert.equal(actions.length, 1);
   assert.equal(actions[0].href, '/next');
 });
 
 test('safe action selection is bounded', () => {
   const items = Array.from({ length: 20 }, (_, i) => ({ index: i, locatorIndex: i, tag: 'a', text: `Page ${i}`, aria: '', href: `/p${i}` }));
-  assert.equal(selectSafeActions(items, 5).length, 5);
+  assert.equal(selectSafeActions(items, 5, {baseUrl:'https://app.test/'}).length, 5);
 });
 
 test('safe action selection excludes hidden controls and keeps a stable navigation selector', () => {
@@ -49,21 +49,21 @@ test('safe action selection excludes hidden controls and keeps a stable navigati
     {index:0,locatorIndex:0,visible:false,tag:'a',text:'Hidden Login',aria:'Go to login page',href:'#/login'},
     {index:1,locatorIndex:1,visible:true,tag:'a',text:'Visible Login',aria:'Go to login page',href:'#/login'}
   ];
-  const actions = selectSafeActions(items, 12);
+  const actions = selectSafeActions(items, 12, {baseUrl:'https://app.test/'});
   assert.equal(actions.length, 1);
   assert.equal(actions[0].visible, true);
   assert.equal(actions[0].selector, 'a[href="#/login"]');
   assert.equal(selectSafeActions([{index:0,locatorIndex:0,visible:true,tag:'button',text:'visibility_off Dismiss',aria:'Close Welcome Banner'}], 1)[0].selector, '[aria-label="Close Welcome Banner"]');
 });
 
-test('safe action selection prioritizes interaction-unblocking controls over external links', () => {
+test('safe action selection excludes external links from the exploration set', () => {
   const items = [
     {index:0,locatorIndex:0,visible:true,tag:'a',text:'OWASP',aria:'',href:'https://owasp.org'},
     {index:1,locatorIndex:1,visible:true,tag:'a',text:'Accept',aria:'dismiss cookie message',href:''}
   ];
-  const actions = selectSafeActions(items, 2);
-  assert.equal(actions[0].aria, 'dismiss cookie message');
-  assert.equal(actions[1].href, 'https://owasp.org');
+  const actions = selectSafeActions(items, 2, {baseUrl:'https://app.test/'});
+  assert.equal(actions.length,1);
+  assert.equal(actions[0].aria,'dismiss cookie message');
 });
 
 test('journey prioritization keeps interaction-unblocking controls ahead of external links', () => {
