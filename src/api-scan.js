@@ -6,6 +6,7 @@ import {createEvidenceStore} from './evidence.js';
 import {normalizeRuntimeObservation} from './runtime-observation.js';
 import {readAuthorization,validateAuthorization} from './authorization.js';
 import {readLicenseFile,loadLicensePublicKeys,assertValidLicense,resolveRepositoryUrl} from './license.js';
+import {safeRequest} from './safe-network.js';
 
 export const API_SCAN_SCHEMA='witness-api-scan.v1';
 
