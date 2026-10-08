@@ -117,7 +117,7 @@ test('checkout service replay reuses the same prepared activation and remains de
   const second = await service.createPaidCheckout(input);
 
   assert.equal(first.status, 'created');
-  assert.equal(second.status, 'duplicate-prepared');
+  assert.equal(second.status, 'duplicate-checkout');
   assert.equal(first.activation.licenseId, second.activation.licenseId);
   assert.deepEqual(checkoutIds, ['lic_checkout_replay_001']);
 });
@@ -258,6 +258,14 @@ test('checkout service permits retry after provider failure without creating a s
 test('checkout claim can be reclaimed after a stale provider crash window', async () => {
   let now = new Date('2026-10-07T06:05:00.000Z');
   const {fulfillmentService} = createFixture({clock: () => now});
+  await fulfillmentService.prepareActivation({
+    activationId: 'checkout_stale_001',
+    customerId: 'customer_stale_001',
+    customerEmail: 'customer@example.com',
+    plan: 'pro',
+    repoUrl: REPOSITORY,
+    repositoryBinding: BINDING
+  });
 
   const first = await fulfillmentService.beginCheckout({
     activationId: 'checkout_stale_001',
