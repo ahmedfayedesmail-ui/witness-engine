@@ -284,6 +284,29 @@ export function buildGitHubAppInstallUrl({appSlug, state} = {}) {
   return 'https://github.com/apps/' + encodeURIComponent(slug) + '/installations/new?state=' + encodeURIComponent(signedState);
 }
 
+
+function derivePrivateCheckoutPkcePair(state, secret) {
+  const stateSecret = assertSecret(secret, 'stateSecret');
+  const seed = [
+    'witness-private-checkout-pkce.v1',
+    state.nonce,
+    state.customerId,
+    state.activationId,
+    state.repoUrl
+  ].join('\\u0000');
+  const codeVerifier = crypto.createHmac('sha256', stateSecret)
+    .update(seed, 'utf8')
+    .digest('base64url');
+  const codeChallenge = crypto.createHash('sha256')
+    .update(codeVerifier, 'ascii')
+    .digest('base64url');
+  return Object.freeze({
+    codeVerifier,
+    codeChallenge,
+    method: 'S256'
+  });
+}
+
 export function createGitHubAppPkcePair() {
   const codeVerifier = crypto.randomBytes(32).toString('base64url');
   const codeChallenge = crypto.createHash('sha256').update(codeVerifier, 'ascii').digest('base64url');
@@ -291,6 +314,31 @@ export function createGitHubAppPkcePair() {
     codeVerifier,
     codeChallenge,
     method: 'S256'
+  });
+}
+
+export function buildGitHubAppUserAuthorizationUrlForState({
+  clientId,
+  callbackUrl,
+  state,
+  stateSecret,
+  now = new Date()
+} = {}) {
+  const signedState = assertString(state, 'state', MAX_STATE_LENGTH);
+  const inspected = inspectPrivateCheckoutState(signedState, {
+    secret: stateSecret,
+    now
+  });
+  const pkce = derivePrivateCheckoutPkcePair(inspected, stateSecret);
+  return Object.freeze({
+    url: buildGitHubAppUserAuthorizationUrl({
+      clientId,
+      callbackUrl,
+      state: signedState,
+      codeChallenge: pkce.codeChallenge
+    }),
+    codeChallenge: pkce.codeChallenge,
+    method: pkce.method
   });
 }
 
@@ -653,8 +701,8 @@ export async function verifyPrivateRepositoryChallenge({
   stateSecret,
   installationId,
   oauthCode,
-  codeVerifier,
   config,
+  consume,
   fetchImpl = globalThis.fetch,
   now = new Date(),
   timeoutMs = 5000
@@ -663,14 +711,20 @@ export async function verifyPrivateRepositoryChallenge({
     secret: challengeSecret,
     now
   });
-  const state = inspectPrivateCheckoutState(stateToken, {
+  const stateInspection = inspectPrivateCheckoutState(stateToken, {
     secret: stateSecret,
     now
   });
 
-  if (state.repoUrl !== challenge.repoUrl) {
+  if (stateInspection.repoUrl !== challenge.repoUrl) {
     fail('GITHUB_APP_STATE_REPOSITORY_MISMATCH', 'Private checkout state does not match the repository challenge.');
   }
+
+  const state = await consumePrivateCheckoutState(stateToken, {
+    secret: stateSecret,
+    consume,
+    now
+  });
 
   if (!config || typeof config !== 'object') {
     fail('GITHUB_APP_CONFIG_REQUIRED', 'GitHub App configuration is required.');
@@ -682,7 +736,8 @@ export async function verifyPrivateRepositoryChallenge({
     now
   });
 
-  const repository = parseRepository(challenge.repoUrl);
+  const repository = parseRepository(state.repoUrl);
+  const pkce = derivePrivateCheckoutPkcePair(state, stateSecret);
   const installation = await resolveInstallation({
     appJwt,
     appId: config.appId,
@@ -695,7 +750,7 @@ export async function verifyPrivateRepositoryChallenge({
   const userToken = await exchangeUserAccessToken({
     config,
     code: oauthCode,
-    codeVerifier,
+    codeVerifier: pkce.codeVerifier,
     fetchImpl,
     timeoutMs
   });
@@ -733,14 +788,18 @@ export async function verifyPrivateRepositoryChallenge({
     repoUrl: challenge.repoUrl,
     installationId: installation.id,
     userId: userContext.userId,
+    customerId: state.customerId,
+    activationId: state.activationId,
     contentSha256: crypto.createHash('sha256').update(body, 'utf8').digest('hex')
   }));
 
   return Object.freeze({
     schema: 'witness-repository-binding.v1',
     status: 'verified',
-    repoUrl: challenge.repoUrl,
+    repoUrl: state.repoUrl,
     method: 'github-app-installation-content',
+    customerId: state.customerId,
+    activationId: state.activationId,
     proofId: 'github-app:' + proofHash.digest('hex'),
     userId: userContext.userId,
     userLogin: userContext.userLogin,
