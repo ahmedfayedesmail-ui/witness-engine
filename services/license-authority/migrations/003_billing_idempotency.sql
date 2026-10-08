@@ -1,4 +1,4 @@
--- WITNESS Billing idempotency persistence v1
+-- Canonical Authority billing idempotency persistence v1
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS witness_billing_idempotency (
