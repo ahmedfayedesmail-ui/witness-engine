@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { loadStorageState } from './storage-state.js';
 import crypto from 'node:crypto';
 import { createEvidenceStore } from './evidence.js';
 import { buildBehaviorGraph } from './graph.js';
@@ -208,15 +209,31 @@ export async function scanApplication({
   }
 
   for(const persona of personaMatrix){
-    await evidence.append('persona.started',{id:persona.id,label:persona.label,locale:persona.locale,viewport:persona.viewport,profileProvided:Boolean(personaProfiles?.[persona.id])});
-    const browser=await playwright.chromium.launch({headless:!headed});
-    const contextOptions={viewport:persona.viewport,locale:persona.locale,extraHTTPHeaders:{'Accept-Language':persona.locale}};
     const storageState=personaProfiles?.[persona.id];
+    let resolvedStorageState=null;
     if(storageState){
-      try{await fs.access(path.resolve(storageState)); contextOptions.storageState=path.resolve(storageState);}catch{blocked.push(`MISSING_PROFILE:${persona.id}`); await evidence.append('persona.profile-missing',{id:persona.id,path:storageState});}
+      try{
+        if(typeof storageState==='string'){
+          resolvedStorageState=path.resolve(storageState);
+          await loadStorageState(resolvedStorageState,{source:`persona "${persona.id}" storage state`});
+        } else {
+          await loadStorageState(storageState,{source:`persona "${persona.id}" storage state`});
+          resolvedStorageState=storageState;
+        }
+      } catch(error) {
+        blocked.push(`INVALID_PROFILE:${persona.id}`);
+        await evidence.append('persona.profile-invalid',{id:persona.id,path:typeof storageState==='string'?storageState:null,error:safeError(error)});
+        await evidence.append('persona.skipped',{id:persona.id,reason:'invalid-or-unreadable-auth-profile'});
+        continue;
+      }
     } else if(!['guest','mobile','rtl','desktop'].includes(persona.id)) {
       await evidence.append('persona.auth-not-provided',{id:persona.id,message:'No authentication profile was supplied; WITNESS will not fabricate one.'});
     }
+
+    await evidence.append('persona.started',{id:persona.id,label:persona.label,locale:persona.locale,viewport:persona.viewport,profileProvided:Boolean(storageState)});
+    const browser=await playwright.chromium.launch({headless:!headed});
+    const contextOptions={viewport:persona.viewport,locale:persona.locale,extraHTTPHeaders:{'Accept-Language':persona.locale}};
+    if(resolvedStorageState) contextOptions.storageState=resolvedStorageState;
     const context=await browser.newContext(contextOptions);
     const queue=[...seededRoutes];
     const seen=new Set();
