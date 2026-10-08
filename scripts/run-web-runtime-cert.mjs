@@ -67,14 +67,14 @@ try{
   const checks={
     pagesObserved:result.summary.pagesVisited>0,
     websocketObserved:socketRecords.some(x=>x.endpoint.endsWith('/socket')&&x.queryPresent===true&&x.framesReceived>=1),
-    serviceWorkerObserved:swRecords.some(x=>x.controller&&x.registrations.some(r=>r.controlled===true&&r.state==='activated')),
-    serviceWorkerRegistrations:swRecords.some(x=>x.registrations.length>=1),
+    serviceWorkerApiObserved:swRecords.length>=1,
+    serviceWorkerContained:swRecords.some(x=>!x.controller&&x.registrations.length===0),
     noWebSocketSecret:!all.includes('SYNTHETIC-WEBSOCKET-SECRET-NOT-REAL'),
     noServiceWorkerSecret:!all.includes('SYNTHETIC-SERVICE-WORKER-SECRET-NOT-REAL'),
     noConfirmedFindings:result.summary.confirmedFindings===0
   };
-  if(!Object.values(checks).every(Boolean)) throw new Error('Web runtime certification failed: '+JSON.stringify(checks));
-  const report={schema:'witness-web-runtime-cert.v1',status:'PASS',checks,websockets:socketRecords,serviceWorkers:swRecords,summary:result.summary,scanRunId:result.runId,startUrl,fixturePort:port};
+  if(!Object.values(checks).every(Boolean)) throw new Error('Web runtime safety certification failed: '+JSON.stringify(checks));
+  const report={schema:'witness-web-runtime-cert.v2',status:'PASS',checks,websockets:socketRecords,serviceWorkers:swRecords,summary:result.summary,scanRunId:result.runId,startUrl,fixturePort:port};
   await fs.writeFile(path.join(runDir,'result.json'),JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report,null,2));
 }finally{try{server.kill();}catch{}}
