@@ -110,7 +110,6 @@ test('Chromium actually uses pinned host resolver mappings at runtime', async ()
 
     await boundary.dispose();
     await page.close();
-    await context.close();
     await browser.close();
   } finally {
     await new Promise(resolve => server.close(resolve));
