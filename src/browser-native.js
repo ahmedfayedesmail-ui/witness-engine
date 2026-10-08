@@ -179,8 +179,9 @@ class NativeContext {
     if(storage.origins.length){
       const storageMap=Object.fromEntries(storage.origins.map(o=>[o.origin,o.localStorage||[]]));
       const serialized=JSON.stringify(storageMap).replace(/</g,'\\u003c');
+      const storageScript=['(()=>{const m=',serialized,'; const rows=m[location.origin]||[]; for(const x of rows){localStorage.setItem(String(x.name),String(x.value??''));}})();'].join('');
       try {
-        await this.runtime.connection.call('Page.addScriptToEvaluateOnNewDocument',{source:\`(()=>{const m=\${serialized}; const rows=m[location.origin]||[]; for(const x of rows){localStorage.setItem(String(x.name),String(x.value??''));}})();\`},page.sessionId);
+        await this.runtime.connection.call('Page.addScriptToEvaluateOnNewDocument',{source:storageScript},page.sessionId);
       } catch(error) {
         throw new Error('Failed to apply browser localStorage state: ' + String(error?.message || error));
       }
