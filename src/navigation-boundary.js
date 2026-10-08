@@ -43,7 +43,7 @@ export async function installNavigationBoundary({
     if (origin) origins.add(origin);
   }
 
-  await owner.route('**/*', async route => {
+  const handler = async route => {
     const request = route.request();
 
     if (!isDocumentRequest(request)) {
@@ -54,8 +54,17 @@ export async function installNavigationBoundary({
     let response;
     try {
       response = await route.fetch({maxRedirects:0});
-    } catch {
-      try { await route.continue(); } catch {}
+    } catch (error) {
+      await onBlocked({
+        url:request.url(),
+        origin:originOf(request.url()),
+        method:request.method(),
+        frameUrl:request.frame()?.url() || null,
+        fromUrl:request.url(),
+        status:null,
+        reason:'navigation-inspection-failed'
+      });
+      try { await route.abort('blockedbyclient'); } catch {}
       return;
     }
 
@@ -77,14 +86,25 @@ export async function installNavigationBoundary({
     try {
       await route.fulfill({response});
     } catch {
-      try { await route.continue(); } catch {}
+      await onBlocked({
+        url:request.url(),
+        origin:originOf(request.url()),
+        method:request.method(),
+        frameUrl:request.frame()?.url() || null,
+        fromUrl:request.url(),
+        status:response.status(),
+        reason:'navigation-fulfillment-failed'
+      });
+      try { await route.abort('blockedbyclient'); } catch {}
     }
-  });
+  };
+
+  await owner.route('**/*', handler);
 
   return {
     origins,
     dispose: async() => {
-      try { await owner.unroute('**/*'); } catch {}
+      try { await owner.unroute('**/*', handler); } catch {}
     }
   };
 }
