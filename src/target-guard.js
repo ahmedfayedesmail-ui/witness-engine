@@ -12,3 +12,22 @@ export async function assertScanTarget({url,authorization=null,repo=null,mode='f
   }
   throw new Error('WITNESS requires target authorization. Verify the domain or create an explicit local-repository grant before scanning.');
 }
+
+
+export function normalizeNavigationOrigins({targetUrl, allowedOrigins=[]} = {}) {
+  const origins = new Set();
+  try { origins.add(new URL(String(targetUrl)).origin); } catch {}
+  for (const value of Array.isArray(allowedOrigins) ? allowedOrigins : []) {
+    try {
+      const parsed = new URL(String(value));
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') origins.add(parsed.origin);
+    } catch {}
+  }
+  return origins;
+}
+
+export function isNavigationOriginAllowed(url, {targetUrl, allowedOrigins=[]} = {}) {
+  let origin;
+  try { origin = new URL(String(url)).origin; } catch { return false; }
+  return normalizeNavigationOrigins({targetUrl, allowedOrigins}).has(origin);
+}
