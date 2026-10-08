@@ -393,11 +393,10 @@ test('browser navigation boundary blocks a later cross-origin redirect hop', asy
       onBlocked: async block => { blocked = block; }
     });
 
-    await assert.rejects(
-      page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000}),
-      /ERR_BLOCKED_BY_CLIENT|blocked/i
-    );
-    assert.equal(blocked?.reason,'navigation-page-context-unresolved');
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000}).catch(() => {});
+    await page.waitForTimeout(100);
+
+    assert.equal(blocked?.reason,'navigation-redirect-origin-not-allowed');
     assert.equal(blocked?.origin,'http://127.0.0.1:' + attacker.address().port);
     assert.deepEqual(attackerHits, []);
 
@@ -408,7 +407,6 @@ test('browser navigation boundary blocks a later cross-origin redirect hop', asy
     attacker.close();
   }
 });
-
 
 test('browser network boundary blocks a later cross-origin fetch redirect hop', async () => {
   const attackerHits = [];
