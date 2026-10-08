@@ -33,9 +33,9 @@ async function loadEnv() {
 async function fetchHttps(url, label) {
   const parsed = new URL(url);
   if (parsed.protocol !== 'https:') throw new Error(label + ' must use HTTPS.');
-  const response = await fetch(parsed, {redirect: 'error'});
-  const body = await response.text();
-  if (!response.ok) throw new Error(label + ' returned HTTP ' + response.status + '.');
+  const response = await safeRequest(parsed,{method:'GET',timeoutMs:15_000,maxResponseBytes:2*1024*1024});
+  const body = response.body;
+  if (response.status < 200 || response.status >= 300) throw new Error(label + ' returned HTTP ' + response.status + '.');
   return {label, status: response.status, origin: parsed.origin, path: parsed.pathname, body};
 }
 
