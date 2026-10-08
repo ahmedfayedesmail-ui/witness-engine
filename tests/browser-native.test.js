@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertBrowserSandboxContext, buildChromiumLaunchArgs } from '../src/browser-native.js';
+import { assertBrowserSandboxContext, buildChromiumLaunchArgs, checkNativeClickActionability } from '../src/browser-native.js';
 
 test('native Chromium launch keeps the Chromium sandbox enabled', () => {
   const args=buildChromiumLaunchArgs({
@@ -31,4 +31,13 @@ test('root Linux browser contexts fail closed instead of requiring --no-sandbox'
     assertBrowserSandboxContext({platform:'win32',getuid:()=>0}),
     true
   );
+});
+
+
+test('native click actionability rejects detached, hidden, disabled and obscured targets', () => {
+  assert.deepEqual(checkNativeClickActionability({connected:false,width:100,height:40,display:'block',visibility:'visible',pointerEvents:'auto'}),{ok:false,reason:'target-detached'});
+  assert.deepEqual(checkNativeClickActionability({connected:true,width:0,height:40,display:'block',visibility:'visible',pointerEvents:'auto'}),{ok:false,reason:'target-not-actionable'});
+  assert.deepEqual(checkNativeClickActionability({connected:true,width:100,height:40,display:'block',visibility:'visible',pointerEvents:'auto',disabled:true}),{ok:false,reason:'target-disabled'});
+  assert.deepEqual(checkNativeClickActionability({connected:true,width:100,height:40,display:'block',visibility:'visible',pointerEvents:'auto',obscured:true}),{ok:false,reason:'target-obscured'});
+  assert.deepEqual(checkNativeClickActionability({connected:true,width:100,height:40,display:'block',visibility:'visible',pointerEvents:'auto'}),{ok:true});
 });
