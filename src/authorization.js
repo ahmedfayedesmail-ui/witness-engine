@@ -33,7 +33,7 @@ function ttlDate(hours){return new Date(now().getTime()+hours*3600_000);}
 export function normalizeTarget(url){
   const origin=originOf(url);
   const u=new URL(origin);
-  const hostname=String(u.hostname).replace(/^\\[(.*)\\]$/,'$1');
+  const hostname=String(u.hostname).replace(/^\[(.*)\]$/,'$1');
   return {origin,protocol:u.protocol,hostname,port:u.port||null};
 }
 
