@@ -24,8 +24,7 @@ export function selectorForAction(item) {
   return null;
 }
 
-export async function collectActionInventory(page) {
-  return page.locator('a[href],button,[role="button"]').evaluateAll(nodes => nodes.map((node,index)=>{
+function isTransientNavigationError(error) {\n  const message=String(error?.message || error || '');\n  return /execution context was destroyed|frame was detached|target page, context or browser has been closed/i.test(message);\n}\n\n/**\n * Read locator-backed DOM state across transient navigation churn without\n * masking real failures. Retries are bounded and only apply to known browser\n * lifecycle errors.\n */\nexport async function evaluateAllWithNavigationRetry(page, locator, fn, { attempts = 3, retryWaitMs = 100 } = {}) {\n  let lastError;\n  for(let attempt=1; attempt<=attempts; attempt+=1){\n    try {\n      return await locator.evaluateAll(fn);\n    } catch(error) {\n      lastError=error;\n      if(!isTransientNavigationError(error) || attempt===attempts) throw error;\n      try { await page.waitForLoadState('domcontentloaded', {timeout: 1000}); } catch {}\n      try { await page.waitForTimeout(retryWaitMs); } catch {}\n    }\n  }\n  throw lastError;\n}\n\nexport async function collectActionInventory(page) {\n  const locator=page.locator('a[href],button,[role="button"]');\n  return evaluateAllWithNavigationRetry(page, locator, nodes => nodes.map((node,index)=>{
     const rect=node.getBoundingClientRect();
     const style=getComputedStyle(node);
     const visible=rect.width>0 && rect.height>0 && style.visibility!=='hidden' && style.display!=='none' && !node.hasAttribute('hidden');
