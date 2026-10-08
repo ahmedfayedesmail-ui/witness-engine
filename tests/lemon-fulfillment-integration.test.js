@@ -528,10 +528,11 @@ test('delivery failure after Authority fulfillment is recoverable by webhook ret
   });
 
   assert.equal(retry.status,'processed');
-  assert.equal(retry.fulfillmentStatus,'duplicate');
+  assert.equal(retry.fulfillmentStatus,'processed');
   assert.equal((await authority.getLicense('lic_activation_retry')).leaseGeneration,1);
 
   record = await fulfillmentStore.get('activation_retry');
+  assert.equal(record.paymentHistory.length,1);
   assert.equal(record.status,'delivered');
   assert.equal(record.delivery.status,'delivered');
   assert.equal(record.delivery.attempts,2);
