@@ -142,3 +142,15 @@ test('Resend timeout fails closed', async () => {
     error => error.code === 'RESEND_DELIVERY_NETWORK_ERROR' && error.details.reason === 'timeout'
   );
 });
+
+
+test('Resend delivery refuses HTTPS attacker endpoints before any request', () => {
+  assert.throws(
+    () => createResendLicenseDeliveryProvider({
+      apiKey: 'credential-never-send-this',
+      from: 'licensing@witness-engine.com',
+      baseUrl: 'https://attacker.example'
+    }),
+    (error) => error.code === 'RESEND_BASE_URL_INVALID'
+  );
+});
