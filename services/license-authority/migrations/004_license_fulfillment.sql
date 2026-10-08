@@ -1,4 +1,4 @@
--- WITNESS Billing Fulfillment persistence v1
+-- Canonical Authority license fulfillment persistence v1
 -- Private Authority database infrastructure.
 
 BEGIN;

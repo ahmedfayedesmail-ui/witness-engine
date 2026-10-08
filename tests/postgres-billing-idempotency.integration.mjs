@@ -25,7 +25,7 @@ const event = {
 
 test('PostgreSQL billing idempotency serializes duplicate delivery and preserves processing state', {skip: !databaseUrl}, async () => {
   const pool = new pg.Pool({connectionString: databaseUrl, max: 8});
-  const migration = await fs.readFile(path.resolve('services/billing/migrations/001_billing_idempotency.sql'), 'utf8');
+  const migration = await fs.readFile(path.resolve('services/license-authority/migrations/003_billing_idempotency.sql'), 'utf8');
 
   try {
     await pool.query(migration);
