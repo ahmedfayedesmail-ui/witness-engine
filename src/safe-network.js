@@ -2,7 +2,7 @@ import dns from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
-import { isPrivateAddress } from './authorization.js';
+async function classifyRestrictedAddress(address) { return (await import('./authorization.js')).isPrivateAddress(address); }
 
 function normalizeHostname(hostname) {
   return String(hostname || '').replace(/^\[(.*)\]$/, '$1');
@@ -13,7 +13,7 @@ export async function resolveSafeConnectionAddress(url, {allowPrivate=false, loo
   const hostname = normalizeHostname(parsed.hostname);
   if (!hostname) throw new Error('Network request requires a hostname.');
 
-  const literalRisk = isPrivateAddress(hostname);
+  const literalRisk = await classifyRestrictedAddress(hostname);
   if (literalRisk && !allowPrivate) throw new Error('Network request target resolves to a restricted network address (' + literalRisk + ').');
 
   if (net.isIP(hostname)) {
@@ -33,7 +33,10 @@ export async function resolveSafeConnectionAddress(url, {allowPrivate=false, loo
 
   if (!candidates.length) throw new Error('Network request DNS lookup returned no usable addresses.');
 
-  const allowed = candidates.filter(item => allowPrivate || !isPrivateAddress(item.address));
+  const allowed = [];
+  for (const item of candidates) {
+    if (allowPrivate || !(await classifyRestrictedAddress(item.address))) allowed.push(item);
+  }
   if (!allowed.length) throw new Error('Network request DNS resolves only to restricted network addresses.');
 
   const selected = allowed[0];
@@ -80,6 +83,11 @@ export async function safeRequest(url, {
           return;
         }
         chunks.push(Buffer.from(chunk));
+      });
+      response.on('error', error => {
+        if (settled) return;
+        settled = true;
+        reject(error);
       });
       response.on('end', () => {
         if (settled) return;
