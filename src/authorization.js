@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import { safeRequest } from './safe-network.js';
 
 const GRANT_SCHEMA = 'witness-authorization.v1';
 const DEFAULT_TTL_HOURS = 24;
@@ -91,14 +92,9 @@ export async function assertSafeNetworkTarget(url,{allowPrivate=false}={}){
 }
 
 async function fetchText(url,{timeoutMs=10_000}={}){
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),timeoutMs);
-  try{
-    const response=await fetch(url,{redirect:'manual',signal:controller.signal,headers:{'user-agent':'WITNESS ownership verifier/0.5'}});
-    if(!response.ok) throw new Error(`Verification endpoint returned HTTP ${response.status}.`);
-    if(response.url && new URL(response.url).origin!==new URL(url).origin) throw new Error('Verification endpoint redirected to another origin.');
-    return await response.text();
-  } finally { clearTimeout(timer); }
+  const response=await safeRequest(url,{method:'GET',timeoutMs,maxResponseBytes:256*1024,headers:{'user-agent':'WITNESS ownership verifier/0.5'}});
+  if(response.status < 200 || response.status >= 300) throw new Error(`Verification endpoint returned HTTP ${response.status}.`);
+  return response.body;
 }
 
 export function validateChallenge(challenge,{url,token=null,nowValue=new Date()}={}){
