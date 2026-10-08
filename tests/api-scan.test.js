@@ -290,3 +290,30 @@ test('API scan carries explicit cross-origin allowlisting into execution', async
   assert.equal(result.summary.confirmedFindings,0);
   assert.equal(result.plan.operations[0].url,targetOrigin+'/health');
 });
+
+
+test('API plan fails closed for path shapes that can escape or reinterpret the server prefix', () => {
+  const plan = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{url:'https://api.example/prefix'}],
+    paths:{
+      '/../admin':{get:{responses:{'200':{description:'ok'}}}},
+      '/%2e%2e/admin':{get:{responses:{'200':{description:'ok'}}}},
+      '/api\\admin':{get:{responses:{'200':{description:'ok'}}}},
+      '/valid/.well-known':{get:{responses:{'200':{description:'ok'}}}}
+    }
+  }, {baseUrl:'https://authorized.example',allowedOrigins:['https://api.example']});
+
+  assert.equal(plan.operations.length,1);
+  assert.equal(plan.operations[0].route,'/valid/.well-known');
+  assert.equal(plan.operations[0].url,'https://api.example/prefix/valid/.well-known');
+  assert.equal(plan.blocked.length,3);
+  assert.deepEqual(
+    plan.blocked.map(item => [item.route,item.reason]).sort(),
+    [
+      ['/%2e%2e/admin','invalid-openapi-path'],
+      ['/../admin','invalid-openapi-path'],
+      ['/api\\admin','invalid-openapi-path']
+    ].sort()
+  );
+});
