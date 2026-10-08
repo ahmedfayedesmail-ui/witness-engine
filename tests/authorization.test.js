@@ -10,7 +10,8 @@ import { probeTarget } from '../src/target-probe.js';
 
 test('ownership challenge verifies an exact-origin HTTPS file proof', async()=>{
   const server=http.createServer((req,res)=>{
-    if(req.url==='/.well-known/witness-verification.txt' && challenge){res.writeHead(200,{'content-type':'text/plain'});res.end(`witness-site=${challenge.token}\n`);return;}
+    if(req.url==='/.well-known/witness-verification.txt' && challenge){res.writeHead(200,{'content-type':'text/plain'});res.end(`witness-site=${challenge.token}
+`);return;}
     res.writeHead(404);res.end();
   });
   let challenge;
@@ -30,7 +31,7 @@ test('remote authorization issuance performs ownership verification itself', asy
   const server=http.createServer((req,res)=>{
     if(req.url==='/.well-known/witness-verification.txt' && challenge){
       res.writeHead(200,{'content-type':'text/plain'});
-      res.end('witness-site='+challenge.token+'\\n');
+      res.end('witness-site='+challenge.token+'\n');
       return;
     }
     res.writeHead(404); res.end();
