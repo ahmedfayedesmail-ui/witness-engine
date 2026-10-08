@@ -72,3 +72,45 @@ test('Chromium resolver pinning rejects malformed origin forms instead of treati
     /BROWSER_DNS_TARGET_INVALID/
   );
 });
+
+
+test('Chromium actually uses pinned host resolver mappings at runtime', async () => {
+  const { createServer } = await import('node:http');
+  const server = createServer((req,res) => {
+    assert.equal(req.headers.host, 'pinned-runtime.example.test:' + server.address().port);
+    res.writeHead(200, {'content-type':'text/html'});
+    res.end('<!doctype html><title>pinned</title><p id="ok">resolver-pin-ok</p>');
+  });
+
+  await new Promise((resolve,reject) => server.listen(0,'127.0.0.1',resolve).once('error',reject));
+  const port = server.address().port;
+  const targetUrl = 'http://pinned-runtime.example.test:' + port + '/';
+
+  try {
+    const { chromium } = await import('playwright');
+    const rules = await buildChromiumHostResolverRules(
+      [targetUrl],
+      {allowPrivate:true,lookup:async()=>[{address:'127.0.0.1',family:4}]}
+    );
+    const browser = await chromium.launch({
+      headless:true,
+      args:chromiumDnsLaunchArgs(rules)
+    });
+    const context = await browser.newContext({serviceWorkers:'block'});
+    const page = await context.newPage();
+
+    await installNavigationBoundary({
+      page,
+      context,
+      targetUrl
+    });
+
+    await page.goto(targetUrl,{waitUntil:'domcontentloaded',timeout:10000});
+    assert.equal(await page.locator('#ok').textContent(),'resolver-pin-ok');
+
+    await context.close();
+    await browser.close();
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
