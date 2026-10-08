@@ -3,6 +3,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { readPublicProof, verifyPublicProof } from '../src/public-proof-feed.js';
 import { verifyCriticalWorkflowProof } from '../src/critical-workflow-proof.js';
+import { assertSafeNetworkTarget } from '../src/authorization.js';
 
 const root = path.resolve(process.cwd());
 const siteDir = path.join(root, 'site');
@@ -24,6 +25,7 @@ async function readJsonText() {
   if (url && url.trim()) {
     const parsed = new URL(url.trim());
     if (parsed.protocol !== 'https:') throw new Error('WITNESS_PUBLIC_PROOF_URL must use HTTPS.');
+    await assertSafeNetworkTarget(parsed.origin);
     const response = await fetch(parsed, { redirect: 'error' });
     if (!response.ok) throw new Error('Public proof source returned HTTP ' + response.status + '.');
     return await response.text();
