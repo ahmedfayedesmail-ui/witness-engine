@@ -99,3 +99,44 @@ test('API scan reports an exact OpenAPI response-status violation', async()=>{
   assert.equal(result.findings[0].actualStatus,200);
   assert.deepEqual(result.findings[0].expectedStatuses,[201]);
 });
+
+
+test('API plan blocks OpenAPI servers that escape the authorized origin unless allowlisted', () => {
+  const blocked = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{url:'https://internal.example/'}],
+    paths:{'/health':{get:{responses:{'200':{description:'ok'}}}}}
+  }, {baseUrl:'https://public.example/'});
+  assert.equal(blocked.operations.length,0);
+  assert.equal(blocked.blocked.length,1);
+  assert.equal(blocked.blocked[0].reason,'cross-origin-server-not-allowlisted');
+  assert.equal(blocked.blocked[0].serverOrigin,'https://internal.example');
+
+  const allowed = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{url:'https://api.example/'}],
+    paths:{'/health':{get:{responses:{'200':{description:'ok'}}}}}
+  }, {baseUrl:'https://public.example/',allowedOrigins:['https://api.example']});
+  assert.equal(allowed.operations.length,1);
+  assert.equal(allowed.operations[0].url,'https://api.example/health');
+});
+
+test('API plan keeps relative OpenAPI servers on the authorized origin', () => {
+  const plan = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{url:'/v2'}],
+    paths:{'/health':{get:{responses:{'200':{description:'ok'}}}}}
+  }, {baseUrl:'https://public.example'});
+  assert.equal(plan.operations[0].url,'https://public.example/v2/health');
+});
+
+
+test('API plan blocks malformed OpenAPI server URLs instead of silently falling back', () => {
+  const plan = buildApiPlan({
+    openapi:'3.1.0',
+    servers:[{url:'://not-a-url'}],
+    paths:{'/health':{get:{responses:{'200':{description:'ok'}}}}}
+  }, {baseUrl:'https://public.example'});
+  assert.equal(plan.operations.length,0);
+  assert.equal(plan.blocked[0].reason,'invalid-openapi-server-url');
+});
