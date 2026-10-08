@@ -123,6 +123,40 @@ function settlementKey(snapshot) {
  * consecutive snapshots. This intentionally avoids fixed sleeps as the
  * decision mechanism and does not use MutationObserver.
  */
+export function isTransientNavigationError(error) {
+  return /Execution context was destroyed|frame was detached|Navigating frame was detached/i.test(
+    String(error?.message || error || '')
+  );
+}
+
+export async function withNavigationRecovery(page, operation, {
+  maxWaitMs = 1500,
+  intervalMs = 100,
+  stableSamples = 2
+} = {}) {
+  try {
+    return {value: await operation(), recovered: false, settlement: null};
+  } catch (error) {
+    if (!isTransientNavigationError(error)) throw error;
+
+    const settlement = await settlePage(page, {
+      maxWaitMs,
+      intervalMs,
+      stableSamples
+    });
+
+    if (!settlement.settlement.stable) {
+      throw error;
+    }
+
+    return {
+      value: await operation(),
+      recovered: true,
+      settlement: settlement.settlement
+    };
+  }
+}
+
 export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, stableSamples = 2 } = {}) {
   const startedAt = Date.now();
   let attempts = 0;
