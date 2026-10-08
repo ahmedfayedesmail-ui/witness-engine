@@ -136,6 +136,22 @@ jobs:
           }, null, 2));
           NODE
 
+      - name: Audit corpus artifact for raw credential material
+        if: always()
+        run: |
+          set -euo pipefail
+          root="runs/real-world/juice-shop"
+          if [ ! -d "$root" ]; then
+            echo "Corpus output directory missing; earlier steps already determine job outcome."
+            exit 0
+          fi
+          if grep -RInaE --binary-files=without-match             '-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|Authorization:[[:space:]]*(Bearer|Basic)[[:space:]]+[A-Za-z0-9._~+/-]{8,}|(^|[?&[:space:]])(password|passphrase|token|secret|api[-_]?key|client[-_]?secret)=[^[:space:]&"]{8,}|(^|[[:space:]])(Cookie|Set-Cookie):[[:space:]]*[^[:space:];=]+=[^[:space:]]+'             "$root"
+          then
+            echo "Raw credential-like material detected in corpus artifacts."
+            exit 1
+          fi
+          echo "Corpus artifact credential scan: PASS"
+
       - name: Upload controlled corpus evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
