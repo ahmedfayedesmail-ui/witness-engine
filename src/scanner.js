@@ -16,7 +16,7 @@ import { exploreJourneys } from './journey.js';
 import { buildCoverage } from './coverage.js';
 import { buildSarif } from './sarif.js';
 import { defaultSafetyPolicy } from './policy.js';
-import { assertScanTarget } from './target-guard.js';
+import { assertScanTarget, normalizeNavigationOrigins, isNavigationOriginAllowed } from './target-guard.js';
 import { discoverWebRoutes } from './discovery.js';
 import { buildStateModel, compareStateModels } from './state-model.js';
 import { buildApplicationSentinel } from './sentinel.js';
@@ -119,7 +119,7 @@ export async function scanApplication({
   allowSafeActions=false, maxActionsPerPage=6, changeBase='HEAD~1', personaProfiles={}, baseline=null, authorization=null, allowPrivate=false, discoveryOnly=false, memoryFile=null, contracts=null, businessTruth=null,
   workflowConfig=null,
   evidenceSigningKeyFile=null, evidenceSigningKeyId=null,
-  licenseFile=null, licensePublicKeyFile=null, licenseRepoUrl=null
+  licenseFile=null, licensePublicKeyFile=null, licenseRepoUrl=null, allowedNavigationOrigins=[]
 }){
   if(!isHttp(url)) throw new Error('WITNESS supports http/https start URLs only.');
   await fs.mkdir(output,{recursive:true});
@@ -229,7 +229,9 @@ export async function scanApplication({
       seen.add(current);
       const page=await context.newPage();
       const pageErrors=[], consoleErrors=[], failedRequests=[], actionNetwork=[];
+      const blockedNavigations=[];
       const websockets=[];
+      const navigationOrigins=normalizeNavigationOrigins({targetUrl:url,allowedOrigins:allowedNavigationOrigins});
       const networkSeen=new Set();
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
       page.on('pageerror',e=>pageErrors.push(safeError(e)));
