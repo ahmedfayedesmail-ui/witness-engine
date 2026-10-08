@@ -4,7 +4,8 @@ import crypto from 'node:crypto';
 import {URL} from 'node:url';
 import {createEvidenceStore} from './evidence.js';
 import {normalizeRuntimeObservation} from './runtime-observation.js';
-import {readAuthorization,validateAuthorization} from './authorization.js';
+import {readAuthorization,validateAuthorization,isPrivateAddress} from './authorization.js';
+import {safeFetch} from './safe-network.js';
 import {readLicenseFile,loadLicensePublicKeys,assertValidLicense,resolveRepositoryUrl} from './license.js';
 
 export const API_SCAN_SCHEMA='witness-api-scan.v1';
