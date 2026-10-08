@@ -1,34 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { normalizeNavigationOrigins, isNavigationOriginAllowed } from '../src/target-guard.js';
+import { navigationOriginAllowed, installNavigationBoundary } from '../src/navigation-boundary.js';
 
 test('browser navigation origin boundary defaults to the target origin and keeps API allowlists separate', () => {
-  const origins = normalizeNavigationOrigins({
-    targetUrl: 'https://app.example/',
-    allowedOrigins: ['https://approved.example', 'https://approved.example/path']
-  });
-
-  assert.equal(origins.has('https://app.example'), true);
-  assert.equal(origins.has('https://approved.example'), true);
-  assert.equal(origins.has('https://evil.example'), false);
-  assert.equal(isNavigationOriginAllowed('https://app.example/next', {
+  assert.equal(navigationOriginAllowed('https://app.example/next', {
     targetUrl: 'https://app.example/'
   }), true);
-  assert.equal(isNavigationOriginAllowed('https://approved.example/next', {
+  assert.equal(navigationOriginAllowed('https://approved.example/next', {
     targetUrl: 'https://app.example/',
-    allowedOrigins: ['https://approved.example']
+    allowedOrigins: ['https://approved.example/path']
   }), true);
-  assert.equal(isNavigationOriginAllowed('https://api.example/data', {
+  assert.equal(navigationOriginAllowed('https://api.example/data', {
     targetUrl: 'https://app.example/',
     allowedOrigins: ['https://api.example']
   }), true);
-  assert.equal(isNavigationOriginAllowed('https://evil.example/', {
+  assert.equal(navigationOriginAllowed('https://evil.example/', {
     targetUrl: 'https://app.example/',
     allowedOrigins: ['https://api.example']
   }), false);
 });
-
 test('browser navigation guard blocks a cross-origin HTTP redirect before the destination document executes', async () => {
   const victimHits = [];
   const attacker = http.createServer((req, res) => {
@@ -51,7 +42,6 @@ test('browser navigation guard blocks a cross-origin HTTP redirect before the de
   await new Promise((resolve, reject) => target.listen(0, '127.0.0.1', resolve).once('error', reject));
 
   const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
-  const allowed = normalizeNavigationOrigins({targetUrl});
   let blocked = null;
 
   try {
@@ -59,18 +49,9 @@ test('browser navigation guard blocks a cross-origin HTTP redirect before the de
     const browser = await chromium.launch({headless:true});
     const page = await browser.newPage();
 
-    await page.route('**/*', async route => {
-      const request = route.request();
-      if (request.isNavigationRequest()) {
-        let origin = '';
-        try { origin = new URL(request.url()).origin; } catch {}
-        if (!allowed.has(origin)) {
-          blocked = request.url();
-          try { await route.abort('blockedbyclient'); } catch {}
-          return;
-        }
-      }
-      try { await route.continue(); } catch {}
+    await installNavigationBoundary(page, {
+      targetUrl,
+      onBlocked: async block => { blocked = block.url; }
     });
 
     await assert.rejects(
