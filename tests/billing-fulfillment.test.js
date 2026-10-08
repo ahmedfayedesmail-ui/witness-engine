@@ -590,6 +590,56 @@ test('cancellation is rejected while delivery is in flight and succeeds after de
   assert.equal((await authority.getLicense('lic_activation_001')).state, 'cancelled');
 });
 
+test('full refund revocation is rejected while delivery is in flight and succeeds after delivery settles', async () => {
+  let releaseSend;
+  let sendStarted;
+  const started = new Promise(resolve => { sendStarted = resolve; });
+  const release = new Promise(resolve => { releaseSend = resolve; });
+
+  const deliveryProvider = {
+    async send(message) {
+      assert.equal(message.deliveryId, 'witness-license:activation_001:evt_initial_001');
+      sendStarted();
+      await release;
+      return {status: 'sent', messageId: 'email_refund_race_001'};
+    }
+  };
+
+  const {service, authority} = createFixture({deliveryProvider});
+  await prepared(service);
+  await service.fulfillPayment({
+    activationId: 'activation_001',
+    payment: payment()
+  });
+
+  const deliveryPromise = service.deliverLicense({activationId: 'activation_001'});
+  await started;
+
+  await assert.rejects(
+    service.revokeActivation({
+      activationId: 'activation_001',
+      provider: 'lemon-squeezy',
+      reason: 'refund-full'
+    }),
+    error => error.code === 'FULFILLMENT_REVOCATION_DURING_DELIVERY'
+  );
+
+  assert.equal((await authority.getLicense('lic_activation_001')).state, 'active');
+
+  releaseSend();
+  const delivered = await deliveryPromise;
+  assert.equal(delivered.status, 'processed');
+  assert.equal(delivered.delivery.status, 'delivered');
+
+  const revoked = await service.revokeActivation({
+    activationId: 'activation_001',
+    provider: 'lemon-squeezy',
+    reason: 'refund-full'
+  });
+  assert.equal(revoked.status, 'processed');
+  assert.equal((await authority.getLicense('lic_activation_001')).state, 'revoked');
+});
+
 test('cancellation prevents later delivery and further fulfillment', async () => {
   const sink = createMemoryLicenseDeliverySink();
   const {service, authority} = createFixture({deliveryProvider: sink});
