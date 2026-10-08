@@ -91,8 +91,8 @@ export async function assertSafeNetworkTarget(url,{allowPrivate=false}={}){
   return target;
 }
 
-async function fetchText(url,{timeoutMs=10_000}={}){
-  const response=await safeRequest(url,{method:'GET',timeoutMs,maxResponseBytes:256*1024,headers:{'user-agent':'WITNESS ownership verifier/0.5'}});
+async function fetchText(url,{timeoutMs=10_000,allowPrivate=false}={}){
+  const response=await safeRequest(url,{method:'GET',timeoutMs,maxResponseBytes:256*1024,allowPrivate,headers:{'user-agent':'WITNESS ownership verifier/0.5'}});
   if(response.status < 200 || response.status >= 300) throw new Error(`Verification endpoint returned HTTP ${response.status}.`);
   return response.body;
 }
@@ -115,7 +115,7 @@ export async function verifyTargetOwnership(url,{method='https-file',token=null,
   const verifiedAt=now().toISOString();
   if(method==='https-file'){
     const verificationUrl=`${target.origin}/.well-known/witness-verification.txt`;
-    const body=await fetchText(verificationUrl,{timeoutMs});
+    const body=await fetchText(verificationUrl,{timeoutMs,allowPrivate});
     if(!new RegExp(`(?:^|\\n)witness-site=${token}(?:\\n|$)`).test(body.trim()+"\n")) throw new Error('Verification token was not found at the required HTTPS file.');
     return {method,origin:target.origin,verifiedAt,tokenHash:sha256(token),proof:{type:'https-file',url:verificationUrl}};
   }
