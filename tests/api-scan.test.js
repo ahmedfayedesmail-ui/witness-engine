@@ -222,3 +222,71 @@ test('API plan blocks operation-level cross-origin servers unless explicitly all
   assert.equal(allowed.operations.length,1);
   assert.equal(allowed.operations[0].url,'https://shadow.example/shadow');
 });
+
+
+test('API scan carries explicit cross-origin allowlisting into execution', async()=> {
+  const dir=await tempDir();
+  const repoPath=path.join(dir,'repo');
+  await fs.mkdir(repoPath,{recursive:true});
+  const {execFileSync}=await import('node:child_process');
+  execFileSync('git',['-C',repoPath,'init','-q']);
+  execFileSync('git',['-C',repoPath,'remote','add','origin','https://github.com/atlas-labs/api-allowlist-cert']);
+
+  const baseServer=http.createServer((req,res)=>{res.writeHead(204);res.end();});
+  const targetServer=http.createServer((req,res)=>{
+    if(req.url==='/health'){res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({ok:true}));return;}
+    res.writeHead(404);res.end();
+  });
+  await new Promise(resolve=>baseServer.listen(0,'127.0.0.1',resolve));
+  await new Promise(resolve=>targetServer.listen(0,'127.0.0.1',resolve));
+  const baseUrl='http://127.0.0.1:'+baseServer.address().port;
+  const targetOrigin='http://127.0.0.1:'+targetServer.address().port;
+
+  const openApi=path.join(dir,'openapi.json');
+  await fs.writeFile(openApi,JSON.stringify({
+    openapi:'3.1.0',
+    servers:[{url:targetOrigin}],
+    paths:{'/health':{get:{responses:{'200':{description:'ok'}}}}}
+  }));
+
+  const grant=path.join(dir,'grant.json');
+  await fs.writeFile(grant,JSON.stringify(await createLocalAuthorization({url:baseUrl,repo:repoPath})));
+
+  const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
+  const now=new Date();
+  const payload={
+    licenseId:'lic_api_allowlist_test',
+    customerId:'customer_api_allowlist_test',
+    plan:'pro',
+    repoUrl:'https://github.com/atlas-labs/api-allowlist-cert',
+    issuedAt:now.toISOString(),
+    notBefore:now.toISOString(),
+    expiresAt:new Date(Date.now()+3600000).toISOString(),
+    features:[...PLAN_FEATURES['pro']],
+    status:'active'
+  };
+  const envelope={schema:'witness-license.v1',kid:'api-allowlist-test',payload,signature:''};
+  envelope.signature=crypto.sign(null,createLicenseSigningBytes(envelope),privateKey).toString('base64url');
+  const license=path.join(dir,'license.json'),publicKeyFile=path.join(dir,'public.pem');
+  await fs.writeFile(license,JSON.stringify(envelope,null,2));
+  await fs.writeFile(publicKeyFile,publicKey.export({type:'spki',format:'pem'}));
+
+  const result=await scanApi({
+    baseUrl,
+    openApiFile:openApi,
+    grantFile:grant,
+    licenseFile:license,
+    licensePublicKeyFile:publicKeyFile,
+    repoPath,
+    output:path.join(dir,'out'),
+    allowedOrigins:[targetOrigin]
+  });
+
+  baseServer.close();
+  targetServer.close();
+
+  assert.equal(result.summary.operationsExecuted,1);
+  assert.equal(result.summary.blockedOperations,0);
+  assert.equal(result.summary.confirmedFindings,0);
+  assert.equal(result.plan.operations[0].url,targetOrigin+'/health');
+});
