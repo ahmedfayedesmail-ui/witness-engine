@@ -199,7 +199,20 @@ export async function installNavigationBoundary({
           return;
         }
       }
-    } catch {
+    } catch (error) {
+      try {
+        await onBlocked({
+          url: request.url(),
+          origin: originOf(request.url()),
+          method: request.method(),
+          frameUrl: null,
+          fromUrl: request.url(),
+          status: null,
+          reason: 'navigation-page-context-unresolved',
+          resourceType: request.resourceType(),
+          error: String(error?.message || error || 'unknown error').slice(0, 800)
+        });
+      } catch {}
       try { await route.abort('blockedbyclient'); } catch {}
       return;
     }
