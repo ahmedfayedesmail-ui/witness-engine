@@ -172,7 +172,7 @@ export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, sta
     let current;
     try {
       current = await snapshotPage(page);
-      attempts += 1;
+      if (previous) attempts += 1;
     } catch (error) {
       if (!isTransientNavigationError(error)) throw error;
       attempts += 1;
