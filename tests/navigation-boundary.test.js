@@ -568,7 +568,9 @@ test('browser network WebSocket boundary covers secondary pages in the same cont
     await context.close();
     await browser.close();
   } finally {
-    target.close();
-    attacker.close();
+    await Promise.all([
+      new Promise(resolve => target.close(resolve)),
+      new Promise(resolve => attacker.close(resolve))
+    ]);
   }
 });
