@@ -145,7 +145,7 @@ jobs:
             echo "Corpus output directory missing; earlier steps already determine job outcome."
             exit 0
           fi
-          if grep -RInaP --binary-files=without-match             '-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|Authorization:[[:space:]]*(Bearer|Basic)[[:space:]]+(?!\\[REDACTED\\]|%5BREDacted%5D%3F)[A-Za-z0-9._~+/-]{8,}|(^|[?&[:space:]])(password|passphrase|token|secret|api[-_]?key|client[-_]?secret)=(?!\\[REDACTED\\]|%5BREDACTED%5D)[^[:space:]&"]{8,}|(^|[[:space:]])(Cookie|Set-Cookie):[[:space:]]*[^[:space:];=]+=(?!\\[REDACTED\\])[^[:space:];]+'             "$root"
+          if grep -RInaP --binary-files=without-match             '-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|Authorization:[[:space:]]*(Bearer|Basic)[[:space:]]+(?!\\[REDACTED\\]|%5BREDACTED%5D)[A-Za-z0-9._~+/-]{8,}|(^|[?&[:space:]])(password|passphrase|token|secret|api[-_]?key|client[-_]?secret)=(?!\\[REDACTED\\]|%5BREDACTED%5D)[^[:space:]&"]{8,}|(^|[[:space:]])(Cookie|Set-Cookie):[[:space:]]*[^[:space:];=]+=(?!\\[REDACTED\\])[^[:space:];]+'             "$root"
           then
             echo "Raw credential-like material detected in corpus artifacts."
             exit 1
