@@ -23,6 +23,7 @@ function baseEnv() {
     WITNESS_RESEND_API_KEY: 'placeholder',
     WITNESS_LICENSE_EMAIL_FROM: 'WITNESS Engine <licensing@witness-engine.com>',
     WITNESS_AUTHORITY_DATABASE_URL: 'postgres://user:pass@example.invalid/witness',
+    WITNESS_AUTHORITY_EXPECTED_DB_ROLE: 'witness_authority',
     WITNESS_AUTHORITY_KEY_FILE: 'C:\\secure\\witness-authority-key.pem',
     WITNESS_AUTHORITY_KEY_ID: 'authority-live-1',
     WITNESS_PUBLIC_SITE_URL: 'https://witness-engine.com/'
@@ -40,6 +41,8 @@ test('live activation gate accepts explicit Lemon Squeezy configuration and retu
   assert.equal(summary.providers['lemon-squeezy'].enterpriseVariantId, 654321);
   assert.equal(summary.providers['lemon-squeezy'].enterpriseProtectionVariantId, 777888);
   assert.equal(summary.requiredEnvironment.includes('WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID'), true);
+  assert.equal(summary.requiredEnvironment.includes('WITNESS_AUTHORITY_EXPECTED_DB_ROLE'), true);
+  assert.equal(summary.authority.expectedDbRole, 'witness_authority');
   assert.equal(summary.providers['lemon-squeezy'].emailProvider, 'resend');
   assert.equal(summary.providers['lemon-squeezy'].resendApiKeyConfigured, true);
 
