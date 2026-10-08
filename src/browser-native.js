@@ -67,29 +67,35 @@ class NativeLocator {
     const started=Date.now();
     while(Date.now()-started<timeout){
       try{
-        const result=await this.page._evaluate((selector,index,text)=>{
+        const result=await this.page._evaluate((selector,index,text,guardSource)=>{
+          const guard=eval('(' + guardSource + ')');
           let nodes=[];
           try{nodes=[...document.querySelectorAll(selector)];}catch{}
           let el=Number.isInteger(index)?nodes[index]:nodes[0];
           if(!el && text){el=[...document.querySelectorAll('body *')].find(x=>(x.textContent||'').trim()===text);}
           if(!el) return {ok:false,reason:'target-not-found'};
-          if(!el.isConnected) return {ok:false,reason:'target-detached'};
           const rect=el.getBoundingClientRect();
           const style=getComputedStyle(el);
-          if(rect.width<=0 || rect.height<=0 || style.display==='none' || style.visibility==='hidden' || style.pointerEvents==='none' || el.hasAttribute('hidden')) {
-            return {ok:false,reason:'target-not-actionable'};
-          }
-          if(Boolean(el.disabled) || el.getAttribute('aria-disabled')==='true') {
-            return {ok:false,reason:'target-disabled'};
-          }
           const centerX=rect.left + rect.width/2;
           const centerY=rect.top + rect.height/2;
           const top=document.elementFromPoint(centerX,centerY);
-          if(top && top!==el && !el.contains(top)) return {ok:false,reason:'target-obscured'};
+          const guardResult=guard({
+            connected:el.isConnected,
+            width:rect.width,
+            height:rect.height,
+            display:style.display,
+            visibility:style.visibility,
+            pointerEvents:style.pointerEvents,
+            hidden:el.hasAttribute('hidden'),
+            disabled:Boolean(el.disabled),
+            ariaDisabled:el.getAttribute('aria-disabled')==='true',
+            obscured:Boolean(top && top!==el && !el.contains(top))
+          });
+          if(!guardResult.ok) return guardResult;
           el.scrollIntoView({block:'center',inline:'center'});
           el.click();
           return {ok:true};
-        },this.selector,this.index,this.text);
+        },this.selector,this.index,this.text,checkNativeClickActionability.toString());
         if(!result?.ok) throw new Error('Locator target is not actionable: ' + (result?.reason || 'unknown'));
         await this.page._waitForNavigationOrDelay(1200);
         return;
