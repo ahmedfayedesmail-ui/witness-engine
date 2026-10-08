@@ -414,7 +414,7 @@ test('browser network boundary blocks a later cross-origin fetch redirect hop', 
   await new Promise((resolve, reject) => target.listen(0, '127.0.0.1', resolve).once('error', reject));
 
   const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
-  const fetchStart = targetUrl.replace(/\\/$/,'') + '/fetch-start';
+  const fetchStart = targetUrl.replace(/\/$/,'') + '/fetch-start';
   let blocked = null;
 
   try {
