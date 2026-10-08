@@ -7,7 +7,7 @@ import { loadLiveBillingConfig, createSafeLiveActivationSummary, assertNoLiveSec
 import { readPublicProof, verifyPublicProof } from '../src/public-proof-feed.js';
 import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS } from '../src/commercial-config.js';
 import { verifyLemonSqueezyLiveConfiguration } from '../services/billing/lemon-squeezy-live-preflight.js';
-import { assertSafeNetworkTarget } from '../src/authorization.js';
+import { assertSafePreflightUrl } from '../src/preflight-network.js';
 
 const root = path.resolve(process.cwd());
 
@@ -34,7 +34,7 @@ async function loadEnv() {
 async function fetchHttps(url, label) {
   const parsed = new URL(url);
   if (parsed.protocol !== 'https:') throw new Error(label + ' must use HTTPS.');
-  await assertSafeNetworkTarget(parsed.origin);
+  await assertSafePreflightUrl(parsed,{label});
   const response = await fetch(parsed, {redirect: 'error'});
   const body = await response.text();
   if (!response.ok) throw new Error(label + ' returned HTTP ' + response.status + '.');
