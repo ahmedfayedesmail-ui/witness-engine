@@ -67,17 +67,36 @@ class NativeLocator {
     const started=Date.now();
     while(Date.now()-started<timeout){
       try{
-        const result=await this.page._evaluate((selector,index,text)=>{
+        const result=await this.page._evaluate((selector,index,text,guardSource)=>{
+          const guard=eval('(' + guardSource + ')');
           let nodes=[];
           try{nodes=[...document.querySelectorAll(selector)];}catch{}
           let el=Number.isInteger(index)?nodes[index]:nodes[0];
           if(!el && text){el=[...document.querySelectorAll('body *')].find(x=>(x.textContent||'').trim()===text);}
-          if(!el) return {ok:false};
+          if(!el) return {ok:false,reason:'target-not-found'};
+          const rect=el.getBoundingClientRect();
+          const style=getComputedStyle(el);
+          const centerX=rect.left + rect.width/2;
+          const centerY=rect.top + rect.height/2;
+          const top=document.elementFromPoint(centerX,centerY);
+          const guardResult=guard({
+            connected:el.isConnected,
+            width:rect.width,
+            height:rect.height,
+            display:style.display,
+            visibility:style.visibility,
+            pointerEvents:style.pointerEvents,
+            hidden:el.hasAttribute('hidden'),
+            disabled:Boolean(el.disabled),
+            ariaDisabled:el.getAttribute('aria-disabled')==='true',
+            obscured:Boolean(top && top!==el && !el.contains(top))
+          });
+          if(!guardResult.ok) return guardResult;
           el.scrollIntoView({block:'center',inline:'center'});
           el.click();
           return {ok:true};
-        },this.selector,this.index,this.text);
-        if(!result?.ok) throw new Error('Locator target not found');
+        },this.selector,this.index,this.text,checkNativeClickActionability.toString());
+        if(!result?.ok) throw new Error('Locator target is not actionable: ' + (result?.reason || 'unknown'));
         await this.page._waitForNavigationOrDelay(1200);
         return;
       }catch(e){
