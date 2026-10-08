@@ -8,6 +8,8 @@ Apply migrations in lexical order:
 2. `002_lease_orchestration.sql`
 3. `003_billing_idempotency.sql`
 4. `004_license_fulfillment.sql`
+5. `005_authority_api_lockdown.sql`
+6. `006_private_checkout_state.sql`
 
 The live billing runtime uses the same PostgreSQL connection pool as the Authority runtime, so all four persistence migrations belong to the same Authority database.
 

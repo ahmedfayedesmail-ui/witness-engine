@@ -214,10 +214,12 @@ export function issuePrivateCheckoutState({
   const encoded = b64urlJson(payload);
   return Object.freeze({
     state: encoded + '.' + signState(encoded, stateSecret),
+    issuedAt: clock.toISOString(),
     expiresAt,
     repoUrl: repository.repoUrl,
     customerId: customer,
-    activationId: activation
+    activationId: activation,
+    nonce
   });
 }
 
@@ -571,6 +573,38 @@ async function resolveInstallation({
     accountId: assertPositiveInteger(installation.account?.id, 'installation.account.id'),
     accountLogin: assertString(installation.account?.login, 'installation.account.login', 256),
     repositorySelection: assertString(installation.repository_selection, 'installation.repository_selection', 64)
+  });
+}
+
+export async function verifyPrivateCheckoutInstallationHint({
+  stateToken,
+  stateSecret,
+  installationId,
+  config,
+  fetchImpl = globalThis.fetch,
+  now = new Date(),
+  timeoutMs = 5000
+} = {}) {
+  if (!config || typeof config !== 'object') {
+    fail('GITHUB_APP_CONFIG_REQUIRED', 'GitHub App configuration is required.');
+  }
+  const state = inspectPrivateCheckoutState(stateToken, {
+    secret: stateSecret,
+    now
+  });
+  const repository = parseRepository(state.repoUrl);
+  const appJwt = buildJwt({
+    appId: config.appId,
+    privateKey: config.privateKey,
+    now
+  });
+  return resolveInstallation({
+    appJwt,
+    appId: config.appId,
+    installationId,
+    repository,
+    fetchImpl,
+    timeoutMs
   });
 }
 

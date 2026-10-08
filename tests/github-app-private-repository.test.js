@@ -13,6 +13,7 @@ import {
   issuePrivateCheckoutState,
   consumePrivateCheckoutState,
   loadGitHubAppConfig,
+  verifyPrivateCheckoutInstallationHint,
   verifyPrivateRepositoryChallenge
 } from '../services/billing/github-app-private-repository.js';
 import { issueCheckoutRepositoryChallenge } from '../services/billing/checkout-challenge.js';
@@ -234,6 +235,49 @@ test('private checkout state deterministically binds PKCE to the same signed tra
     new URL(firstAgain.url).searchParams.get('code_challenge'),
     firstUrl.searchParams.get('code_challenge')
   );
+});
+
+test('Setup installation hints are validated against the exact repository and configured App before binding', async () => {
+  const {state} = makeChallengeAndState();
+  const mock = queueFetch([
+    ['repository-installation', response(200, {
+      id: 9001,
+      app_id: 777,
+      account: {id: 501, login: 'acme'}
+    })],
+    ['installation', response(200, installResponse())]
+  ]);
+
+  await assert.rejects(
+    verifyPrivateCheckoutInstallationHint({
+      stateToken: state.state,
+      stateSecret,
+      installationId: 9999,
+      config: makeConfig(),
+      fetchImpl: mock.fetchImpl,
+      now
+    }),
+    error => error.code === 'GITHUB_APP_INSTALLATION_MISMATCH'
+  );
+  assert.equal(mock.calls.length, 1);
+
+  const valid = await verifyPrivateCheckoutInstallationHint({
+    stateToken: state.state,
+    stateSecret,
+    installationId: 9001,
+    config: makeConfig(),
+    fetchImpl: queueFetch([
+      ['repository-installation', response(200, {
+        id: 9001,
+        app_id: 777,
+        account: {id: 501, login: 'acme'}
+      })],
+      ['installation', response(200, installResponse())]
+    ]).fetchImpl,
+    now
+  });
+  assert.equal(valid.id, 9001);
+  assert.equal(valid.accountLogin, 'acme');
 });
 
 test('successful private repository proof uses OAuth user authorization and repository-scoped installation token', async () => {

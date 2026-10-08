@@ -123,3 +123,10 @@ Required before customer enablement:
 Until these gates are complete:
 
 **Private repository checkout = NOT CUSTOMER ENABLED.**
+## Runtime integration boundary
+
+The runtime implementation has three server routes: start, Setup URL, and OAuth callback. The private checkout runtime uses the Authority PostgreSQL database directly and does not require Lemon Squeezy live billing readiness. Durable state stores the SHA-256 state hash, bounded correlation data, short-lived repository challenge token, installation binding, status and sanitized verification proof. It never stores GitHub OAuth access tokens, installation access tokens, client secrets, private keys or raw PKCE verifiers.
+
+For the GitHub App flow, the real application must have user authorization during installation disabled so that a Setup URL is available. The Setup route treats the installation_id received from GitHub as an untrusted hint; the callback performs the full installation, user, repository and permission validation before repository verification.
+
+The explicit customer enablement gate remains WITNESS_PRIVATE_CHECKOUT_MODE=enabled plus WITNESS_PRIVATE_CHECKOUT_CONFIRM=ENABLE_PRIVATE_CHECKOUT. These variables must remain unset until the real GitHub App and controlled private-repository end-to-end proof are complete.

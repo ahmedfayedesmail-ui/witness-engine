@@ -71,6 +71,75 @@ export function selectSafeActions(inventory, limit=12) {
   return scored.slice(0,limit).map(({_sourceIndex,...item})=>item);
 }
 
+function isTransientNavigationContextError(error) {
+  return /Execution context was destroyed|Cannot find context with specified id|most likely because of a navigation/i.test(
+    String(error?.message || error || '')
+  );
+}
+
+async function snapshotPageWithRetry(page, maxAttempts = 3) {
+  let lastError;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      return await snapshotPage(page);
+    } catch (error) {
+      lastError = error;
+      if (!isTransientNavigationContextError(error) || attempt === maxAttempts - 1) {
+        throw error;
+      }
+      if (typeof page.waitForLoadState === 'function') {
+        await page.waitForLoadState('domcontentloaded', {timeout: 5000}).catch(() => {});
+      }
+      await page.waitForTimeout(50).catch(() => {});
+    }
+  }
+  throw lastError;
+}
+
+export async function readServiceWorkerState(page, {maxAttempts = 3} = {}) {
+  let lastError;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      return await page.evaluate(async () => {
+        try {
+          const controller = navigator.serviceWorker.controller?.scriptURL || null;
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          return {
+            available: true,
+            controller,
+            registrations: registrations.map((reg) => ({
+              scope: reg.scope,
+              scriptUrl: reg.active?.scriptURL || null,
+              state: reg.active?.state || null,
+              controlled: Boolean(
+                navigator.serviceWorker.controller &&
+                reg.active?.scriptURL === navigator.serviceWorker.controller.scriptURL
+              )
+            }))
+          };
+        } catch (error) {
+          return {
+            available: false,
+            controller: null,
+            registrations: [],
+            error: String(error?.message || error).slice(0, 400)
+          };
+        }
+      });
+    } catch (error) {
+      lastError = error;
+      if (!isTransientNavigationContextError(error) || attempt === maxAttempts - 1) {
+        throw error;
+      }
+      if (typeof page.waitForLoadState === 'function') {
+        await page.waitForLoadState('domcontentloaded', {timeout: 5000}).catch(() => {});
+      }
+      await page.waitForTimeout(50).catch(() => {});
+    }
+  }
+  throw lastError;
+}
+
 export async function snapshotPage(page) {
   return page.evaluate(() => {
     const text=(document.body?.innerText || '').replace(/\s+/g,' ').trim();
@@ -127,11 +196,11 @@ export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, sta
   const startedAt = Date.now();
   let attempts = 0;
   let stableCount = 1;
-  let previous = await snapshotPage(page);
+  let previous = await snapshotPageWithRetry(page);
 
   while (Date.now() - startedAt < maxWaitMs) {
     await page.waitForTimeout(intervalMs);
-    const current = await snapshotPage(page);
+    const current = await snapshotPageWithRetry(page);
     attempts += 1;
 
     if (settlementKey(current) === settlementKey(previous)) {
