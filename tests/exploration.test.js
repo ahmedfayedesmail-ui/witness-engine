@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settlePage } from '../src/exploration.js';
+import { settlePage, classifyAction, selectSafeActions } from '../src/exploration.js';
 
 function fakePage(snapshots) {
   let index = 0;
@@ -59,4 +59,18 @@ test('settlePage recovers from a transient navigation evaluation failure', async
   assert.equal(out.snapshot.textHash,'stable');
   assert.equal(out.settlement.stable,true);
   assert.equal(out.settlement.attempts,2);
+});
+
+
+test('safe exploration refuses executable and non-web URI links', () => {
+  assert.equal(classifyAction('Open', 'a', 'javascript:alert(1)'), 'blocked-unsafe-navigation');
+  assert.equal(classifyAction('Open', 'a', 'data:text/html,<script>alert(1)</script>'), 'blocked-unsafe-navigation');
+  assert.equal(classifyAction('Open', 'a', 'mailto:test@example.com'), 'blocked-unsafe-navigation');
+  assert.equal(classifyAction('Open', 'a', '/safe/path'), 'link-navigation');
+  const actions = selectSafeActions([
+    {tag:'a',href:'javascript:alert(1)',text:'Open',visible:true,disabled:false,locatorIndex:0},
+    {tag:'a',href:'/safe',text:'Open',visible:true,disabled:false,locatorIndex:1}
+  ], 10);
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].href, '/safe');
 });
