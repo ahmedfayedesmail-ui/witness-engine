@@ -1,5 +1,5 @@
 import { createPrivateCheckoutRuntime } from '../../../services/billing/private-checkout-runtime.js';
-import { inspectPrivateCheckoutState, buildGitHubAppUserAuthorizationUrlForState } from '../../../services/billing/github-app-private-repository.js';
+import { inspectPrivateCheckoutState, buildGitHubAppUserAuthorizationUrlForState, verifyPrivateCheckoutInstallationHint } from '../../../services/billing/github-app-private-repository.js';
 import { queryParam, positiveQueryInteger, privateRateLimit, privateErrorResponse } from '../../../services/billing/private-checkout-http.js';
 import { publicRequestId, setPublicRequestId } from '../../../services/billing/public-http.js';
 
@@ -32,7 +32,13 @@ export default async function handler(req, res) {
       return res.status(409).json({ok:false, error:'GITHUB_APP_STATE_REPLAYED', message:'This private checkout authorization has already been used.', requestId});
     }
 
-    await runtime.store.bindInstallation(state, {installationId});
+    const installation = await verifyPrivateCheckoutInstallationHint({
+      stateToken,
+      stateSecret: runtime.config.github.stateSecret,
+      installationId,
+      config: runtime.config.github
+    });
+    await runtime.store.bindInstallation(state, {installationId: installation.id});
     const authorization = buildGitHubAppUserAuthorizationUrlForState({
       clientId: runtime.config.github.clientId,
       callbackUrl: runtime.config.github.callbackUrl,

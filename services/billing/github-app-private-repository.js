@@ -576,6 +576,38 @@ async function resolveInstallation({
   });
 }
 
+export async function verifyPrivateCheckoutInstallationHint({
+  stateToken,
+  stateSecret,
+  installationId,
+  config,
+  fetchImpl = globalThis.fetch,
+  now = new Date(),
+  timeoutMs = 5000
+} = {}) {
+  if (!config || typeof config !== 'object') {
+    fail('GITHUB_APP_CONFIG_REQUIRED', 'GitHub App configuration is required.');
+  }
+  const state = inspectPrivateCheckoutState(stateToken, {
+    secret: stateSecret,
+    now
+  });
+  const repository = parseRepository(state.repoUrl);
+  const appJwt = buildJwt({
+    appId: config.appId,
+    privateKey: config.privateKey,
+    now
+  });
+  return resolveInstallation({
+    appJwt,
+    appId: config.appId,
+    installationId,
+    repository,
+    fetchImpl,
+    timeoutMs
+  });
+}
+
 async function resolveUserContext({userToken, appId, installationId, repository, fetchImpl, timeoutMs} = {}) {
   const user = await requestJson({
     endpoint: GITHUB_API_BASE + '/user',
