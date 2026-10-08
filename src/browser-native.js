@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { loadStorageState } from './storage-state.js';
 import { createServer } from 'node:net';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -154,35 +155,36 @@ class NativeContext {
   constructor(runtime,browserContextId,options={}){ this.runtime=runtime; this.browserContextId=browserContextId; this.options=options; this.pagesSet=new Set(); this.storageStateCache=null; }
   async _loadStorageState(){
     if(this.storageStateCache!==null) return this.storageStateCache;
-    const raw=this.options.storageState;
-    if(!raw){ this.storageStateCache={cookies:[],origins:[]}; return this.storageStateCache; }
-    try{
-      const text=typeof raw==='string' ? await fs.readFile(raw,'utf8') : JSON.stringify(raw);
-      const parsed=JSON.parse(text);
-      this.storageStateCache={cookies:Array.isArray(parsed?.cookies)?parsed.cookies:[],origins:Array.isArray(parsed?.origins)?parsed.origins:[]};
-    }catch{ this.storageStateCache={cookies:[],origins:[]}; }
+    this.storageStateCache=await loadStorageState(this.options.storageState,{source:'browser context storage state'});
     return this.storageStateCache;
   }
   async newPage(){
+    const storage=await this._loadStorageState();
     const target=await this.runtime.connection.call('Target.createTarget',{url:'about:blank',browserContextId:this.browserContextId});
     const page=await this.runtime.attachTarget(target.targetId);
     this.pagesSet.add(page);
     const viewport=this.options.viewport||{width:1280,height:720};
     await this.runtime.connection.call('Emulation.setDeviceMetricsOverride',{width:Number(viewport.width)||1280,height:Number(viewport.height)||720,deviceScaleFactor:1,mobile:false},page.sessionId);
-    if(this.options.locale) { try{ await this.runtime.connection.call('Emulation.setLocaleOverride',{locale:String(this.options.locale)},page.sessionId); }catch{} }
-    const storage=await this._loadStorageState();
+    if(this.options.locale) {
+      try{ await this.runtime.connection.call('Emulation.setLocaleOverride',{locale:String(this.options.locale)},page.sessionId); }catch(error){ throw new Error('Failed to apply browser locale: ' + String(error?.message || error)); }
+    }
     if(storage.cookies.length){
-      try{
-        const cookies=storage.cookies.map(c=>({name:c.name,value:c.value,domain:c.domain,path:c.path||'/',secure:Boolean(c.secure),httpOnly:Boolean(c.httpOnly),sameSite:c.sameSite,expires:c.expires})).filter(c=>c.name&&c.domain);
+      const cookies=storage.cookies.map(c=>({name:c.name,value:c.value,domain:c.domain,path:c.path||'/',secure:Boolean(c.secure),httpOnly:Boolean(c.httpOnly),sameSite:c.sameSite,expires:c.expires}));
+      try {
         await this.runtime.connection.call('Network.setCookies',{cookies},page.sessionId);
-      }catch{}
+      } catch(error) {
+        throw new Error('Failed to apply authenticated browser cookies: ' + String(error?.message || error));
+      }
     }
     if(storage.origins.length){
-      const storageMap=Object.fromEntries(storage.origins.filter(o=>o?.origin).map(o=>[o.origin,Array.isArray(o.localStorage)?o.localStorage:[]]));
-      const serialized=JSON.stringify(storageMap).replace(/</g,'\u003c');
-      try{
-        await this.runtime.connection.call('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const m=${serialized}; const rows=m[location.origin]||[]; try{for(const x of rows){if(x?.name!=null)localStorage.setItem(String(x.name),String(x.value??''));}}catch{}})();`},page.sessionId);
-      }catch{}
+      const storageMap=Object.fromEntries(storage.origins.map(o=>[o.origin,o.localStorage||[]]));
+      const serialized=JSON.stringify(storageMap).replace(/</g,'\\u003c');
+      const storageScript=['(()=>{const m=',serialized,"; const rows=m[location.origin]||[]; for(const x of rows){localStorage.setItem(String(x.name),String(x.value??''));}})();"].join('');
+      try {
+        await this.runtime.connection.call('Page.addScriptToEvaluateOnNewDocument',{source:storageScript},page.sessionId);
+      } catch(error) {
+        throw new Error('Failed to apply browser localStorage state: ' + String(error?.message || error));
+      }
     }
     return page;
   }
