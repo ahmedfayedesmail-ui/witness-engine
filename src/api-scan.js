@@ -64,8 +64,15 @@ function pickServers(spec,baseUrl,{allowedOrigins=[]}={}){
   const base = new URL(String(baseUrl));
   const server=spec?.servers?.[0]?.url;
   if(!server) return {root:base.origin,blockedOrigin:null};
+  const serverText=String(server).trim();
+  if (serverText.includes('://') && !/^https?:\/\//i.test(serverText)) {
+    return {root:null,blockedOrigin:null,invalidServer:true};
+  }
   try{
-    const resolved=new URL(server,base);
+    const resolved=new URL(serverText,base);
+    if (!['http:','https:'].includes(resolved.protocol)) {
+      return {root:null,blockedOrigin:null,invalidServer:true};
+    }
     const allowed=normalizeAllowedOrigins([base.origin,...allowedOrigins]);
     if(!allowed.has(resolved.origin)){
       return {root:null,blockedOrigin:resolved.origin};
