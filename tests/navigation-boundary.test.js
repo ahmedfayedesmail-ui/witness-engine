@@ -111,6 +111,35 @@ test('browser navigation boundary preserves same-origin redirects', async () => 
 });
 
 
+test('browser navigation boundary does not replay an allowed document request', async () => {
+  let hits = 0;
+  const server = http.createServer((req, res) => {
+    if (req.url === '/') hits += 1;
+    res.writeHead(200, {'content-type':'text/html'});
+    res.end('<!doctype html><title>Single request</title>');
+  });
+
+  await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).once('error', reject));
+  const targetUrl = 'http://127.0.0.1:' + server.address().port + '/';
+
+  try {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({headless:true});
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await installNavigationBoundary({page, context, targetUrl});
+
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
+    assert.equal(hits, 1);
+
+    await context.close();
+    await browser.close();
+  } finally {
+    server.close();
+  }
+});
+
+
 test('browser navigation boundary blocks a direct cross-origin document request', async () => {
   const victimHits = [];
   const target = http.createServer((req, res) => {
