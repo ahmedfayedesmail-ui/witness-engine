@@ -70,8 +70,9 @@ export async function safeRequest(url, {
       path:parsed.pathname + parsed.search,
       method:safeMethod,
       headers:requestHeaders,
-      lookup(_hostname, _options, callback) {
-        callback(null, resolved.address, resolved.family);
+      lookup(_hostname, options, callback) {
+        if (options?.all) callback(null, [{address:resolved.address, family:resolved.family}]);
+        else callback(null, resolved.address, resolved.family);
       },
       ...(parsed.protocol === 'https:' ? {servername:resolved.hostname} : {}),
       timeout:timeoutMs
