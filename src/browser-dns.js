@@ -3,7 +3,12 @@ import net from 'node:net';
 import { isPrivateAddress } from './authorization.js';
 
 function originTarget(url){
-  const parsed=new URL(String(url||''));
+  let parsed;
+  try{
+    parsed=new URL(String(url||''));
+  }catch{
+    throw new Error('BROWSER_DNS_TARGET_INVALID: origin must be a valid absolute HTTP(S) URL.');
+  }
   if(!['http:','https:'].includes(parsed.protocol)){
     throw new Error('BROWSER_DNS_TARGET_INVALID: only HTTP(S) origins can be pinned.');
   }
