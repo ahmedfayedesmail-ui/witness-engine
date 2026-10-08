@@ -68,17 +68,27 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     await pool.query(await readMigration('005_authority_api_lockdown.sql'));
 
     for (const table of tables) {
-      const privilege = await pool.query(
-        'select has_table_privilege($1, $2, $3) as value',
-        ['anon', table, 'SELECT']
-      );
-      assert.equal(privilege.rows[0].value, false, table + ': anon SELECT must be revoked');
-
-      const authenticatedPrivilege = await pool.query(
-        'select has_table_privilege($1, $2, $3) as value',
-        ['authenticated', table, 'SELECT']
-      );
-      assert.equal(authenticatedPrivilege.rows[0].value, false, table + ': authenticated SELECT must be revoked');
+      for (const role of [...publicRoles, runtimeRole]) {
+        for (const operation of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
+          const privilege = await pool.query(
+            'select has_table_privilege($1, $2, $3) as value',
+            [role, table, operation]
+          );
+          if (role === runtimeRole) {
+            assert.equal(
+              privilege.rows[0].value,
+              true,
+              table + ': runtime role must retain its direct table grant before RLS enforcement'
+            );
+          } else {
+            assert.equal(
+              privilege.rows[0].value,
+              false,
+              table + ': ' + role + ' ' + operation + ' must be revoked'
+            );
+          }
+        }
+      }
 
       const rls = await pool.query(
         'select relrowsecurity as enabled, relforcerowsecurity as forced from pg_class where oid=$1::regclass',
