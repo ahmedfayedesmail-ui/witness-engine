@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { LicenseAuthorityError } from '../../src/license-authority.js';
 
 export const CHECKOUT_SERVICE_CONTRACT = 'witness-checkout-service.v1';
@@ -20,9 +21,35 @@ function assertObject(value, name) {
   return value;
 }
 
+
+function buildRequestFingerprint({activation, customerName, redirectUrl, receiptButtonText}) {
+  const payload = JSON.stringify({
+    contract: CHECKOUT_SERVICE_CONTRACT,
+    activationId: activation.activationId,
+    licenseId: activation.licenseId,
+    customerId: activation.customerId,
+    customerEmail: activation.customerEmail,
+    plan: activation.plan,
+    repoUrl: activation.repoUrl,
+    addOnIds: Array.isArray(activation.addOnIds) ? [...activation.addOnIds].sort() : [],
+    checkoutMetadata: activation.checkoutMetadata || {},
+    customerName: customerName ?? null,
+    redirectUrl: redirectUrl ?? null,
+    receiptButtonText: receiptButtonText ?? null
+  });
+  return crypto.createHash('sha256').update(payload).digest('hex');
+}
+
 export function createCheckoutService({fulfillmentService, checkoutProvider} = {}) {
-  if (!fulfillmentService || typeof fulfillmentService.prepareActivation !== 'function') {
-    fail('CHECKOUT_SERVICE_FULFILLMENT_REQUIRED', 'Checkout service requires fulfillmentService.prepareActivation().');
+  if (!fulfillmentService ||
+      typeof fulfillmentService.prepareActivation !== 'function' ||
+      typeof fulfillmentService.beginCheckout !== 'function' ||
+      typeof fulfillmentService.completeCheckout !== 'function' ||
+      typeof fulfillmentService.failCheckout !== 'function') {
+    fail(
+      'CHECKOUT_SERVICE_FULFILLMENT_REQUIRED',
+      'Checkout service requires the prepared activation and durable checkout initiation contract.'
+    );
   }
   if (!checkoutProvider || typeof checkoutProvider.create !== 'function') {
     fail('CHECKOUT_SERVICE_PROVIDER_REQUIRED', 'Checkout service requires a checkout provider.');
@@ -62,22 +89,61 @@ export function createCheckoutService({fulfillmentService, checkoutProvider} = {
         fail('CHECKOUT_SERVICE_PREPARE_INVALID', 'Fulfillment preparation did not return an activation.');
       }
 
-      const checkout = await checkoutProvider.create({
+      const requestFingerprint = buildRequestFingerprint({
         activation: prepared.activation,
-        customerEmail,
         customerName,
         redirectUrl,
         receiptButtonText
       });
 
-      if (!checkout || checkout.status !== 'created') {
-        fail('CHECKOUT_SERVICE_PROVIDER_RESULT_INVALID', 'Checkout provider did not create a checkout.');
+      const claim = await fulfillmentService.beginCheckout({
+        activationId: prepared.activation.activationId,
+        requestFingerprint
+      });
+
+      if (claim.status === 'duplicate') {
+        return Object.freeze({
+          status: 'duplicate-checkout',
+          activation: claim.activation,
+          checkout: claim.checkout
+        });
       }
 
-      return Object.freeze({
-        status: prepared.status === 'duplicate' ? 'duplicate-prepared' : 'created',
-        activation: prepared.activation,
+      let checkout;
+      try {
+        checkout = await checkoutProvider.create({
+          activation: claim.activation,
+          customerEmail: claim.activation.customerEmail,
+          customerName,
+          redirectUrl,
+          receiptButtonText
+        });
+
+        if (!checkout || checkout.status !== 'created') {
+          fail(
+            'CHECKOUT_SERVICE_PROVIDER_RESULT_INVALID',
+            'Checkout provider did not create a checkout.'
+          );
+        }
+      } catch (error) {
+        await fulfillmentService.failCheckout({
+          activationId: claim.activation.activationId,
+          requestFingerprint,
+          error
+        }).catch(() => {});
+        throw error;
+      }
+
+      const completed = await fulfillmentService.completeCheckout({
+        activationId: claim.activation.activationId,
+        requestFingerprint,
         checkout
+      });
+
+      return Object.freeze({
+        status: completed.status === 'duplicate' ? 'duplicate-checkout' : 'created',
+        activation: completed.activation,
+        checkout: completed.checkout
       });
     }
   });
