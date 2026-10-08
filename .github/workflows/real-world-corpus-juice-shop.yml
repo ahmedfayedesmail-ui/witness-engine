@@ -184,3 +184,13 @@ jobs:
             docker network rm "$JUICE_NETWORK" || true
           fi
           docker image rm "$JUICE_IMAGE" || true
+
+      - name: Remove ephemeral proof material
+        if: always()
+        run: |
+          rm -rf /tmp/witness-real-world-juice-shop
+          rm -rf /tmp/witness-juice-license
+          rm -f /tmp/witness-juice-license.json
+          rm -f /tmp/witness-juice-grant.json
+          rm -f /tmp/witness-evidence-private.pem
+          rm -f /tmp/witness-evidence-public.pem
