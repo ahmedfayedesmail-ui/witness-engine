@@ -10,8 +10,12 @@ test('Lemon Squeezy webhook handler source disables automatic body parsing for r
   assert.match(source,/readRawBody/);
   assert.match(source,/verifyLemonSqueezySignature/);
   assert.match(source,/LEMON_SIGNATURE_INVALID/);
+  const signatureGateIndex = source.indexOf('signingSecrets: [signingSecret]');
+  const runtimeConstructionIndex = source.indexOf('runtime = await createLiveBillingRuntime');
+  assert.ok(signatureGateIndex >= 0);
+  assert.ok(runtimeConstructionIndex >= 0);
   assert.ok(
-    source.indexOf('verifyLemonSqueezySignature') < source.indexOf('createLiveBillingRuntime'),
+    signatureGateIndex < runtimeConstructionIndex,
     'webhook signature authentication must occur before live DB runtime construction'
   );
 });
