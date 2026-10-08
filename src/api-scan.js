@@ -139,12 +139,12 @@ export function buildApiPlan(spec,{baseUrl,allowedOrigins=[]}={}){
   return {schema:'witness-api-plan.v1',baseUrl:String(authorizedBase),operations,blocked};
 }
 
-export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,licensePublicKeyFile,repoPath=process.cwd(),repoUrl=null,output='./runs/api-scan',timeoutMs=15000}={}){
+export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,licensePublicKeyFile,repoPath=process.cwd(),repoUrl=null,output='./runs/api-scan',timeoutMs=15000,allowedOrigins=[]}={}){
   if(!baseUrl||!openApiFile||!grantFile||!licenseFile) throw new Error('API scan requires baseUrl, openApiFile, grantFile and licenseFile.');
   const outputPath=path.resolve(output);
   await fs.mkdir(outputPath,{recursive:true});
   const spec=JSON.parse(await fs.readFile(path.resolve(openApiFile),'utf8'));
-  const plan=buildApiPlan(spec,{baseUrl});
+  const plan=buildApiPlan(spec,{baseUrl,allowedOrigins});
   const grant=await readAuthorization(grantFile);
   validateAuthorization(grant,{url:baseUrl,requiredScopes:['read']});
   const license=await readLicenseFile(licenseFile);
