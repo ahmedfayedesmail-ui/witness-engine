@@ -38,6 +38,7 @@ function focusMatch(value,focus){if(!focus)return true; return String(value||'')
 function uniqueBy(items,keyFn){return [...new Map(items.map(v=>[keyFn(v),v])).values()];}
 function isHttp(value){try{return ['http:','https:'].includes(new URL(value).protocol);}catch{return false;}}
 function safeError(e){return sanitizeEvidenceText(String(e?.message||e||'unknown error').slice(0,1200),1200);}
+function safeEvidenceUrl(value){return sanitizeEvidenceText(String(value||''),4096);}
 function safeNetworkEndpoint(value){try{const u=new URL(String(value));return {endpoint:(u.protocol+'//'+u.host+u.pathname).slice(0,1200),queryPresent:Boolean(u.search),fragmentPresent:Boolean(u.hash)};}catch{return {endpoint:String(value).split('?')[0].split('#')[0].slice(0,1200),queryPresent:String(value).includes('?'),fragmentPresent:String(value).includes('#')};}}
 
 export function buildDeepBehaviorScanSurface(result = {}){
@@ -235,8 +236,8 @@ export async function scanApplication({
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
       page.on('pageerror',e=>pageErrors.push(sanitizeEvidenceText(String(e?.message||e||''),1200)));
       page.on('console',m=>{if(m.type()==='error') consoleErrors.push(sanitizeEvidenceText(String(m.text()),1200));});
-      page.on('request',req=>{if(['xhr','fetch','document'].includes(req.resourceType())) actionNetwork.push({url:req.url(),status:null,error:null,method:req.method(),resourceType:req.resourceType()});});
-      page.on('requestfailed',req=>addNetwork({url:req.url(),status:null,error:req.failure()?.errorText||'requestfailed',method:req.method(),resourceType:req.resourceType()}));
+      page.on('request',req=>{if(['xhr','fetch','document'].includes(req.resourceType())) actionNetwork.push({url:safeEvidenceUrl(req.url()),status:null,error:null,method:req.method(),resourceType:req.resourceType()});});
+      page.on('requestfailed',req=>addNetwork({url:safeEvidenceUrl(req.url()),status:null,error:safeError(req.failure()?.errorText||'requestfailed'),method:req.method(),resourceType:req.resourceType()}));
       page.on('websocket',ws=>{
         const item={...safeNetworkEndpoint(ws.url()),events:{open:0,close:0,error:0},framesReceived:0,framesSent:0};
         websockets.push(item);
@@ -249,7 +250,7 @@ export async function scanApplication({
       page.on('response',response=>{
         const req=response.request();
         if(['xhr','fetch','document'].includes(req.resourceType())){
-          const item={url:response.url(),status:response.status(),error:null,method:req.method(),resourceType:req.resourceType()};
+          const item={url:safeEvidenceUrl(response.url()),status:response.status(),error:null,method:req.method(),resourceType:req.resourceType()};
           if(response.status()>=400) addNetwork(item,failedRequests);
           actionNetwork.push(item);
         }
