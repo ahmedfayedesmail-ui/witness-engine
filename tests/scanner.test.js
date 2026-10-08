@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSeededRoutes, runInitialBusinessTruthChecks } from '../src/scanner.js';
+import { buildSeededRoutes, runInitialBusinessTruthChecks, safeNetworkEndpoint } from '../src/scanner.js';
 
 test('focused scan preserves the exact start route',()=>{
   const url='https://velora.test/';
@@ -63,4 +63,16 @@ test('initial business truth checks run on the first route without a browser tra
   assert.equal(out.observations.length,1);
   assert.equal(out.observations[0].verdict,'CONSISTENT');
   assert.equal(out.observations[0].api.status,401);
+});
+
+
+test('scanner network endpoint evidence redacts sensitive pathname segments', () => {
+  const result = safeNetworkEndpoint(
+    'https://app.example/reset/person@example.com/token/reset-token-SYNTHETIC123/eyJaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bb.cc?token=SYNTHETIC-TOKEN#fragment'
+  );
+  assert.equal(result.queryPresent, true);
+  assert.equal(result.fragmentPresent, true);
+  assert.equal(result.endpoint.includes('person@example.com'), false);
+  assert.equal(result.endpoint.includes('reset-token-SYNTHETIC123'), false);
+  assert.equal(result.endpoint.includes('eyJaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bb.cc'), false);
 });
