@@ -86,16 +86,41 @@ function classifyIPv4(address){
 }
 
 function mappedIPv4FromIPv6(address){
-  const x=String(address).toLowerCase();
-  const match=x.match(/^::ffff:(?:0:)?([0-9a-f:.]+)$/);
-  if(!match) return null;
-  const tail=match[1];
-  if(tail.includes('.')) return tail;
-  if(/^[0-9a-f]{1,8}$/.test(tail)){
-    const n=Number.parseInt(tail,16) >>> 0;
-    return [n>>>24,(n>>>16)&255,(n>>>8)&255,n&255].join('.');
+  const source=String(address).toLowerCase();
+  const parts=source.split('::');
+  if(parts.length>2) return null;
+  const parseGroup=(group)=>{
+    if(/^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(group)){
+      const bytes=group.split('.').map(Number);
+      if(bytes.some(byte=>byte<0 || byte>255)) return null;
+      return [((bytes[0]<<8)|bytes[1]).toString(16),((bytes[2]<<8)|bytes[3]).toString(16)];
+    }
+    if(!/^[0-9a-f]{1,4}$/.test(group)) return null;
+    return [group];
+  };
+  let groups=[];
+  if(parts.length===1){
+    groups=source ? source.split(':') : [];
+    if(groups.length!==8) return null;
+  } else {
+    const left=parts[0] ? parts[0].split(':') : [];
+    const right=parts[1] ? parts[1].split(':') : [];
+    const expanded=[];
+    for(const group of [...left,...right]){
+      const parsed=parseGroup(group);
+      if(!parsed) return null;
+      expanded.push(...parsed);
+    }
+    const missing=8-expanded.length;
+    if(missing<1) return null;
+    groups=[...left.flatMap(group=>parseGroup(group)||[]),...Array(missing).fill('0'),...right.flatMap(group=>parseGroup(group)||[])];
   }
-  return null;
+  if(groups.length!==8 || groups.some(group=>!/^[0-9a-f]{1,4}$/.test(group))) return null;
+  let value=0n;
+  for(const group of groups) value=(value<<16n)+BigInt(Number.parseInt(group,16));
+  if((value>>32n)!==0xffffn) return null;
+  const ipv4=Number(value & 0xffffffffn);
+  return [(ipv4>>>24)&255,(ipv4>>>16)&255,(ipv4>>>8)&255,ipv4&255].join('.');
 }
 
 export function isPrivateAddress(address){
