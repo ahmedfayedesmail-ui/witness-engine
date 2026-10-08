@@ -108,6 +108,7 @@ class NativeLocator {
           let el=Number.isInteger(index)?nodes[index]:nodes[0];
           if(!el && text){el=[...document.querySelectorAll('body *')].find(x=>(x.textContent||'').trim()===text);}
           if(!el) return {ok:false,reason:'target-not-found'};
+          el.scrollIntoView({block:'center',inline:'center'});
           const rect=el.getBoundingClientRect();
           const style=getComputedStyle(el);
           const centerX=rect.left + rect.width/2;
@@ -126,7 +127,6 @@ class NativeLocator {
             obscured:Boolean(top && top!==el && !el.contains(top))
           });
           if(!guardResult.ok) return guardResult;
-          el.scrollIntoView({block:'center',inline:'center'});
           el.click();
           return {ok:true};
         },this.selector,this.index,this.text,checkNativeClickActionability.toString());
