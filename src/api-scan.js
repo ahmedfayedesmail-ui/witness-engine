@@ -82,8 +82,18 @@ function expandServerUrl(server,baseUrl){
 }
 
 function appendOpenApiPath(serverUrl,rawPath){
-  if(typeof rawPath!=='string' || !rawPath.startsWith('/') || rawPath.startsWith('//')){
+  if(typeof rawPath!=='string' || !rawPath.startsWith('/') || rawPath.startsWith('//') || /[\\u0000-\\u001F\\u007F?#\\\\]/.test(rawPath)){
     return {url:null,reason:'invalid-openapi-path'};
+  }
+  for(const segment of rawPath.split('/')){
+    try{
+      const decoded=decodeURIComponent(segment);
+      if(decoded==='.' || decoded==='..' || decoded.includes('\\\\')){
+        return {url:null,reason:'invalid-openapi-path'};
+      }
+    }catch{
+      return {url:null,reason:'invalid-openapi-path'};
+    }
   }
   try{
     const server=new URL(serverUrl);
