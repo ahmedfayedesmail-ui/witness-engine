@@ -10,13 +10,10 @@ export function navigationOriginAllowed(url, {targetUrl, allowedOrigins=[]} = {}
   return (Array.isArray(allowedOrigins) ? allowedOrigins : []).some(value => originOf(value) === origin);
 }
 
-export async function installNavigationBoundary(page, {
-  targetUrl,
-  allowedOrigins=[],
-  onBlocked=async()=>{}
-} = {}) {
-  if (!page || typeof page.route !== 'function') {
-    throw new Error('NAVIGATION_BOUNDARY_PAGE_INVALID: page.route is required.');
+export async function installNavigationBoundary({page=null,context=null,targetUrl,allowedOrigins=[],onBlocked=async()=>{}} = {}) {
+  const owner = context || page;
+  if (!owner || typeof owner.route !== 'function') {
+    throw new Error('NAVIGATION_BOUNDARY_OWNER_INVALID: route() is required.');
   }
   if (!originOf(targetUrl)) {
     throw new Error('NAVIGATION_BOUNDARY_TARGET_INVALID: target URL must have a valid HTTP(S) origin.');
@@ -28,7 +25,7 @@ export async function installNavigationBoundary(page, {
     if (origin) origins.add(origin);
   }
 
-  await page.route('**/*', async route => {
+  await owner.route('**/*', async route => {
     const request = route.request();
     if (request.isNavigationRequest() || request.resourceType() === 'document') {
       const origin = originOf(request.url());
