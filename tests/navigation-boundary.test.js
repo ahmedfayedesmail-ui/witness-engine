@@ -316,3 +316,134 @@ test('browser network boundary blocks cross-origin WebSocket connections before 
     attacker.close();
   }
 });
+
+
+test('browser navigation boundary blocks a later cross-origin redirect hop', async () => {
+  const attackerHits = [];
+  const attacker = http.createServer((req, res) => {
+    attackerHits.push(req.url);
+    res.writeHead(200, {'content-type':'text/html'});
+    res.end('<!doctype html><title>Blocked</title>');
+  });
+  const target = http.createServer((req, res) => {
+    if (req.url === '/start') {
+      res.writeHead(302, {location:'/middle'});
+      res.end();
+      return;
+    }
+    if (req.url === '/middle') {
+      const port = attacker.address().port;
+      res.writeHead(302, {location:'http://127.0.0.1:' + port + '/evil'});
+      res.end();
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve, reject) => attacker.listen(0, '127.0.0.1', resolve).once('error', reject));
+  await new Promise((resolve, reject) => target.listen(0, '127.0.0.1', resolve).once('error', reject));
+
+  const targetUrl = 'http://127.0.0.1:' + target.address().port + '/start';
+  let blocked = null;
+
+  try {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({headless:true});
+    const context = await browser.newContext({serviceWorkers:'block'});
+    const page = await context.newPage();
+
+    await installNavigationBoundary({
+      page,
+      context,
+      targetUrl,
+      onBlocked: async block => { blocked = block; }
+    });
+
+    await assert.rejects(
+      page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000}),
+      /ERR_BLOCKED_BY_CLIENT|blocked/i
+    );
+    assert.equal(blocked?.reason,'navigation-redirect-origin-not-allowed');
+    assert.equal(blocked?.origin,'http://127.0.0.1:' + attacker.address().port);
+    assert.deepEqual(attackerHits, []);
+
+    await context.close();
+    await browser.close();
+  } finally {
+    target.close();
+    attacker.close();
+  }
+});
+
+
+test('browser network boundary blocks a later cross-origin fetch redirect hop', async () => {
+  const attackerHits = [];
+  const attacker = http.createServer((req, res) => {
+    attackerHits.push(req.url);
+    res.writeHead(200, {'content-type':'text/plain'});
+    res.end('secret target');
+  });
+  const target = http.createServer((req, res) => {
+    if (req.url === '/') {
+      res.writeHead(200, {'content-type':'text/html'});
+      res.end('<!doctype html><title>Target</title>');
+      return;
+    }
+    if (req.url === '/fetch-start') {
+      res.writeHead(302, {location:'/fetch-middle'});
+      res.end();
+      return;
+    }
+    if (req.url === '/fetch-middle') {
+      const port = attacker.address().port;
+      res.writeHead(302, {location:'http://127.0.0.1:' + port + '/evil'});
+      res.end();
+      return;
+    }
+    if (req.url === '/same-origin') {
+      res.writeHead(200, {'content-type':'text/plain'});
+      res.end('same origin');
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve, reject) => attacker.listen(0, '127.0.0.1', resolve).once('error', reject));
+  await new Promise((resolve, reject) => target.listen(0, '127.0.0.1', resolve).once('error', reject));
+
+  const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
+  const fetchStart = targetUrl.replace(/\\/$/,'') + '/fetch-start';
+  let blocked = null;
+
+  try {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({headless:true});
+    const context = await browser.newContext({serviceWorkers:'block'});
+    const page = await context.newPage();
+
+    await installNavigationBoundary({
+      page,
+      context,
+      targetUrl,
+      onBlocked: async block => { blocked = block; }
+    });
+
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
+    const result = await page.evaluate(url => fetch(url).then(
+      response => ({ok:true,status:response.status}),
+      error => ({ok:false,error:String(error?.message || error)})
+    ), fetchStart);
+    assert.equal(result.ok,false);
+    assert.equal(blocked?.reason,'network-redirect-origin-not-allowed');
+    assert.equal(blocked?.origin,'http://127.0.0.1:' + attacker.address().port);
+    assert.deepEqual(attackerHits, []);
+
+    await context.close();
+    await browser.close();
+  } finally {
+    target.close();
+    attacker.close();
+  }
+});
