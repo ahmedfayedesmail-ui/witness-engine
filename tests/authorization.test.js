@@ -4,7 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, validateAuthorization, validateChallenge, isPrivateAddress, createLocalAuthorization } from '../src/authorization.js';
+import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, validateAuthorization, validateChallenge, isPrivateAddress, createLocalAuthorization, normalizeTarget } from '../src/authorization.js';
 import { assertScanTarget } from '../src/target-guard.js';
 import { probeTarget } from '../src/target-probe.js';
 
