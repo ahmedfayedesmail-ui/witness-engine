@@ -1075,6 +1075,13 @@ export function createLicenseFulfillmentService({
         });
       }
 
+      if (record.delivery?.status === 'sending') {
+        fail(
+          'FULFILLMENT_REVOCATION_DURING_DELIVERY',
+          'Refund revocation cannot finalize while license delivery is in flight; retry the refund after the delivery attempt settles.'
+        );
+      }
+
       const updatedAuthority = await authority.applyEvent(record.licenseId, 'revoke', {
         metadata: {
           billingProvider: providerName,
