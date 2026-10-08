@@ -8,10 +8,49 @@ export const config = {
   }
 };
 
-async function readRawBody(req) {
+export const LEMON_SQUEEZY_MAX_WEBHOOK_BODY_BYTES = 1024 * 1024;
+
+export async function readRawBody(req, {maxBytes = LEMON_SQUEEZY_MAX_WEBHOOK_BODY_BYTES} = {}) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1024 || maxBytes > 4 * 1024 * 1024) {
+    throw new LicenseAuthorityError(
+      'LEMON_WEBHOOK_BODY_LIMIT_INVALID',
+      'Lemon Squeezy webhook body safety limit must be between 1 KiB and 4 MiB.'
+    );
+  }
+
+  const contentLength = header(req, 'content-length');
+  if (contentLength !== undefined && contentLength !== null && String(contentLength).trim() !== '') {
+    const parsedLength = Number(contentLength);
+    if (Number.isSafeInteger(parsedLength) && parsedLength > maxBytes) {
+      throw new LicenseAuthorityError(
+        'LEMON_WEBHOOK_BODY_TOO_LARGE',
+        'Lemon Squeezy webhook request body exceeds the safety limit.'
+      );
+    }
+  }
+
   const chunks = [];
-  for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  return Buffer.concat(chunks);
+  let total = 0;
+  try {
+    for await (const chunk of req) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buffer.length;
+      if (total > maxBytes) {
+        throw new LicenseAuthorityError(
+          'LEMON_WEBHOOK_BODY_TOO_LARGE',
+          'Lemon Squeezy webhook request body exceeds the safety limit.'
+        );
+      }
+      chunks.push(buffer);
+    }
+  } catch (error) {
+    if (error instanceof LicenseAuthorityError) throw error;
+    throw new LicenseAuthorityError(
+      'LEMON_WEBHOOK_BODY_READ_FAILED',
+      'Lemon Squeezy webhook request body could not be read safely.'
+    );
+  }
+  return Buffer.concat(chunks, total);
 }
 
 function header(req, name) {
@@ -65,6 +104,10 @@ export default async function handler(req, res) {
       authorityEvent: result.authorityEvent || null
     });
   } catch (error) {
+    if (error?.code === 'LEMON_WEBHOOK_BODY_TOO_LARGE') {
+      res.status(413).json({ok:false, error:'LEMON_WEBHOOK_BODY_TOO_LARGE'});
+      return;
+    }
     if (clientError(error)) {
       res.status(400).json({ok:false, error:error.code || 'WEBHOOK_REJECTED'});
       return;
