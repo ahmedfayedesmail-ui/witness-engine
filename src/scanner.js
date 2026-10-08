@@ -339,6 +339,7 @@ export async function scanApplication({
             saveScreenshot,
             writeReplay: writeReplayScript,
             workflowConfig,
+            allowedNavigationOrigins,
             onStep: async ({transition,before,after,action,status,actionUrl}) => {
               const visibleNetwork=uniqueBy(actionNetwork,v=>[v.method||'',v.url||'',v.status||'',v.error||''].join('|')).slice(0,40);
               const contradictions=detectContradictions({before,after,network:visibleNetwork});
@@ -386,7 +387,8 @@ export async function scanApplication({
         if(pageFindings.some(f=>['high','medium'].includes(f.severity)) && record.artifacts.length===0){const screenshot=await saveScreenshot(page,output,`${persona.id}-page-${pages.length+1}`);if(screenshot)record.artifacts.push(screenshot);}
       }catch(e){
         const f={code:'NAV-001',severity:'high',title:'Navigation failed',page:current,persona:persona.id,evidence:{error:safeError(e)},confidence:'confirmed',reproduction:{startUrl:current,persona:persona.id}};
-        findings.push(f); await evidence.append('page.failed',{page:current,finding:f});
+        if(blockedNavigations.length) await evidence.append('navigation.blocked',{page:current,blocks:[...blockedNavigations]});
+        else { findings.push(f); await evidence.append('page.failed',{page:current,finding:f}); }
       }
       pages.push(record); await page.close();
     }
