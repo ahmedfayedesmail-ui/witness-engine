@@ -1,4 +1,5 @@
 import { LicenseAuthorityError } from '../../src/license-authority.js';
+import { parseLemonSqueezyApiBaseUrl } from './lemon-squeezy-endpoint.js';
 
 export const LEMON_SQUEEZY_CHECKOUT_CONTRACT = 'witness-lemonsqueezy-checkout.v1';
 const DEFAULT_BASE_URL = 'https://api.lemonsqueezy.com';
@@ -104,9 +105,11 @@ export function createLemonSqueezyCheckoutProvider({
     fail('CHECKOUT_TIMEOUT_INVALID', 'Checkout request timeout must be between 1000 and 30000 milliseconds.');
   }
 
-  const parsedBase = new URL(assertString(baseUrl, 'baseUrl'));
-  if (parsedBase.protocol !== 'https:') {
-    fail('CHECKOUT_BASE_URL_INSECURE', 'Checkout API requests must use HTTPS.');
+  let parsedBase;
+  try {
+    parsedBase = parseLemonSqueezyApiBaseUrl(baseUrl, {name:'baseUrl'});
+  } catch (error) {
+    fail('CHECKOUT_BASE_URL_INVALID', String(error?.message || error));
   }
   const endpoint = parsedBase.toString().replace(/\/$/, '') + '/v1/checkouts';
 
