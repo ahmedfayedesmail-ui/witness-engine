@@ -62,9 +62,9 @@ test('browser navigation guard blocks a cross-origin HTTP redirect before the de
     assert.ok(blocked && blocked.includes('/evil'));
     assert.deepEqual(victimHits, []);
 
-    await context.close();
-    await browser.close();
   } finally {
+    try { await context?.close(); } catch {}
+    try { await browser?.close(); } catch {}
     target.close();
     attacker.close();
   }
@@ -183,10 +183,12 @@ test('browser network boundary blocks cross-origin fetch before the destination 
   const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
   let blocks = [];
 
+  let browser = null;
+  let context = null;
   try {
     const { chromium } = await import('playwright');
-    const browser = await chromium.launch({headless:true});
-    const context = await browser.newContext({serviceWorkers:'block'});
+    browser = await chromium.launch({headless:true});
+    context = await browser.newContext({serviceWorkers:'block'});
     const page = await context.newPage();
 
     await installNavigationBoundary({
