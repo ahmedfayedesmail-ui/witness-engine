@@ -1,11 +1,12 @@
-import { assertSafeNetworkTarget } from './authorization.js';
+import { assertSafeNetworkTarget, isPrivateAddress } from './authorization.js';
+import { safeFetch } from './safe-network.js';
 
 function absUrl(base, raw){try{return new URL(raw,base).href.split('#')[0];}catch{return null;}}
 function sameOrigin(a,b){try{return new URL(a).origin===new URL(b).origin;}catch{return false;}}
 async function getText(url,{timeoutMs=10_000}={}){
   const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
-    const response=await fetch(url,{redirect:'manual',signal:controller.signal,headers:{'user-agent':'WITNESS discovery/0.5'}});
+    const response=await safeFetch(url,{timeoutMs,allowPrivate,classifyAddress:isPrivateAddress,headers:{'user-agent':'WITNESS discovery/0.5'}});
     if(!response.ok) return null;
     if(response.url && new URL(response.url).origin!==new URL(url).origin) return null;
     return await response.text();
