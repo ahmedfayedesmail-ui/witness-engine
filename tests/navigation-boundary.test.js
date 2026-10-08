@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import { navigationOriginAllowed, installNavigationBoundary } from '../src/navigation-boundary.js';
 
 test('browser navigation origin boundary defaults to the target origin and keeps API allowlists separate', () => {
