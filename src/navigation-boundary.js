@@ -13,11 +13,109 @@ function isDocumentRequest(request) {
   return request.isNavigationRequest() || request.resourceType() === 'document';
 }
 
-function redirectDestination(requestUrl, response) {
-  if (response.status() < 300 || response.status() >= 400) return null;
-  const location = response.headers()?.location || response.headers()?.Location || '';
+function redirectDestinationFromPaused(params) {
+  const status = Number(params?.responseStatusCode || 0);
+  if (status < 300 || status >= 400) return null;
+  const locationHeader = (params?.responseHeaders || []).find(
+    header => String(header?.name || '').toLowerCase() === 'location'
+  );
+  const location = locationHeader?.value || '';
   if (!location) return null;
-  try { return new URL(location, requestUrl).toString(); } catch { return null; }
+  try { return new URL(location, params?.request?.url || '').toString(); } catch { return null; }
+}
+
+function isDocumentResourceType(resourceType) {
+  return String(resourceType || '').toLowerCase() === 'document';
+}
+
+async function installCdpRedirectBoundary({page, navigationOrigins, networkOrigins, onBlocked}) {
+  if (!page || typeof page.context !== 'function' || typeof page.context().newCDPSession !== 'function') {
+    throw new Error('NAVIGATION_BOUNDARY_CDP_UNAVAILABLE: Chromium CDP response interception is required.');
+  }
+
+  const session = await page.context().newCDPSession(page);
+  let disposed = false;
+  const handler = async params => {
+    if (disposed) return;
+    const request = params?.request || {};
+    const requestUrl = String(request.url || '');
+    const resourceType = String(request.resourceType || '');
+    const origins = isDocumentResourceType(resourceType) ? navigationOrigins : networkOrigins;
+    const destination = redirectDestinationFromPaused(params);
+
+    try {
+      if (destination && !origins.has(originOf(destination))) {
+        await onBlocked({
+          url: destination,
+          origin: originOf(destination),
+          method: request.method || 'GET',
+          frameUrl: null,
+          fromUrl: requestUrl,
+          status: Number(params?.responseStatusCode || 0),
+          reason: isDocumentResourceType(resourceType)
+            ? 'navigation-redirect-origin-not-allowed'
+            : 'network-redirect-origin-not-allowed',
+          resourceType: resourceType || null
+        });
+        await session.send('Fetch.failRequest', {
+          requestId: params.requestId,
+          errorReason: 'BlockedByClient'
+        });
+        return;
+      }
+
+      await session.send('Fetch.continueResponse', {
+        requestId: params.requestId
+      });
+    } catch (error) {
+      try {
+        await onBlocked({
+          url: requestUrl,
+          origin: originOf(requestUrl),
+          method: request.method || 'GET',
+          frameUrl: null,
+          fromUrl: requestUrl,
+          status: Number(params?.responseStatusCode || 0) || null,
+          reason: 'network-interception-failed',
+          resourceType: resourceType || null,
+          error: String(error?.message || error || 'unknown error').slice(0, 400)
+        });
+      } catch {}
+      try {
+        await session.send('Fetch.failRequest', {
+          requestId: params.requestId,
+          errorReason: 'BlockedByClient'
+        });
+      } catch {}
+    }
+  };
+
+  session.on('Fetch.requestPaused', handler);
+  try {
+    await session.send('Fetch.enable', {
+      patterns: [
+        {urlPattern: 'http://*/*', requestStage: 'Response'},
+        {urlPattern: 'https://*/*', requestStage: 'Response'}
+      ]
+    });
+  } catch (error) {
+    try { session.off('Fetch.requestPaused', handler); } catch {}
+    try { await session.detach(); } catch {}
+    throw new Error(
+      'NAVIGATION_BOUNDARY_CDP_ENABLE_FAILED: ' +
+      String(error?.message || error || 'unknown error').slice(0, 800)
+    );
+  }
+
+  return {
+    dispose: async() => {
+      if (disposed) return;
+      disposed = true;
+      try { session.off('Fetch.requestPaused', handler); } catch {}
+      try { await session.send('Fetch.disable'); } catch {}
+      try { await session.detach(); } catch {}
+    }
+  };
 }
 
 export async function installNavigationBoundary({
@@ -53,7 +151,6 @@ export async function installNavigationBoundary({
   const handler = async route => {
     const request = route.request();
     const requestOrigin = originOf(request.url());
-
     const documentRequest = isDocumentRequest(request);
     const allowedOriginsForRequest = documentRequest ? navigationOrigins : networkOrigins;
 
@@ -72,68 +169,14 @@ export async function installNavigationBoundary({
       return;
     }
 
-    if (!documentRequest) {
-      try { await route.continue(); } catch {}
-      return;
-    }
-
-    let response;
-    try {
-      response = await route.fetch({maxRedirects:0});
-    } catch (error) {
-      await onBlocked({
-        url:request.url(),
-        origin:originOf(request.url()),
-        method:request.method(),
-        frameUrl:request.frame()?.url() || null,
-        fromUrl:request.url(),
-        status:null,
-        reason:'navigation-inspection-failed'
-      });
-      try { await route.abort('blockedbyclient'); } catch {}
-      return;
-    }
-
-    const destination = redirectDestination(request.url(), response);
-    if (destination && !navigationOrigins.has(originOf(destination))) {
-      await onBlocked({
-        url: destination,
-        origin: originOf(destination),
-        method: request.method(),
-        frameUrl: request.frame()?.url() || null,
-        fromUrl: request.url(),
-        status: response.status()
-      });
-      try { await response.dispose(); } catch {}
-      try { await route.abort('blockedbyclient'); } catch {}
-      return;
-    }
-
-    if (!destination) {
-      try { await response.dispose(); } catch {}
-      try { await route.continue(); } catch {}
-      return;
-    }
-
-    try {
-      await route.fulfill({response});
-    } catch {
-      await onBlocked({
-        url:request.url(),
-        origin:originOf(request.url()),
-        method:request.method(),
-        frameUrl:request.frame()?.url() || null,
-        fromUrl:request.url(),
-        status:response.status(),
-        reason:'navigation-fulfillment-failed'
-      });
-      try { await route.abort('blockedbyclient'); } catch {}
-    }
+    try { await route.continue(); } catch {}
   };
 
   await owner.route('**/*', handler);
 
-  const websocketOwner = page && typeof page.routeWebSocket === 'function' ? page : owner;
+  const websocketOwner = context && typeof context.routeWebSocket === 'function'
+    ? context
+    : page;
   const websocketHandler = async ws => {
     const url = ws.url();
     const origin = originOf(url);
@@ -151,7 +194,9 @@ export async function installNavigationBoundary({
       try { await ws.close({code: 1008, reason: 'WITNESS network origin blocked'}); } catch {}
       return;
     }
-    try { await ws.connectToServer(); } catch (error) {
+    try {
+      await ws.connectToServer();
+    } catch (error) {
       await onBlocked({
         url,
         origin,
@@ -170,11 +215,24 @@ export async function installNavigationBoundary({
     await websocketOwner.routeWebSocket('**/*', websocketHandler);
   }
 
+  const cdpRedirectBoundary = await installCdpRedirectBoundary({
+    page,
+    navigationOrigins,
+    networkOrigins,
+    onBlocked
+  });
+
   return {
     origins: navigationOrigins,
     networkOrigins,
     dispose: async() => {
       try { await owner.unroute('**/*', handler); } catch {}
+      try {
+        if (websocketOwner && typeof websocketOwner.unrouteWebSocket === 'function') {
+          await websocketOwner.unrouteWebSocket('**/*', websocketHandler);
+        }
+      } catch {}
+      try { await cdpRedirectBoundary.dispose(); } catch {}
     }
   };
 }
