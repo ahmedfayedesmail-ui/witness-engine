@@ -500,7 +500,7 @@ test('browser navigation boundary covers popup redirect hops', async () => {
     const popupPromise = context.waitForEvent('page');
     await page.locator('#open').click();
     const popup = await popupPromise;
-    await popup.waitForLoadState('domcontentloaded').catch(() => {});
+    await popup.waitForLoadState('domcontentloaded',{timeout:3000}).catch(() => {});
     await popup.waitForTimeout(250);
 
     assert.equal(blocked?.reason,'navigation-redirect-origin-not-allowed');
