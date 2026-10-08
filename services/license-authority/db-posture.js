@@ -138,10 +138,10 @@ async function inspectTables(pool, {currentUser, anonymousRoles}) {
       for (const table of tables) {
         const result = await pool.query(
           `select
-             has_table_privilege($1, format('public.%I', $2), 'SELECT') as select_priv,
-             has_table_privilege($1, format('public.%I', $2), 'INSERT') as insert_priv,
-             has_table_privilege($1, format('public.%I', $2), 'UPDATE') as update_priv,
-             has_table_privilege($1, format('public.%I', $2), 'DELETE') as delete_priv`,
+             has_table_privilege($1, format('public.%I', $2::text), 'SELECT') as select_priv,
+             has_table_privilege($1, format('public.%I', $2::text), 'INSERT') as insert_priv,
+             has_table_privilege($1, format('public.%I', $2::text), 'UPDATE') as update_priv,
+             has_table_privilege($1, format('public.%I', $2::text), 'DELETE') as delete_priv`,
           [role, table.table]
         );
         const row = result.rows?.[0] || {};

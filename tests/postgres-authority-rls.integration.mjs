@@ -25,6 +25,8 @@ async function roleExists(client, role) {
 
 async function dropRole(client, role) {
   if (await roleExists(client, role)) {
+    await client.query('reassign owned by "' + role + '" to current_user');
+    await client.query('drop owned by "' + role + '"');
     await client.query('drop role "' + role + '"');
   }
 }
@@ -67,6 +69,9 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     }
 
     await pool.query(await readMigration('005_authority_api_lockdown.sql'));
+    await pool.query(
+      "delete from witness_license_authority_records where license_id = 'lic_rls_probe'"
+    );
 
     for (const table of tables) {
       for (const role of [...publicRoles, runtimeRole]) {
@@ -141,7 +146,7 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
       await pool.query('grant select on table witness_license_authority_records to PUBLIC');
       await assert.rejects(
         assertAuthorityDatabasePosture(serviceClient, { expectedRole: serviceRole }),
-        /AUTHORITY_DB_POSTURE_UNSAFE/
+        error => error?.code === 'AUTHORITY_DB_POSTURE_UNSAFE'
       );
       await pool.query('revoke all on table witness_license_authority_records from PUBLIC');
 
@@ -162,13 +167,15 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
       await serviceClient.end();
     }
 
-    await pool.query('set role postgres');
     const ownerVisible = await pool.query(
       'select count(*)::int as count from witness_license_authority_records where license_id=$1',
       ['lic_rls_probe']
     );
     assert.equal(ownerVisible.rows[0].count, 1, 'Authority owner path must remain operational');
   } finally {
+    await pool.query(
+      "delete from witness_license_authority_records where license_id = 'lic_rls_probe'"
+    ).catch(() => {});
     await pool.query('rollback').catch(() => {});
     for (const role of rolesCreated.reverse()) {
       await dropRole(pool, role).catch(() => {});
@@ -198,7 +205,15 @@ test('Authority lockdown revokes PUBLIC even when anon role is absent', {skip: !
     await pool.query(await readMigration('005_authority_api_lockdown.sql'));
 
     const publicPrivilege = await pool.query(
-      'select has_table_privilege(\'PUBLIC\', $1, \'SELECT\') as value',
+      `select coalesce(bool_or(
+         a.grantee = 0 and a.privilege_type = 'SELECT'
+       ), false) as value
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       left join lateral aclexplode(c.relacl) a on true
+       where n.nspname = 'public'
+         and c.relname = $1
+       group by c.relname`,
       ['witness_license_authority_records']
     );
     assert.equal(

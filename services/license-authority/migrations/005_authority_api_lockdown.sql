@@ -58,9 +58,9 @@ BEGIN
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relname = table_name
     ) THEN
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', table_name);
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
         EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon', table_name);
-        EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', table_name);
       END IF;
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
         EXECUTE format('REVOKE ALL ON TABLE public.%I FROM authenticated', table_name);
