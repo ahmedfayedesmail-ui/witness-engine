@@ -9,6 +9,17 @@ export function navigationOriginAllowed(url, {targetUrl, allowedOrigins=[]} = {}
   return (Array.isArray(allowedOrigins) ? allowedOrigins : []).some(value => originOf(value) === origin);
 }
 
+function isDocumentRequest(request) {
+  return request.isNavigationRequest() || request.resourceType() === 'document';
+}
+
+function redirectDestination(requestUrl, response) {
+  if (response.status() < 300 || response.status() >= 400) return null;
+  const location = response.headers()?.location || response.headers()?.Location || '';
+  if (!location) return null;
+  try { return new URL(location, requestUrl).toString(); } catch { return null; }
+}
+
 export async function installNavigationBoundary({
   page=null,
   context=null,
@@ -16,77 +27,64 @@ export async function installNavigationBoundary({
   allowedOrigins=[],
   onBlocked=async()=>{}
 } = {}) {
-  const origins = new Set([originOf(targetUrl)].filter(Boolean));
-  for (const value of Array.isArray(allowedOrigins) ? allowedOrigins : []) {
-    const origin = originOf(value);
-    if (origin) origins.add(origin);
-  }
-
-  if (!originOf(targetUrl)) {
-    throw new Error('NAVIGATION_BOUNDARY_TARGET_INVALID: target URL must have a valid HTTP(S) origin.');
-  }
-
-  if (page?.context && typeof page.context().newCDPSession === 'function') {
-    const session = await page.context().newCDPSession(page);
-    try { await session.send('Network.enable'); } catch {}
-    await session.send('Fetch.enable', {
-      patterns: [{urlPattern:'*',resourceType:'Document',requestStage:'Request'}]
-    });
-
-    const handlePaused = async event => {
-      const resourceType = String(event.resourceType || '').toLowerCase();
-      if (resourceType === 'document' && !origins.has(originOf(event.request?.url))) {
-        await onBlocked({
-          url:event.request?.url || '',
-          origin:originOf(event.request?.url),
-          method:event.request?.method || null,
-          frameUrl:null
-        });
-        try {
-          await session.send('Fetch.failRequest', {
-            requestId:event.requestId,
-            errorReason:'BlockedByClient'
-          });
-        } catch {}
-        return;
-      }
-
-      try {
-        await session.send('Fetch.continueRequest', {requestId:event.requestId});
-      } catch {}
-    };
-
-    session.on('Fetch.requestPaused', handlePaused);
-    return {
-      origins,
-      async dispose(){
-        try { await session.send('Fetch.disable'); } catch {}
-        try { await session.detach(); } catch {}
-      }
-    };
-  }
-
   const owner = context || page;
   if (!owner || typeof owner.route !== 'function') {
     throw new Error('NAVIGATION_BOUNDARY_OWNER_INVALID: route() is required.');
   }
 
+  const targetOrigin = originOf(targetUrl);
+  if (!targetOrigin) {
+    throw new Error('NAVIGATION_BOUNDARY_TARGET_INVALID: target URL must have a valid HTTP(S) origin.');
+  }
+
+  const origins = new Set([targetOrigin]);
+  for (const value of Array.isArray(allowedOrigins) ? allowedOrigins : []) {
+    const origin = originOf(value);
+    if (origin) origins.add(origin);
+  }
+
   await owner.route('**/*', async route => {
     const request = route.request();
-    if (request.isNavigationRequest() || request.resourceType() === 'document') {
-      if (!origins.has(originOf(request.url()))) {
-        await onBlocked({
-          url:request.url(),
-          origin:originOf(request.url()),
-          method:request.method(),
-          frameUrl:request.frame()?.url() || null
-        });
-        try { await route.abort('blockedbyclient'); } catch {}
-        return;
-      }
+
+    if (!isDocumentRequest(request)) {
+      try { await route.continue(); } catch {}
+      return;
     }
-    try { await route.continue(); } catch {}
+
+    let response;
+    try {
+      response = await route.fetch({maxRedirects:0});
+    } catch {
+      try { await route.continue(); } catch {}
+      return;
+    }
+
+    const destination = redirectDestination(request.url(), response);
+    if (destination && !origins.has(originOf(destination))) {
+      await onBlocked({
+        url: destination,
+        origin: originOf(destination),
+        method: request.method(),
+        frameUrl: request.frame()?.url() || null,
+        fromUrl: request.url(),
+        status: response.status()
+      });
+      try { await response.dispose(); } catch {}
+      try { await route.abort('blockedbyclient'); } catch {}
+      return;
+    }
+
+    try {
+      await route.fulfill({response});
+    } catch {
+      try { await route.continue(); } catch {}
+    }
   });
 
-  return {origins,dispose:async()=>{}};
+  return {
+    origins,
+    dispose: async() => {
+      try { await owner.unroute('**/*'); } catch {}
+    }
+  };
 }
