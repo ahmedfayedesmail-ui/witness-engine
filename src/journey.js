@@ -97,12 +97,16 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
             evidence:{ action, destination, reentryStatus, reentryError, origin:actionUrl, after:reentryAfter },
           };
           findings.push(finding);
-          try {
-            const screenshot = output ? await saveScreenshot(page, output, `${persona}-journey-001-${step+1}`) : null;
-            if(screenshot) finding.evidence.screenshot = screenshot;
-            const replay = output ? await writeReplay(output, finding) : null;
-            if(replay) finding.evidence.replayScript = replay;
-          } catch {}
+          const screenshot = output ? await saveScreenshot(page, output, `${persona}-journey-001-${step+1}`) : null;
+          if(screenshot) finding.evidence.screenshot = screenshot;
+          if(output){
+            try {
+              finding.evidence.replayScript = await writeReplay(output, finding);
+            } catch(error) {
+              finding.evidence.replayScriptStatus = {status:'failed',error:safeError(error)};
+              await evidenceAppend('replay.failed',{code:finding.code,persona,replayScriptStatus:finding.evidence.replayScriptStatus});
+            }
+          }
           await evidenceAppend('finding.confirmed', finding);
         }
       }
