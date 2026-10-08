@@ -112,6 +112,42 @@ jobs:
         run: node ./tests/postgres-fulfillment.integration.mjs
 
 
+  authority-rls-integration:
+    runs-on: [self-hosted, linux, x64]
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: witness_authority_rls_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: witness-test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d witness_authority_rls_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Run PostgreSQL Authority RLS rollout integration
+        env:
+          WITNESS_AUTHORITY_ADMIN_DATABASE_URL: postgresql://postgres:witness-test@127.0.0.1:5432/witness_authority_rls_test
+        run: node ./tests/postgres-authority-rls.integration.mjs
+
   onboarding-preflight:
     runs-on: [self-hosted, linux, x64]
     permissions:
