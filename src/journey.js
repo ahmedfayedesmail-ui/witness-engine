@@ -3,7 +3,7 @@ import { prioritizeActions } from './planner.js';
 import { normalizeCriticalWorkflows } from './regression-memory.js';
 
 function keyOf(snapshot){ return `${snapshot?.url || ''}|${snapshot?.textHash || ''}`; }
-function safeError(e){ return String(e?.message || e || 'unknown error').slice(0,1200); }
+function safeError(e){ return sanitizeEvidenceText(String(e?.message || e || 'unknown error').slice(0,1200),1200);}
 
 /**
  * Bounded user-like journey exploration. Unlike a route crawler, this keeps the

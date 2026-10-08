@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeRuntimeObservation,sanitizeEvidencePayload,RUNTIME_OBSERVATION_SCHEMA} from '../src/runtime-observation.js';
+import {normalizeRuntimeObservation,sanitizeEvidencePayload,sanitizeEvidenceText,RUNTIME_OBSERVATION_SCHEMA} from '../src/runtime-observation.js';
 
 test('runtime observation normalizes HTTP/API evidence without retaining raw bodies', () => {
   const raw = {
@@ -57,4 +57,76 @@ test('unsupported observation sources fail closed', () => {
     () => normalizeRuntimeObservation({source:'database-dump'}),
     /Unsupported runtime observation source/
   );
+});
+
+
+test('runtime observation redacts sensitive query values, URL credentials and fragments', () => {
+  const observation = normalizeRuntimeObservation({
+    source:'http',
+    request:{
+      url:'https://user:SYNTHETIC-PASSWORD@example.test/callback?token=SYNTHETIC-TOKEN&email=person@example.test&safe=ok#SYNTHETIC-FRAGMENT'
+    },
+    response:{status:204}
+  });
+
+  const url = observation.request.url;
+  assert.equal(url.includes('SYNTHETIC-PASSWORD'),false);
+  assert.equal(url.includes('SYNTHETIC-TOKEN'),false);
+  assert.equal(url.includes('person@example.test'),false);
+  assert.equal(url.includes('SYNTHETIC-FRAGMENT'),false);
+  assert.match(url,/token=%5BREDACTED%5D/);
+  assert.match(url,/email=%5BREDACTED%5D/);
+  assert.match(url,/safe=ok/);
+});
+
+test('runtime observation URL fallback redaction handles malformed URLs', () => {
+  const observation = normalizeRuntimeObservation({
+    source:'http',
+    request:{url:'not-a-valid-url?token=SYNTHETIC-TOKEN&email=person@example.test#fragment'}
+  });
+  assert.equal(observation.request.url.includes('SYNTHETIC-TOKEN'),false);
+  assert.equal(observation.request.url.includes('person@example.test'),false);
+  assert.equal(observation.request.url.includes('#fragment'),false);
+});
+
+
+test('evidence text redacts embedded websocket/http credentials and sensitive query values', () => {
+  const input = "WebSocket connection to 'wss://app.example.test/socket?token=SYNTHETIC-TOKEN&email=person@example.test' failed: Authorization: Bearer SYNTHETIC-BEARER";
+  const output = sanitizeEvidenceText(input);
+  assert.equal(output.includes('SYNTHETIC-TOKEN'), false);
+  assert.equal(output.includes('person@example.test'), false);
+  assert.equal(output.includes('SYNTHETIC-BEARER'), false);
+  assert.match(output, /token=%5BREDACTED%5D/);
+  assert.match(output, /email=%5BREDACTED%5D/);
+  assert.match(output, /Bearer \[REDACTED\]/i);
+});
+
+test('evidence text redaction bounds error strings', () => {
+  const output = sanitizeEvidenceText('x'.repeat(5000));
+  assert.equal(output.length, 1200);
+});
+
+
+test('runtime observation redacts sensitive URL path segments', () => {
+  const observation = normalizeRuntimeObservation({
+    source:'http',
+    request:{
+      url:'https://app.example/reset/person@example.com/token/reset-token-SYNTHETIC123/eyJaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bb.cc'
+    },
+    response:{status:200}
+  });
+  const url = observation.request.url;
+  assert.equal(url.includes('person@example.com'), false);
+  assert.equal(url.includes('reset-token-SYNTHETIC123'), false);
+  assert.equal(url.includes('eyJaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bb.cc'), false);
+  assert.match(url, /\/\[REDACTED\]/);
+});
+
+test('runtime observation preserves ordinary non-sensitive URL path segments', () => {
+  const observation = normalizeRuntimeObservation({
+    source:'http',
+    request:{url:'https://app.example/products/12345/details'},
+    response:{status:200}
+  });
+  assert.match(observation.request.url, /\/products\/12345\/details/);
 });
