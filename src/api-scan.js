@@ -26,6 +26,7 @@ function resolveExample(parameter){
 }
 
 function materializePathTemplate(rawPath, parameters=[]){
+  if(typeof rawPath!=='string' || !rawPath.startsWith('/') || rawPath.startsWith('//') || rawPath.includes('?') || rawPath.includes('#')) return {url:null,reason:'invalid-openapi-path'};
   const values=new Map();
   for(const parameter of parameters){
     if(parameter?.in==='path' && parameter?.name){
@@ -90,7 +91,13 @@ export function buildApiPlan(spec,{baseUrl,allowedOrigins=[]}={}){
       if(!['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'].includes(method)) continue;
       const parameters=[...inherited,...(operation?.parameters||[])];
       const materialized=materializePathTemplate(route,parameters);
-      const target=materialized.url && root ? new URL(materialized.url,root).toString() : null;
+      let target=null;
+      if(materialized.url && root){
+        const rootUrl=new URL(root);
+        const relativePath=materialized.url.replace(/^\/+/, '');
+        rootUrl.pathname=rootUrl.pathname.replace(/\/$/,'')+'/'+relativePath;
+        target=rootUrl.toString();
+      }
       const entry={method,route,url:target,expectedStatuses:expectedStatuses(operation),operationId:operation?.operationId||null,description:operation?.summary||operation?.description||null};
       if(!SAFE_METHODS.has(method)) blocked.push({...entry,reason:'unsafe-method-not-executed'});
       else if(selected.invalidServer) blocked.push({...entry,reason:'invalid-openapi-server-url'});
