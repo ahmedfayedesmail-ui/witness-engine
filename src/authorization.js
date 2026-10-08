@@ -90,7 +90,7 @@ function mappedIPv4FromIPv6(address){
   const parts=source.split('::');
   if(parts.length>2) return null;
   const parseGroup=(group)=>{
-    if(/^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(group)){
+    if(/^\d{1,3}(?:\.\d{1,3}){3}$/.test(group)){
       const bytes=group.split('.').map(Number);
       if(bytes.some(byte=>byte<0 || byte>255)) return null;
       return [((bytes[0]<<8)|bytes[1]).toString(16),((bytes[2]<<8)|bytes[3]).toString(16)];
