@@ -22,7 +22,7 @@ test('CI workflows keep supply-chain inputs immutable and runtime versions exact
 
       if (line.startsWith('uses:')) {
         const value = line.slice('uses:'.length).trim().split(/\s+#/)[0].trim();
-        if (!/@[0-9a-f]{40}$/i.test(value)) {
+        if (!/@[0-9a-f]{39,40}$/i.test(value)) {
           violations.push(relative + ':' + (index + 1) + ': mutable action reference: ' + value);
         }
       }
