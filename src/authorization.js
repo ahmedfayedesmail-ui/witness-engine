@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import { safeRequest } from './safe-network.js';
 
 const GRANT_SCHEMA = 'witness-authorization.v1';
 const DEFAULT_TTL_HOURS = 24;
@@ -90,15 +91,10 @@ export async function assertSafeNetworkTarget(url,{allowPrivate=false}={}){
   return target;
 }
 
-async function fetchText(url,{timeoutMs=10_000}={}){
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),timeoutMs);
-  try{
-    const response=await fetch(url,{redirect:'manual',signal:controller.signal,headers:{'user-agent':'WITNESS ownership verifier/0.5'}});
-    if(!response.ok) throw new Error(`Verification endpoint returned HTTP ${response.status}.`);
-    if(response.url && new URL(response.url).origin!==new URL(url).origin) throw new Error('Verification endpoint redirected to another origin.');
-    return await response.text();
-  } finally { clearTimeout(timer); }
+async function fetchText(url,{timeoutMs=10_000,allowPrivate=false}={}){
+  const response=await safeRequest(url,{method:'GET',timeoutMs,maxResponseBytes:256*1024,allowPrivate,headers:{'user-agent':'WITNESS ownership verifier/0.5'}});
+  if(response.status < 200 || response.status >= 300) throw new Error(`Verification endpoint returned HTTP ${response.status}.`);
+  return response.body;
 }
 
 export function validateChallenge(challenge,{url,token=null,nowValue=new Date()}={}){
@@ -119,7 +115,7 @@ export async function verifyTargetOwnership(url,{method='https-file',token=null,
   const verifiedAt=now().toISOString();
   if(method==='https-file'){
     const verificationUrl=`${target.origin}/.well-known/witness-verification.txt`;
-    const body=await fetchText(verificationUrl,{timeoutMs});
+    const body=await fetchText(verificationUrl,{timeoutMs,allowPrivate});
     if(!new RegExp(`(?:^|\\n)witness-site=${token}(?:\\n|$)`).test(body.trim()+"\n")) throw new Error('Verification token was not found at the required HTTPS file.');
     return {method,origin:target.origin,verifiedAt,tokenHash:sha256(token),proof:{type:'https-file',url:verificationUrl}};
   }
