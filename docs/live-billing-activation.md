@@ -28,6 +28,7 @@ WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID=<Lemon Squeezy Enterprise variant id>
 WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID=<Lemon Squeezy Enterprise + Protection Engine variant id>
 
 WITNESS_AUTHORITY_DATABASE_URL=<production Authority PostgreSQL URL>
+WITNESS_AUTHORITY_EXPECTED_DB_ROLE=<deployment-specific Authority DB role>
 WITNESS_AUTHORITY_KEY_FILE=<production Authority signing key file>
 WITNESS_AUTHORITY_KEY_ID=<production Authority key id>
 ```
@@ -38,6 +39,13 @@ Sources:
 - https://docs.lemonsqueezy.com/help/webhooks/signing-requests
 - https://docs.lemonsqueezy.com/help/webhooks/webhook-requests
 - https://docs.lemonsqueezy.com/help/webhooks/event-types
+
+
+## Authority database security posture
+
+Live billing startup verifies the real PostgreSQL connection before enabling billing. The deployment must provide `WITNESS_AUTHORITY_EXPECTED_DB_ROLE`. WITNESS fails closed unless the connected `current_user` and `current_role` both match that expected role, all required Authority/Billing tables exist with RLS enabled and usable runtime privileges, and `PUBLIC`, `anon`, and `authenticated` do not retain table access. The runtime role must be the table owner or have `BYPASSRLS` because the canonical RLS rollout intentionally does not `FORCE ROW LEVEL SECURITY`.
+
+The expected role is deployment-specific; WITNESS does not hardcode provider-specific PostgreSQL role names. Never place credentials in this variable or in activation summaries.
 
 ## Enabled webhook events
 
