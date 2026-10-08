@@ -447,3 +447,69 @@ test('browser network boundary blocks a later cross-origin fetch redirect hop', 
     attacker.close();
   }
 });
+
+
+test('browser navigation boundary covers popup redirect hops', async () => {
+  const attackerHits = [];
+  const attacker = http.createServer((req, res) => {
+    attackerHits.push(req.url);
+    res.writeHead(200, {'content-type':'text/html'});
+    res.end('<!doctype html><title>Popup attacker</title>');
+  });
+  const target = http.createServer((req, res) => {
+    if (req.url === '/') {
+      res.writeHead(200, {'content-type':'text/html'});
+      res.end('<!doctype html><a id="open" href="/start" target="_blank">open</a>');
+      return;
+    }
+    if (req.url === '/start') {
+      res.writeHead(302, {location:'/middle'});
+      res.end();
+      return;
+    }
+    if (req.url === '/middle') {
+      const port = attacker.address().port;
+      res.writeHead(302, {location:'http://127.0.0.1:' + port + '/evil'});
+      res.end();
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve, reject) => attacker.listen(0, '127.0.0.1', resolve).once('error', reject));
+  await new Promise((resolve, reject) => target.listen(0, '127.0.0.1', resolve).once('error', reject));
+
+  const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
+  let blocked = null;
+
+  try {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({headless:true});
+    const context = await browser.newContext({serviceWorkers:'block'});
+    const page = await context.newPage();
+
+    await installNavigationBoundary({
+      page,
+      context,
+      targetUrl,
+      onBlocked: async block => { blocked = block; }
+    });
+
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
+    const popupPromise = context.waitForEvent('page');
+    await page.locator('#open').click();
+    const popup = await popupPromise;
+    await popup.waitForLoadState('domcontentloaded').catch(() => {});
+    await popup.waitForTimeout(250);
+
+    assert.equal(blocked?.reason,'navigation-redirect-origin-not-allowed');
+    assert.deepEqual(attackerHits, []);
+
+    await context.close();
+    await browser.close();
+  } finally {
+    target.close();
+    attacker.close();
+  }
+});
