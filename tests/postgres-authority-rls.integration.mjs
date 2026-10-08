@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import pg from 'pg';
+import { assertAuthorityDatabasePosture } from '../services/license-authority/db-posture.js';
 
 const adminUrl = process.env.WITNESS_AUTHORITY_ADMIN_DATABASE_URL;
 
@@ -137,6 +138,14 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     await serviceClient.connect();
     try {
       await serviceClient.query('set role "' + serviceRole + '"');
+      const posture = await assertAuthorityDatabasePosture(serviceClient, {
+        expectedRole: serviceRole
+      });
+      assert.equal(posture.valid, true, 'BYPASSRLS service role must satisfy live Authority DB posture');
+      assert.equal(posture.currentUser, serviceRole);
+      assert.equal(posture.currentRole, serviceRole);
+      assert.equal(posture.currentUserBypassRls, true);
+
       const visible = await serviceClient.query(
         'select count(*)::int as count from witness_license_authority_records where license_id=$1',
         ['lic_rls_probe']
