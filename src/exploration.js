@@ -151,45 +151,78 @@ export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, sta
   let attempts = 0;
   let stableCount = 1;
   let previous = await snapshotPageWithRetry(page);
+  let mainFrameNavigations = 0;
 
-  while (Date.now() - startedAt < maxWaitMs) {
-    await page.waitForTimeout(intervalMs);
-    const current = await snapshotPageWithRetry(page);
-    attempts += 1;
-
-    if (settlementKey(current) === settlementKey(previous)) {
-      stableCount += 1;
-    } else {
-      stableCount = 1;
-      previous = current;
-    }
-
-    if (stableCount >= stableSamples) {
-      return {
-        snapshot: current,
-        settlement: {
-          schema: 'witness-page-settlement.v1',
-          stable: true,
-          attempts,
-          stableSamples,
-          intervalMs,
-          elapsedMs: Date.now() - startedAt
-        }
-      };
-    }
-
-    previous = current;
-  }
-
-  return {
-    snapshot: previous,
-    settlement: {
-      schema: 'witness-page-settlement.v1',
-      stable: false,
-      attempts,
-      stableSamples,
-      intervalMs,
-      elapsedMs: Date.now() - startedAt
+  const onFrameNavigated = (frame) => {
+    try {
+      if (typeof page.mainFrame !== 'function' || frame === page.mainFrame()) {
+        mainFrameNavigations += 1;
+      }
+    } catch {
+      mainFrameNavigations += 1;
     }
   };
+
+  if (typeof page.on === 'function') page.on('framenavigated', onFrameNavigated);
+
+  try {
+    let observedNavigationVersion = mainFrameNavigations;
+
+    while (Date.now() - startedAt < maxWaitMs) {
+      await page.waitForTimeout(intervalMs);
+      const beforeSnapshotNavigationVersion = mainFrameNavigations;
+      const current = await snapshotPageWithRetry(page);
+      attempts += 1;
+
+      if (mainFrameNavigations !== beforeSnapshotNavigationVersion ||
+          mainFrameNavigations !== observedNavigationVersion) {
+        stableCount = 1;
+        previous = current;
+        observedNavigationVersion = mainFrameNavigations;
+        continue;
+      }
+
+      if (settlementKey(current) === settlementKey(previous)) {
+        stableCount += 1;
+      } else {
+        stableCount = 1;
+        previous = current;
+      }
+
+      if (stableCount >= stableSamples) {
+        return {
+          snapshot: current,
+          settlement: {
+            schema: 'witness-page-settlement.v1',
+            stable: true,
+            attempts,
+            stableSamples,
+            intervalMs,
+            elapsedMs: Date.now() - startedAt
+          }
+        };
+      }
+
+      previous = current;
+      observedNavigationVersion = mainFrameNavigations;
+    }
+
+    return {
+      snapshot: previous,
+      settlement: {
+        schema: 'witness-page-settlement.v1',
+        stable: false,
+        attempts,
+        stableSamples,
+        intervalMs,
+        elapsedMs: Date.now() - startedAt
+      }
+    };
+  } finally {
+    if (typeof page.off === 'function') {
+      page.off('framenavigated', onFrameNavigated);
+    } else if (typeof page.removeListener === 'function') {
+      page.removeListener('framenavigated', onFrameNavigated);
+    }
+  }
 }
