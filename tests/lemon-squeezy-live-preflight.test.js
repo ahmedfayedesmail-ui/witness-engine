@@ -163,7 +163,7 @@ test('network, malformed response and insecure API base fail closed', async () =
       baseUrl: 'http://api.lemonsqueezy.com',
       fetchImpl: fakeFetch(validPayloads())
     }),
-    (error) => error.code === 'LEMON_PREFLIGHT_BASE_URL_INSECURE'
+    (error) => error.code === 'LEMON_PREFLIGHT_BASE_URL_INVALID'
   );
 });
 
