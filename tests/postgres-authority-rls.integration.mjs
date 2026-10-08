@@ -138,6 +138,13 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     await serviceClient.connect();
     try {
       await serviceClient.query('set role "' + serviceRole + '"');
+      await pool.query('grant select on table witness_license_authority_records to PUBLIC');
+      await assert.rejects(
+        assertAuthorityDatabasePosture(serviceClient, { expectedRole: serviceRole }),
+        /AUTHORITY_DB_POSTURE_UNSAFE/
+      );
+      await pool.query('revoke all on table witness_license_authority_records from PUBLIC');
+
       const posture = await assertAuthorityDatabasePosture(serviceClient, {
         expectedRole: serviceRole
       });
@@ -166,6 +173,41 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     for (const role of rolesCreated.reverse()) {
       await dropRole(pool, role).catch(() => {});
     }
+    await pool.end();
+  }
+});
+
+test('Authority lockdown revokes PUBLIC even when anon role is absent', {skip: !adminUrl}, async () => {
+  const pool = new pg.Pool({connectionString: adminUrl, max: 4});
+  const roles = ['anon', 'authenticated'];
+  try {
+    for (const role of roles) {
+      await dropRole(pool, role);
+    }
+
+    for (const migration of [
+      '001_authority.sql',
+      '002_lease_orchestration.sql',
+      '003_billing_idempotency.sql',
+      '004_license_fulfillment.sql'
+    ]) {
+      await pool.query(await readMigration(migration));
+    }
+
+    await pool.query('grant select on table witness_license_authority_records to PUBLIC');
+    await pool.query(await readMigration('005_authority_api_lockdown.sql'));
+
+    const publicPrivilege = await pool.query(
+      'select has_table_privilege(\'PUBLIC\', $1, \'SELECT\') as value',
+      ['witness_license_authority_records']
+    );
+    assert.equal(
+      publicPrivilege.rows[0].value,
+      false,
+      'PUBLIC SELECT must be revoked even when anon role does not exist'
+    );
+  } finally {
+    await pool.query('revoke all on table witness_license_authority_records from PUBLIC').catch(() => {});
     await pool.end();
   }
 });
