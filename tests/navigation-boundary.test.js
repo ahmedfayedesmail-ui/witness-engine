@@ -47,10 +47,10 @@ test('browser navigation guard blocks a cross-origin HTTP redirect before the de
   try {
     const { chromium } = await import('playwright');
     const browser = await chromium.launch({headless:true});
-    const page = await browser.newPage();
-    page.on('request', request => console.log('DIAG', JSON.stringify({url:request.url(),resourceType:request.resourceType(),isNavigation:request.isNavigationRequest()})));
+    const context = await browser.newContext();
+    const page = await context.newPage();
 
-    await installNavigationBoundary(page, {
+    await installNavigationBoundary({context,
       targetUrl,
       onBlocked: async block => { blocked = block.url; }
     });
@@ -60,6 +60,7 @@ test('browser navigation guard blocks a cross-origin HTTP redirect before the de
     assert.deepEqual(victimHits, []);
     assert.equal(page.url(), targetUrl);
 
+    await context.close();
     await browser.close();
   } finally {
     target.close();
