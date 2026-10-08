@@ -87,7 +87,7 @@ test('Resend rejects non-HTTPS endpoints and missing credentials', () => {
       from: 'licensing@witness-engine.com',
       baseUrl: 'http://api.resend.com'
     }),
-    error => error.code === 'RESEND_BASE_URL_INSECURE'
+    error => error.code === 'RESEND_BASE_URL_INVALID'
   );
 });
 
