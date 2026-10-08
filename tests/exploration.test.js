@@ -40,3 +40,22 @@ test('settlePage records bounded uncertainty when state never stabilizes', async
   assert.equal(out.settlement.stable,false);
   assert.equal(out.settlement.schema,'witness-page-settlement.v1');
 });
+
+test('settlePage retries transient execution-context loss caused by navigation', async () => {
+  let evaluations = 0;
+  const page = {
+    evaluate: async () => {
+      evaluations += 1;
+      if (evaluations === 1) {
+        throw new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation');
+      }
+      return {...base,textHash:'stable-after-navigation'};
+    },
+    waitForLoadState: async () => {},
+    waitForTimeout: async () => {}
+  };
+  const out = await settlePage(page,{maxWaitMs:50,intervalMs:1,stableSamples:2});
+  assert.equal(out.snapshot.textHash,'stable-after-navigation');
+  assert.equal(out.settlement.stable,true);
+  assert.ok(evaluations >= 3);
+});
