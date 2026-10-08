@@ -1,4 +1,5 @@
 import { LicenseAuthorityError } from '../../src/license-authority.js';
+import { parseResendApiBaseUrl } from './resend-endpoint.js';
 
 export const RESEND_LICENSE_DELIVERY_CONTRACT = 'witness-resend-license-delivery.v1';
 const DEFAULT_BASE_URL = 'https://api.resend.com';
@@ -78,13 +79,9 @@ export function createResendLicenseDeliveryProvider({
 
   let parsedBase;
   try {
-    parsedBase = new URL(assertString(baseUrl, 'baseUrl', 2048));
-  } catch {
-    fail('RESEND_BASE_URL_INVALID', 'Resend baseUrl must be a valid URL.');
-  }
-
-  if (parsedBase.protocol !== 'https:') {
-    fail('RESEND_BASE_URL_INSECURE', 'Resend delivery must use HTTPS.');
+    parsedBase = parseResendApiBaseUrl(baseUrl, {name:'baseUrl'});
+  } catch (error) {
+    fail('RESEND_BASE_URL_INVALID', String(error?.message || error));
   }
 
   const endpoint = parsedBase.toString().replace(/\/$/, '') + '/emails';
