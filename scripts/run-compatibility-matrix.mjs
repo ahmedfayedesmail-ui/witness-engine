@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {spawn, execFile} from 'node:child_process';
 import {createServer} from 'node:net';
 import {promisify} from 'node:util';
+import { settlePage } from '../src/exploration.js';
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -84,6 +85,7 @@ try {
 
     await page.goto(BASE + '/spa', {waitUntil:'domcontentloaded'});
     await page.locator('#spa-transition').click();
+    await settlePage(page);
     browserEvidence.spa = page.url().endsWith('/spa/dashboard') &&
       (await page.locator('#spa-state').textContent()) === 'transitioned-state';
 
@@ -95,12 +97,12 @@ try {
       if (response.url().endsWith('/api/fail') && response.status() === 503) failedApiSeen = true;
     });
     await page.goto(BASE + '/network', {waitUntil:'domcontentloaded'});
-    await page.waitForTimeout(500);
+    await settlePage(page);
     browserEvidence.api = (await page.locator('h1').textContent()) === 'Network degradation';
     browserEvidence.apiFailure = failedApiSeen;
 
     await page.goto(BASE + '/sensitive', {waitUntil:'domcontentloaded'});
-    await page.waitForTimeout(500);
+    await settlePage(page);
     browserEvidence.sensitiveFetch = (await page.locator('#secret-state').textContent()).includes('without rendering its values');
 
     await page.goto(BASE + '/static', {waitUntil:'domcontentloaded'});

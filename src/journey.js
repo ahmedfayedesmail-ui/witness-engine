@@ -56,9 +56,11 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
         let reentryStatus = 'observed';
         let reentryError = null;
         let reentryAfter = null;
+        let reentrySettlement = null;
         try {
           await page.goBack({ waitUntil:'domcontentloaded', timeout: 15000 });
-          await page.waitForTimeout(200);
+          const reentrySettled = await settlePage(page);
+          reentrySettlement = reentrySettled.settlement;
           const origin = page.url();
           if(origin === actionUrl){
             const refreshedInventory = await collectActionInventory(page);
@@ -82,7 +84,7 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
           }
         } catch(e){ reentryStatus='reentry-failed'; reentryError=safeError(e); }
 
-        const reentry = { persona, origin: actionUrl, destination, action, status: reentryStatus, error: reentryError, after: reentryAfter };
+        const reentry = { persona, origin: actionUrl, destination, action, status: reentryStatus, error: reentryError, after: reentryAfter, settlement: reentrySettlement };
         journeys.push({ type:'reentry-probe', ...reentry });
         await evidenceAppend('journey.reentry', reentry);
 
@@ -97,12 +99,16 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
             evidence:{ action, destination, reentryStatus, reentryError, origin:actionUrl, after:reentryAfter },
           };
           findings.push(finding);
-          try {
-            const screenshot = output ? await saveScreenshot(page, output, `${persona}-journey-001-${step+1}`) : null;
-            if(screenshot) finding.evidence.screenshot = screenshot;
-            const replay = output ? await writeReplay(output, finding) : null;
-            if(replay) finding.evidence.replayScript = replay;
-          } catch {}
+          const screenshot = output ? await saveScreenshot(page, output, `${persona}-journey-001-${step+1}`) : null;
+          if(screenshot) finding.evidence.screenshot = screenshot;
+          if(output){
+            try {
+              finding.evidence.replayScript = await writeReplay(output, finding);
+            } catch(error) {
+              finding.evidence.replayScriptStatus = {status:'failed',error:safeError(error)};
+              await evidenceAppend('replay.failed',{code:finding.code,persona,replayScriptStatus:finding.evidence.replayScriptStatus});
+            }
+          }
           await evidenceAppend('finding.confirmed', finding);
         }
       }
@@ -117,7 +123,14 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
           break;
         }
       }
-      try { await page.goto(actionUrl, { waitUntil:'domcontentloaded', timeout:15000 }); await page.waitForTimeout(150); } catch {}
+      try {
+        const from = page.url();
+        await page.goto(actionUrl, { waitUntil:'domcontentloaded', timeout:15000 });
+        const settled = await settlePage(page);
+        await evidenceAppend('journey.recovery',{persona,from,to:actionUrl,status:'recovered',settlement:settled.settlement});
+      } catch(error) {
+        await evidenceAppend('journey.recovery',{persona,from:page.url(),to:actionUrl,status:'recovery-failed',error:safeError(error)});
+      }
     }
 
     if(!progressed) break;
