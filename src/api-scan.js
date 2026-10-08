@@ -116,7 +116,7 @@ export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,license
       source:'http',
       at:startedAt,
       request:{method:operation.method,url:operation.url},
-      response:{status:response.status,headers:Object.fromEntries(response.headers.entries()),body:rawBody,contentType}
+      response:{status:response.status,headers:response.headers,body:rawBody,contentType}
     });
     await evidence.append('api.request.observed',observed);
 
