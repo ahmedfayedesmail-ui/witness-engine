@@ -145,8 +145,21 @@ jobs:
             echo "Corpus output directory missing; earlier steps already determine job outcome."
             exit 0
           fi
-          if grep -RInaP --binary-files=without-match             '-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|Authorization:[[:space:]]*(Bearer|Basic)[[:space:]]+(?!\\[REDACTED\\]|%5BREDACTED%5D)[A-Za-z0-9._~+/-]{8,}|(^|[?&[:space:]])(password|passphrase|token|secret|api[-_]?key|client[-_]?secret)=(?!\\[REDACTED\\]|%5BREDACTED%5D)[^[:space:]&"]{8,}|(^|[[:space:]])(Cookie|Set-Cookie):[[:space:]]*[^[:space:];=]+=(?!\\[REDACTED\\])[^[:space:];]+'             "$root"
-          then
+          credential_pattern='-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|Authorization:[[:space:]]*(Bearer|Basic)[[:space:]]+(?!\[REDACTED\]|%5BREDACTED%5D)[A-Za-z0-9._~+/-]{8,}|(^|[?&[:space:]])(password|passphrase|token|secret|api[-_]?key|client[-_]?secret)=(?!\[REDACTED\]|%5BREDACTED%5D)[^[:space:]&"]{8,}|(^|[[:space:]])(Cookie|Set-Cookie):[[:space:]]*[^[:space:];=]+=(?!\[REDACTED\])[^[:space:];]+'
+          raw_probe="$(mktemp)"
+          redacted_probe="$(mktemp)"
+          trap 'rm -f "$raw_probe" "$redacted_probe"' EXIT
+          printf '%s\n' 'token=rawsecret123456' 'Authorization: Bearer abcdefghijkl' > "$raw_probe"
+          printf '%s\n' 'token=[REDACTED]' 'token=%5BREDACTED%5D' 'Authorization: Bearer [REDACTED]' > "$redacted_probe"
+          if ! grep -P -- "$credential_pattern" "$raw_probe" >/dev/null; then
+            echo "Credential scanner regression: raw credential probe was not detected."
+            exit 1
+          fi
+          if grep -P -- "$credential_pattern" "$redacted_probe" >/dev/null; then
+            echo "Credential scanner regression: redacted probe was treated as a leak."
+            exit 1
+          fi
+          if grep -RInaP --binary-files=without-match -- "$credential_pattern" "$root"; then
             echo "Raw credential-like material detected in corpus artifacts."
             exit 1
           fi
