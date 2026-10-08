@@ -214,10 +214,12 @@ export function issuePrivateCheckoutState({
   const encoded = b64urlJson(payload);
   return Object.freeze({
     state: encoded + '.' + signState(encoded, stateSecret),
+    issuedAt: clock.toISOString(),
     expiresAt,
     repoUrl: repository.repoUrl,
     customerId: customer,
-    activationId: activation
+    activationId: activation,
+    nonce
   });
 }
 

@@ -111,6 +111,11 @@ jobs:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_billing_test
         run: node ./tests/postgres-fulfillment.integration.mjs
 
+      - name: Run PostgreSQL private checkout state integration
+        env:
+          WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_billing_test
+        run: node ./tests/private-checkout-state-store.integration.mjs
+
 
   authority-rls-integration:
     runs-on: [self-hosted, linux, x64]
