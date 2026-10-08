@@ -102,7 +102,7 @@ export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,license
     let response;
     let error=null;
     try{
-      response=await fetch(operation.url,{method:operation.method,redirect:'manual',signal:AbortSignal.timeout(timeoutMs)});
+      response=await safeRequest(operation.url,{method:operation.method,timeoutMs,maxResponseBytes:4*1024*1024,allowPrivate:grant.authorizationType==='local-repository'});
     }catch(err){error=String(err?.message||err);}
     if(error){
       findings.push({code:'API-001',severity:'high',title:'API request failed',method:operation.method,url:operation.url,error});
@@ -110,9 +110,8 @@ export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,license
       continue;
     }
 
-    const contentType=response.headers.get('content-type')||null;
-    let rawBody=null;
-    try{rawBody=await response.text();}catch{}
+    const contentType=response.headers['content-type']||null;
+    const rawBody=response.body;
     const observed=normalizeRuntimeObservation({
       source:'http',
       at:startedAt,
