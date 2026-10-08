@@ -78,6 +78,16 @@ test('authorization grants are tamper-evident',async()=>{
 });
 
 
+test('IPv6 URL hostnames are normalized without brackets before network classification', () => {
+  const target = normalizeTarget('http://[::1]:8080');
+  assert.equal(target.hostname,'::1');
+  assert.equal(isPrivateAddress(target.hostname),'loopback');
+
+  const mapped = normalizeTarget('http://[::ffff:c0a8:0105]:8080');
+  assert.equal(mapped.hostname,'::ffff:c0a8:105');
+  assert.equal(isPrivateAddress(mapped.hostname),'private');
+});
+
 test('restricted IPv4-mapped IPv6 and special-purpose ranges are denied', () => {
   assert.equal(isPrivateAddress('::ffff:10.0.0.1'), 'private');
   assert.equal(isPrivateAddress('::ffff:192.168.1.5'), 'private');
