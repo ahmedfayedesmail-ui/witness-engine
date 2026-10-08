@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { loadStorageState } from './storage-state.js';
 import { createServer } from 'node:net';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -154,16 +155,11 @@ class NativeContext {
   constructor(runtime,browserContextId,options={}){ this.runtime=runtime; this.browserContextId=browserContextId; this.options=options; this.pagesSet=new Set(); this.storageStateCache=null; }
   async _loadStorageState(){
     if(this.storageStateCache!==null) return this.storageStateCache;
-    const raw=this.options.storageState;
-    if(!raw){ this.storageStateCache={cookies:[],origins:[]}; return this.storageStateCache; }
-    try{
-      const text=typeof raw==='string' ? await fs.readFile(raw,'utf8') : JSON.stringify(raw);
-      const parsed=JSON.parse(text);
-      this.storageStateCache={cookies:Array.isArray(parsed?.cookies)?parsed.cookies:[],origins:Array.isArray(parsed?.origins)?parsed.origins:[]};
-    }catch{ this.storageStateCache={cookies:[],origins:[]}; }
+    this.storageStateCache=await loadStorageState(this.options.storageState,{source:'browser context storage state'});
     return this.storageStateCache;
   }
   async newPage(){
+    const storage=await this._loadStorageState();
     const target=await this.runtime.connection.call('Target.createTarget',{url:'about:blank',browserContextId:this.browserContextId});
     const page=await this.runtime.attachTarget(target.targetId);
     this.pagesSet.add(page);
