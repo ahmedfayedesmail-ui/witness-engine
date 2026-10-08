@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settlePage } from '../src/exploration.js';
+import { settlePage, readServiceWorkerState } from '../src/exploration.js';
 
 function fakePage(snapshots) {
   let index = 0;
@@ -39,4 +39,34 @@ test('settlePage records bounded uncertainty when state never stabilizes', async
   const out = await settlePage(page,{maxWaitMs:5,intervalMs:2,stableSamples:2});
   assert.equal(out.settlement.stable,false);
   assert.equal(out.settlement.schema,'witness-page-settlement.v1');
+});
+
+
+test('readServiceWorkerState retries a transient navigation context loss', async () => {
+  let evaluations = 0;
+  const page = {
+    evaluate: async () => {
+      evaluations += 1;
+      if (evaluations === 1) {
+        throw new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation');
+      }
+      return {
+        available: true,
+        controller: 'http://app.test/sw.js',
+        registrations: [{
+          scope: 'http://app.test/',
+          scriptUrl: 'http://app.test/sw.js',
+          state: 'activated',
+          controlled: true
+        }]
+      };
+    },
+    waitForLoadState: async () => {},
+    waitForTimeout: async () => {}
+  };
+
+  const out = await readServiceWorkerState(page);
+  assert.equal(out.available, true);
+  assert.equal(out.registrations[0].controlled, true);
+  assert.equal(evaluations, 2);
 });
