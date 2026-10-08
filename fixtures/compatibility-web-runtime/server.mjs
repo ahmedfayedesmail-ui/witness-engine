@@ -7,11 +7,15 @@ const WS_SECRET='SYNTHETIC-WEBSOCKET-SECRET-NOT-REAL';
 const SW_SECRET='SYNTHETIC-SERVICE-WORKER-SECRET-NOT-REAL';
 
 function home(){
+  const wsUrl='ws://127.0.0.1:'+server.address().port+WS_PATH+'?token='+encodeURIComponent(WS_SECRET);
   const script='(async()=>{'+
+    'const wsOut=document.getElementById("ws-status");'+
+    'const ws=new WebSocket('+JSON.stringify(wsUrl)+');'+
+    'ws.onopen=()=>{ws.send("hello")};ws.onmessage=event=>{if(String(event.data)==="synthetic-ws-ready"){wsOut.textContent="websocket-ready";ws.close();}};ws.onerror=()=>{wsOut.textContent="websocket-error"};ws.onclose=()=>{if(wsOut.textContent!=="websocket-ready")wsOut.textContent="websocket-closed"};'+
     'const waitForController=()=>new Promise(resolve=>{if(navigator.serviceWorker.controller){resolve(true);return;}let done=false,timer;const finish=()=>{if(done)return;done=true;clearTimeout(timer);navigator.serviceWorker.removeEventListener("controllerchange",finish);resolve(Boolean(navigator.serviceWorker.controller));};timer=setTimeout(finish,5000);navigator.serviceWorker.addEventListener("controllerchange",finish);});'+
     'try{await navigator.serviceWorker.register("/sw.js");await navigator.serviceWorker.ready;const controlled=await waitForController();if(controlled){location.replace("/controlled");return;}document.getElementById("status").textContent="not-controlled";}catch(e){document.getElementById("status").textContent="sw-error";}'+
   '})();';
-  return '<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Web Runtime Compatibility Fixture</title></head><body><h1>Web Runtime Compatibility Fixture</h1><p id="status">booting</p><script>'+script+'</script><a href="/controlled">Controlled runtime</a></body></html>';
+  return '<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Web Runtime Compatibility Fixture</title></head><body><h1>Web Runtime Compatibility Fixture</h1><p id="status">booting</p><p id="ws-status">connecting websocket</p><script>'+script+'</script><a href="/controlled">Controlled runtime</a></body></html>';
 }
 
 function controlled(){
