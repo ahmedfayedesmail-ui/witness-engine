@@ -3,7 +3,7 @@ import { scanApplication } from '../src/scanner.js';
 import { buildReport } from '../src/report.js';
 import { verifyEvidenceBundle } from '../src/evidence.js';
 import { listPersonas } from '../src/personas.js';
-import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, writeAuthorization, readAuthorization, createLocalAuthorization } from '../src/authorization.js';
+import { generateChallenge, issueRemoteAuthorization, writeAuthorization, readAuthorization, createLocalAuthorization } from '../src/authorization.js';
 import { startDashboard } from '../src/dashboard.js';
 import { probeTarget } from '../src/target-probe.js';
 import { doctor } from '../src/doctor.js';
@@ -184,8 +184,8 @@ async function main(){
     }
     if(action==='verify'){
       const url=arg('--url'); const token=arg('--token',null); const challengeFile=arg('--challenge',null); if(!url||(!token&&!challengeFile))throw new Error('Missing --url and either --token or --challenge');
-      const method=arg('--method','https-file'); const challenge=challengeFile?JSON.parse(await fs.readFile(challengeFile,'utf8')):null; const localMode=process.argv.includes('--local')||process.argv.includes('--allow-private-origin'); const verification=await verifyTargetOwnership(url,{method,token,challenge,allowPrivate:localMode});
-      const grant=await issueRemoteAuthorization({url,verification,ttlHours:Number(arg('--ttl-hours','24'))});
+      const method=arg('--method','https-file'); const challenge=challengeFile?JSON.parse(await fs.readFile(challengeFile,'utf8')):null; const localMode=process.argv.includes('--local')||process.argv.includes('--allow-private-origin');
+      const grant=await issueRemoteAuthorization({url,method,token,challenge,allowPrivate:localMode,ttlHours:Number(arg('--ttl-hours','24'))});
       const output=arg('--output',null); if(output)await writeAuthorization(output,grant);
       console.log(JSON.stringify(grant,null,2)); return 0;
     }

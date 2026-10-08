@@ -10,7 +10,8 @@ import { probeTarget } from '../src/target-probe.js';
 
 test('ownership challenge verifies an exact-origin HTTPS file proof', async()=>{
   const server=http.createServer((req,res)=>{
-    if(req.url==='/.well-known/witness-verification.txt' && challenge){res.writeHead(200,{'content-type':'text/plain'});res.end(`witness-site=${challenge.token}\n`);return;}
+    if(req.url==='/.well-known/witness-verification.txt' && challenge){res.writeHead(200,{'content-type':'text/plain'});res.end(`witness-site=${challenge.token}
+`);return;}
     res.writeHead(404);res.end();
   });
   let challenge;
@@ -22,6 +23,48 @@ test('ownership challenge verifies an exact-origin HTTPS file proof', async()=>{
     assert.equal(proof.origin,url); assert.equal(proof.method,'https-file');
     assert.equal(validateChallenge(challenge,{url,token:challenge.token})!==null,true);
   } finally { server.close(); }
+});
+
+
+
+test('remote authorization issuance performs ownership verification itself', async () => {
+  const server=http.createServer((req,res)=>{
+    if(req.url==='/.well-known/witness-verification.txt' && challenge){
+      res.writeHead(200,{'content-type':'text/plain'});
+      res.end('witness-site='+challenge.token+'\n');
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
+  let challenge=null;
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+  try {
+    const url='http://127.0.0.1:'+server.address().port;
+    challenge=generateChallenge(url,{method:'https-file'});
+    const grant=await issueRemoteAuthorization({
+      url,
+      method:'https-file',
+      challenge,
+      token:challenge.token,
+      allowPrivate:true,
+      ttlHours:1
+    });
+    assert.equal(grant.schema,'witness-authorization.v1');
+    assert.equal(grant.authorizationType,'domain-verified');
+    assert.equal(grant.target.origin,url);
+    assert.equal(grant.proof.method,'https-file');
+
+    await assert.rejects(
+      () => issueRemoteAuthorization({
+        url,
+        verification:{method:'https-file',origin:url,verifiedAt:new Date().toISOString(),tokenHash:'0'.repeat(64),proof:{type:'https-file',url:url+'/.well-known/witness-verification.txt'}},
+        allowPrivate:true
+      }),
+      /Verification token is required/
+    );
+  } finally {
+    server.close();
+  }
 });
 
 test('authorization rejects expired or wrong-origin grants',async()=>{
