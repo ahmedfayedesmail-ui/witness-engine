@@ -7,6 +7,7 @@ import { loadLiveBillingConfig, createSafeLiveActivationSummary, assertNoLiveSec
 import { readPublicProof, verifyPublicProof } from '../src/public-proof-feed.js';
 import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS } from '../src/commercial-config.js';
 import { verifyLemonSqueezyLiveConfiguration } from '../services/billing/lemon-squeezy-live-preflight.js';
+import { verifyAuthorityDatabaseForPreflight } from '../services/billing/authority-preflight.js';
 
 const root = path.resolve(process.cwd());
 
@@ -113,8 +114,10 @@ const runtime = await createConfiguredAuthority({
   kid: liveConfig.secretValues.authorityKeyId
 });
 try {
-  await runtime.pool.query('SELECT 1');
-  report.checks.authorityDatabase = {reachable: true};
+  report.checks.authorityDatabase = await verifyAuthorityDatabaseForPreflight({
+    pool: runtime.pool,
+    expectedRole: liveConfig.authority.expectedDbRole
+  });
 } finally {
   await runtime.pool.end();
 }
