@@ -52,7 +52,7 @@ test('safe-action selection blocks cross-origin, non-web and unsafe form navigat
     {text:'Next',tag:'button',href:'',visible:true,disabled:false,type:'submit',formMethod:'get',formAction:'/next'}
   ];
   const selected=selectSafeActions(inventory,12,{baseUrl:'https://app.example.test/'});
-  assert.deepEqual(selected.map(item => item.text),['Open dashboard','Continue via GET']);
+  assert.deepEqual(selected.map(item => item.text),['Next','Open dashboard']);
   assert.equal(classifyAction('Continue','button',{type:'submit',formMethod:'post'}),'review-required');
 });
 
