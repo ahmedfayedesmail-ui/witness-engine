@@ -29,6 +29,23 @@ function isRedirectStatus(status) {
   return [301, 302, 303, 307, 308].includes(Number(status));
 }
 
+function websocketOriginEquivalent(origin) {
+  try {
+    const parsed = new URL(String(origin));
+    if (parsed.protocol === 'ws:') return new URL('http:' + String(origin).slice(3)).origin;
+    if (parsed.protocol === 'wss:') return new URL('https:' + String(origin).slice(4)).origin;
+  } catch {}
+  return origin;
+}
+
+function networkOriginAllowed(origin, networkOrigins, resourceType=null) {
+  if (networkOrigins.has(origin)) return true;
+  if (String(resourceType || '').toLowerCase() === 'websocket') {
+    return networkOrigins.has(websocketOriginEquivalent(origin));
+  }
+  return false;
+}
+
 function allowedOriginsForResourceType(resourceType, navigationOrigins, networkOrigins) {
   return String(resourceType || '').toLowerCase() === 'document' ? navigationOrigins : networkOrigins;
 }
@@ -113,7 +130,10 @@ export async function installNavigationBoundary({
 
     const requestOrigin = originOf(request.url());
     const allowed = documentRequest ? navigationOrigins : networkOrigins;
-    if (!allowed.has(requestOrigin)) {
+    const requestAllowed = documentRequest
+      ? allowed.has(requestOrigin)
+      : networkOriginAllowed(requestOrigin, allowed, request.resourceType());
+    if (!requestAllowed) {
       await onBlocked({
         url: request.url(),
         origin: requestOrigin,
@@ -169,7 +189,10 @@ export async function installNavigationBoundary({
         const destinationOrigin = originOf(destination);
         const documentRequest = String(params.resourceType || '').toLowerCase() === 'document';
 
-        if (!destination || !resourceOrigins.has(destinationOrigin)) {
+        const destinationAllowed = String(params.resourceType || '').toLowerCase() === 'websocket'
+          ? networkOriginAllowed(destinationOrigin, networkOrigins, 'websocket')
+          : resourceOrigins.has(destinationOrigin);
+        if (!destination || !destinationAllowed) {
           try {
             await onBlocked({
               url: destination || requestUrl,
@@ -210,7 +233,7 @@ export async function installNavigationBoundary({
     const url = ws.url();
     const origin = originOf(url);
 
-    if (!networkOrigins.has(origin)) {
+    if (!networkOriginAllowed(origin, networkOrigins, 'websocket')) {
       await onBlocked({
         url,
         origin,
