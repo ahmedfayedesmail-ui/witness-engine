@@ -19,6 +19,7 @@ const REQUIRED_LIVE_ENV = Object.freeze([
   'WITNESS_RESEND_API_KEY',
   'WITNESS_LICENSE_EMAIL_FROM',
   'WITNESS_AUTHORITY_DATABASE_URL',
+  'WITNESS_AUTHORITY_EXPECTED_DB_ROLE',
   'WITNESS_AUTHORITY_KEY_ID',
   'WITNESS_PUBLIC_SITE_URL'
 ]);
@@ -93,6 +94,10 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
   const licenseEmailFrom = required(env, 'WITNESS_LICENSE_EMAIL_FROM');
 
   const authorityDatabaseUrl = required(env, 'WITNESS_AUTHORITY_DATABASE_URL');
+  const authorityExpectedDbRole = required(env, 'WITNESS_AUTHORITY_EXPECTED_DB_ROLE');
+  if (!/^[a-z_][a-z0-9_]{0,62}$/.test(authorityExpectedDbRole)) {
+    fail('LIVE_CONFIG_INVALID', 'WITNESS_AUTHORITY_EXPECTED_DB_ROLE must be a lowercase PostgreSQL role identifier.');
+  }
   const authorityKeyFile = optional(env, 'WITNESS_AUTHORITY_KEY_FILE');
   const authorityPrivateKey = optional(env, 'WITNESS_AUTHORITY_PRIVATE_KEY');
   if (!authorityKeyFile && !authorityPrivateKey) {
@@ -133,6 +138,7 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
     }),
     authority: Object.freeze({
       databaseConfigured: Boolean(authorityDatabaseUrl),
+      expectedDbRole: authorityExpectedDbRole,
       keyFileConfigured: Boolean(authorityKeyFile),
       privateKeyConfigured: Boolean(authorityPrivateKey),
       keyId: authorityKeyId
@@ -151,6 +157,7 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
       resendApiKey,
       licenseEmailFrom,
       authorityDatabaseUrl,
+      authorityExpectedDbRole,
       authorityKeyFile,
       authorityPrivateKey,
       authorityKeyId
@@ -178,6 +185,7 @@ export function createSafeLiveActivationSummary(config) {
     },
     authority: {
       databaseConfigured: config.authority.databaseConfigured,
+      expectedDbRole: config.authority.expectedDbRole,
       keyFileConfigured: config.authority.keyFileConfigured,
       privateKeyConfigured: config.authority.privateKeyConfigured,
       keyId: config.authority.keyId
