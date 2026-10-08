@@ -48,6 +48,7 @@ test('browser navigation guard blocks a cross-origin HTTP redirect before the de
     const { chromium } = await import('playwright');
     const browser = await chromium.launch({headless:true});
     const page = await browser.newPage();
+    page.on('request', request => console.log('DIAG', JSON.stringify({url:request.url(),resourceType:request.resourceType(),isNavigation:request.isNavigationRequest()})));
 
     await installNavigationBoundary(page, {
       targetUrl,
