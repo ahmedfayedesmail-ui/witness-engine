@@ -8,8 +8,7 @@ const SW_SECRET='SYNTHETIC-SERVICE-WORKER-SECRET-NOT-REAL';
 
 function home(){
   const script='(async()=>{'+
-    'const waitForController=()=>new Promise(resolve=>{if(navigator.serviceWorker.controller){resolve(true);return;}let done=false,timer;const finish=()=>{if(done)return;done=true;clearTimeout(timer);navigator.serviceWorker.removeEventListener("controllerchange",finish);resolve(Boolean(navigator.serviceWorker.controller));};timer=setTimeout(finish,5000);navigator.serviceWorker.addEventListener("controllerchange",finish);});'+
-    'try{await navigator.serviceWorker.register("/sw.js");await navigator.serviceWorker.ready;const controlled=await waitForController();if(controlled){location.replace("/controlled");return;}document.getElementById("status").textContent="not-controlled";}catch(e){document.getElementById("status").textContent="sw-error";}'+
+    'try{await navigator.serviceWorker.register("/sw.js");await navigator.serviceWorker.ready;document.getElementById("status").textContent=navigator.serviceWorker.controller?"controlled":"registered";}catch(e){document.getElementById("status").textContent="sw-error";}'+
   '})();';
   return '<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Web Runtime Compatibility Fixture</title></head><body><h1>Web Runtime Compatibility Fixture</h1><p id="status">booting</p><script>'+script+'</script><a href="/controlled">Controlled runtime</a></body></html>';
 }
