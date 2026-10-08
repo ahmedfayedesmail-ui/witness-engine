@@ -349,3 +349,66 @@ test('lease orchestration refuses operation-key reuse for different work', async
       error.code === 'LEASE_ORCHESTRATION_IDEMPOTENCY_CONFLICT'
   );
 });
+
+
+test('authority rejects out-of-order renewal after cancellation and revoke', async () => {
+  const authority = new LicenseAuthority({
+    keyProvider: createTestKeyProvider(),
+    clock: clockAt('2026-10-02T00:00:00.000Z')
+  });
+
+  await authority.createLicense({
+    licenseId: 'lic_terminal_order_001',
+    customerId: 'customer_terminal_001',
+    plan: 'pro',
+    repoUrl: 'https://github.com/example/terminal-app'
+  });
+  await authority.applyEvent('lic_terminal_order_001', 'activate');
+  await authority.applyEvent('lic_terminal_order_001', 'cancel');
+
+  await assert.rejects(
+    authority.applyEvent('lic_terminal_order_001', 'renew'),
+    (error) => error instanceof LicenseAuthorityError &&
+      error.code === 'LICENSE_STATE_TRANSITION_INVALID'
+  );
+
+  await authority.applyEvent('lic_terminal_order_001', 'revoke');
+
+  await assert.rejects(
+    authority.applyEvent('lic_terminal_order_001', 'renew'),
+    (error) => error instanceof LicenseAuthorityError &&
+      error.code === 'LICENSE_STATE_TRANSITION_INVALID'
+  );
+
+  assert.equal(
+    (await authority.getLicense('lic_terminal_order_001')).state,
+    'revoked'
+  );
+});
+
+test('authority rejects a late payment-success event after revoke', async () => {
+  const authority = new LicenseAuthority({
+    keyProvider: createTestKeyProvider(),
+    clock: clockAt('2026-10-02T01:00:00.000Z')
+  });
+
+  await authority.createLicense({
+    licenseId: 'lic_terminal_order_002',
+    customerId: 'customer_terminal_002',
+    plan: 'pro',
+    repoUrl: 'https://github.com/example/terminal-app-2'
+  });
+  await authority.applyEvent('lic_terminal_order_002', 'activate');
+  await authority.applyEvent('lic_terminal_order_002', 'revoke');
+
+  await assert.rejects(
+    authority.applyEvent('lic_terminal_order_002', 'payment-succeeded'),
+    (error) => error instanceof LicenseAuthorityError &&
+      error.code === 'LICENSE_STATE_TRANSITION_INVALID'
+  );
+
+  assert.equal(
+    (await authority.getLicense('lic_terminal_order_002')).state,
+    'revoked'
+  );
+});
