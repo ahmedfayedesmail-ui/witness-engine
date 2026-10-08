@@ -146,6 +146,36 @@ export async function installNavigationBoundary({
     throw new Error('NAVIGATION_BOUNDARY_TARGET_INVALID: target URL must have a valid HTTP(S) origin.');
   }
 
+  const cdpRedirectGuards = new Map();
+  const attachCdpGuard = async attachedPage => {
+    if (!attachedPage || cdpRedirectGuards.has(attachedPage)) return true;
+    try {
+      const guard = await installCdpRedirectBoundary({
+        page: attachedPage,
+        navigationOrigins,
+        networkOrigins,
+        onBlocked
+      });
+      cdpRedirectGuards.set(attachedPage, guard);
+      return true;
+    } catch (error) {
+      try {
+        await onBlocked({
+          url: attachedPage.url?.() || null,
+          origin: originOf(attachedPage.url?.() || ''),
+          method: 'GET',
+          frameUrl: null,
+          fromUrl: attachedPage.url?.() || null,
+          status: null,
+          reason: 'navigation-cdp-attach-failed',
+          resourceType: 'document',
+          error: String(error?.message || error || 'unknown error').slice(0, 800)
+        });
+      } catch {}
+      return false;
+    }
+  };
+
   const navigationOrigins = new Set([targetOrigin]);
   for (const value of Array.isArray(allowedOrigins) ? allowedOrigins : []) {
     const origin = originOf(value);
@@ -160,6 +190,19 @@ export async function installNavigationBoundary({
 
   const handler = async route => {
     const request = route.request();
+    try {
+      const requestPage = request.frame?.()?.page?.() || null;
+      if (requestPage) {
+        const cdpReady = await attachCdpGuard(requestPage);
+        if (!cdpReady) {
+          try { await route.abort('blockedbyclient'); } catch {}
+          return;
+        }
+      }
+    } catch {
+      try { await route.abort('blockedbyclient'); } catch {}
+      return;
+    }
     const requestOrigin = originOf(request.url());
     const documentRequest = isDocumentRequest(request);
     const allowedOriginsForRequest = documentRequest ? navigationOrigins : networkOrigins;
@@ -224,35 +267,6 @@ export async function installNavigationBoundary({
   if (websocketOwner && typeof websocketOwner.routeWebSocket === 'function') {
     await websocketOwner.routeWebSocket('**/*', websocketHandler);
   }
-
-  const cdpRedirectGuards = new Map();
-  const attachCdpGuard = async attachedPage => {
-    if (!attachedPage || cdpRedirectGuards.has(attachedPage)) return;
-    try {
-      const guard = await installCdpRedirectBoundary({
-        page: attachedPage,
-        navigationOrigins,
-        networkOrigins,
-        onBlocked
-      });
-      cdpRedirectGuards.set(attachedPage, guard);
-    } catch (error) {
-      try {
-        await onBlocked({
-          url: attachedPage.url?.() || null,
-          origin: originOf(attachedPage.url?.() || ''),
-          method: 'GET',
-          frameUrl: null,
-          fromUrl: attachedPage.url?.() || null,
-          status: null,
-          reason: 'navigation-cdp-attach-failed',
-          resourceType: 'document',
-          error: String(error?.message || error || 'unknown error').slice(0, 800)
-        });
-      } catch {}
-      try { await attachedPage.close(); } catch {}
-    }
-  };
 
   await attachCdpGuard(page);
   let popupHandler = null;
