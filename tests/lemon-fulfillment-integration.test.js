@@ -444,3 +444,98 @@ test('renewal updates the entitlement window through fulfillment', async () => {
   assert.equal(verified.expiresAt, '2026-12-04T12:00:00.000Z');
   assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 2);
 });
+
+
+test('delivery failure after Authority fulfillment is recoverable by webhook retry without issuing a second lease', async () => {
+  const {authority, publicKey} = createAuthority();
+  const fulfillmentStore = createMemoryLicenseFulfillmentStore();
+  const idempotencyStore = createMemoryBillingIdempotencyStore();
+
+  let deliveryAttempts = 0;
+  const flakyDelivery = Object.freeze({
+    async send() {
+      deliveryAttempts += 1;
+      if (deliveryAttempts === 1) {
+        throw new Error('synthetic-resend-unavailable');
+      }
+      return {status:'sent', messageId:'msg_retry_001'};
+    }
+  });
+
+  const fulfillment = createLicenseFulfillmentService({
+    authority,
+    store: fulfillmentStore,
+    deliveryProvider: flakyDelivery,
+    variantResolver: async () => '101',
+    clock
+  });
+
+  await fulfillment.prepareActivation({
+    activationId:'activation_retry',
+    customerId:'5001',
+    customerEmail:'customer@example.com',
+    plan:'pro',
+    repoUrl:REPOSITORY,
+    repositoryBinding:{
+      schema:'witness-repository-binding.v1',
+      status:'verified',
+      repoUrl:REPOSITORY,
+      method:'test-proof',
+      proofId:'repo-proof-retry-001',
+      verifiedAt:'2026-10-04T11:59:00.000Z'
+    }
+  });
+
+  const resolver = createLemonSqueezySubscriptionResolver({
+    apiKey:'test-api-key',
+    fetchImpl:async () => ({
+      ok:true,
+      status:200,
+      async json(){ return subscriptionResponse({id:'7001',renewAt:'2026-11-04T12:00:00.000Z'}); }
+    }),
+    clock
+  });
+
+  const adapter = createLemonSqueezyBillingAdapter({
+    idempotencyStore,
+    authority,
+    signingSecrets:[SECRET],
+    fulfillmentService:fulfillment,
+    subscriptionResolver:resolver,
+    env:ENV
+  });
+
+  const request = signed(invoicePayload({
+    invoiceId:'8099',
+    billingReason:'initial',
+    activationId:'activation_retry'
+  }));
+
+  await assert.rejects(
+    adapter.handleWebhook({rawBody:request.body,signature:request.signature,eventName:request.eventName}),
+    /synthetic-resend-unavailable/
+  );
+
+  assert.equal((await authority.getLicense('lic_activation_retry')).leaseGeneration,1);
+  let record = await fulfillmentStore.get('activation_retry');
+  assert.equal(record.status,'fulfilled');
+  assert.equal(record.delivery.status,'failed');
+
+  const retry = await adapter.handleWebhook({
+    rawBody:request.body,
+    signature:request.signature,
+    eventName:request.eventName
+  });
+
+  assert.equal(retry.status,'processed');
+  assert.equal(retry.fulfillmentStatus,'duplicate');
+  assert.equal((await authority.getLicense('lic_activation_retry')).leaseGeneration,1);
+
+  record = await fulfillmentStore.get('activation_retry');
+  assert.equal(record.status,'delivered');
+  assert.equal(record.delivery.status,'delivered');
+  assert.equal(record.delivery.attempts,2);
+  assert.equal(deliveryAttempts,2);
+
+  void publicKey;
+});
