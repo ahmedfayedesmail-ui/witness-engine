@@ -57,8 +57,15 @@ jobs:
           docker pull "$JUICE_IMAGE"
           image_revision="$(docker image inspect "$JUICE_IMAGE" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
           image_version="$(docker image inspect "$JUICE_IMAGE" --format '{{ index .Config.Labels "org.opencontainers.image.version" }}')"
-          test "$image_revision" = "$JUICE_COMMIT"
+          test -n "$image_revision"
+          case "$JUICE_COMMIT" in
+            "$image_revision"*) ;;
+            *) echo "OCI revision label is not a prefix of the independently verified target commit: $image_revision"; exit 1 ;;
+          esac
+          resolved_revision="$(git -C /tmp/witness-real-world-juice-shop rev-parse "$image_revision^{commit}")"
+          test "$resolved_revision" = "$JUICE_COMMIT"
           test "$image_version" = "${JUICE_TAG#v}"
+          echo "Verified OCI revision label $image_revision resolves to $resolved_revision"
 
       - name: Start isolated Juice Shop
         run: |
