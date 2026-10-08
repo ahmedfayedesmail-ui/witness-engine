@@ -24,11 +24,16 @@ function canonical(value){
 function originOf(url){
   const u=new URL(url);
   if(!['http:','https:'].includes(u.protocol)) throw new Error('Target must use http or https.');
+  if(u.username || u.password) throw new Error('Target URL must not embed credentials.');
   return u.origin;
 }
 function hostOf(url){return new URL(url).hostname;}
 function now(){return new Date();}
-function ttlDate(hours){return new Date(now().getTime()+hours*3600_000);}
+function ttlDate(hours){
+  const value=Number(hours);
+  if(!Number.isFinite(value) || value<=0) throw new Error('Authorization TTL must be a finite positive number of hours.');
+  return new Date(now().getTime()+value*3600_000);
+}
 
 export function normalizeTarget(url){
   const origin=originOf(url);
