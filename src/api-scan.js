@@ -4,7 +4,8 @@ import crypto from 'node:crypto';
 import {URL} from 'node:url';
 import {createEvidenceStore} from './evidence.js';
 import {normalizeRuntimeObservation} from './runtime-observation.js';
-import {readAuthorization,validateAuthorization} from './authorization.js';
+import {readAuthorization,validateAuthorization,isPrivateAddress} from './authorization.js';
+import {safeFetch} from './safe-network.js';
 import {readLicenseFile,loadLicensePublicKeys,assertValidLicense,resolveRepositoryUrl} from './license.js';
 
 export const API_SCAN_SCHEMA='witness-api-scan.v1';
@@ -102,7 +103,7 @@ export async function scanApi({baseUrl,openApiFile,grantFile,licenseFile,license
     let response;
     let error=null;
     try{
-      response=await fetch(operation.url,{method:operation.method,redirect:'manual',signal:AbortSignal.timeout(timeoutMs)});
+      response=await safeFetch(operation.url,{method:operation.method,timeoutMs,allowPrivate:grant.authorizationType==='local-repository',classifyAddress:isPrivateAddress});
     }catch(err){error=String(err?.message||err);}
     if(error){
       findings.push({code:'API-001',severity:'high',title:'API request failed',method:operation.method,url:operation.url,error});
