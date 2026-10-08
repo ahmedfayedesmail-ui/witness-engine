@@ -26,6 +26,16 @@ function redacted(value, classification) {
   };
 }
 
+export function sanitizeEvidenceText(value, maxLength = 1200) {
+  let text = String(value ?? '');
+  text = text.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/-]+=*/gi, '$1 [REDACTED]');
+  text = text.replace(/([?&](?:password|passphrase|token|secret|authorization|cookie|set-cookie|api[-_]?key|client[-_]?secret|private[-_]?key|access[-_]?key|account[-_]?number|customer[-_]?id|email|phone|ssn|iban|card[-_]?number)=)[^&\s'"]*/gi, '$1[REDACTED]');
+  text = text.replace(/\b(https?|wss?|ftp):\/\/[^\s'"]+/gi, match => {
+    try { return sanitizeUrl(match); } catch { return match.split(/[?#]/,1)[0]; }
+  });
+  return text.slice(0, maxLength);
+}
+
 function sanitizeUrl(value) {
   const raw = String(value ?? '');
   if (!raw) return raw;
