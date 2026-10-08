@@ -54,12 +54,10 @@ test('browser navigation guard blocks a cross-origin HTTP redirect before the de
       onBlocked: async block => { blocked = block.url; }
     });
 
-    await assert.rejects(
-      page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000}),
-      /ERR_|blocked|aborted|failed/i
-    );
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
     assert.ok(blocked && blocked.includes('/evil'));
     assert.deepEqual(victimHits, []);
+    assert.equal(page.url(), targetUrl);
 
     await browser.close();
   } finally {
