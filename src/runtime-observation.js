@@ -12,6 +12,8 @@ export const RUNTIME_OBSERVATION_SOURCES = Object.freeze([
 
 const SECRET_KEY = /(?:password|passphrase|token|secret|authorization|cookie|set-cookie|api[-_]?key|client[-_]?secret|private[-_]?key|access[-_]?key)/i;
 const SENSITIVE_ID_KEY = /(?:account[-_]?number|customer[-_]?id|email|phone|ssn|iban|card[-_]?number)/i;
+const URL_VALUE_KEY = /(?:url|href|src|endpoint|scope)$/i;
+const EVIDENCE_TEXT_KEY = /(?:text|message|error|reason|stack|html)$/i;
 
 function sha256(value) {
   return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
@@ -67,6 +69,8 @@ function sanitizeValue(value, key = '') {
   if (value === null || value === undefined) return value;
   if (SECRET_KEY.test(key)) return redacted(value, 'credential-or-secret');
   if (SENSITIVE_ID_KEY.test(key)) return redacted(value, 'sensitive-identifier');
+  if (typeof value === 'string' && URL_VALUE_KEY.test(key)) return sanitizeUrl(value);
+  if (typeof value === 'string' && EVIDENCE_TEXT_KEY.test(key)) return sanitizeEvidenceText(value, 20000);
 
   if (Array.isArray(value)) return value.map(item => sanitizeValue(item, key));
   if (typeof value === 'object') {
