@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildChromiumHostResolverRules, chromiumDnsLaunchArgs } from '../src/browser-dns.js';
+import { installNavigationBoundary } from '../src/navigation-boundary.js';
 
 test('Chromium resolver rules pin an authorized public hostname to its resolved address', async () => {
   const rules=await buildChromiumHostResolverRules(
