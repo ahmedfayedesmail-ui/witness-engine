@@ -24,9 +24,9 @@ async function readJsonText() {
   if (url && url.trim()) {
     const parsed = new URL(url.trim());
     if (parsed.protocol !== 'https:') throw new Error('WITNESS_PUBLIC_PROOF_URL must use HTTPS.');
-    const response = await fetch(parsed, { redirect: 'error' });
-    if (!response.ok) throw new Error('Public proof source returned HTTP ' + response.status + '.');
-    return await response.text();
+    const response = await safeRequest(parsed,{method:'GET',timeoutMs:15_000,maxResponseBytes:4*1024*1024});
+    if (response.status < 200 || response.status >= 300) throw new Error('Public proof source returned HTTP ' + response.status + '.');
+    return response.body;
   }
   throw new Error('Provide WITNESS_PUBLIC_PROOF_JSON, WITNESS_PUBLIC_PROOF_FILE, or WITNESS_PUBLIC_PROOF_URL for the Vercel build.');
 }
