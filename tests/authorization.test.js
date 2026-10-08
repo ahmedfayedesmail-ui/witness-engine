@@ -66,7 +66,8 @@ test('remote authorization issuance performs ownership verification itself', asy
     server.close();
   }
 });
-\ntest('authorization rejects expired or wrong-origin grants',async()=>{
+
+test('authorization rejects expired or wrong-origin grants',async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'witness-auth-test-'));
   const {execFile}=await import('node:child_process');
   const {promisify}=await import('node:util');
