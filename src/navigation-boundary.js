@@ -25,6 +25,7 @@ export async function installNavigationBoundary({
   context=null,
   targetUrl,
   allowedOrigins=[],
+  allowedNetworkOrigins=null,
   onBlocked=async()=>{}
 } = {}) {
   const owner = context || page;
@@ -37,17 +38,26 @@ export async function installNavigationBoundary({
     throw new Error('NAVIGATION_BOUNDARY_TARGET_INVALID: target URL must have a valid HTTP(S) origin.');
   }
 
-  const origins = new Set([targetOrigin]);
+  const navigationOrigins = new Set([targetOrigin]);
   for (const value of Array.isArray(allowedOrigins) ? allowedOrigins : []) {
     const origin = originOf(value);
-    if (origin) origins.add(origin);
+    if (origin) navigationOrigins.add(origin);
+  }
+  const networkOrigins = new Set([targetOrigin]);
+  const explicitNetworkOrigins = allowedNetworkOrigins == null ? allowedOrigins : allowedNetworkOrigins;
+  for (const value of Array.isArray(explicitNetworkOrigins) ? explicitNetworkOrigins : []) {
+    const origin = originOf(value);
+    if (origin) networkOrigins.add(origin);
   }
 
   const handler = async route => {
     const request = route.request();
     const requestOrigin = originOf(request.url());
 
-    if (isDocumentRequest(request) && !origins.has(requestOrigin)) {
+    const documentRequest = isDocumentRequest(request);
+    const allowedOriginsForRequest = documentRequest ? navigationOrigins : networkOrigins;
+
+    if (!allowedOriginsForRequest.has(requestOrigin)) {
       await onBlocked({
         url: request.url(),
         origin: requestOrigin,
@@ -55,13 +65,13 @@ export async function installNavigationBoundary({
         frameUrl: request.frame()?.url() || null,
         fromUrl: request.url(),
         status: null,
-        reason: 'navigation-origin-not-allowed'
+        reason: documentRequest ? 'navigation-origin-not-allowed' : 'network-origin-not-allowed'
       });
       try { await route.abort('blockedbyclient'); } catch {}
       return;
     }
 
-    if (!isDocumentRequest(request)) {
+    if (!documentRequest) {
       try { await route.continue(); } catch {}
       return;
     }
@@ -84,7 +94,7 @@ export async function installNavigationBoundary({
     }
 
     const destination = redirectDestination(request.url(), response);
-    if (destination && !origins.has(originOf(destination))) {
+    if (destination && !navigationOrigins.has(originOf(destination))) {
       await onBlocked({
         url: destination,
         origin: originOf(destination),
@@ -122,8 +132,46 @@ export async function installNavigationBoundary({
 
   await owner.route('**/*', handler);
 
+  const websocketOwner = page && typeof page.routeWebSocket === 'function' ? page : owner;
+  const websocketHandler = async ws => {
+    const url = ws.url();
+    const origin = originOf(url);
+    if (!networkOrigins.has(origin)) {
+      await onBlocked({
+        url,
+        origin,
+        method: 'GET',
+        frameUrl: null,
+        fromUrl: url,
+        status: null,
+        reason: 'network-origin-not-allowed',
+        resourceType: 'websocket'
+      });
+      try { await ws.close({code: 1008, reason: 'WITNESS network origin blocked'}); } catch {}
+      return;
+    }
+    try { await ws.connectToServer(); } catch (error) {
+      await onBlocked({
+        url,
+        origin,
+        method: 'GET',
+        frameUrl: null,
+        fromUrl: url,
+        status: null,
+        reason: 'websocket-connect-failed',
+        resourceType: 'websocket',
+        error: String(error?.message || error || 'unknown error').slice(0, 400)
+      });
+      try { await ws.close({code: 1011, reason: 'WITNESS websocket connection failed'}); } catch {}
+    }
+  };
+  if (websocketOwner && typeof websocketOwner.routeWebSocket === 'function') {
+    await websocketOwner.routeWebSocket('**/*', websocketHandler);
+  }
+
   return {
-    origins,
+    origins: navigationOrigins,
+    networkOrigins,
     dispose: async() => {
       try { await owner.unroute('**/*', handler); } catch {}
     }
