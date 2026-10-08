@@ -5,6 +5,7 @@ import { normalizeRepositoryUrl } from '../../src/license.js';
 import { recordBillingEvent } from './idempotency-store.js';
 import { BILLING_EVENT_SCHEMA, hashBillingEvent } from './contracts.js';
 import { classifyRefund, assertRefundPolicyDecision } from '../../src/refund-entitlement-policy.js';
+import { parseLemonSqueezyApiBaseUrl } from './lemon-squeezy-endpoint.js';
 
 export const LEMON_SQUEEZY_BILLING_ADAPTER_CONTRACT = 'witness-lemonsqueezy-billing-adapter.v1';
 export const LEMON_SQUEEZY_PROVIDER = 'lemon-squeezy';
@@ -288,6 +289,14 @@ export function createLemonSqueezySubscriptionResolver({
     fail('LEMON_FETCH_TIMEOUT_INVALID', 'Subscription lookup timeout must be between 1000 and 30000 milliseconds.');
   }
 
+  let parsedBaseUrl;
+  try {
+    parsedBaseUrl = parseLemonSqueezyApiBaseUrl(baseUrl, {name:'baseUrl', pathPrefix:'/v1'});
+  } catch (error) {
+    fail('LEMON_API_BASE_URL_INVALID', String(error?.message || error));
+  }
+  const apiBaseUrl = parsedBaseUrl.toString().replace(/\/$/, '');
+
   return Object.freeze(async ({
     subscriptionId,
     customerId,
@@ -301,7 +310,7 @@ export function createLemonSqueezySubscriptionResolver({
     try {
       let response;
       try {
-        response = await fetchImpl(baseUrl.replace(/\/$/, '') + '/subscriptions/' + encodeURIComponent(id), {
+        response = await fetchImpl(apiBaseUrl + '/subscriptions/' + encodeURIComponent(id), {
           method: 'GET',
           headers: {
             'Accept': 'application/vnd.api+json',
