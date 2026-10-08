@@ -44,3 +44,31 @@ test('Chromium resolver pinning fails closed when DNS is unavailable', async () 
     /BROWSER_DNS_RESOLUTION_FAILED/
   );
 });
+
+
+test('Chromium resolver pinning canonicalizes IDN hostnames and de-duplicates equivalent origins', async () => {
+  const lookups=[];
+  const rules=await buildChromiumHostResolverRules(
+    [
+      'https://BÜCHER.example.test:443/path',
+      'https://xn--bcher-kva.example.test/other'
+    ],
+    {
+      lookup:async hostname => {
+        lookups.push(hostname);
+        return [{address:'93.184.216.34',family:4}];
+      }
+    }
+  );
+
+  assert.equal(lookups.length,1);
+  assert.equal(lookups[0],'xn--bcher-kva.example.test');
+  assert.equal(rules,'MAP xn--bcher-kva.example.test 93.184.216.34');
+});
+
+test('Chromium resolver pinning rejects malformed origin forms instead of treating them as relative input', async () => {
+  await assert.rejects(
+    buildChromiumHostResolverRules(['://not-a-url'], {lookup:async()=>[{address:'93.184.216.34',family:4}]}),
+    /BROWSER_DNS_TARGET_INVALID/
+  );
+});
