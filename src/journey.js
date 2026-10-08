@@ -56,9 +56,11 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
         let reentryStatus = 'observed';
         let reentryError = null;
         let reentryAfter = null;
+        let reentrySettlement = null;
         try {
           await page.goBack({ waitUntil:'domcontentloaded', timeout: 15000 });
-          await settlePage(page);
+          const reentrySettled = await settlePage(page);
+          reentrySettlement = reentrySettled.settlement;
           const origin = page.url();
           if(origin === actionUrl){
             const refreshedInventory = await collectActionInventory(page);
@@ -82,7 +84,7 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
           }
         } catch(e){ reentryStatus='reentry-failed'; reentryError=safeError(e); }
 
-        const reentry = { persona, origin: actionUrl, destination, action, status: reentryStatus, error: reentryError, after: reentryAfter };
+        const reentry = { persona, origin: actionUrl, destination, action, status: reentryStatus, error: reentryError, after: reentryAfter, settlement: reentrySettlement };
         journeys.push({ type:'reentry-probe', ...reentry });
         await evidenceAppend('journey.reentry', reentry);
 
