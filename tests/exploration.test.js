@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settlePage } from '../src/exploration.js';
+import { readServiceWorkerState, settlePage } from '../src/exploration.js';
 
 function fakePage(snapshots) {
   let index = 0;
@@ -58,4 +58,35 @@ test('settlePage retries transient execution-context loss caused by navigation',
   assert.equal(out.snapshot.textHash,'stable-after-navigation');
   assert.equal(out.settlement.stable,true);
   assert.ok(evaluations >= 3);
+});
+
+
+test('readServiceWorkerState retries transient execution-context loss caused by navigation', async () => {
+  let evaluations = 0;
+  const page = {
+    evaluate: async () => {
+      evaluations += 1;
+      if (evaluations === 1) {
+        throw new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation');
+      }
+      return {
+        available: true,
+        controller: 'https://app.test/sw.js',
+        registrations: [{
+          scope: 'https://app.test/',
+          scriptUrl: 'https://app.test/sw.js',
+          state: 'activated',
+          controlled: true
+        }]
+      };
+    },
+    waitForLoadState: async () => {},
+    waitForTimeout: async () => {}
+  };
+
+  const out = await readServiceWorkerState(page,{maxAttempts:3});
+  assert.equal(out.available,true);
+  assert.equal(out.controller,'https://app.test/sw.js');
+  assert.equal(out.registrations[0].controlled,true);
+  assert.equal(evaluations,2);
 });
