@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertBrowserSandboxContext, buildChromiumLaunchArgs } from '../src/browser-native.js';
+import { assertBrowserSandboxContext, assertInsecureLocalTlsTarget, buildChromiumLaunchArgs } from '../src/browser-native.js';
 
 test('native Chromium launch keeps the Chromium sandbox enabled', () => {
   const args=buildChromiumLaunchArgs({
@@ -31,4 +31,35 @@ test('root Linux browser contexts fail closed instead of requiring --no-sandbox'
     assertBrowserSandboxContext({platform:'win32',getuid:()=>0}),
     true
   );
+});
+
+test('insecure local TLS is rejected for public targets and allowed for literal loopback/private targets', async () => {
+  await assert.rejects(
+    assertInsecureLocalTlsTarget('https://example.com'),
+    /INSECURE_LOCAL_TLS_TARGET_DENIED/
+  );
+  assert.equal(await assertInsecureLocalTlsTarget('https://127.0.0.1:8443'), true);
+  assert.equal(await assertInsecureLocalTlsTarget('https://10.0.0.7:8443'), true);
+  assert.equal(await assertInsecureLocalTlsTarget('https://localhost:8443'), true);
+});
+
+test('native Chromium launch args cannot enable insecure local TLS without target-bound authorization', () => {
+  assert.throws(
+    () => buildChromiumLaunchArgs({
+      executablePath:'/usr/bin/chromium',
+      port:43124,
+      profileDir:'/tmp/witness-browser-profile',
+      insecureLocalTls:true
+    }),
+    /INSECURE_LOCAL_TLS_UNAUTHORIZED/
+  );
+  const args=buildChromiumLaunchArgs({
+    executablePath:'/usr/bin/chromium',
+    port:43125,
+    profileDir:'/tmp/witness-browser-profile',
+    insecureLocalTls:true,
+    insecureLocalTlsAuthorized:true
+  });
+  assert.ok(args.includes('--ignore-certificate-errors'));
+  assert.ok(args.includes('--allow-insecure-localhost'));
 });
