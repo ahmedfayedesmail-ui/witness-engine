@@ -25,7 +25,7 @@ async function readJsonText() {
   if (url && url.trim()) {
     const parsed = new URL(url.trim());
     if (parsed.protocol !== 'https:') throw new Error('WITNESS_PUBLIC_PROOF_URL must use HTTPS.');
-    await assertSafePreflightUrl(parsed,{label});
+    await assertSafePreflightUrl(parsed,{label:'WITNESS_PUBLIC_PROOF_URL'});
     const response = await fetch(parsed, { redirect: 'error' });
     if (!response.ok) throw new Error('Public proof source returned HTTP ' + response.status + '.');
     return await response.text();
