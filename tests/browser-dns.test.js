@@ -99,7 +99,7 @@ test('Chromium actually uses pinned host resolver mappings at runtime', async ()
     const context = await browser.newContext({serviceWorkers:'block'});
     const page = await context.newPage();
 
-    await installNavigationBoundary({
+    const boundary=await installNavigationBoundary({
       page,
       context,
       targetUrl
@@ -108,6 +108,8 @@ test('Chromium actually uses pinned host resolver mappings at runtime', async ()
     await page.goto(targetUrl,{waitUntil:'domcontentloaded',timeout:10000});
     assert.equal(await page.locator('#ok').textContent(),'resolver-pin-ok');
 
+    await boundary.dispose();
+    await page.close();
     await context.close();
     await browser.close();
   } finally {
