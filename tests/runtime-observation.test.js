@@ -58,3 +58,33 @@ test('unsupported observation sources fail closed', () => {
     /Unsupported runtime observation source/
   );
 });
+
+
+test('runtime observation redacts sensitive query values, URL credentials and fragments', () => {
+  const observation = normalizeRuntimeObservation({
+    source:'http',
+    request:{
+      url:'https://user:SYNTHETIC-PASSWORD@example.test/callback?token=SYNTHETIC-TOKEN&email=person@example.test&safe=ok#SYNTHETIC-FRAGMENT'
+    },
+    response:{status:204}
+  });
+
+  const url = observation.request.url;
+  assert.equal(url.includes('SYNTHETIC-PASSWORD'),false);
+  assert.equal(url.includes('SYNTHETIC-TOKEN'),false);
+  assert.equal(url.includes('person@example.test'),false);
+  assert.equal(url.includes('SYNTHETIC-FRAGMENT'),false);
+  assert.match(url,/token=%5BREDACTED%5D/);
+  assert.match(url,/email=%5BREDACTED%5D/);
+  assert.match(url,/safe=ok/);
+});
+
+test('runtime observation URL fallback redaction handles malformed URLs', () => {
+  const observation = normalizeRuntimeObservation({
+    source:'http',
+    request:{url:'not-a-valid-url?token=SYNTHETIC-TOKEN&email=person@example.test#fragment'}
+  });
+  assert.equal(observation.request.url.includes('SYNTHETIC-TOKEN'),false);
+  assert.equal(observation.request.url.includes('person@example.test'),false);
+  assert.equal(observation.request.url.includes('#fragment'),false);
+});
