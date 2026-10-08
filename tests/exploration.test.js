@@ -66,7 +66,7 @@ test('safe exploration refuses executable and non-web URI links', () => {
   assert.equal(classifyAction('Open', 'a', 'javascript:alert(1)'), 'blocked-unsafe-navigation');
   assert.equal(classifyAction('Open', 'a', 'data:text/html,<script>alert(1)</script>'), 'blocked-unsafe-navigation');
   assert.equal(classifyAction('Open', 'a', 'mailto:test@example.com'), 'blocked-unsafe-navigation');
-  assert.equal(classifyAction('Open', 'a', '/safe/path'), 'link-navigation');
+  assert.equal(classifyAction('Open', 'a', '/safe/path'), 'safe-candidate');
   const actions = selectSafeActions([
     {tag:'a',href:'javascript:alert(1)',text:'Open',visible:true,disabled:false,locatorIndex:0},
     {tag:'a',href:'/safe',text:'Open',visible:true,disabled:false,locatorIndex:1}
