@@ -34,12 +34,13 @@ async function installCdpRedirectBoundary({page, navigationOrigins, networkOrigi
   }
 
   const session = await page.context().newCDPSession(page);
+  const networkResourceTypes = new Map();
   let disposed = false;
   const handler = async params => {
     if (disposed) return;
     const request = params?.request || {};
     const requestUrl = String(request.url || '');
-    const resourceType = String(request.resourceType || '');
+    const resourceType = String(request.resourceType || networkResourceTypes.get(params?.networkId) || '');
     const origins = isDocumentResourceType(resourceType) ? navigationOrigins : networkOrigins;
     const destination = redirectDestinationFromPaused(params);
 
@@ -90,8 +91,13 @@ async function installCdpRedirectBoundary({page, navigationOrigins, networkOrigi
     }
   };
 
-  session.on('Fetch.requestPaused', handler);
+  const networkHandler = params => {
+    if (params?.requestId && params?.type) networkResourceTypes.set(params.requestId, String(params.type));
+  };
+  session.on('Network.requestWillBeSent', networkHandler);
   try {
+    await session.send('Network.enable');
+    session.on('Fetch.requestPaused', handler);
     await session.send('Fetch.enable', {
       patterns: [
         {urlPattern: 'http://*/*', requestStage: 'Response'},
@@ -100,6 +106,7 @@ async function installCdpRedirectBoundary({page, navigationOrigins, networkOrigi
     });
   } catch (error) {
     try { session.off('Fetch.requestPaused', handler); } catch {}
+    try { session.off('Network.requestWillBeSent', networkHandler); } catch {}
     try { await session.detach(); } catch {}
     throw new Error(
       'NAVIGATION_BOUNDARY_CDP_ENABLE_FAILED: ' +
@@ -112,7 +119,10 @@ async function installCdpRedirectBoundary({page, navigationOrigins, networkOrigi
       if (disposed) return;
       disposed = true;
       try { session.off('Fetch.requestPaused', handler); } catch {}
+      try { session.off('Network.requestWillBeSent', networkHandler); } catch {}
+      try { networkResourceTypes.clear(); } catch {}
       try { await session.send('Fetch.disable'); } catch {}
+      try { await session.send('Network.disable'); } catch {}
       try { await session.detach(); } catch {}
     }
   };
