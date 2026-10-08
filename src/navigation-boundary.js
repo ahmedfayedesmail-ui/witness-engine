@@ -225,12 +225,41 @@ export async function installNavigationBoundary({
     await websocketOwner.routeWebSocket('**/*', websocketHandler);
   }
 
-  const cdpRedirectBoundary = await installCdpRedirectBoundary({
-    page,
-    navigationOrigins,
-    networkOrigins,
-    onBlocked
-  });
+  const cdpRedirectGuards = new Map();
+  const attachCdpGuard = async attachedPage => {
+    if (!attachedPage || cdpRedirectGuards.has(attachedPage)) return;
+    try {
+      const guard = await installCdpRedirectBoundary({
+        page: attachedPage,
+        navigationOrigins,
+        networkOrigins,
+        onBlocked
+      });
+      cdpRedirectGuards.set(attachedPage, guard);
+    } catch (error) {
+      try {
+        await onBlocked({
+          url: attachedPage.url?.() || null,
+          origin: originOf(attachedPage.url?.() || ''),
+          method: 'GET',
+          frameUrl: null,
+          fromUrl: attachedPage.url?.() || null,
+          status: null,
+          reason: 'navigation-cdp-attach-failed',
+          resourceType: 'document',
+          error: String(error?.message || error || 'unknown error').slice(0, 800)
+        });
+      } catch {}
+      try { await attachedPage.close(); } catch {}
+    }
+  };
+
+  await attachCdpGuard(page);
+  let popupHandler = null;
+  if (context && typeof context.on === 'function') {
+    popupHandler = popup => { void attachCdpGuard(popup); };
+    context.on('page', popupHandler);
+  }
 
   return {
     origins: navigationOrigins,
@@ -242,7 +271,15 @@ export async function installNavigationBoundary({
           await websocketOwner.unrouteWebSocket('**/*', websocketHandler);
         }
       } catch {}
-      try { await cdpRedirectBoundary.dispose(); } catch {}
+      try {
+        if (context && popupHandler && typeof context.off === 'function') {
+          context.off('page', popupHandler);
+        }
+      } catch {}
+      for (const guard of cdpRedirectGuards.values()) {
+        try { await guard.dispose(); } catch {}
+      }
+      cdpRedirectGuards.clear();
     }
   };
 }
