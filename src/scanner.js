@@ -18,6 +18,7 @@ import { buildSarif } from './sarif.js';
 import { defaultSafetyPolicy } from './policy.js';
 import { assertScanTarget } from './target-guard.js';
 import { installNavigationBoundary } from './navigation-boundary.js';
+import { buildChromiumHostResolverRules, chromiumDnsLaunchArgs } from './browser-dns.js';
 import { discoverWebRoutes } from './discovery.js';
 import { buildStateModel, compareStateModels } from './state-model.js';
 import { buildApplicationSentinel } from './sentinel.js';
@@ -226,7 +227,22 @@ export async function scanApplication({
 
   for(const persona of personaMatrix){
     await evidence.append('persona.started',{id:persona.id,label:persona.label,locale:persona.locale,viewport:persona.viewport,profileProvided:Boolean(personaProfiles?.[persona.id])});
-    const browser=await playwright.chromium.launch({headless:!headed});
+    const businessTruthNetworkOrigins=[];
+    for(const check of activeBusinessTruth){
+      const observation=check?.api?.observation || {};
+      const allowed=Array.isArray(observation.allowedOrigins) ? observation.allowedOrigins : (observation.allowedOrigins ? [observation.allowedOrigins] : []);
+      for(const value of allowed) businessTruthNetworkOrigins.push(value);
+    }
+    const browserResolverRules=await buildChromiumHostResolverRules([
+      url,
+      ...allowedNavigationOrigins,
+      ...allowedNetworkOrigins,
+      ...businessTruthNetworkOrigins
+    ],{allowPrivate:Boolean(allowPrivate || authorization?.authorizationType==='local-repository')});
+    const browser=await playwright.chromium.launch({
+      headless:!headed,
+      args:chromiumDnsLaunchArgs(browserResolverRules)
+    });
     const contextOptions={viewport:persona.viewport,locale:persona.locale,serviceWorkers:'block',extraHTTPHeaders:{'Accept-Language':persona.locale}};
     const storageState=personaProfiles?.[persona.id];
     if(storageState){
