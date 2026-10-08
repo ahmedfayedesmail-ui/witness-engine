@@ -28,8 +28,9 @@ export async function installNavigationBoundary({
 
   if (page?.context && typeof page.context().newCDPSession === 'function') {
     const session = await page.context().newCDPSession(page);
+    try { await session.send('Network.enable'); } catch {}
     await session.send('Fetch.enable', {
-      patterns: [{urlPattern:'*',requestStage:'Request'}]
+      patterns: [{urlPattern:'*',resourceType:'Document',requestStage:'Request'}]
     });
 
     const handlePaused = async event => {
