@@ -41,3 +41,12 @@ test('native click actionability rejects detached, hidden, disabled and obscured
   assert.deepEqual(checkNativeClickActionability({connected:true,width:100,height:40,display:'block',visibility:'visible',pointerEvents:'auto',obscured:true}),{ok:false,reason:'target-obscured'});
   assert.deepEqual(checkNativeClickActionability({connected:true,width:100,height:40,display:'block',visibility:'visible',pointerEvents:'auto'}),{ok:true});
 });
+
+test('native click checks obscuring after scrolling the target into view', async () => {
+  const { default: fs } = await import('node:fs/promises');
+  const source = await fs.readFile(new URL('../src/browser-native.js', import.meta.url), 'utf8');
+  const scrollIndex = source.indexOf('el.scrollIntoView({block:\'center\',inline:\'center\'});');
+  const hitTestIndex = source.indexOf('document.elementFromPoint(centerX,centerY)');
+  assert.ok(scrollIndex >= 0);
+  assert.ok(hitTestIndex > scrollIndex);
+});
