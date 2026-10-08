@@ -1,0 +1,208 @@
+name: WITNESS Real-World Corpus — Juice Shop Proof (PR #163)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  juice-shop-controlled-proof:
+    runs-on: [self-hosted, linux, x64]
+    permissions:
+      contents: read
+    env:
+      TARGET_REF: 4363cda31ff7cf63d20724d102f8909a3e769c5c
+      TARGET_PR: "163"
+      JUICE_TAG: v20.2.0
+      JUICE_COMMIT: 5658473cf8814459bf89000ce373b20ed0b4eb37
+      JUICE_IMAGE: bkimminich/juice-shop:v20.2.0@sha256:7f7539921b046863f2fc48b84061f957e50b3aa4652ae0a62014a2fc25654d0b
+      JUICE_CONTAINER: witness-juice-shop-${{ github.run_id }}
+      JUICE_NETWORK: witness-juice-net-${{ github.run_id }}
+    steps:
+      - name: Checkout WITNESS proof commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.TARGET_REF }}
+          fetch-depth: 1
+
+      - name: Assert exact proof commit
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_REF"
+          echo "Proof target: PR #$TARGET_PR @ $actual"
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.21.0
+          package-manager-cache: false
+
+      - name: Install WITNESS dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install Chromium
+        run: npx playwright install chromium
+
+      - name: Prepare target source workspace
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/witness-real-world-juice-shop
+          git clone --depth 1 --branch "$JUICE_TAG" https://github.com/juice-shop/juice-shop.git /tmp/witness-real-world-juice-shop
+          cd /tmp/witness-real-world-juice-shop
+          test "$(git rev-parse HEAD)" = "$JUICE_COMMIT"
+          test ! -d node_modules
+
+      - name: Pull pinned target image
+        run: |
+          set -euo pipefail
+          docker pull "$JUICE_IMAGE"
+          image_revision="$(docker image inspect "$JUICE_IMAGE" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
+          image_version="$(docker image inspect "$JUICE_IMAGE" --format '{{ index .Config.Labels "org.opencontainers.image.version" }}')"
+          test "$image_revision" = "$JUICE_COMMIT"
+          test "$image_version" = "${JUICE_TAG#v}"
+
+      - name: Start isolated Juice Shop
+        run: |
+          set -euo pipefail
+          docker network create --driver bridge --internal "$JUICE_NETWORK"
+          docker run -d --name "$JUICE_CONTAINER" --network "$JUICE_NETWORK" --publish 127.0.0.1:3000:3000 --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit 512 --memory 2g --cpus 2 "$JUICE_IMAGE"
+
+          mounts="$(docker inspect "$JUICE_CONTAINER" --format '{{json .Mounts}}')"
+          privileged="$(docker inspect "$JUICE_CONTAINER" --format '{{.HostConfig.Privileged}}')"
+          network_mode="$(docker inspect "$JUICE_CONTAINER" --format '{{.HostConfig.NetworkMode}}')"
+          container_user="$(docker inspect "$JUICE_CONTAINER" --format '{{.Config.User}}')"
+          cap_drop="$(docker inspect "$JUICE_CONTAINER" --format '{{json .HostConfig.CapDrop}}')"
+          security_opts="$(docker inspect "$JUICE_CONTAINER" --format '{{json .HostConfig.SecurityOpt}}')"
+          port_binding="$(docker inspect "$JUICE_CONTAINER" --format '{{json .HostConfig.PortBindings}}')"
+          network_internal="$(docker network inspect "$JUICE_NETWORK" --format '{{.Internal}}')"
+          image_env="$(docker inspect "$JUICE_CONTAINER" --format '{{json .Config.Env}}')"
+
+          test "$mounts" = "[]"
+          test "$privileged" = "false"
+          test "$network_mode" = "$JUICE_NETWORK"
+          test "$container_user" = "65532"
+          printf '%s' "$cap_drop" | grep -q 'ALL'
+          printf '%s' "$security_opts" | grep -q 'no-new-privileges:true'
+          printf '%s' "$port_binding" | grep -q '127.0.0.1'
+          test "$network_internal" = "true"
+          if printf '%s' "$image_env" | grep -Eiq '(GITHUB_TOKEN|ACTIONS_RUNTIME_TOKEN|ACTIONS_ID_TOKEN|RUNNER_TOKEN|GH_TOKEN)'; then
+            echo 'Target image declares a GitHub/Actions credential environment variable.'
+            exit 1
+          fi
+
+          for i in {1..90}; do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000/ >/dev/null
+
+      - name: Create ephemeral target-bound WITNESS license
+        run: |
+          node "$GITHUB_WORKSPACE/tests/create-ci-license.mjs" /tmp/witness-juice-license > /tmp/witness-juice-license.json
+
+      - name: Create explicit local authorization
+        run: |
+          node ./bin/witness.js target authorize-local --url http://127.0.0.1:3000 --repo /tmp/witness-real-world-juice-shop --output /tmp/witness-juice-grant.json
+
+      - name: Initialize proof intake
+        run: |
+          rm -rf runs/real-world/juice-shop
+          node ./bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url http://127.0.0.1:3000 --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Open home" --workflow-persona guest --workflow-route "/" --objective "Measure WITNESS execution evidence on a real open-source Angular/Node.js/Express application without destructive actions." --output-dir runs/real-world/juice-shop/intake
+
+      - name: Generate ephemeral evidence signing key
+        run: |
+          node --input-type=module <<'NODE'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs/promises';
+          const {privateKey, publicKey}=crypto.generateKeyPairSync('ed25519');
+          await fs.writeFile('/tmp/witness-evidence-private.pem', privateKey.export({type:'pkcs8',format:'pem'}), {mode:0o600});
+          await fs.writeFile('/tmp/witness-evidence-public.pem', publicKey.export({type:'spki',format:'pem'}), {mode:0o600});
+          NODE
+
+      - name: Execute controlled proof
+        run: |
+          node ./bin/witness.js proof execute --application-card runs/real-world/juice-shop/intake/witness-application-card.v1.json --engagement runs/real-world/juice-shop/intake/witness-proof-engagement.v1.json --grant /tmp/witness-juice-grant.json --workflow runs/real-world/juice-shop/intake/witness-critical-workflows.v1.json --license /tmp/witness-juice-license/license.json --license-public-key /tmp/witness-juice-license/public.pem --repo /tmp/witness-real-world-juice-shop --output-dir runs/real-world/juice-shop/execution --personas guest --max-pages 8 --max-actions 3 --evidence-signing-key /tmp/witness-evidence-private.pem --evidence-signing-key-id juice-shop-ci-2026-10-05 --evidence-public-key /tmp/witness-evidence-public.pem
+
+      - name: Verify WITNESS evidence bundle
+        run: |
+          node ./bin/witness.js verify --bundle runs/real-world/juice-shop/execution --evidence-public-key /tmp/witness-evidence-public.pem --require-evidence-signature
+
+      - name: Verify execution record and print corpus evidence
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs/promises';
+          const record=JSON.parse(await fs.readFile('runs/real-world/juice-shop/execution/witness-real-world-execution.v1.json','utf8'));
+          if (record.schema !== 'witness-real-world-execution.v1') process.exit(1);
+          if (!['MEASURED','REPEATABLE','DEVIATION','UNSUPPORTED','BLOCKED','UNKNOWN'].includes(record.execution.outcomeStatus)) process.exit(1);
+          console.log(JSON.stringify({
+            target: 'OWASP Juice Shop',
+            proofCommit: process.env.TARGET_REF,
+            evidenceClass: record.evidenceClass,
+            outcomeStatus: record.execution.outcomeStatus,
+            runId: record.execution.runId,
+            repositoryHead: record.execution.repositoryHead,
+            summary: record.execution.summary,
+            customerValue: record.customerValue,
+            fingerprint: record.fingerprint
+          }, null, 2));
+          NODE
+
+      - name: Audit corpus artifact for raw credential material
+        id: credential_scan
+        if: always()
+        run: |
+          set -euo pipefail
+          root="runs/real-world/juice-shop"
+          if [ ! -d "$root" ]; then
+            echo "Corpus output directory missing; earlier steps already determine job outcome."
+            exit 0
+          fi
+          credential_pattern='-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|Authorization:[[:space:]]*(Bearer|Basic)[[:space:]]+(?!\[REDACTED\]|%5BREDACTED%5D)[A-Za-z0-9._~+/-]{8,}|(^|[?&[:space:]])(password|passphrase|token|secret|api[-_]?key|client[-_]?secret)=(?!\[REDACTED\]|%5BREDACTED%5D)[^[:space:]&"]{8,}|(^|[[:space:]])(Cookie|Set-Cookie):[[:space:]]*[^[:space:];=]+=(?!\[REDACTED\])[^[:space:];]+'
+          raw_probe="$(mktemp)"
+          redacted_probe="$(mktemp)"
+          trap 'rm -f "$raw_probe" "$redacted_probe"' EXIT
+          printf '%s\n' 'token=rawsecret123456' 'Authorization: Bearer abcdefghijkl' > "$raw_probe"
+          printf '%s\n' 'token=[REDACTED]' 'token=%5BREDACTED%5D' 'Authorization: Bearer [REDACTED]' > "$redacted_probe"
+          if ! grep -P -- "$credential_pattern" "$raw_probe" >/dev/null; then
+            echo "Credential scanner regression: raw credential probe was not detected."
+            exit 1
+          fi
+          if grep -P -- "$credential_pattern" "$redacted_probe" >/dev/null; then
+            echo "Credential scanner regression: redacted probe was treated as a leak."
+            exit 1
+          fi
+          if grep -RInaP --binary-files=without-match -- "$credential_pattern" "$root"; then
+            echo "Raw credential-like material detected in corpus artifacts."
+            exit 1
+          fi
+          echo "Corpus artifact credential scan: PASS"
+
+      - name: Upload controlled corpus evidence
+        if: ${{ always() && steps.credential_scan.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: witness-real-world-juice-shop
+          path: runs/real-world/juice-shop
+
+      - name: Tear down isolated Juice Shop
+        if: always()
+        run: |
+          if docker inspect "$JUICE_CONTAINER" >/dev/null 2>&1; then
+            docker logs "$JUICE_CONTAINER" || true
+            docker rm -f "$JUICE_CONTAINER" || true
+          fi
+          if docker network inspect "$JUICE_NETWORK" >/dev/null 2>&1; then
+            docker network rm "$JUICE_NETWORK" || true
+          fi
+          docker image rm "$JUICE_IMAGE" || true
+
+      - name: Remove ephemeral proof material
+        if: always()
+        run: |
+          rm -rf /tmp/witness-real-world-juice-shop
+          rm -rf /tmp/witness-juice-license
+          rm -f /tmp/witness-juice-license.json
+          rm -f /tmp/witness-juice-grant.json
+          rm -f /tmp/witness-evidence-private.pem
+          rm -f /tmp/witness-evidence-public.pem
