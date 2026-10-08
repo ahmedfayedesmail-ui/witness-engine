@@ -184,6 +184,7 @@ export async function inspectAuthorityDatabasePosture(
 
   const tablesValid = tables.every(table =>
     table.rlsEnabled &&
+    (connection.currentUserBypassRls || table.currentUserIsOwner) &&
     table.currentPrivileges.select &&
     table.currentPrivileges.insert &&
     table.currentPrivileges.update &&
@@ -202,6 +203,7 @@ export async function inspectAuthorityDatabasePosture(
     expectedRoleExists,
     currentUser: connection.currentUser,
     currentRole: connection.currentRole,
+    currentUserBypassRls: connection.currentUserBypassRls,
     identityMatch,
     tables: Object.freeze(tables.map(table => Object.freeze({
       ...table,
