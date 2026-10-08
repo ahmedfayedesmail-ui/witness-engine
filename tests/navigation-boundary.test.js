@@ -50,7 +50,7 @@ test('browser navigation guard blocks a cross-origin HTTP redirect before the de
     const context = await browser.newContext();
     const page = await context.newPage();
 
-    await installNavigationBoundary({context,
+    await installNavigationBoundary({page,context,
       targetUrl,
       onBlocked: async block => { blocked = block.url; }
     });
