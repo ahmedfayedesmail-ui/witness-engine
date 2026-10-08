@@ -30,7 +30,7 @@ export async function installNavigationBoundary(page, {
 
   await page.route('**/*', async route => {
     const request = route.request();
-    if (request.isNavigationRequest()) {
+    if (request.isNavigationRequest() || request.resourceType() === 'document') {
       const origin = originOf(request.url());
       if (!origin || !origins.has(origin)) {
         await onBlocked({
