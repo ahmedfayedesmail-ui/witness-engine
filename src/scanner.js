@@ -76,10 +76,9 @@ async function loadPlaywright(){
     const setup = await ensurePlaywrightChromium({playwright, quiet:true, install:true});
     if (setup.browserReady) return playwright;
   } catch {}
-  try {
-    const { NativeChromiumRuntime, systemChromiumAvailable } = await import('./browser-native.js');
-    if ((await systemChromiumAvailable()).available) return { chromium: { launch: async ({headless=true}={}) => new NativeChromiumRuntime({headless}).launch() }, __witnessNativeCdp: true };
-  } catch {}
+  // Active target scans fail closed without Playwright because the safety boundary
+  // relies on request routing, Service Worker blocking and WebSocket routing.
+  // The native CDP runtime remains available to setup/diagnostic surfaces only.
   return null;
 }
 
