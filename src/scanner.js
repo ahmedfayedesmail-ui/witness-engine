@@ -6,7 +6,7 @@ import { buildBehaviorGraph } from './graph.js';
 import { detectPageIssues } from './detectors.js';
 import { choosePersonas, prioritizeActions } from './planner.js';
 import { inspectRepository, getChangedFiles } from './repository.js';
-import { collectActionInventory, selectSafeActions, settlePage, readServiceWorkerState } from './exploration.js';
+import { collectActionInventory, selectSafeActions, settlePage } from './exploration.js';
 import { detectContradictions } from './contradictions.js';
 import { detectBehaviorInvariants } from './invariants.js';
 import { contractObservation } from './behavior.js';
@@ -259,7 +259,10 @@ export async function scanApplication({
         await page.goto(current,{waitUntil:'domcontentloaded',timeout:45000});
         const settlement=await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2});
         record.pageSettlement=settlement.settlement;
-        record.serviceWorkers=await readServiceWorkerState(page);
+        record.serviceWorkers=await page.evaluate(async()=>{
+          try{const registrations=await navigator.serviceWorker.getRegistrations();return {available:true,controller:navigator.serviceWorker.controller?.scriptURL || null,registrations:registrations.map(reg=>({scope:reg.scope,scriptUrl:reg.active?.scriptURL || null,state:reg.active?.state || null,controlled:reg.active?.scriptURL===navigator.serviceWorker.controller?.scriptURL && Boolean(navigator.serviceWorker.controller)}))};}
+          catch(error){return {available:false,controller:null,registrations:[],error:String(error?.message||error).slice(0,400)};}
+        });
         if(record.serviceWorkers.available){record.serviceWorkers.controller=record.serviceWorkers.controller ? safeNetworkEndpoint(record.serviceWorkers.controller).endpoint : null;record.serviceWorkers.registrations=record.serviceWorkers.registrations.map(reg=>({...reg,scope:safeNetworkEndpoint(reg.scope).endpoint,scriptUrl:reg.scriptUrl?safeNetworkEndpoint(reg.scriptUrl).endpoint:null}));}
         const initial=settlement.snapshot
         record.url=initial.url; record.title=initial.title; record.text=initial.text; record.textHash=initial.textHash; record.state=initial.state; record.viewport=initial.viewport; record.documentOverflow=initial.documentOverflow; record.documentLanguage=initial.documentLanguage; record.documentDirection=initial.documentDirection;
