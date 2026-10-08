@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createEvidenceStore } from './evidence.js';
-import { sanitizeEvidenceText } from './runtime-observation.js';
+import { sanitizeEvidenceText, sanitizeUrl } from './runtime-observation.js';
 import { buildBehaviorGraph } from './graph.js';
 import { detectPageIssues } from './detectors.js';
 import { choosePersonas, prioritizeActions } from './planner.js';
@@ -39,7 +39,7 @@ function uniqueBy(items,keyFn){return [...new Map(items.map(v=>[keyFn(v),v])).va
 function isHttp(value){try{return ['http:','https:'].includes(new URL(value).protocol);}catch{return false;}}
 function safeError(e){return sanitizeEvidenceText(String(e?.message||e||'unknown error').slice(0,1200),1200);}
 function safeEvidenceUrl(value){return sanitizeEvidenceText(String(value||''),4096);}
-function safeNetworkEndpoint(value){try{const u=new URL(String(value));return {endpoint:(u.protocol+'//'+u.host+u.pathname).slice(0,1200),queryPresent:Boolean(u.search),fragmentPresent:Boolean(u.hash)};}catch{return {endpoint:String(value).split('?')[0].split('#')[0].slice(0,1200),queryPresent:String(value).includes('?'),fragmentPresent:String(value).includes('#')};}}
+export function safeNetworkEndpoint(value){const raw=String(value||'');try{const sanitized=sanitizeUrl(raw);const u=new URL(sanitized);return {endpoint:(u.protocol+'//'+u.host+u.pathname).slice(0,1200),queryPresent:Boolean(new URL(raw).search),fragmentPresent:Boolean(new URL(raw).hash)};}catch{return {endpoint:sanitizeEvidenceText(raw.split('?')[0].split('#')[0],1200),queryPresent:raw.includes('?'),fragmentPresent:raw.includes('#')};}}
 
 export function buildDeepBehaviorScanSurface(result = {}){
   const timeline = buildBehaviorTimelineFromScan(result);
