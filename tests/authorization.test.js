@@ -83,6 +83,8 @@ test('restricted IPv4-mapped IPv6 and special-purpose ranges are denied', () => 
   assert.equal(isPrivateAddress('::ffff:192.168.1.5'), 'private');
   assert.equal(isPrivateAddress('::ffff:172.16.0.1'), 'private');
   assert.equal(isPrivateAddress('::ffff:127.0.0.1'), 'loopback');
+  assert.equal(isPrivateAddress('::ffff:c0a8:0105'), 'private');
+  assert.equal(isPrivateAddress('0:0:0:0:0:ffff:c0a8:0105'), 'private');
   assert.equal(isPrivateAddress('0.0.0.1'), 'unspecified');
   assert.equal(isPrivateAddress('224.0.0.1'), 'multicast-or-reserved');
   assert.equal(isPrivateAddress('255.255.255.255'), 'multicast-or-reserved');
