@@ -97,6 +97,7 @@ export async function safeFetch(url,{
   const target=parseTarget(url);
   const connectionLookup=createConnectionTimeLookup({allowPrivate,lookup,classifyAddress});
   const transport=target.protocol==='https:' ? https : http;
+  const transportHostname=target.hostname.replace(/^\[(.*)\]$/,'$1');
   const requestPath=(target.pathname||'/')+(target.search||'');
 
   return await new Promise((resolve,reject)=>{
@@ -114,7 +115,7 @@ export async function safeFetch(url,{
 
     const request=transport.request({
       protocol:target.protocol,
-      hostname:target.hostname,
+      hostname:transportHostname,
       port:target.port || undefined,
       method:String(method).toUpperCase(),
       path:requestPath,
@@ -127,7 +128,7 @@ export async function safeFetch(url,{
           })
           .catch(error=>callback(error));
       },
-      servername:target.hostname
+      servername:transportHostname
     },response=>{
       const chunks=[];
       let total=0;
