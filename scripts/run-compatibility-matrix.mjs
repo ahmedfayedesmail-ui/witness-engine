@@ -117,7 +117,7 @@ try {
     await browser.close();
   } catch (error) {
     browserEvidence.status = 'UNAVAILABLE';
-    browserEvidence.notes.push(String(error?.message || error));
+    browserEvidence.notes.push(sanitizeEvidenceText(String(error?.message || error),1200));
   }
 
   const licenseDir = path.join(temp, 'license');
