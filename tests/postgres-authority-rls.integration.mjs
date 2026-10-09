@@ -61,32 +61,37 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
       'witness_license_fulfillment'
     ];
 
+    // Seed the broadest Data API grants before lockdown so this verifies
+    // revocation of TRUNCATE/REFERENCES/TRIGGER and PG17 MAINTAIN as well as CRUD.
     for (const table of tables) {
-      await pool.query('grant select, insert, update, delete on table ' + table + ' to anon, authenticated, "' + runtimeRole + '", "' + serviceRole + '"');
+      await pool.query('grant all privileges on table ' + table + ' to PUBLIC, anon, authenticated');
+      await pool.query('grant select, insert, update, delete on table ' + table + ' to "' + runtimeRole + '", "' + serviceRole + '"');
     }
+    // Sequence ACL is independent of table RLS.
+    await pool.query(
+      'grant all privileges on sequence public.witness_license_authority_audit_audit_id_seq to PUBLIC, anon, authenticated'
+    );
 
     await pool.query(await readMigration('005_authority_api_lockdown.sql'));
 
+    const serverVersion = await pool.query('select current_setting(\'server_version_num\')::int as value');
+    const operations = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
+    if (Number(serverVersion.rows[0].value) >= 170000) operations.push('MAINTAIN');
+
     for (const table of tables) {
       for (const role of [...publicRoles, runtimeRole]) {
-        for (const operation of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
+        for (const operation of operations) {
           const privilege = await pool.query(
             'select has_table_privilege($1, $2, $3) as value',
             [role, table, operation]
           );
-          if (role === runtimeRole) {
-            assert.equal(
-              privilege.rows[0].value,
-              true,
-              table + ': runtime role must retain its direct table grant before RLS enforcement'
-            );
-          } else {
-            assert.equal(
-              privilege.rows[0].value,
-              false,
-              table + ': ' + role + ' ' + operation + ' must be revoked'
-            );
-          }
+          const runtimeDml = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'].includes(operation);
+          const expectedGrant = role === runtimeRole && runtimeDml;
+          assert.equal(
+            privilege.rows[0].value,
+            expectedGrant,
+            table + ': ' + role + ' ' + operation + ' privilege does not match least-privilege contract'
+          );
         }
       }
 
@@ -97,6 +102,66 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
       assert.equal(rls.rows[0].enabled, true, table + ': RLS must be enabled');
       assert.equal(rls.rows[0].forced, false, table + ': FORCE RLS must remain disabled for current owner runtime compatibility');
     }
+
+    const sequenceRows = await pool.query(
+      `select sequence_relation.relname as sequence_name
+       from pg_class sequence_relation
+       join pg_namespace sequence_namespace on sequence_namespace.oid = sequence_relation.relnamespace
+       join pg_depend dependency on dependency.classid = 'pg_class'::regclass
+        and dependency.objid = sequence_relation.oid
+        and dependency.refclassid = 'pg_class'::regclass
+        and dependency.deptype in ('a', 'i')
+       join pg_class table_relation on table_relation.oid = dependency.refobjid
+       join pg_namespace table_namespace on table_namespace.oid = table_relation.relnamespace
+       where sequence_relation.relkind = 'S'
+         and sequence_namespace.nspname='public'
+         and table_namespace.nspname='public'
+         and table_relation.relname = any($1::text[])
+       order by sequence_relation.relname`,
+      [tables]
+    );
+    assert.ok(sequenceRows.rows.some(row =>
+      row.sequence_name === 'witness_license_authority_audit_audit_id_seq'
+    ), 'Authority audit identity sequence must be discovered');
+    for (const sequence of sequenceRows.rows) {
+      for (const role of publicRoles) {
+        for (const privilege of ['SELECT', 'UPDATE', 'USAGE']) {
+          const access = await pool.query(
+            'select has_sequence_privilege($1, format(\'public.%I\', $2::text), $3) as value',
+            [role, sequence.sequence_name, privilege]
+          );
+          assert.equal(access.rows[0].value, false,
+            sequence.sequence_name + ': ' + role + ' must not retain sequence ' + privilege);
+        }
+      }
+      const publicAccess = await pool.query(
+        `select coalesce(bool_or(
+           a.grantee = 0 and a.privilege_type = any($2::text[])
+         ), false) as value
+         from pg_class s
+         join pg_namespace n on n.oid=s.relnamespace
+         left join lateral aclexplode(coalesce(s.relacl, acldefault('S'::"char", s.relowner))) a on true
+         where n.nspname='public' and s.relname=$1
+         group by s.relname`,
+        [sequence.sequence_name, ['SELECT','UPDATE','USAGE']]
+      );
+      assert.equal(publicAccess.rows[0].value, false,
+        sequence.sequence_name + ': PUBLIC sequence grants must be revoked');
+    }
+
+    const publicTableAccess = await pool.query(
+      `select coalesce(bool_or(
+         a.grantee = 0 and a.privilege_type = any($2::text[])
+       ), false) as value
+       from pg_class t
+       join pg_namespace n on n.oid=t.relnamespace
+       left join lateral aclexplode(coalesce(t.relacl, acldefault('r'::"char", t.relowner))) a on true
+       where n.nspname='public' and t.relname=$1
+       group by t.relname`,
+      ['witness_license_authority_records', ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']]
+    );
+    assert.equal(publicTableAccess.rows[0].value, false,
+      'PUBLIC table grants must be revoked even when anon/authenticated exist');
 
     await pool.query(
       `insert into witness_license_authority_records
@@ -153,6 +218,8 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     );
     assert.equal(ownerVisible.rows[0].count, 1, 'Authority owner path must remain operational');
   } finally {
+    await pool.query('revoke all on table public.witness_license_authority_records from PUBLIC').catch(() => {});
+    await pool.query('revoke all on sequence public.witness_license_authority_audit_audit_id_seq from PUBLIC').catch(() => {});
     await pool.query('rollback').catch(() => {});
     for (const role of rolesCreated.reverse()) {
       await dropRole(pool, role).catch(() => {});
