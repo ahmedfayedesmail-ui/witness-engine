@@ -20,7 +20,8 @@ function createFakePool({
   anonymousPrivileges = {},
   currentSequencePrivileges = {usage:true, update:true},
   publicSequencePrivileges = false,
-  anonymousSequencePrivileges = {}
+  anonymousSequencePrivileges = {},
+  defaultPrivilegeEntries = []
 } = {}) {
   const roles = new Set([expectedRole, 'anon', 'authenticated']);
   return {
@@ -44,6 +45,7 @@ function createFakePool({
         return {
           rows: AUTHORITY_DB_POSTURE_TABLES.map(table_name => ({
             table_name,
+            owner_role: expectedRole,
             rls_enabled: rlsEnabled,
             current_user_is_owner: owner,
             ...Object.fromEntries(Object.entries(currentPrivileges).map(([privilege, granted]) => [
@@ -52,6 +54,9 @@ function createFakePool({
             public_privileges: publicDml
           }))
         };
+      }
+      if (sql.includes('from pg_default_acl d')) {
+        return {rows:defaultPrivilegeEntries};
       }
       if (sql.includes('from pg_class sequence_relation') && sql.includes('pg_depend')) {
         return {rows:[{
@@ -208,4 +213,46 @@ test('Authority DB posture checks PostgreSQL 17 MAINTAIN grants and remains comp
     {expectedRole:'witness_authority'}
   );
   assert.equal(pg16.valid, true);
+});
+
+test('Authority DB posture fails closed on PUBLIC, anon, or authenticated default object grants', async () => {
+  const inspection = await inspectAuthorityDatabasePosture(
+    createFakePool({
+      defaultPrivilegeEntries: [
+        {owner_role:'witness_authority', object_type:'r', grantee:'PUBLIC', privilege_type:'TRUNCATE'},
+        {owner_role:'witness_authority', object_type:'S', grantee:'anon', privilege_type:'USAGE'},
+        {owner_role:'witness_authority', object_type:'r', grantee:'authenticated', privilege_type:'MAINTAIN'}
+      ]
+    }),
+    {expectedRole:'witness_authority'}
+  );
+  assert.equal(inspection.defaultPrivilegesValid, false);
+  assert.equal(inspection.valid, false);
+  await assert.rejects(
+    assertAuthorityDatabasePosture(
+      createFakePool({
+        defaultPrivilegeEntries: [
+          {owner_role:'witness_authority', object_type:'r', grantee:'PUBLIC', privilege_type:'TRUNCATE'}
+        ]
+      }),
+      {expectedRole:'witness_authority'}
+    ),
+    error => error.code === 'AUTHORITY_DB_POSTURE_UNSAFE' &&
+      error.invalidDefaultPrivileges.includes('witness_authority:r:PUBLIC:TRUNCATE')
+  );
+});
+
+test('Authority DB posture preserves server-side service_role default grants', async () => {
+  const inspection = await inspectAuthorityDatabasePosture(
+    createFakePool({
+      defaultPrivilegeEntries: [
+        {owner_role:'witness_authority', object_type:'r', grantee:'service_role', privilege_type:'SELECT'},
+        {owner_role:'witness_authority', object_type:'S', grantee:'service_role', privilege_type:'USAGE'}
+      ]
+    }),
+    {expectedRole:'witness_authority'}
+  );
+  assert.equal(inspection.defaultPrivilegesValid, true);
+  assert.equal(inspection.valid, true);
+  assert.deepEqual(inspection.defaultPrivilegeFindings, []);
 });
