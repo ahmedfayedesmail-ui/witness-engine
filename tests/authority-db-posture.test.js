@@ -14,9 +14,13 @@ function createFakePool({
   bypassRls = false,
   rlsEnabled = true,
   owner = true,
-  currentPrivileges = {select:true, insert:true, update:true, delete:true},
+  serverVersionNum = 170011,
+  currentPrivileges = {select:true, insert:true, update:true, delete:true, truncate:false, references:false, trigger:false, maintain:false},
   publicDml = false,
-  anonymousPrivileges = {}
+  anonymousPrivileges = {},
+  currentSequencePrivileges = {usage:true, update:true},
+  publicSequencePrivileges = false,
+  anonymousSequencePrivileges = {}
 } = {}) {
   const roles = new Set([expectedRole, 'anon', 'authenticated']);
   return {
@@ -30,6 +34,9 @@ function createFakePool({
           }]
         };
       }
+      if (sql.includes("current_setting('server_version_num')")) {
+        return {rows:[{server_version_num:serverVersionNum}]};
+      }
       if (sql.startsWith('select rolname from pg_roles')) {
         return {rows: params[0].filter(role => roles.has(role)).map(rolname => ({rolname}))};
       }
@@ -39,13 +46,21 @@ function createFakePool({
             table_name,
             rls_enabled: rlsEnabled,
             current_user_is_owner: owner,
-            current_select: currentPrivileges.select,
-            current_insert: currentPrivileges.insert,
-            current_update: currentPrivileges.update,
-            current_delete: currentPrivileges.delete,
-            public_dml: publicDml
+            ...Object.fromEntries(Object.entries(currentPrivileges).map(([privilege, granted]) => [
+              'current_' + privilege, granted
+            ])),
+            public_privileges: publicDml
           }))
         };
+      }
+      if (sql.includes('from pg_class sequence_relation') && sql.includes('pg_depend')) {
+        return {rows:[{
+          sequence_name:'witness_license_authority_audit_audit_id_seq',
+          table_name:'witness_license_authority_audit',
+          current_usage:currentSequencePrivileges.usage,
+          current_update:currentSequencePrivileges.update,
+          public_privileges:publicSequencePrivileges
+        }]};
       }
       if (sql.includes('select exists(select 1 from pg_roles')) {
         return {rows:[{exists:roles.has(params[0])}]};
@@ -54,14 +69,21 @@ function createFakePool({
         const role = params[0];
         const table = params[1];
         const configured = anonymousPrivileges[role]?.[table] || {};
-        return {
-          rows: [{
-            select_priv: Boolean(configured.select),
-            insert_priv: Boolean(configured.insert),
-            update_priv: Boolean(configured.update),
-            delete_priv: Boolean(configured.delete)
-          }]
-        };
+        return {rows:[Object.fromEntries(
+          ['select','insert','update','delete','truncate','references','trigger','maintain'].map(privilege => [
+            privilege + '_priv', Boolean(configured[privilege])
+          ])
+        )]};
+      }
+      if (sql.includes('has_sequence_privilege')) {
+        const role = params[0];
+        const sequence = params[1];
+        const configured = anonymousSequencePrivileges[role]?.[sequence] || {};
+        return {rows:[{
+          select_priv:Boolean(configured.select),
+          update_priv:Boolean(configured.update),
+          usage_priv:Boolean(configured.usage)
+        }]};
       }
       throw new Error('Unexpected posture query: ' + sql);
     }
@@ -109,11 +131,11 @@ test('Authority DB posture fails closed when PUBLIC has DML privileges', async (
   );
 });
 
-test('Authority DB posture fails closed when anonymous role retains mutation privileges', async () => {
+test('Authority DB posture fails closed when anonymous role retains TRUNCATE', async () => {
   const privileges = {};
   for (const table of AUTHORITY_DB_POSTURE_TABLES) {
     privileges.anon = privileges.anon || {};
-    privileges.anon[table] = {insert:true};
+    privileges.anon[table] = {truncate:true};
   }
   await assert.rejects(
     assertAuthorityDatabasePosture(
@@ -138,4 +160,52 @@ test('Authority DB posture requires runtime privileges and owner/bypass path', a
     {expectedRole:'witness_authority'}
   );
   assert.equal(bypass.valid, true);
+});
+
+test('Authority DB posture fails closed when PUBLIC retains a sequence privilege', async () => {
+  await assert.rejects(
+    assertAuthorityDatabasePosture(
+      createFakePool({publicSequencePrivileges:true}),
+      {expectedRole:'witness_authority'}
+    ),
+    error => error.code === 'AUTHORITY_DB_POSTURE_UNSAFE'
+  );
+});
+
+test('Authority DB posture fails closed when anon retains identity-sequence UPDATE', async () => {
+  await assert.rejects(
+    assertAuthorityDatabasePosture(
+      createFakePool({
+        anonymousSequencePrivileges: {
+          anon: {
+            witness_license_authority_audit_audit_id_seq: {update:true}
+          }
+        }
+      }),
+      {expectedRole:'witness_authority'}
+    ),
+    error => error.code === 'AUTHORITY_DB_POSTURE_UNSAFE'
+  );
+});
+
+test('Authority DB posture checks PostgreSQL 17 MAINTAIN grants and remains compatible with PostgreSQL 16', async () => {
+  await assert.rejects(
+    assertAuthorityDatabasePosture(
+      createFakePool({
+        anonymousPrivileges: {
+          anon: {
+            witness_license_authority_records: {maintain:true}
+          }
+        }
+      }),
+      {expectedRole:'witness_authority'}
+    ),
+    error => error.code === 'AUTHORITY_DB_POSTURE_UNSAFE'
+  );
+
+  const pg16 = await inspectAuthorityDatabasePosture(
+    createFakePool({serverVersionNum:160009}),
+    {expectedRole:'witness_authority'}
+  );
+  assert.equal(pg16.valid, true);
 });
