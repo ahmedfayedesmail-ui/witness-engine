@@ -556,3 +556,36 @@ Artifact #11626267600، ZIP SHA-256 a8dcc8e0cb00e8c2f756f58d6355a96270f27a6cd058
 
 **Continue from evidence registration and deep audit. No restart. No blind rerun. No merge. No live payment activation.**
 
+
+
+## 18. CONTINUATION UPDATE — AUTHORITY ACL POSTURE HARDENING (2026-10-09)
+
+This section supersedes earlier queued/snapshot details only for the Authority posture work described here. It does not close the full-system audit or authorize deployment.
+
+### Fresh read-only production Authority evidence
+Direct Supabase metadata inspection was run against project `witness-authority` (`quonsrtwwsgoemzwihko`, PostgreSQL 17.11, `ACTIVE_HEALTHY`):
+- `witness_license_authority_records`, `witness_license_authority_audit` and `witness_license_lease_orchestration` all have RLS disabled and no policies.
+- Security Advisor reports critical RLS-disabled findings on these three public-schema tables.
+- Metadata grants show broad table privileges for `anon` and `authenticated`. The audit identity sequence `witness_license_authority_audit_audit_id_seq` also has SELECT/UPDATE/USAGE grants to these roles.
+- Applied Supabase migration history lists only `001_authority` and `002_lease_orchestration`.
+- `witness_billing_idempotency` and `witness_license_fulfillment` are absent. Migrations 003/004 have not been applied in this live project.
+- No production schema, grant, role or RLS change was made during this audit.
+
+### Authority posture PR #186 — work added, not yet verified
+PR #186 remains OPEN, Draft and unmerged. It is based on the Authority RLS rollout PR stack.
+Current head: `7694ccec4ab514e6a2c000851451b4bbf672e45b`:
+- `489e4c346b141874615e154ad40f9e7af2a88a4d`: migration 005 now revokes PUBLIC/anon/authenticated privileges from the identity/serial sequences owned by Authority/Billing tables as well as locking table access.
+- `9afe2f24bd2c1f28f70a09bbb69a170241a501b8`: live DB posture inspector now checks table TRUNCATE/REFERENCES/TRIGGER rights, PostgreSQL 17 MAINTAIN rights (version-gated for PostgreSQL 16), and sequence SELECT/UPDATE/USAGE privileges.
+- `092127f3c584f2fa3644eb6c03b877ecef41074b`: unit regressions for TRUNCATE, sequence grants and PostgreSQL 16/17 behavior.
+- `7694ccec4ab514e6a2c000851451b4bbf672e45b`: PostgreSQL integration tests for the table-privilege deny matrix, audit identity-sequence ACL, and PUBLIC revocation when anon/authenticated roles are absent.
+
+CI for the final head is Run #892 / 37958424346: QUEUED at last check. Intermediate Runs #890 / 37958296108 and #891 / 37958349289 were triggered by earlier commits. On Run #890, the Authority PostgreSQL adapter integration job completed SUCCESS, the billing PostgreSQL integration job was IN_PROGRESS, and remaining jobs were QUEUED. Run #891 and #892 jobs were QUEUED. These are not final-head CI passes. Do not claim the new posture or integration regressions are verified until a current-head run completes successfully.
+
+### Required next action
+1. Inspect exact-head CI Run #892 and its job logs/results. Treat cancelled/intermediate runs as non-final.
+2. Fix any syntax, unit-test, SQL or PostgreSQL integration failures on the same PR branch, then wait for a fresh current-head CI run.
+3. Review the full PR stack ancestry and the complete DB migration/role contract before merge.
+4. Keep live billing, live activation and live sales blocked. Do not apply migration 005 until migrations 001–004, execution role, runtime grants, deny paths, sequence access and service/owner behavior are proven for the actual deployment.
+5. Keep the database unchanged until reviewed, controlled rollout approval. Never apply the generic Supabase “enable RLS” remediation without the matching privilege policies and service-path verification.
+
+The existing Run #17 Juice Shop proof remains valid for its exact source SHA and is not to be rerun. PR #179/#206 remain Draft/unmerged. Customer value/ROI remains NOT_CLAIMED.
