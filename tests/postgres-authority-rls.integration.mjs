@@ -350,6 +350,12 @@ test('Authority lockdown refuses unsafe global table/sequence default grants', {
     {
       grant: 'alter default privileges for role postgres grant usage on sequences to PUBLIC',
       revoke: 'alter default privileges for role postgres revoke usage on sequences from PUBLIC'
+    },
+    {
+      // This one is global rather than schema-specific and must be rejected
+      // because the rollout deliberately avoids silently widening the change.
+      grant: 'alter default privileges for role postgres grant execute on functions to anon',
+      revoke: 'alter default privileges for role postgres revoke execute on functions from anon'
     }
   ];
   try {
@@ -377,6 +383,30 @@ test('Authority lockdown refuses unsafe global table/sequence default grants', {
     for (const probe of probes) {
       await pool.query(probe.revoke).catch(() => {});
     }
+    await pool.end();
+  }
+});
+
+
+test('Authority lockdown fails closed on global function EXECUTE grants to Data API roles', {skip: !adminUrl}, async () => {
+  const pool = new pg.Pool({connectionString: adminUrl, max: 4});
+  try {
+    for (const migration of [
+      '001_authority.sql',
+      '002_lease_orchestration.sql',
+      '003_billing_idempotency.sql',
+      '004_license_fulfillment.sql'
+    ]) {
+      await pool.query(await readMigration(migration));
+    }
+    await pool.query('alter default privileges for role postgres grant execute on functions to authenticated');
+    await assert.rejects(
+      pool.query(await readMigration('005_authority_api_lockdown.sql')),
+      /AUTHORITY_RLS_ROLLOUT_GLOBAL_DEFAULT_ACL_UNSAFE/
+    );
+  } finally {
+    await pool.query('rollback').catch(() => {});
+    await pool.query('alter default privileges for role postgres revoke execute on functions from authenticated').catch(() => {});
     await pool.end();
   }
 });
