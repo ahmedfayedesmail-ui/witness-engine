@@ -167,13 +167,18 @@ jobs:
           fi
 
           ready=false
-          for i in $(seq 1 30); do
-            if timeout 10s docker exec "$executor" node -e "fetch('http://$JUICE_HOST:3000/',{signal:AbortSignal.timeout(5000)}).then(async r=>{await r.arrayBuffer();if(!r.ok)process.exitCode=1}).catch(()=>process.exitCode=1)"; then
-              echo "Juice Shop readiness probe passed on attempt $i/30."
+          echo "Checking target name resolution from the disposable executor before the bounded readiness loop."
+          timeout 5s docker exec "$executor" node -e "require('node:dns').lookup('$JUICE_HOST',(error,address)=>{if(error){console.error('Target DNS lookup failed: '+error.code+': '+error.message);process.exitCode=1}else{console.log('Target DNS resolved: '+address)}})" || true
+
+          # Juice Shop cold-start on this self-hosted Docker Desktop runner can take ~90 seconds.
+          # Bound each probe and the overall loop while allowing enough time for the target app to start.
+          for i in $(seq 1 45); do
+            if timeout 5s docker exec "$executor" node -e "fetch('http://$JUICE_HOST:3000/',{signal:AbortSignal.timeout(3000)}).then(async r=>{await r.arrayBuffer();if(!r.ok){console.error('Juice Shop readiness HTTP status: '+r.status);process.exitCode=1}}).catch(err=>{console.error('Juice Shop readiness error: '+err.name+': '+err.message);process.exitCode=1})"; then
+              echo "Juice Shop readiness probe passed on attempt $i/45."
               ready=true
               break
             fi
-            echo "Juice Shop readiness probe attempt $i/30 did not complete; retrying after 2 seconds."
+            echo "Juice Shop readiness probe attempt $i/45 did not complete; retrying after 2 seconds."
             sleep 2
           done
 
@@ -181,7 +186,9 @@ jobs:
             echo "Juice Shop did not become reachable from the disposable executor within the bounded readiness window."
             docker inspect "$JUICE_CONTAINER" --format 'target_state={{json .State}}' || true
             docker logs --tail 80 "$JUICE_CONTAINER" || true
+            docker inspect "$JUICE_CONTAINER" --format 'target_networks={{json .NetworkSettings.Networks}}' || true
             docker inspect "$executor" --format 'executor_state={{json .State}}' || true
+            docker inspect "$executor" --format 'executor_networks={{json .NetworkSettings.Networks}}' || true
             docker network inspect "$JUICE_NETWORK" || true
             exit 1
           fi
