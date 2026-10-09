@@ -31,6 +31,70 @@ async function dropRole(client, role) {
   }
 }
 
+
+async function assertFutureDefaultPrivilegesAreLocked(pool, dataApiRoles) {
+  const tableName = 'witness_authority_future_acl_probe';
+  const sequenceName = tableName + '_id_seq';
+  await pool.query('drop table if exists public.' + tableName + ' cascade');
+  try {
+    // This object is created AFTER migration 005. It must not inherit grants
+    // from the pre-existing owner-specific default ACL configuration.
+    await pool.query('create table public.' + tableName + ' (id bigserial primary key)');
+    const version = await pool.query("select current_setting('server_version_num')::int as value");
+    const tablePrivileges = ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'];
+    if (Number(version.rows[0].value) >= 170000) tablePrivileges.push('MAINTAIN');
+
+    const publicTable = await pool.query(
+      `select coalesce(bool_or(
+         a.grantee = 0 and a.privilege_type = any($2::text[])
+       ), false) as value
+       from pg_class t
+       join pg_namespace n on n.oid = t.relnamespace
+       left join lateral aclexplode(coalesce(t.relacl, acldefault('r'::"char", t.relowner))) a on true
+       where n.nspname='public' and t.relname=$1
+       group by t.relname`,
+      [tableName, tablePrivileges]
+    );
+    assert.equal(publicTable.rows[0].value, false,
+      'a future public table must not inherit PUBLIC privileges');
+
+    for (const role of dataApiRoles) {
+      for (const privilege of tablePrivileges) {
+        const access = await pool.query(
+          'select has_table_privilege($1, format(\'public.%I\', $2::text), $3) as value',
+          [role, tableName, privilege]
+        );
+        assert.equal(access.rows[0].value, false,
+          'a future public table must not inherit ' + role + ' ' + privilege);
+      }
+      for (const privilege of ['SELECT','UPDATE','USAGE']) {
+        const access = await pool.query(
+          'select has_sequence_privilege($1, format(\'public.%I\', $2::text), $3) as value',
+          [role, sequenceName, privilege]
+        );
+        assert.equal(access.rows[0].value, false,
+          'a future public sequence must not inherit ' + role + ' ' + privilege);
+      }
+    }
+
+    const publicSequence = await pool.query(
+      `select coalesce(bool_or(
+         a.grantee = 0 and a.privilege_type = any($2::text[])
+       ), false) as value
+       from pg_class s
+       join pg_namespace n on n.oid = s.relnamespace
+       left join lateral aclexplode(coalesce(s.relacl, acldefault('S'::"char", s.relowner))) a on true
+       where n.nspname='public' and s.relname=$1
+       group by s.relname`,
+      [sequenceName, ['SELECT','UPDATE','USAGE']]
+    );
+    assert.equal(publicSequence.rows[0].value, false,
+      'a future public sequence must not inherit PUBLIC privileges');
+  } finally {
+    await pool.query('drop table if exists public.' + tableName + ' cascade');
+  }
+}
+
 test('Authority RLS rollout denies Data API roles while preserving privileged owner/service paths', {skip: !adminUrl}, async () => {
   const pool = new pg.Pool({connectionString: adminUrl, max: 8});
   const publicRoles = ['anon', 'authenticated'];
@@ -46,6 +110,10 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     }
     await pool.query('alter role "' + runtimeRole + '" nologin');
     await pool.query('alter role "' + serviceRole + '" nologin bypassrls');
+
+    // Reproduce the live Supabase defaults so migration 005 must revoke them.
+    await pool.query("alter default privileges for role postgres in schema public grant all privileges on tables to PUBLIC, anon, authenticated");
+    await pool.query("alter default privileges for role postgres in schema public grant all privileges on sequences to PUBLIC, anon, authenticated");
 
     for (const migration of [
       '001_authority.sql',
@@ -76,6 +144,7 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     );
 
     await pool.query(await readMigration('005_authority_api_lockdown.sql'));
+    await assertFutureDefaultPrivilegesAreLocked(pool, publicRoles);
     await pool.query(
       "delete from witness_license_authority_records where license_id = 'lic_rls_probe'"
     );
