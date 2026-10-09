@@ -212,7 +212,7 @@ async function inspectSequences(pool, {currentUser, anonymousRoles, roleSet}) {
   return sequences;
 }
 
-async function inspectDefaultPrivileges(pool, ownerRoles) {
+async function inspectDefaultTableSequencePrivileges(pool, ownerRoles) {
   const owners = [...new Set(
     ownerRoles.map(value => String(value || '').trim()).filter(value => SAFE_ROLE_PATTERN.test(value))
   )];
@@ -290,7 +290,7 @@ export async function inspectAuthorityDatabasePosture(
   const sequences = await inspectSequences(pool, {
     currentUser: connection.currentUser, anonymousRoles: roles, roleSet
   });
-  const defaultPrivileges = await inspectDefaultPrivileges(
+  const defaultPrivileges = await inspectDefaultTableSequencePrivileges(
     pool,
     [...new Set(tables.map(table => table.ownerRole))]
   );
@@ -322,8 +322,8 @@ export async function inspectAuthorityDatabasePosture(
   return Object.freeze({
     valid: expectedRoleExists && identityMatch && tablesValid && sequencesValid && defaultPrivileges.valid,
     expectedRole: expected, expectedRoleExists,
-    defaultPrivilegesValid: defaultPrivileges.valid,
-    defaultPrivilegeFindings: Object.freeze([...defaultPrivileges.findings]),
+    defaultTableSequencePrivilegesValid: defaultPrivileges.valid,
+    defaultTableSequencePrivilegeFindings: Object.freeze([...defaultPrivileges.findings]),
     currentUser: connection.currentUser, currentRole: connection.currentRole,
     currentUserBypassRls: connection.currentUserBypassRls, identityMatch,
     tables: Object.freeze(tables.map(table => Object.freeze({
@@ -367,8 +367,8 @@ export async function assertAuthorityDatabasePosture(
         currentRole: inspection.currentRole,
         expectedRoleExists: inspection.expectedRoleExists,
         identityMatch: inspection.identityMatch,
-        defaultPrivilegesValid: inspection.defaultPrivilegesValid,
-        invalidDefaultPrivileges: inspection.defaultPrivilegeFindings.map(item =>
+        defaultTableSequencePrivilegesValid: inspection.defaultTableSequencePrivilegesValid,
+        invalidDefaultTableSequencePrivileges: inspection.defaultTableSequencePrivilegeFindings.map(item =>
           item.ownerRole + ':' + item.objectType + ':' + item.grantee + ':' + item.privilege
         ),
         invalidTables: inspection.tables
