@@ -1442,3 +1442,30 @@ Do not describe those 30 as confirmed product incompatibilities or failed runtim
 ### Next action
 
 Wait for Run #928 on exact head `491210b2fc64e54881e5062741ad2aea4d3e5063`. Inspect the 521+ test suite, audit command output, package safety, compatibility matrix and every remaining job. If anything fails, fix root cause with a consolidated change and avoid extra one-file commits that create duplicate full-workflow runs. Do not merge PR #208 until exact-head CI is green and the reported legacy evidence gaps have a clear reconciliation plan. After this traceability layer is stable, continue the adaptive-control-loop feature at the existing journey/planner seam.
+
+
+## 47. CURRENT PR #208 HEAD CHECKPOINT — EVIDENCE SCOPE AND CI STATUS (2026-10-10)
+
+### Current source truth
+
+- PR #208 remains OPEN/Draft/unmerged, based on exact green PR #207 head `01cb6f5b8a510d3765fd39b5ea8ec804f773e676`.
+- Latest PR #208 head: `4f2398c67091a82beb9519815bd2ec98c2b7296d`, commit message `fix: clarify structural provenance verification limits`.
+- Latest automatic CI is Run #929, ID `37992750966`, for that exact head. It was still QUEUED at the latest direct check; all nine jobs were queued. No green or failed conclusion is yet available for the latest head.
+- PR #208's latest commit explicitly distinguishes a structural reference check from actual remote run resolution/digest recomputation. Output reports `STRUCTURAL_REFERENCE_CHECK`, `remoteResolution: NOT_PERFORMED`, and `digestContentVerification: NOT_PERFORMED`. Never describe this audit as cryptographic re-verification or live GitHub CI verification.
+- CI-backed evidence now requires an explicit expected WITNESS repository scope. Omitting it is itself an untraceable-evidence finding (`expected-ci-repository-not-supplied`); run/job/artifact paths are matched exactly to the normalized owner/repository scope.
+- Section 46 records supplemental syntax and synthetic function-level checks on a previous head. Those checks are useful, but they are not substitutes for completed exact-head CI on `4f2398c67091a82beb9519815bd2ec98c2b7296d`.
+
+### Evidence result and release posture
+
+The last recorded strict-contract audit on the preserved 47-category matrix reported 42 claimable categories, 12 structurally traceable and 30 needing stronger provenance, status `REVIEW_REQUIRED`. These 30 are provenance gaps, not 30 demonstrated compatibility failures. Do not alter matrix statuses or fill missing evidence with invented identifiers.
+
+### Continuation instruction
+
+1. Do not restart from scratch: continue from PR #208 head `4f2398c67091a82beb9519815bd2ec98c2b7296d`.
+2. Poll Run #929; inspect exact-head `test-and-package` (521+ tests), audit output, `compatibility-matrix`, and all security/commercial/PostgreSQL/browser/preflight jobs.
+3. If CI fails, inspect root cause and batch necessary corrections into one source commit; do not add one-file commits that spawn many repeated full workflows. Do not weaken the new negative tests.
+4. If CI remains queued, recover the self-hosted runner host/agent and poll existing runs before considering any retry. No new source edits while the queue is blocked unless a critical correctness defect is demonstrated.
+5. Keep PR #208 Draft. Reconcile genuine evidence records from original artifacts/CI only, then revisit the adaptive loop at `src/planner.js` / `src/journey.js`. The dynamic/adaptive controller is still not implemented.
+6. Preserve all prior handoff items: live website/Vercel deployment-source alignment, public proof feed, commercial hosting entitlement, Lemon Squeezy activation/KYC, release/security gates, and the second distinct Juice Shop bounded run required by Issue #91. Run #17 must not be recreated or counted as its own repeat.
+
+**No merge, no production DB writes, no live billing activation, no website deployment, no secrets changed.**
