@@ -848,3 +848,36 @@ A fresh direct GitHub API read resolved the previous status discrepancy:
 Manual intervention needed because the connected GitHub toolset is read-only for run state and offers no cancel-workflow action: cancel stale Run #902 in GitHub Actions UI. This stops only the old workflow's jobs; it does not change repository code, runner registration, or production. Do not press Ctrl+C in the WSL listener and do not restart/re-register the runner.
 
 After Run #902 is canceled, resume exact-head review; do not rerun this stale SHA. The open release stack remains unsynchronized (#186 dirty/behind #177; #190 behind #186), and the current heads still need current-head CI after synchronization. The queue otherwise remains saturated with stale workflows. No PR merged and no production mutation occurred.
+
+
+## 29. RUN #902 CANCEL CONFIRMED; RUN #905 ACTIVE; HISTORICAL RLS FAILURE DIAGNOSED (2026-10-09 18:06 UTC)
+
+### Owner action verified
+- The owner canceled stale Run #902. GitHub confirms Run `37961353336` completed with conclusion `cancelled` at `2026-10-09T18:05:02Z`.
+- The stale `test-and-package` job `113924690730` completed `cancelled` at 18:05:00Z. All eight other jobs in that old run were also cancelled while still queued.
+- The total queue dropped from 16 to 15 workflow runs. Do not ask the owner to cancel Run #902 again.
+
+### Current-head Run #905 is genuinely using the runner
+- Run #905 / `37961843757` is for PR #190's current head SHA `a4aad98c3c9cc4e7c404819bd8c9913645191620`.
+- Job `compatibility-matrix` / `113926359959` was reported `in_progress` on runner `DESKTOP-J8LKF5J`, started at `2026-10-09T18:05:05Z`. Its steps through Chromium installation had succeeded; `Run measured compatibility matrix` was in progress, with evidence print/upload pending.
+- Run metadata still reported top-level status `queued`; the job-level endpoint is more granular. This is an API status discrepancy, not grounds to restart the runner.
+- Other jobs in Run #905 remain queued. Let the current job finish. Do not queue another workflow or cancel #905 while it is productively running.
+
+### Run #896 RLS failure pinpointed to older SHA
+- The visible `authority-rls-integration` failure at 17:36 came from Run #896 / `37959708711`, on old PR #177 SHA `431cca4b55bda1c3690c4ee7eb022cedee4ff428`.
+- Exact failing assertion from its log: `witness_license_authority_audit_audit_id_seq: anon must not retain sequence SELECT`, in `tests/postgres-authority-rls.integration.mjs:133`. This is a genuine security test failure on that historical SHA, not the runner-cancelled failure class.
+- GitHub compare old SHA → current PR #177 head `8be60f94614d587be35d5254de22fa2726fa2bcd` reports `ahead`, 13 commits ahead and 0 behind, with substantive updates to migration 005 and the RLS integration test. The current files explicitly revoke sequence grants and test existing/future sequence privileges. This suggests the old assertion may be addressed, but only Run #910 on exact current #177 head can prove the fix.
+- A PR #177 comment documenting exact failure and stale/current SHA distinction was added (comment ID `6086542906`).
+
+### Current-head evidence snapshot
+- PR #177 current head `8be60f94614d587be35d5254de22fa2726fa2bcd`: Run #910 / `37963232185` still queued.
+- PR #186 current head `39912252075e3efc2848315f320145cf7ecfe797`: no associated current-head run found. The branch is still dirty and behind #177 by 15 commits, with overlapping migration/test/CI files.
+- PR #190 current head `a4aad98c3c9cc4e7c404819bd8c9913645191620`: Run #905 / `37961843757` has begun a job as stated above; its overall result is not yet available.
+- Run #900 still failed the independent Web Runtime certification assertion (`noConfirmedFindings=false`) on older SHA `e75b3deda02140276e72e48b25b593269dd332a1`. Do not conflate it with Run #896's sequence privilege failure.
+- No merge, production database mutation, live billing activation, or Juice Shop repeat occurred.
+
+### Immediate next actions
+1. Let Run #905 compatibility-matrix finish and capture its result. Continue observing the job-level APIs rather than relying only on the parent run status field.
+2. Check whether Run #910 starts on exact current PR #177 head and capture the RLS integration outcome. If it passes, record that as the current-head validation for the historical sequence failure, but not as a full PR #177 green unless all jobs pass.
+3. Once the backlog allows, instrument the Web Runtime failure safely, synchronize PR #186 on the current #177 head while resolving migration/test/CI conflicts, and then synchronize PR #190 onto updated #186. No blind updates and no merging before exact-head CI.
+4. Owner should not need further manual action unless a new real blocker appears. Never restart or re-register the currently responsive WSL runner due to the Desktop Commander device's independent Offline status.
