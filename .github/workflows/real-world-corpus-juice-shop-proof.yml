@@ -7,7 +7,7 @@ on:
         description: "Exact WITNESS source SHA; must match the current head of PR #179."
         required: true
         type: string
-        default: "162c0959cb6d6ff50f221b43f707cf9e70d124c8"
+        default: "b93751eabf0c3002ec25bf0dadc36816900e1a60"
 
 jobs:
   juice-shop-controlled-proof:
@@ -190,6 +190,104 @@ jobs:
             docker inspect "$executor" --format 'executor_state={{json .State}}' || true
             docker inspect "$executor" --format 'executor_networks={{json .NetworkSettings.Networks}}' || true
             docker network inspect "$JUICE_NETWORK" || true
+            exit 1
+          fi
+
+      - name: Require rendered guest journey controls before scanning
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          executor="witness-proof-executor-$GITHUB_RUN_ID"
+          echo "Waiting for both expected visible guest controls; an HTTP 200 alone is not application readiness."
+          if ! timeout 110s docker exec -i -e JUICE_HOST="$JUICE_HOST" -w /witness "$executor" node --input-type=module <<'NODE'
+          import { chromium } from 'playwright';
+
+          const target = `http://${process.env.JUICE_HOST}:3000/#/`;
+          const browser = await chromium.launch({headless: true});
+          const context = await browser.newContext({serviceWorkers: 'block'});
+          const page = await context.newPage();
+          let lastState = {url: target, visibleControls: []};
+          let ready = false;
+
+          const inspectControls = () => {
+            const isRendered = node => {
+              const rect = node.getBoundingClientRect();
+              if (rect.width <= 0 || rect.height <= 0) return false;
+              let effectiveOpacity = 1;
+              let current = node;
+              while (current && current.nodeType === 1) {
+                const style = getComputedStyle(current);
+                if (
+                  style.display === 'none' ||
+                  style.visibility === 'hidden' ||
+                  style.visibility === 'collapse' ||
+                  style.contentVisibility === 'hidden' ||
+                  current.hasAttribute('hidden') ||
+                  current.hasAttribute('inert') ||
+                  current.getAttribute('aria-hidden') === 'true'
+                ) return false;
+                const opacity = Number.parseFloat(style.opacity || '1');
+                if (Number.isFinite(opacity)) effectiveOpacity *= Math.max(0, Math.min(1, opacity));
+                if (effectiveOpacity <= 0.01) return false;
+                current = current.parentElement;
+              }
+              return getComputedStyle(node).pointerEvents !== 'none' && effectiveOpacity > 0.01;
+            };
+            const controls = [...document.querySelectorAll('a[href],button,[role="button"]')]
+              .filter(isRendered)
+              .map(node => ({
+                tag: node.tagName.toLowerCase(),
+                text: (node.innerText || node.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 120),
+                aria: (node.getAttribute('aria-label') || '').trim().slice(0, 120)
+              }));
+            const welcomeDismiss = controls.some(control =>
+              /close welcome banner/i.test(control.aria) ||
+              (/dismiss/i.test(control.text) && /welcome/i.test(control.text))
+            );
+            const cookieConsent = controls.some(control => /me want it!/i.test(control.text));
+            const bodyText = (document.body?.innerText || '').replace(/\\s+/g, ' ').trim();
+            return {
+              title: document.title,
+              welcomeDismissVisible: welcomeDismiss,
+              cookieConsentVisible: cookieConsent,
+              visibleControlCount: controls.length,
+              visibleControls: controls.slice(0, 24),
+              catalogExcerpt: bodyText.slice(0, 360)
+            };
+          };
+
+          try {
+            await page.goto(target, {waitUntil: 'domcontentloaded', timeout: 15000});
+            for (let attempt = 1; attempt <= 60; attempt += 1) {
+              lastState = await page.evaluate(inspectControls);
+              if (lastState.welcomeDismissVisible && lastState.cookieConsentVisible) {
+                console.log(`Rendered guest workflow controls are ready on attempt ${attempt}/60.`);
+                console.log(JSON.stringify(lastState));
+                ready = true;
+                break;
+              }
+              if (attempt % 10 === 0) {
+                console.log(`Guest UI readiness attempt ${attempt}/60: ${JSON.stringify(lastState)}`);
+              }
+              await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+            if (!ready) {
+              console.error('Target HTTP endpoint responded, but the two expected visible guest controls did not render; refusing to scan a partial UI state.');
+              console.error(JSON.stringify(lastState));
+              process.exitCode = 1;
+            }
+          } catch (error) {
+            console.error(`Guest UI readiness probe failed: ${error.name}: ${error.message}`);
+            console.error(JSON.stringify(lastState));
+            process.exitCode = 1;
+          } finally {
+            await context.close();
+            await browser.close();
+          }
+          NODE
+          then
+            echo "Rendered guest UI readiness failed. Bounded target logs follow for diagnosis."
+            docker logs --tail 120 "$JUICE_CONTAINER" || true
             exit 1
           fi
 
