@@ -723,3 +723,21 @@ Required future work:
 Acceptance criteria: complete and explainable inventory; coverage denominator grounded in evidence; explicit skipped/unknown reasons; stable findings across independent runs within declared variance; actionable reproduced customer-level issue; no unsafe action execution; customer-confirmed practical benefit before ROI/sales claims.
 
 Current priority remains unchanged: finish exact-head validation on the Authority/RLS/default-ACL and billing preflight PRs, inspect failed/cancelled CI accurately, review migration ownership/default-ACL blast radius, and keep production database and live billing unchanged until approved. No current work should restart Juice Shop or begin marketplace-wide coverage prematurely.
+
+
+## 23. RUNNER RECOVERY SNAPSHOT — JOB RESULTS AND CURRENT-HEAD VALIDATION (2026-10-09)
+
+### What the owner laptop showed
+The owner shared a screenshot after restarting the existing runner process. It visibly showed `Connected to GitHub`, `Listening for Jobs`, and jobs being assigned. The screenshot then showed:
+- `authority-postgres-integration`: Succeeded
+- `authority-rls-integration`: Succeeded
+- `billing-postgres-integration`: running at the instant of capture
+
+Subsequent GitHub API/job-log refresh for Run #893 (`37959387684`, SHA `aa03da218dd6dbb169be7c81cdc9bcd7404f55c0`) confirms the authority PostgreSQL, authority RLS, billing PostgreSQL, lease orchestration, compatibility matrix, browser smoke and commercial E2E jobs all ended SUCCESS. `onboarding-preflight` also ended SUCCESS. However, `test-and-package` ended FAILURE because its `Unit tests` step was cancelled after a runner shutdown signal. Its logs show the runner shutdown at 17:21:39Z and cancellation at 17:21:51Z; no failing assertion was recorded before shutdown in the retrieved log tail. Therefore Run #893 is a failed workflow due to interrupted unit tests, not a clean full-CI pass.
+
+### Latest-head limitation
+At the next live API refresh, Run #910 (`37963232185`, SHA `8be60f94614d587be35d5254de22fa2726fa2bcd`) remained QUEUED with all nine jobs queued; GitHub returned zero `in_progress` runs even though the owner screenshot showed the listener reconnecting and handling jobs. Preserve this discrepancy: the runner connection did recover, but the current-head CI pass for the latest Authority changes is not yet proven. Do not report full CI green from the screenshot alone.
+
+Next action: keep the runner window open and avoid more dispatches. Let existing work proceed; refresh Run #910 and the most recent jobs, inspect current-head SHAs against the open PRs, and only treat a completed green run on the exact current SHA as validation. The existing Runner.Listener process and WSL runner installation remain in place; do not delete/re-register the runner or create a second listener.
+
+The full-application coverage/customer value phase is now explicitly documented in Section 22 and is deferred until Authority/RLS/default-ACL and payment preflight release gates are closed. It must eventually inventory routes, API operations, actions, roles/personas, transitions and workflow surfaces; show exact skipped/unknown reasons; and substantiate customer value. Do not start it during the present CI recovery.
