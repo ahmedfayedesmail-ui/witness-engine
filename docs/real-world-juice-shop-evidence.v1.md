@@ -51,3 +51,20 @@ A separate two-run Juice Shop proof sequence (`1c6b4817-b1d8-4e31-a27e-ac353b501
 
 ## Current-main provenance boundary
 The real target runs above were generated on 2026-10-06 before the current `main` tip `26e5456f518b8013c017ce132642315b165616aa`. They remain durable historical target-validation evidence, but they are **not** current-main release certification. Current-main changes must be revalidated before any release claim.
+
+
+## Addendum — exact-PR controlled Run #17 (2026-10-09)
+
+This additional measured entry is deliberately separate from the historical 2026-10-06 Apple Juice search workflow. It tests a different critical workflow and a specific scanner revision.
+
+- GitHub Workflow Run #17: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37951243619
+- Artifact: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37951243619/artifacts/11626267600
+- WITNESS source commit: `b93751eabf0c3002ec25bf0dadc36816900e1a60` (PR #179 head, independently bound in provenance).
+- Target: OWASP Juice Shop v20.2.0, repository commit `5658473cf8814459bf89000ce373b20ed0b4eb37`, image digest `sha256:7f7539921b046863f2fc48b84061f957e50b3aa4652ae0a62014a2fc25654d0b`.
+- Manifest: 20 evidence entries; Ed25519 publisher signature, evidence chain and digest passed the workflow verifier before provenance generation.
+- Scope observed: 5 pages, 12 discovered routes, 3 unique explored routes out of 51 repository route candidates (6.06%), 7 states, 89 inventoried actions, 2 safe actions executed, 1 guest persona.
+- Critical workflow: both configured steps passed in order — dismiss welcome banner; exercise cookie-consent control.
+- Policy boundary: one attempted cross-origin GitHub document redirect was blocked and recorded; no confirmed findings were emitted.
+- Explicit limitations: Business Truth checks = 0; counterfactual plan execution = NOT_RUN; one persona only; repeatOfRunId = null; repeatability = NOT_MEASURED; customer value = NOT_CLAIMED.
+
+This run demonstrates that the controlled proof path, signed evidence and fail-closed navigation boundary work for this two-step guest journey. It does not establish broad Juice Shop route coverage, the paid feature envelope, current-main release certification, or customer ROI. The next real-world step is a separate customer-authorized, bounded staging proof with one declared critical workflow, explicit forbidden actions and a baseline. No customer scan may begin before scope and authorization are recorded.
