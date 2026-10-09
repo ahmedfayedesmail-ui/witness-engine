@@ -31,8 +31,8 @@ test('preflight reports the same schema and DB posture contract used by live bil
         currentRole: 'witness_authority',
         currentUserBypassRls: true,
         identityMatch: true,
-        defaultTableSequencePrivilegesValid: true,
-        defaultTableSequencePrivilegeFindings: []
+        defaultPrivilegesValid: true,
+        defaultPrivilegeFindings: []
       };
     }
   });
@@ -55,8 +55,8 @@ test('preflight reports the same schema and DB posture contract used by live bil
       currentRole: 'witness_authority',
       currentUserBypassRls: true,
       identityMatch: true,
-      defaultTableSequencePrivilegesValid: true,
-      defaultTableSequencePrivilegeFindings: []
+      defaultPrivilegesValid: true,
+      defaultPrivilegeFindings: []
     }
   });
 });
