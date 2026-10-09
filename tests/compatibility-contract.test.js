@@ -208,6 +208,7 @@ test('strict provenance accepts a CI test selector only when its exact job and s
     evidence:'authorization-tests',
     ciEvidence:[{
       kind:'github-actions-job',
+      repositoryFullName:'example/witness',
       runId:'12345',
       runUrl:'https://github.com/example/witness/actions/runs/12345',
       sourceCommit:'a'.repeat(40),
@@ -219,7 +220,7 @@ test('strict provenance accepts a CI test selector only when its exact job and s
       proofStatus:'success'
     }]
   }]};
-  assert.equal(validateCompatibilityEvidence(matrix, evidence, {requireTraceability:true}).provenance.status, 'COMPLETE');
+  assert.equal(validateCompatibilityEvidence(matrix, evidence, {requireTraceability:true, expectedRepositoryFullName:'example/witness'}).provenance.status, 'COMPLETE');
 });
 
 test('CI evidence with an invalid artifact digest is not traceable', () => {
