@@ -151,7 +151,7 @@ jobs:
       - name: Initialize proof intake
         run: |
           rm -rf runs/real-world/juice-shop
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url "http://$JUICE_HOST:3000" --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Open home" --workflow-persona guest --workflow-route "/" --objective "Measure WITNESS execution evidence on a real open-source Angular/Node.js/Express application without destructive actions." --output-dir /witness/runs/real-world/juice-shop/intake
+          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url "http://$JUICE_HOST:3000" --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Open home" --workflow-persona guest --workflow-route "/#/" --objective "Measure WITNESS execution evidence on a real open-source Angular/Node.js/Express application without destructive actions." --output-dir /witness/runs/real-world/juice-shop/intake
 
       - name: Generate ephemeral evidence signing key
         run: |
@@ -181,6 +181,14 @@ jobs:
           const record=JSON.parse(await fs.readFile('/witness/runs/real-world/juice-shop/execution/witness-real-world-execution.v1.json','utf8'));
           if (record.schema !== 'witness-real-world-execution.v1') process.exit(1);
           if (!['MEASURED','REPEATABLE','DEVIATION','UNSUPPORTED','BLOCKED','UNKNOWN'].includes(record.execution.outcomeStatus)) process.exit(1);
+          if (record.execution.outcomeStatus === 'UNKNOWN') {
+            console.error('Critical workflow execution remained UNKNOWN; refusing a green proof run.');
+            process.exit(1);
+          }
+          if (record.criticalWorkflow?.proof?.stepStatuses?.some(step => step.status === 'NOT_OBSERVED')) {
+            console.error('Configured critical workflow has an unobserved step; refusing a green proof run.');
+            process.exit(1);
+          }
           console.log(JSON.stringify({
             target: 'OWASP Juice Shop',
             proofCommit: process.env.TARGET_REF,
