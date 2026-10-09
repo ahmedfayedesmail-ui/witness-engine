@@ -26,4 +26,11 @@ const report = {
 
 console.log(JSON.stringify(report, null, 2));
 
+if (!audit.valid) {
+  const examples = audit.gaps.slice(0, 8).map(item => item.id).join(', ');
+  console.warn(
+    `::warning title=Compatibility evidence traceability::${audit.untraceableCount}/${audit.claimableCategoryCount} claimable categories need stronger provenance. First gaps: ${examples}`
+  );
+}
+
 if (strict && !audit.valid) process.exitCode = 1;
