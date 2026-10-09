@@ -1298,3 +1298,48 @@ Detailed audit and proposed validator contract: [`docs/compatibility-traceabilit
 Do not bulk-change statuses or rerun successful historical target scans. After the correct code parent is confirmed for the open Draft security stack, tighten the compatibility evidence contract with positive and negative tests for direct certificates, CI-backed records, grouped child cases, evidence hashes/source identities, and non-claimable boundaries. Reconcile all existing records explicitly and require green exact-head CI. Then implement the narrow adaptive control-loop slice described in `docs/adaptive-control-loop-v1-design.md`.
 
 This audit is evidence traceability work, not a finding that the underlying measured systems never worked. No PR was merged and no production/runtime code was changed.
+
+
+## 42. COMPATIBILITY PROVENANCE AUDIT IMPLEMENTATION — PR #208 (2026-10-10)
+
+### Source parent selection — verified
+
+- Default `main` SHA at this checkpoint: `4f433ee2a12b75245484e6fa41aa5c1c8ab58de4`.
+- PR #207 exact green head: `01cb6f5b8a510d3765fd39b5ea8ec804f773e676`, Run #917 SUCCESS (9/9 jobs, 510/510 unit tests, Authority RLS 4/4).
+- PR #207 descends from the release-candidate lineage and is 100 commits ahead of release-candidate base SHA `215989ce6bb641858ed258f5ce0934fbe3e50d6c`; its ancestry diverges from current `main`. Do not treat current `main` as an interchangeable base for this work.
+- PR #208 is deliberately stacked with base branch `security/authority-preflight-reconciled-2026-10-09` at that exact SHA. It is OPEN/Draft/unmerged. No PR was merged.
+
+### PR #208 — implementation scope
+
+PR: [`feat: audit compatibility evidence provenance`](https://github.com/ahmedfayedesmail-ui/witness-engine/pull/208)
+
+Current head recorded at checkpoint: `687d10adff37b5e03e9c6ac34050018ba21153d6`.
+
+Four files changed:
+- `src/compatibility-contract.js`: new `auditCompatibilityEvidence`, explicit direct/grouped/CI proof classification, evidence-reference consistency, source SHA/run identity/SHA-256 and target/report checks, plus optional `requireTraceability: true` fail-closed validation.
+- `tests/compatibility-contract.test.js`: positive/negative tests for direct certificates, grouped case references, CI artifact/job proof, missing child cases, malformed/mismatched/duplicate evidence and non-claimable boundaries.
+- `scripts/audit-compatibility-evidence.mjs`: report-only by default, `--strict` exits non-zero while provenance gaps remain.
+- `package.json` and `.github/workflows/ci.yml` are also changed to expose the audit command and print a report-only CI warning. The latest PR file list is authoritative; changes are confined to compatibility provenance and its CI/test surfacing.
+
+The existing 47 matrix statuses and historical evidence records were not bulk-edited. This is intentional: no source SHA, run ID or digest should be fabricated to make an old record appear complete. The initial report is expected to be `REVIEW_REQUIRED` until legacy evidence gaps are reconciled. CI report-only mode does not convert that status into a false PASS.
+
+### Exact-head CI queue — do not manually rerun
+
+After opening PR #208 and updating its branch, GitHub created:
+- Run #919, ID `37991067176`, head `ffd5983802994f2fe628f4dabdd11a9ebd9d7776` — one RLS integration job reported in progress, remaining jobs queued.
+- Run #920, ID `37991171394`, head `62a06421c9c3328ae8cdd9ec8de7a1fa6cd5eedc` — queued.
+- Run #921, ID `37991186916`, latest head `687d10adff37b5e03e9c6ac34050018ba21153d6` — queued, includes the report-only CI step.
+
+These were automatic PR synchronization runs; do not manually rerun them. The source acceptance decision must use results for latest head `687d10adff37b5e03e9c6ac34050018ba21153d6`. Inspect `test-and-package` and `compatibility-matrix` logs for the new tests and report output; then inspect the full remaining job set before deciding status.
+
+### Next action after CI
+
+1. Validate the exact latest head #208 result. Fix any test or workflow failure on the same branch and wait for the resulting exact-head run; do not weaken the negative tests.
+2. Run/read the audit report and inventory the exact category IDs and issue codes that remain untraceable. Preserve the existing valid exact-version certificates and the Run #917/#918 artifacts.
+3. Reconcile evidence records only from direct artifacts/CI proof. Group categories only when named child cases truly support their scope. No bulk status promotion/demotion and no synthetic source IDs.
+4. Once all required claimable rows pass the strict validator (with boundary/EOL/unsupported cases still non-claimable), consider enabling strict mode as a release gate.
+5. Then return to the adaptive-control implementation at the existing `src/journey.js` / `src/planner.js` seam per `docs/adaptive-control-loop-v1-design.md`.
+
+Run #917 and Run #918 remain successful historical evidence. Run #918 remains untampered. PR #208 changes no live billing, production DB, secrets, scanner execution behavior or website deployment.
+
+**Status truth:** implementation is under CI validation; traceability is intentionally not declared complete, and adaptive control is not implemented yet.
