@@ -76,7 +76,8 @@ async function inspectTables(pool, {currentUser, anonymousRoles, serverVersionNu
       + privilege + '\') as current_' + privilege.toLowerCase()
   ).join(', ');
   const result = await pool.query(
-    'select c.relname as table_name, c.relrowsecurity as rls_enabled, '
+    'select c.relname as table_name, pg_get_userbyid(c.relowner) as owner_role, '
+      + 'c.relrowsecurity as rls_enabled, '
       + '(c.relowner = (select oid from pg_roles where rolname = $1)) as current_user_is_owner, '
       + privilegeColumns + ', '
       + 'coalesce(bool_or(a.grantee = 0 and a.privilege_type = ANY($3::text[])), false) as public_privileges '
@@ -113,6 +114,7 @@ async function inspectTables(pool, {currentUser, anonymousRoles, serverVersionNu
     );
     return {
       table: name,
+      ownerRole: String(row.owner_role),
       rlsEnabled: Boolean(row.rls_enabled),
       currentUserIsOwner: Boolean(row.current_user_is_owner),
       currentPrivileges,
@@ -203,6 +205,57 @@ async function inspectSequences(pool, {currentUser, anonymousRoles, roleSet}) {
   }
   return sequences;
 }
+
+async function inspectDefaultPrivileges(pool, ownerRoles) {
+  const owners = [...new Set(
+    ownerRoles.map(value => String(value || '').trim()).filter(value => SAFE_ROLE_PATTERN.test(value))
+  )];
+  if (!owners.length) {
+    fail('AUTHORITY_DB_POSTURE_OWNER_UNAVAILABLE',
+      'Authority table owners could not be determined for default privilege inspection.');
+  }
+
+  const result = await pool.query(
+    `select pg_get_userbyid(d.defaclrole) as owner_role,
+       d.defaclobjtype::text as object_type,
+       case when a.grantee = 0 then 'PUBLIC' else r.rolname end as grantee,
+       a.privilege_type
+     from pg_default_acl d
+     join pg_namespace n on n.oid = d.defaclnamespace
+     cross join lateral aclexplode(d.defaclacl) a
+     left join pg_roles r on r.oid = a.grantee
+     where n.nspname = 'public'
+       and pg_get_userbyid(d.defaclrole) = any($1::text[])
+       and d.defaclobjtype in ('r', 'S')
+     order by owner_role, object_type, grantee, a.privilege_type`,
+    [owners]
+  );
+
+  const exposedRoles = new Set(['PUBLIC', 'anon', 'authenticated']);
+  const findings = (result.rows || [])
+    .filter(row => {
+      if (!exposedRoles.has(String(row.grantee))) return false;
+      const objectType = String(row.object_type);
+      const privilege = String(row.privilege_type).toUpperCase();
+      if (objectType === 'r') {
+        return ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'].includes(privilege);
+      }
+      if (objectType === 'S') return ['SELECT','UPDATE','USAGE'].includes(privilege);
+      return false;
+    })
+    .map(row => Object.freeze({
+      ownerRole: String(row.owner_role),
+      objectType: String(row.object_type),
+      grantee: String(row.grantee),
+      privilege: String(row.privilege_type).toUpperCase()
+    }));
+
+  return Object.freeze({
+    valid: findings.length === 0,
+    findings: Object.freeze(findings)
+  });
+}
+
 export async function inspectAuthorityDatabasePosture(
   pool,
   {expectedRole, anonymousRoles = ['anon', 'authenticated']} = {}
@@ -231,6 +284,10 @@ export async function inspectAuthorityDatabasePosture(
   const sequences = await inspectSequences(pool, {
     currentUser: connection.currentUser, anonymousRoles: roles, roleSet
   });
+  const defaultPrivileges = await inspectDefaultPrivileges(
+    pool,
+    [...new Set(tables.map(table => table.ownerRole))]
+  );
   const expectedRoleExists = roleSet.has(expected);
   const identityMatch =
     connection.currentUser === expected && connection.currentRole === expected;
@@ -257,8 +314,10 @@ export async function inspectAuthorityDatabasePosture(
   );
 
   return Object.freeze({
-    valid: expectedRoleExists && identityMatch && tablesValid && sequencesValid,
+    valid: expectedRoleExists && identityMatch && tablesValid && sequencesValid && defaultPrivileges.valid,
     expectedRole: expected, expectedRoleExists,
+    defaultPrivilegesValid: defaultPrivileges.valid,
+    defaultPrivilegeFindings: Object.freeze([...defaultPrivileges.findings]),
     currentUser: connection.currentUser, currentRole: connection.currentRole,
     currentUserBypassRls: connection.currentUserBypassRls, identityMatch,
     tables: Object.freeze(tables.map(table => Object.freeze({
@@ -302,6 +361,10 @@ export async function assertAuthorityDatabasePosture(
         currentRole: inspection.currentRole,
         expectedRoleExists: inspection.expectedRoleExists,
         identityMatch: inspection.identityMatch,
+        defaultPrivilegesValid: inspection.defaultPrivilegesValid,
+        invalidDefaultPrivileges: inspection.defaultPrivilegeFindings.map(item =>
+          item.ownerRole + ':' + item.objectType + ':' + item.grantee + ':' + item.privilege
+        ),
         invalidTables: inspection.tables
           .filter(table =>
             !table.rlsEnabled ||
