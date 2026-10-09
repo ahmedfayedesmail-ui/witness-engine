@@ -18,7 +18,7 @@ Run ID 37951243619; run #17; SUCCESS.
 Proof-workflow commit: ae4cbf0cc8723604c9773f7375360b7a4d424aa0.  
 Verified WITNESS source SHA: b93751eabf0c3002ec25bf0dadc36816900e1a60 (exact PR #179 head).  
 Pinned target: OWASP Juice Shop v20.2.0, target commit 5658473cf8814459bf89000ce373b20ed0b4eb37, image digest sha256:7f7539921b046863f2fc48b84061f957e50b3aa4652ae0a62014a2fc25654d0b.  
-Artifact ID 11626267600, name witness-real-world-juice-shop. ZIP SHA-256 a8dcc8e0cb00e8c2f756f58d6355a96270f27a6cd0586ad6e95c10957dc6e9f8.
+Artifact ID 11626267600, name witness-real-world-juice-shop. Direct artifact link: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37951243619/artifacts/11626267600. ZIP SHA-256 a8dcc8e0cb00e8c2f756f58d6355a96270f27a6cd0586ad6e95c10957dc6e9f8.
 
 Artifact inspection is complete: 20 evidence entries; complete manifest; verification reports valid=true, chainValid=true, evidenceDigestValid=true and Ed25519 publisher signature valid=true. Critical Workflow status PASS with both ordered steps EXPECTED and destinations /#/. The cross-origin GitHub document redirect was blocked and recorded. Credential audit and teardown/ephemeral material cleanup passed. UX-001 did not occur in this artifact.
 
