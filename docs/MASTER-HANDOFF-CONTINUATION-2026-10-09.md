@@ -1082,3 +1082,42 @@ Payments, KYC/live billing, configuration and secret hygiene, Resend/email, lega
 ## 35. Latest Run #911 refresh (2026-10-09 ~21:36 Cairo)
 
 Run #911 remains the only queued top-level workflow; GitHub's top-level status is stale because job-level execution continues. Latest job poll: authority-rls-integration FAILURE due the two missing-role test-fixture cases in Section 34; onboarding-preflight, browser-smoke, commercial-e2e-gate and authority-postgres-integration SUCCESS; test-and-package IN_PROGRESS; compatibility-matrix, billing-postgres-integration and lease-orchestration-postgres-integration QUEUED. Do not cancel or re-dispatch Run #911. Wait for current jobs to finish, capture exact test-and-package results, then fix the standalone test-role lifecycle on the current parent branch with least-change cleanup and rerun validation only when appropriate. No additional manual action is needed at this moment.
+
+
+## 36. Current checkpoint after green Authority preflight stack and real-world evidence audit (2026-10-09)
+
+This section supersedes earlier sections wherever their CI/PR states conflict. Preserve completed work; do not restart it.
+
+### Authority / security stack — verified green
+- PR #177 head `cb2b8b3d74ecb1221def72ff6891fc7ced50e2dd`: Run #915 SUCCESS, 9/9 jobs; `test-and-package` reported 496/496 tests.
+- PR #186 head `ab10bc5c037945612bbf6d157106d663ed4ee67e`: Run #916 SUCCESS, 9/9 jobs; Authority RLS integration 4/4 passed. The merge tree preserved #186 DB posture checks while carrying safe role lifecycle fixes and SQL migration delimiter repair.
+- Replacement PR #207 head `01cb6f5b8a510d3765fd39b5ea8ec804f773e676`: Run #917 SUCCESS, 9/9 jobs; `test-and-package` 510/510; Authority RLS 4/4. Link: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37984655580
+- PR #207 remains OPEN/Draft/unmerged. PR #186 remains OPEN/Draft/unmerged. PR #190 was CLOSED AS SUPERSEDED, NOT MERGED; its implementation is preserved in #207.
+- No production DB/schema/RLS/ACL mutation, no PR merge, no live checkout activation, and no real-money transaction occurred.
+
+### Real-world proof — exact Run #17 artifact audited
+- Workflow Run #17: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37951243619
+- Artifact ID `11626267600`, name `witness-real-world-juice-shop`, ZIP SHA-256 `a8dcc8e0cb00e8c2f756f58d6355a96270f27a6cd0586ad6e95c10957dc6e9f8`.
+- Exact WITNESS source PR #179 head: `b93751eabf0c3002ec25bf0dadc36816900e1a60`; source SHA is independently bound by provenance. Target is pinned OWASP Juice Shop v20.2.0 commit `5658473cf8814459bf89000ce373b20ed0b4eb37` and image digest `sha256:7f7539921b046863f2fc48b84061f957e50b3aa4652ae0a62014a2fc25654d0b`.
+- Artifact records a complete 20-entry manifest; provenance reports the signature, chain and evidence digest passed workflow verification. Two ordered guest critical-workflow steps PASS/EXPECTED; one cross-origin GitHub document redirect was blocked and recorded; 0 confirmed findings within observed scope.
+- Coverage is deliberately narrow: 5 pages visited, 12 discovered routes, 3 unique routes explored of 51 repository route candidates (6.06%), one guest persona, 7 states, 89 inventoried actions, 2 safe actions executed.
+- Explicit gaps: Business Truth checks = 0; counterfactual plan execution = NOT_RUN; no repeat linkage (`repeatOfRunId=null`); repeatability = NOT_MEASURED; customer value/ROI = NOT_CLAIMED. This is evidence that the controlled proof path works for one two-step guest workflow, not proof that all paid capabilities are customer-ready.
+- Issue #91 and PR #206 now document this narrow scope. Draft PR #134’s corpus/evidence docs were refreshed to add Run #17 as a separate workflow entry; its CI Run #918 (ID `37986886478`) is QUEUED as of this checkpoint. Do not merge PR #134 or close Issue #91 until its CI is green and the required repeatability/registration follow-up is resolved.
+
+### Production website / Vercel audit
+- Read-only live fetch confirmed the public homepage and legal pages load: Terms, Privacy, Refund Policy. Public prices read Pro $499/month/repository, Enterprise Shield $1,499/month/repository, Protection Engine $999 one-time/Enterprise-only.
+- Homepage publicly says “Waiting for public proof feed” and that checkout buttons only activate after verified live Lemon Squeezy URLs are connected. Therefore the public proof feed and live checkout are NOT verified ready.
+- Vercel connector lists team `ahmedconccc-7063` on Hobby and a `witness-engine-sales` project record, but project/domain lookups return 404 and fetching the live domain through the deployment connection returns 403. The current connection could not establish production project/domain/deployment-SHA provenance; do not claim a source-to-live-deployment match. Correct Vercel team/project access must be resolved before final deployment/release attestation.
+- Repository legal sources are at `site/terms.html`, `site/privacy.html`, and `site/refund-policy.html`. Do not use the obsolete path `site/refunds.html`. The historical `docs/launch-readiness-reference-2026-10-04.md` contains explicitly historical/stale pricing lines; do not treat it as current truth.
+
+### Readiness for a user-owned system
+- Candidate scanner has executed one bounded, authorized, isolated target proof successfully on the exact PR #179 source. A first customer-owned/staging pilot is now reasonable to prepare, but it is NOT yet an all-capabilities certification or commercial launch.
+- Do not begin any scan of the user's system before collecting one application card: target origin/environment, explicit authorization and scope reference, one critical workflow, allowed personas, and forbidden actions. Start with read-only `witness target probe`, then a valid origin-scoped, time-limited authorization grant; all secrets/cookies/passwords stay outside chat and source control.
+- Initial trial should be read/safe-exploration/reproduction only; no destructive action, checkout/payment action, production mutation, or fabricated authentication. Use staging or a local environment under the user's control when feasible. Once scope and authorization are confirmed, perform one bounded run, inspect signed evidence, then a distinct repeat run to measure repeatability. Customer value remains NOT_CLAIMED until the user confirms a concrete outcome.
+- The Juice Shop Run #17 must NOT be rerun; it is complete and preserved. The repeatability requirement means a new distinct run linked to the previous run, only when the workflow supports explicit linkage and exact-head validation.
+
+### Immediate next actions (keep work sessions short)
+1. Check Run #918 on PR #134; fix only demonstrated documentation/CI issues. Do not rerun green #915/#916/#917.
+2. Preserve the narrowed Run #17 evidence and explicit gaps in the corpus.
+3. Complete source-to-production deployment mapping/access, public proof feed, and billing-provider gates before any sales claim or live checkout.
+4. Prepare the bounded customer pilot intake; tell the owner when all prerequisites are in place and only then ask for the system's target origin/workflow/authorization. No user-system scan has been performed as of this checkpoint.
