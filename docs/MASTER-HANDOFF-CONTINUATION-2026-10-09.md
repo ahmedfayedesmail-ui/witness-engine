@@ -22,7 +22,7 @@ This addendum is newer than the snapshot below; preserve the older history as co
 - Run #912 (ID `37975485983`) is QUEUED for commit `6a3b47d5dfadbaf3abdafd227387d37cb8c5f31e`; all nine jobs were queued at the latest read.
 - Run #913 (ID `37975774519`) is QUEUED for current commit `33c02997566fa7f704b7015d59304ffa759d8877`; all nine jobs were queued at the latest read.
 - Vercel status on the latest commit is FAILURE due to the documented free-tier deployment rate limit. Treat it as a hosting/deployment-capacity status, not a source test result. No deployment retry was made.
-- Runs #912/#913 were created by necessary source-commit push events; no manual replacement workflow was dispatched.
+- Runs #912/#913 were created by necessary source-commit push events; no manual replacement workflow was dispatched. A live device refresh at ~21:50 Cairo found the self-hosted runner host DESKTOP-J8LKF5J still OFFLINE (last seen 15h ago); GitHub top-level #911/#912/#913 still says QUEUED, while #911's job API says test-and-package IN_PROGRESS and the RLS job FAILED. This is runner/queue blockage for newer runs, separate from the confirmed test failures.
 
 ### Stack integrity — read-only comparison; do not reconcile yet
 - PR #186 remains OPEN/Draft at `39912252075e3efc2848315f320145cf7ecfe797`, based on `security/authority-rls-rollout-gate-2026-10-08`, mergeable=false. Comparing current #177 head `33c0299…` to #186 head `3991225…` is DIVERGED: #186 is 46 commits ahead and 18 behind #177.
