@@ -125,8 +125,8 @@ function validateCiEvidenceReference(reference, categoryId, expectedRepositoryFu
     ? normalizeRepositoryFullName(expectedRepositoryFullName)
     : declaredRepository;
 
-  if (!/^\\d+$/.test(runId)) issues.push('invalid-ci-run-id');
-  if (!/^\\d+$/.test(jobId)) issues.push('invalid-ci-job-id');
+  if (!/^\d+$/.test(runId)) issues.push('invalid-ci-run-id');
+  if (!/^\d+$/.test(jobId)) issues.push('invalid-ci-job-id');
   if (!isSourceRevision(reference.sourceCommit)) issues.push('missing-or-invalid-ci-source-commit');
   if (!nonEmpty(reference.jobName)) issues.push('missing-ci-job-name');
   if (!declaredRepository) issues.push('missing-or-invalid-ci-repository-full-name');
@@ -146,7 +146,7 @@ function validateCiEvidenceReference(reference, categoryId, expectedRepositoryFu
   if (reference.kind === 'github-actions-artifact') {
     if (String(reference.caseId || '') !== categoryId) issues.push('ci-artifact-case-mismatch');
     if (String(reference.caseStatus || '').toUpperCase() !== 'PASS') issues.push('ci-artifact-case-not-passing');
-    if (!/^\\d+$/.test(String(reference.artifactId ?? ''))) issues.push('invalid-ci-artifact-id');
+    if (!/^\d+$/.test(String(reference.artifactId ?? ''))) issues.push('invalid-ci-artifact-id');
     if (!nonEmpty(reference.artifactName)) issues.push('missing-ci-artifact-name');
     if (!isSha256(reference.artifactSha256)) issues.push('missing-or-invalid-ci-artifact-digest');
     if (!expectedRepository ||
