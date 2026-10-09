@@ -123,7 +123,7 @@ jobs:
             fi
             sleep 2
           done
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node -e "fetch('http://$JUICE_CONTAINER:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node -e "fetch('http://$JUICE_HOST:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
 
       - name: Prepare target source inside proof executor
         run: |
@@ -245,3 +245,4 @@ jobs:
         run: |
           rm -rf /tmp/witness-real-world-juice-shop
           rm -rf /tmp/witness-proof-context
+          rm -f /tmp/witness-juice-license.json
