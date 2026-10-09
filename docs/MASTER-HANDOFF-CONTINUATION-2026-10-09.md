@@ -1136,3 +1136,70 @@ This section supersedes earlier sections wherever their CI/PR states conflict. P
 - At pilot intake, first collect: the user-controlled staging/local target origin; explicit authorization and scope reference; exactly one critical workflow; allowed persona(s); and forbidden actions. Start with the read-only `witness target probe`, then use a valid origin-scoped, time-limited grant. Do not ask for/paste passwords, cookies, API keys, private keys or signing material into chat or source control. Start with read/safe-exploration/reproduction only.
 - After authorization, run one bounded pass, review the signed evidence bundle/coverage/deviations, then conduct a separate repeat for repeatability. If the target is production, do not mutate it; prefer staging or an owner-controlled development environment. The owner must explicitly confirm target authorization before execution.
 - Release boundary remains unchanged: public proof feed, live checkout URLs/provider settings/webhook/fulfillment and Vercel source-to-live deployment mapping are not verified. Customer value/ROI remains NOT_CLAIMED until the customer confirms a concrete outcome. No PR merge or live billing activation occurred in this checkpoint.
+
+
+## 38. PRODUCT DIRECTION — GENERAL-PURPOSE ADAPTIVE WITNESS ENGINE (2026-10-09)
+
+### Product invariant — targets are test subjects, not product-specific implementations
+
+WITNESS is the reusable engine. OWASP Juice Shop is one controlled test target used to validate capabilities; it must not become the application's architectural template or receive special-case behavior in the core merely to improve one corpus score. Velora and future authorized targets are independent compatibility probes. Fix a defect in the reusable engine or an explicitly scoped adapter, then prove the correction against more than one relevant target where feasible.
+
+The ambition is broad practical compatibility, not an unsupported promise to handle every system. Do not claim universal support, full coverage, or first-ever invention without reproducible evidence.
+
+### Proposed architecture direction — audit existing seams before building new ones
+
+1. **Target intake and authority boundary:** require an explicit, origin-scoped, time-limited grant and a written action policy. Discovery must distinguish allowed, forbidden, sensitive, and unsupported surfaces. No credentials are fabricated; no production mutation, payment, checkout, destructive action, or cross-origin navigation is permitted unless an independently reviewed scope explicitly allows it.
+2. **Capability detection and adapter contract:** discover observable capabilities rather than assuming a framework from a label. Keep the engine's core independent from React/Vue/Next.js/Angular/etc. Where technology-specific knowledge is valuable, implement a small adapter behind a documented interface, with an explicit capability declaration, negative tests, and fallback behavior. An adapter may enrich discovery; it must not silently redefine core truth.
+3. **Normalized behavior model:** map routes, screens, states, identities/personas, actions, requests/responses, visible outcomes, transitions, contracts and provenance into a common graph. Preserve source-specific evidence and uncertainty; normalization must not erase what was actually observed.
+4. **Safe planning and execution:** select work by criticality, novelty, risk and authorization. Use bounded exploration, deterministic safety gates, resource limits, origin boundaries, and explicit stop conditions. AI may propose or rank candidate paths only inside these controls; it cannot invent authentication, grant permissions, turn hypotheses into findings, or bypass safety policy.
+5. **Evidence and replay:** every important conclusion should link to the exact source/target revision, environment, persona, action sequence, observations, policy decisions and evidence digest. Separate observed, confirmed, review-required, blocked, unsupported and not-run. Report replayability and repeatability only when independently tested.
+6. **Compatibility and quality gates:** maintain shared conformance tests and target-family fixtures for the engine/adapter contract. A new adapter or core behavior is not complete until positive, negative, safety-boundary, determinism and regression checks pass on its exact source revision.
+
+This is an architectural direction to audit against existing code, not a claim that all six layers already exist or a mandate to rewrite the engine wholesale. Prefer the smallest change that improves generality, maintainability and proven behavior.
+
+### Coverage truth — do not reduce quality to a single percentage
+
+Every run/report should distinguish at least:
+- discovered and classified routes/surfaces;
+- candidate actions inventoried, actions safely attempted and actions completed;
+- states and transitions observed;
+- critical workflow steps passed, failed, blocked or not run;
+- personas and authorization boundaries exercised;
+- contract/business-truth checks actually executed;
+- confirmed findings with proof and independent replay status;
+- unsupported capabilities, exclusions, unknowns and environmental gaps.
+
+Percentages must name their denominator and source. In particular, the Run #17 figure 3/51 (6.06%) measures explored URLs against a set of 51 candidate actions/URLs in that bounded Juice Shop run; it is not 6.06% of the entire application, and it must not be reported as such. Seek complete classification and deliberate coverage of a defined safe test scope, not a blanket 100% claim over every possible application state.
+
+### Generalization benchmark — proposed test portfolio
+
+Grow an explicitly authorized, version-pinned corpus in stages:
+- controlled vulnerable/training application(s), with Juice Shop retained as a baseline and its successful Run #17 artifact preserved;
+- an owner-controlled marketplace/application such as Velora, starting with guest browsing/catalog and one critical workflow on staging or local infrastructure;
+- multiple distinct application families and implementation styles, chosen to cover browser SPAs, SSR/full-stack frameworks, API-only services, monorepos, distributed backends, event-driven behavior, WebSocket/Service Worker behavior and different authentication contracts where the environment permits.
+
+Do not infer support for OIDC/SAML, WebRTC, cross-origin runtime, queues or other capabilities from the presence of a framework or a green generic CI suite. Each family needs a pinned app/version, application card, critical workflow, authorized scope, expected outcomes and evidence. Start with the existing 8–12 application corpus goal, then expand toward 20+ when execution capacity and target diversity allow. Keep untested and inaccessible families explicitly marked as such.
+
+### Sequenced roadmap — additive to, not a replacement for, the release backlog
+
+**Track A — finish the existing security/release continuation first.** Preserve verified green Run #917 (9/9 jobs, 510/510 unit tests, RLS 4/4) and its exact SHA. PR #207 remains OPEN/Draft/unmerged pending the final repository, production/source deployment, legal/site, provider, email/configuration and release-evidence audit. Keep the other open security/Authority work and all unresolved handoff actions active. Do not merge merely to start product expansion, and do not modify production DB or activate live billing.
+
+**Track B — engine-generalization audit.** Inventory current scanner stages, adapters, selectors, runtime capabilities, configuration, evidence schema, tests and known framework assumptions. Tag each behavior as core, adapter-specific, target fixture, or undocumented assumption. Build a support/gap matrix before proposing refactors. Do not duplicate an existing capability or redo completed fixes.
+
+**Track C — improve bounded Juice Shop coverage incrementally.** Preserve Run #17 and its artifact; never rerun it as a substitute for new proof. Define safe route/action batches and a critical-workflow list. Expand only when the runner is available, the pinned target is isolated, the origin and action policy are enforced, and each batch emits usable evidence. Record blocked/sensitive actions as blocked rather than forcing execution to reach a percentage.
+
+**Track D — prove commercial capabilities separately.** Use named, reproducible scenarios for Pro investigation value; Enterprise causality, independent replay, behavioral archaeology, multi-persona collision and governance evidence; and the Enterprise-only Protection Engine add-on. Distinguish the existence of a CLI surface from end-to-end demonstrated behavior. Customer ROI remains NOT_CLAIMED until a real customer-level outcome is confirmed.
+
+**Track E — cross-target conformance and reliability.** Run new core/adapter changes against more than one target wherever practical; add negative cases, repeatability checks, controlled fault injection and regression tests. Measure false positives, false negatives where ground truth exists, flaky behavior, unsupported-capability accuracy, execution cost and safe-abort correctness. Fix the common engine once where possible instead of accumulating target-specific patches.
+
+**Track F — expand corpus, then reassess launch.** Grow the corpus from 8–12 toward 20+ diverse apps; retain an application card and a critical workflow for each. Revisit tier claims, documentation and pricing evidence only after direct demonstrations. Compatibility breadth does not replace payment/security/legal/deployment launch gates.
+
+### Current blockers and evidence hygiene carried forward
+
+- Latest source-backed Authority/preflight exact-head evidence remains Run #917 SUCCESS; no PR merge is implied.
+- Juice Shop Run #17 is preserved and limited to its recorded scope; corpus registration PR #134 and its CI/status must be refreshed before treating those documentation changes as complete.
+- No actual WITNESS scan of Velora has yet been executed. Prior read-only homepage extraction is not a WITNESS scan. The self-hosted runner was last reported OFFLINE, and TinyFish browser automation could not start due to negative wallet balance. No paid top-up is required as a prerequisite for the architecture work; do not retry the metered browser run without funds and explicit operational choice.
+- Keep the website/Vercel deployment SHA mapping, public proof feed, live Lemon Squeezy checkout configuration/KYC, webhook-to-fulfillment lifecycle, Resend delivery/support mailbox, legal-page deployment alignment, secret/configuration audit and final release gate in the unresolved checklist until each has direct evidence.
+- Never ask for or commit credentials, cookies, private keys, raw secret values or full sensitive environment dumps. Do not claim compatibility or release readiness from documentation alone.
+
+**Continuation rule:** continue from this handoff and its current GitHub states. Keep completed green evidence intact; preserve every unresolved item until verified closed. Treat the general-purpose compatibility roadmap as a parallel product track that begins with a source/test audit, not as permission to postpone the release backlog indefinitely or to rewrite unrelated areas.
