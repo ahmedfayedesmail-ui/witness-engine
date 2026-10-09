@@ -1315,7 +1315,7 @@ PR: [`feat: audit compatibility evidence provenance`](https://github.com/ahmedfa
 
 Current head recorded at checkpoint: `687d10adff37b5e03e9c6ac34050018ba21153d6`.
 
-Four files changed:
+Five files changed:
 - `src/compatibility-contract.js`: new `auditCompatibilityEvidence`, explicit direct/grouped/CI proof classification, evidence-reference consistency, source SHA/run identity/SHA-256 and target/report checks, plus optional `requireTraceability: true` fail-closed validation.
 - `tests/compatibility-contract.test.js`: positive/negative tests for direct certificates, grouped case references, CI artifact/job proof, missing child cases, malformed/mismatched/duplicate evidence and non-claimable boundaries.
 - `scripts/audit-compatibility-evidence.mjs`: report-only by default, `--strict` exits non-zero while provenance gaps remain.
