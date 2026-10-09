@@ -589,3 +589,24 @@ CI for the final head is Run #892 / 37958424346: QUEUED at last check. Intermedi
 5. Keep the database unchanged until reviewed, controlled rollout approval. Never apply the generic Supabase “enable RLS” remediation without the matching privilege policies and service-path verification.
 
 The existing Run #17 Juice Shop proof remains valid for its exact source SHA and is not to be rerun. PR #179/#206 remain Draft/unmerged. Customer value/ROI remains NOT_CLAIMED.
+
+
+## 19. CONTINUATION UPDATE — CI PIN AND QUEUE INVESTIGATION (2026-10-09)
+
+### Root cause found in the failed CI setup
+Run #890's authority-rls-integration and test-and-package jobs failed before test execution at action preparation. The runner log said it could not resolve actions/setup-node@249970729cb0ef3589644e289664e5dc5ba9c38. This was a malformed 39-character commit pin: the required 5 after ...289664 was missing. It was not an RLS test failure.
+
+The full 40-character upstream setup-node v6.5.0 commit is 249970729cb0ef3589644e2896645e5dc5ba9c38; PR #162's branch already contained that complete reference. The upstream commit metadata marks it verified. Do not change PR #162's correct pin.
+
+### Branch fixes and current validation IDs
+- PR #177 (security/authority-rls-rollout-gate-2026-10-08): restored the complete setup-node pin; broadened its PostgreSQL integration test to seed then revoke all table privileges, check the privilege matrix including PostgreSQL 17 MAINTAIN, test identity-sequence access, and clean up temporary roles with REASSIGN/DROP OWNED. Current head: 6b6e096402cf34c1a741f44efc0bd0247be3a0bb. Run #897 / 37959818479: QUEUED.
+- PR #186 (security/authority-db-role-posture-2026-10-08): restored the complete setup-node pin; added table TRUNCATE/REFERENCES/TRIGGER and PG17 MAINTAIN posture checks, sequence ACL posture checks, regression tests, and seeded broad privileges before its lockdown integration tests. Current head: b26562d8b91ef8140851c4b233d2f0082bc90ca0. Run #895 / 37959578205: QUEUED.
+- Earlier runs #892, #893, #894 and #896 correspond to intermediate commits and are not final-head evidence. Do not claim them as passing validation.
+- Exact upstream reference evidence: official actions/setup-node release/tag/commit metadata for v6.5.0; its commit verification reports verified=true. This corrects a single-character truncation present only in the Authority branches.
+
+### Runner/queue status
+The connected Desktop Commander device DESKTOP-J8LKF5J reports OFFLINE (last seen approximately 12 hours ago). Latest checks show every job in Runs #895 and #897 remains QUEUED; no new-head test result exists yet. The CI failure root cause has been fixed in source, but the fix is NOT validated until current-head CI starts and finishes.
+
+Do not dispatch additional full workflows, rerun the Juice Shop proof, merge PRs, or touch production while the runner is unavailable. When the owner-controlled device is back online, check the existing runner process first (avoid starting a duplicate listener), then observe the current-head Runs #895 and #897 and capture failing job logs if any. Prefer letting existing current-head runs consume the queue before requesting more work.
+
+Production Authority remains unchanged and unsafe for live billing: the three Authority tables still have RLS disabled and broad Data API grants; migrations 003/004 are absent from production. No DB migration, privilege change, RLS change, billing activation, sales enablement, or PR merge has been performed. Run #17 remains preserved and must not be rerun; customer value remains NOT_CLAIMED.
