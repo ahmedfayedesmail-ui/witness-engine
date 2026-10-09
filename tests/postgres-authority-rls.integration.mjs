@@ -395,3 +395,22 @@ test('Authority lockdown revokes PUBLIC table and sequence grants even when anon
     await pool.end();
   }
 });
+
+
+test('Authority lockdown refuses unsafe global table/sequence default grants', {skip: !adminUrl}, async () => {
+  const pool = new pg.Pool({connectionString: adminUrl, max: 4});
+  try {
+    // Global defaults cannot be revoked by an IN SCHEMA public REVOKE.
+    await pool.query('alter default privileges for role postgres grant select on tables to PUBLIC');
+    await pool.query('alter default privileges for role postgres grant usage on sequences to PUBLIC');
+    await assert.rejects(
+      pool.query(await readMigration('005_authority_api_lockdown.sql')),
+      /AUTHORITY_RLS_ROLLOUT_GLOBAL_DEFAULT_ACL_UNSAFE/
+    );
+  } finally {
+    await pool.query('rollback').catch(() => {});
+    await pool.query('alter default privileges for role postgres revoke select on tables from PUBLIC').catch(() => {});
+    await pool.query('alter default privileges for role postgres revoke usage on sequences from PUBLIC').catch(() => {});
+    await pool.end();
+  }
+});
