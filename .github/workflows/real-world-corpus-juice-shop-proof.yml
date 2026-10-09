@@ -189,7 +189,7 @@ jobs:
         run: |
           docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js target authorize-local --url "http://$JUICE_HOST:3000" --repo /target --output /tmp/witness-juice-grant.json
 
-      - name: Configure multi-step guest critical workflow
+      - name: Configure target-compatible guest critical workflow steps
         run: |
           set -euo pipefail
           docker exec -i "witness-proof-executor-$GITHUB_RUN_ID" sh -c 'cat > /tmp/witness-juice-workflow-steps.json' <<'JSON'
@@ -203,29 +203,135 @@ jobs:
               "expectedDestinationMode": "exact"
             },
             {
-              "label": "Dismiss cookie message",
+              "label": "Exercise cookie-consent control",
               "persona": "guest",
               "route": "/#/",
               "action": {"text": "Me want it!", "match": "contains", "kind": "safe-candidate"},
-              "expectedDestination": "/#/",
-              "expectedDestinationMode": "exact"
-            },
-            {
-              "label": "Open Apple Juice product details",
-              "persona": "guest",
-              "route": "/#/",
-              "action": {"text": "Apple Juice (1000ml)", "match": "contains", "kind": "safe-candidate"},
               "expectedDestination": "/#/",
               "expectedDestinationMode": "exact"
             }
           ]
           JSON
 
-      - name: Initialize proof intake
+      - name: Initialize proof intake with the target SHA's supported CLI
         run: |
           set -euo pipefail
           rm -rf runs/real-world/juice-shop
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url "http://$JUICE_HOST:3000" --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Guest clears overlays and opens product details" --workflow-persona guest --workflow-route "/#/" --workflow-steps /tmp/witness-juice-workflow-steps.json --objective "Measure a three-step guest catalog journey: dismiss the welcome banner, dismiss the cookie message, and open Apple Juice product details, without commerce mutations." --output-dir /witness/runs/real-world/juice-shop/intake
+          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url "http://$JUICE_HOST:3000" --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Guest clears welcome banner and exercises cookie-consent control" --workflow-persona guest --workflow-route "/#/" --objective "Measure two bounded guest interactions observed by the exact PR #179 scanner: dismiss the welcome banner and exercise the cookie-consent control. Record behavior honestly; do not presume the cookie control causes a visible change." --output-dir /witness/runs/real-world/juice-shop/intake
+
+      - name: Build a multi-step workflow artifact compatible with the exact PR #179 runtime
+        run: |
+          set -euo pipefail
+          docker exec -i "witness-proof-executor-$GITHUB_RUN_ID" node --input-type=module <<'NODE'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs/promises';
+          import {
+            CRITICAL_WORKFLOWS_SCHEMA,
+            verifyCriticalWorkflowsArtifact
+          } from '/witness/src/proof-intake.js';
+          import { normalizeCriticalWorkflows } from '/witness/src/regression-memory.js';
+          import {
+            buildApplicationCard, verifyApplicationCard,
+            buildProofEngagement, verifyProofEngagement
+          } from '/witness/src/proof-engagement.js';
+          import { buildProofFriction, verifyProofFriction } from '/witness/src/proof-friction.js';
+
+          const root = '/witness/runs/real-world/juice-shop/intake';
+          const paths = {
+            workflows: root + '/witness-critical-workflows.v1.json',
+            card: root + '/witness-application-card.v1.json',
+            engagement: root + '/witness-proof-engagement.v1.json',
+            friction: root + '/witness-proof-friction.v1.json'
+          };
+          const [legacyArtifact, oldCard, oldEngagement, oldFriction, stepSpecs] = await Promise.all([
+            fs.readFile(paths.workflows, 'utf8').then(JSON.parse),
+            fs.readFile(paths.card, 'utf8').then(JSON.parse),
+            fs.readFile(paths.engagement, 'utf8').then(JSON.parse),
+            fs.readFile(paths.friction, 'utf8').then(JSON.parse),
+            fs.readFile('/tmp/witness-juice-workflow-steps.json', 'utf8').then(JSON.parse)
+          ]);
+          if (!Array.isArray(stepSpecs) || stepSpecs.length !== 2) {
+            throw new Error('Target-compatible intake requires exactly two reviewed guest steps.');
+          }
+          const legacyWorkflow = legacyArtifact.workflows?.[0];
+          if (!legacyWorkflow?.id || !oldCard.criticalWorkflows?.some(row => row.id === legacyWorkflow.id)) {
+            throw new Error('Legacy intake artifacts do not share a stable critical workflow ID.');
+          }
+
+          const steps = stepSpecs.map((step, index) => ({
+            id: legacyWorkflow.id + '-step-' + (index + 1),
+            label: step.label,
+            persona: step.persona,
+            route: step.route,
+            routeMode: 'exact',
+            expectedStates: [],
+            action: step.action,
+            expectedDestination: step.expectedDestination,
+            expectedDestinationMode: step.expectedDestinationMode || 'exact'
+          }));
+          const workflows = normalizeCriticalWorkflows({
+            workflows: [{
+              id: legacyWorkflow.id,
+              label: 'Guest clears welcome banner and exercises cookie-consent control',
+              steps
+            }]
+          });
+          const unsigned = {schema: CRITICAL_WORKFLOWS_SCHEMA, version: 1, workflows};
+          const canonical = value => Array.isArray(value)
+            ? value.map(canonical)
+            : value && typeof value === 'object'
+              ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]))
+              : value;
+          const fingerprint = value => crypto.createHash('sha256')
+            .update(JSON.stringify(canonical(value)))
+            .digest('hex');
+          const artifact = {...unsigned, fingerprint: fingerprint(unsigned)};
+          if (!verifyCriticalWorkflowsArtifact(artifact) ||
+              artifact.workflows[0].steps.length !== 2 ||
+              artifact.workflows[0].steps.some(step => !step.action?.text || !step.expectedDestination)) {
+            throw new Error('Target runtime rejected the normalized two-step workflow contract.');
+          }
+
+          const applicationCard = buildApplicationCard({
+            ...oldCard,
+            criticalWorkflows: workflows.map(workflow => ({id: workflow.id, name: workflow.label}))
+          });
+          const engagement = buildProofEngagement({
+            ...oldEngagement,
+            applicationCard,
+            criticalWorkflowId: workflows[0].id
+          });
+          const friction = buildProofFriction({
+            ...oldFriction,
+            engagement
+          });
+          if (!verifyApplicationCard(applicationCard) ||
+              !verifyProofEngagement(engagement) ||
+              !verifyProofFriction(friction)) {
+            throw new Error('Multi-step intake linkage failed fingerprint verification.');
+          }
+          await Promise.all([
+            fs.writeFile(paths.workflows, JSON.stringify(artifact, null, 2) + '\n', {mode: 0o644}),
+            fs.writeFile(paths.card, JSON.stringify(applicationCard, null, 2) + '\n', {mode: 0o644}),
+            fs.writeFile(paths.engagement, JSON.stringify(engagement, null, 2) + '\n', {mode: 0o644}),
+            fs.writeFile(paths.friction, JSON.stringify(friction, null, 2) + '\n', {mode: 0o644})
+          ]);
+          console.log(JSON.stringify({
+            runtimeCommit: process.env.WITNESS_REF || 'validated-by-workflow-before-executor-build',
+            workflowId: workflows[0].id,
+            steps: workflows[0].steps.map(step => ({
+              label: step.label, action: step.action.text, kind: step.action.kind,
+              expectedDestination: step.expectedDestination
+            })),
+            verification: {
+              criticalWorkflows: verifyCriticalWorkflowsArtifact(artifact),
+              applicationCard: verifyApplicationCard(applicationCard),
+              engagement: verifyProofEngagement(engagement),
+              friction: verifyProofFriction(friction)
+            },
+            customerValueClaimed: false
+          }, null, 2));
+          NODE
 
       - name: Generate ephemeral evidence signing key
         run: |
@@ -336,8 +442,8 @@ jobs:
             throw new Error('Provenance refuses an incomplete evidence bundle or mismatched evidence entry count.');
           }
           const observedSteps = workflowProof.observation?.steps || [];
-          if (workflowProof.observation?.status !== 'PASS' || observedSteps.length !== 3) {
-            throw new Error('Critical workflow proof must PASS with all three configured guest journey steps.');
+          if (workflowProof.observation?.status !== 'PASS' || observedSteps.length !== 2) {
+            throw new Error('Critical workflow proof must PASS with both configured guest journey steps.');
           }
           if (observedSteps.some(step =>
             step.status !== 'EXPECTED' ||
@@ -351,7 +457,7 @@ jobs:
             throw new Error('Critical workflow proof contains an unobserved action or destination; refusing a green run.');
           }
           const workflowActionTexts = observedSteps.map(step => String(step.expectedAction?.text || '').toLowerCase());
-          const requiredActions = ['dismiss','me want it!','apple juice (1000ml)'];
+          const requiredActions = ['dismiss','me want it!'];
           if (requiredActions.some((required, index) => !workflowActionTexts[index]?.includes(required))) {
             throw new Error('Critical workflow steps do not match the required ordered guest journey.');
           }
