@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import pg from 'pg';
+import { assertAuthorityDatabasePosture } from '../services/license-authority/db-posture.js';
 
 const adminUrl = process.env.WITNESS_AUTHORITY_ADMIN_DATABASE_URL;
 
@@ -24,7 +25,6 @@ async function roleExists(client, role) {
 
 async function dropRole(client, role) {
   if (await roleExists(client, role)) {
-    // Remove object ACL dependencies before dropping test-only roles.
     await client.query('reassign owned by "' + role + '" to current_user');
     await client.query('drop owned by "' + role + '"');
     await client.query('drop role "' + role + '"');
@@ -180,26 +180,28 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
       'witness_license_fulfillment'
     ];
 
-    // Seed the broadest Data API grants before lockdown so this verifies
-    // revocation of TRUNCATE/REFERENCES/TRIGGER and PG17 MAINTAIN as well as CRUD.
     for (const table of tables) {
-      await pool.query('grant all privileges on table ' + table + ' to PUBLIC, anon, authenticated');
+      // Seed all Data API grants first so the migration test proves they are
+      // actually revoked, including TRUNCATE/REFERENCES/TRIGGER/PG17 MAINTAIN.
+      await pool.query('grant all privileges on table ' + table + ' to anon, authenticated');
       await pool.query('grant select, insert, update, delete on table ' + table + ' to "' + runtimeRole + '", "' + serviceRole + '"');
     }
-    // Sequence ACL is independent of table RLS.
+    // Sequence privileges are separate from table ACLs and are not protected by RLS.
     await pool.query(
-      'grant all privileges on sequence public.witness_license_authority_audit_audit_id_seq to PUBLIC, anon, authenticated'
+      'grant select, update, usage on sequence public.witness_license_authority_audit_audit_id_seq to anon, authenticated'
     );
 
     await pool.query(await readMigration('005_authority_api_lockdown.sql'));
     await assertFutureDefaultPrivilegesAreLocked(pool, publicRoles);
-
-    const serverVersion = await pool.query('select current_setting(\'server_version_num\')::int as value');
-    const operations = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
-    if (Number(serverVersion.rows[0].value) >= 170000) operations.push('MAINTAIN');
+    await pool.query(
+      "delete from witness_license_authority_records where license_id = 'lic_rls_probe'"
+    );
 
     for (const table of tables) {
       for (const role of [...publicRoles, runtimeRole]) {
+        const serverVersion = await pool.query('select current_setting(\'server_version_num\')::int as value');
+        const operations = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
+        if (Number(serverVersion.rows[0].value) >= 170000) operations.push('MAINTAIN');
         for (const operation of operations) {
           const privilege = await pool.query(
             'select has_table_privilege($1, $2, $3) as value',
@@ -269,20 +271,6 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
         sequence.sequence_name + ': PUBLIC sequence grants must be revoked');
     }
 
-    const publicTableAccess = await pool.query(
-      `select coalesce(bool_or(
-         a.grantee = 0 and a.privilege_type = any($2::text[])
-       ), false) as value
-       from pg_class t
-       join pg_namespace n on n.oid=t.relnamespace
-       left join lateral aclexplode(coalesce(t.relacl, acldefault('r'::"char", t.relowner))) a on true
-       where n.nspname='public' and t.relname=$1
-       group by t.relname`,
-      ['witness_license_authority_records', ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']]
-    );
-    assert.equal(publicTableAccess.rows[0].value, false,
-      'PUBLIC table grants must be revoked even when anon/authenticated exist');
-
     await pool.query(
       `insert into witness_license_authority_records
        (license_id, record, lease_generation, created_at, updated_at)
@@ -295,6 +283,9 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
 
     await pool.query(
       'grant select, insert, update, delete on all tables in schema public to "' + runtimeRole + '"'
+    );
+    await pool.query(
+      'grant usage, select on sequence public.witness_license_authority_audit_audit_id_seq to "' + serviceRole + '"'
     );
 
     const runtimeClient = await new pg.Client({connectionString: adminUrl});
@@ -322,6 +313,21 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     await serviceClient.connect();
     try {
       await serviceClient.query('set role "' + serviceRole + '"');
+      await pool.query('grant select on table witness_license_authority_records to PUBLIC');
+      await assert.rejects(
+        assertAuthorityDatabasePosture(serviceClient, { expectedRole: serviceRole }),
+        error => error?.code === 'AUTHORITY_DB_POSTURE_UNSAFE'
+      );
+      await pool.query('revoke all on table witness_license_authority_records from PUBLIC');
+
+      const posture = await assertAuthorityDatabasePosture(serviceClient, {
+        expectedRole: serviceRole
+      });
+      assert.equal(posture.valid, true, 'BYPASSRLS service role must satisfy live Authority DB posture');
+      assert.equal(posture.currentUser, serviceRole);
+      assert.equal(posture.currentRole, serviceRole);
+      assert.equal(posture.currentUserBypassRls, true);
+
       const visible = await serviceClient.query(
         'select count(*)::int as count from witness_license_authority_records where license_id=$1',
         ['lic_rls_probe']
@@ -331,19 +337,76 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
       await serviceClient.end();
     }
 
-    await pool.query('set role postgres');
     const ownerVisible = await pool.query(
       'select count(*)::int as count from witness_license_authority_records where license_id=$1',
       ['lic_rls_probe']
     );
     assert.equal(ownerVisible.rows[0].count, 1, 'Authority owner path must remain operational');
   } finally {
-    await pool.query('revoke all on table public.witness_license_authority_records from PUBLIC').catch(() => {});
-    await pool.query('revoke all on sequence public.witness_license_authority_audit_audit_id_seq from PUBLIC').catch(() => {});
+    await pool.query(
+      "delete from witness_license_authority_records where license_id = 'lic_rls_probe'"
+    ).catch(() => {});
     await pool.query('rollback').catch(() => {});
     for (const role of rolesCreated.reverse()) {
       await dropRole(pool, role).catch(() => {});
     }
+    await pool.end();
+  }
+});
+
+test('Authority lockdown revokes PUBLIC table and sequence grants even when anon role is absent', {skip: !adminUrl}, async () => {
+  const pool = new pg.Pool({connectionString: adminUrl, max: 4});
+  const roles = ['anon', 'authenticated'];
+  try {
+    // This test requires a fresh disposable PostgreSQL database. Never drop
+    // Supabase Data API roles that already exist in the target database.
+    for (const role of roles) {
+      if (await roleExists(pool, role)) {
+        throw new Error('Expected absent Data API role in fresh RLS test database; refusing to drop existing role: ' + role);
+      }
+    }
+    for (const migration of [
+      '001_authority.sql',
+      '002_lease_orchestration.sql',
+      '003_billing_idempotency.sql',
+      '004_license_fulfillment.sql'
+    ]) {
+      await pool.query(await readMigration(migration));
+    }
+    await pool.query('grant all privileges on table witness_license_authority_records to PUBLIC');
+    await pool.query('grant all privileges on sequence public.witness_license_authority_audit_audit_id_seq to PUBLIC');
+    await pool.query(await readMigration('005_authority_api_lockdown.sql'));
+
+    const publicTablePrivilege = await pool.query(
+      `select coalesce(bool_or(
+         a.grantee = 0 and a.privilege_type = any($2::text[])
+       ), false) as value
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       left join lateral aclexplode(coalesce(c.relacl, acldefault('r'::"char", c.relowner))) a on true
+       where n.nspname = 'public' and c.relname = $1
+       group by c.relname`,
+      ['witness_license_authority_records', ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']]
+    );
+    assert.equal(publicTablePrivilege.rows[0].value, false,
+      'PUBLIC table privileges must be revoked even if anon role does not exist');
+
+    const publicSequencePrivilege = await pool.query(
+      `select coalesce(bool_or(
+         a.grantee = 0 and a.privilege_type = any($2::text[])
+       ), false) as value
+       from pg_class s
+       join pg_namespace n on n.oid = s.relnamespace
+       left join lateral aclexplode(coalesce(s.relacl, acldefault('S'::"char", s.relowner))) a on true
+       where n.nspname = 'public' and s.relname = $1
+       group by s.relname`,
+      ['witness_license_authority_audit_audit_id_seq', ['SELECT','UPDATE','USAGE']]
+    );
+    assert.equal(publicSequencePrivilege.rows[0].value, false,
+      'PUBLIC sequence privileges must be revoked even if anon role does not exist');
+  } finally {
+    await pool.query('revoke all on table witness_license_authority_records from PUBLIC').catch(() => {});
+    await pool.query('revoke all on sequence public.witness_license_authority_audit_audit_id_seq from PUBLIC').catch(() => {});
     await pool.end();
   }
 });
