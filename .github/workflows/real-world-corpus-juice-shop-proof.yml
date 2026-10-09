@@ -14,6 +14,7 @@ jobs:
       JUICE_TAG: v20.2.0
       JUICE_COMMIT: 5658473cf8814459bf89000ce373b20ed0b4eb37
       JUICE_IMAGE: bkimminich/juice-shop:v20.2.0@sha256:7f7539921b046863f2fc48b84061f957e50b3aa4652ae0a62014a2fc25654d0b
+      NODE_EXECUTOR_IMAGE: node:24.21.0-bookworm@sha256:b977d0f785d96029d8d4c0790b6bf1c2a4c72e0f26319808e7ba2e9d966a1ac3
       JUICE_CONTAINER: witness-juice-shop-${{ github.run_id }}
       JUICE_NETWORK: witness-juice-net-${{ github.run_id }}
     steps:
@@ -30,6 +31,13 @@ jobs:
           test "$actual" = "$TARGET_REF"
           echo "Proof target: PR #$TARGET_PR @ $actual"
 
+      - name: Verify Docker engine and storage health
+        run: |
+          set -euo pipefail
+          docker version
+          docker info --format 'DockerRootDir={{.DockerRootDir}}'
+          docker system df
+
       - name: Build disposable WITNESS proof executor
         run: |
           set -euo pipefail
@@ -37,7 +45,7 @@ jobs:
           mkdir -p /tmp/witness-proof-context
           tar -C "$GITHUB_WORKSPACE" --exclude=node_modules --exclude=.git --exclude=runs -cf - . | tar -C /tmp/witness-proof-context -xf -
           cat > /tmp/witness-proof-context/Dockerfile <<'EOF'
-          FROM node:24.21.0-bookworm
+          FROM node:24.21.0-bookworm@sha256:b977d0f785d96029d8d4c0790b6bf1c2a4c72e0f26319808e7ba2e9d966a1ac3
           WORKDIR /witness
           COPY package*.json ./
           RUN npm ci --ignore-scripts
@@ -45,7 +53,7 @@ jobs:
           RUN npx playwright install --with-deps chromium
           ENTRYPOINT ["sleep","infinity"]
           EOF
-          docker build --no-cache --pull -t "witness-proof-executor-$GITHUB_RUN_ID" /tmp/witness-proof-context
+          docker build --pull -t "witness-proof-executor-$GITHUB_RUN_ID" /tmp/witness-proof-context
 
       - name: Prepare target source workspace
         run: |
@@ -76,7 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           docker network create --driver bridge --internal "$JUICE_NETWORK"
-          docker run -d --name "$JUICE_CONTAINER" --network "$JUICE_NETWORK" --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit 512 --memory 2g --cpus 2 "$JUICE_IMAGE"
+          docker run -d --name "$JUICE_CONTAINER" --network "$JUICE_NETWORK" --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit 512 --memory 1024m --cpus 1 "$JUICE_IMAGE"
 
           mounts="$(docker inspect "$JUICE_CONTAINER" --format '{{json .Mounts}}')"
           privileged="$(docker inspect "$JUICE_CONTAINER" --format '{{.HostConfig.Privileged}}')"
@@ -104,7 +112,7 @@ jobs:
       - name: Start disposable WITNESS proof executor
         run: |
           set -euo pipefail
-          docker run -d --name "witness-proof-executor-$GITHUB_RUN_ID" --network "$JUICE_NETWORK" --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit 1024 --memory 4g --cpus 4 "witness-proof-executor-$GITHUB_RUN_ID"
+          docker run -d --name "witness-proof-executor-$GITHUB_RUN_ID" --network "$JUICE_NETWORK" --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit 1024 --memory 2400m --cpus 2 "witness-proof-executor-$GITHUB_RUN_ID"
 
           for i in {1..60}; do
             if docker exec "witness-proof-executor-$GITHUB_RUN_ID" node -e "fetch('http://$JUICE_CONTAINER:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"; then
@@ -117,9 +125,13 @@ jobs:
       - name: Prepare target source inside proof executor
         run: |
           set -euo pipefail
-          docker cp /tmp/witness-real-world-juice-shop "witness-proof-executor-$GITHUB_RUN_ID:/target"
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" test -d /target/.git
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" sh -lc 'test "$(git -C /target rev-parse HEAD)" = "$JUICE_COMMIT"'
+          executor="witness-proof-executor-$GITHUB_RUN_ID"
+          docker exec "$executor" mkdir -p /target
+          docker cp /tmp/witness-real-world-juice-shop/. "$executor:/target/"
+          docker exec "$executor" test -d /target/.git
+          actual_source_head="$(docker exec "$executor" git -C /target rev-parse HEAD)"
+          test "$actual_source_head" = "$JUICE_COMMIT"
+          echo "Verified in-executor Juice Shop source commit: $actual_source_head"
 
       - name: Create ephemeral target-bound WITNESS license
         run: |
@@ -140,7 +152,7 @@ jobs:
 
       - name: Execute controlled proof
         run: |
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof execute --application-card /witness/runs/real-world/juice-shop/intake/witness-application-card.v1.json --engagement /witness/runs/real-world/juice-shop/intake/witness-proof-engagement.v1.json --grant /tmp/witness-juice-grant.json --workflow /witness/runs/real-world/juice-shop/intake/witness-critical-workflows.v1.json --license /tmp/witness-juice-license/license.json --license-public-key /tmp/witness-juice-license/public.pem --repo /target --output-dir /witness/runs/real-world/juice-shop/execution --personas guest --max-pages 8 --max-actions 3 --evidence-signing-key /tmp/witness-evidence-private.pem --evidence-signing-key-id juice-shop-ci-2026-10-05 --evidence-public-key /tmp/witness-evidence-public.pem
+          timeout --signal=TERM 600s docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof execute --application-card /witness/runs/real-world/juice-shop/intake/witness-application-card.v1.json --engagement /witness/runs/real-world/juice-shop/intake/witness-proof-engagement.v1.json --grant /tmp/witness-juice-grant.json --workflow /witness/runs/real-world/juice-shop/intake/witness-critical-workflows.v1.json --license /tmp/witness-juice-license/license.json --license-public-key /tmp/witness-juice-license/public.pem --repo /target --output-dir /witness/runs/real-world/juice-shop/execution --personas guest --max-pages 8 --max-actions 3 --evidence-signing-key /tmp/witness-evidence-private.pem --evidence-signing-key-id juice-shop-ci-2026-10-05 --evidence-public-key /tmp/witness-evidence-public.pem
 
       - name: Verify WITNESS evidence bundle
         run: |
@@ -203,7 +215,7 @@ jobs:
           echo "Corpus artifact credential scan: PASS"
 
       - name: Upload controlled corpus evidence
-        if: ${{ always() && steps.credential_scan.outcome == 'success' }}
+        if: ${{ always() && steps.credential_scan.outcome == 'success' && hashFiles('runs/real-world/juice-shop/**') != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: witness-real-world-juice-shop
@@ -222,7 +234,7 @@ jobs:
           if docker network inspect "$JUICE_NETWORK" >/dev/null 2>&1; then
             docker network rm "$JUICE_NETWORK" || true
           fi
-          docker image rm "$JUICE_IMAGE" || true
+          # Retain the digest-pinned target image for the next controlled run.
           docker image rm "witness-proof-executor-$GITHUB_RUN_ID" || true
 
       - name: Remove ephemeral proof material
