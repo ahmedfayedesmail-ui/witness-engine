@@ -373,6 +373,7 @@ export function validateCompatibilityEvidence(matrix, evidenceDocument, {require
       claimableCategoryCount: provenance.claimableCategoryCount,
       traceableCount: provenance.traceableCount,
       untraceableCount: provenance.untraceableCount,
+      proofTypes: provenance.proofTypes,
       gaps: provenance.gaps
     }
   });
