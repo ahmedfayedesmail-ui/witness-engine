@@ -76,3 +76,50 @@ test('critical workflow fingerprint rejects tampering', () => {
   assert.equal(verifyCriticalWorkflowsArtifact(tampered), false);
   assert.match(artifact.fingerprint, /^[a-f0-9]{64}$/);
 });
+
+test('multi-step critical workflow intake is deterministic, verified, and linked to the engagement', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-proof-intake-multi-'));
+  const repo = path.join(dir, 'repo');
+  await makeRepo(repo);
+  const grant = path.join(dir, 'grant.json');
+  try {
+    const { createLocalAuthorization } = await import('../src/authorization.js');
+    await writeAuthorization(grant, await createLocalAuthorization({url:'http://127.0.0.1:4173/', repo, ttlHours:1}));
+    const workflowSteps = [
+      {label:'Dismiss cookie message',persona:'guest',route:'/#/',action:{text:'Me want it!',match:'contains',kind:'safe-candidate'},expectedDestination:'/#/'},
+      {label:'Open About Us',persona:'guest',route:'/#/',action:{text:'About Us',match:'contains',kind:'link-navigation'},expectedDestination:'/#/about'}
+    ];
+    const input = {
+      name:'Example Commerce',domain:'ecommerce',targetUrl:'http://127.0.0.1:4173/',environment:'local',
+      authorizationFile:grant,authorizedBy:'owner@example.test',authorizationReference:'AUTH-MULTI-001',
+      workflowName:'Guest dismisses cookie message and opens About Us',workflowPersona:'guest',workflowRoute:'/#/',
+      workflowSteps
+    };
+    const first=await buildProofIntake({...input,outputDir:path.join(dir,'first')});
+    const second=await buildProofIntake({...input,outputDir:path.join(dir,'second')});
+    assert.equal(first.criticalWorkflows.fingerprint,second.criticalWorkflows.fingerprint);
+    const card=JSON.parse(await fs.readFile(first.applicationCard.path,'utf8'));
+    const engagement=JSON.parse(await fs.readFile(first.proofEngagement.path,'utf8'));
+    const workflow=JSON.parse(await fs.readFile(first.criticalWorkflows.path,'utf8'));
+    assert.equal(verifyCriticalWorkflowsArtifact(workflow),true);
+    assert.equal(workflow.workflows.length,1);
+    assert.equal(workflow.workflows[0].steps.length,2);
+    assert.equal(workflow.workflows[0].steps[0].action.text,'Me want it!');
+    assert.equal(workflow.workflows[0].steps[1].action.text,'About Us');
+    assert.equal(card.criticalWorkflows[0].id,workflow.workflows[0].id);
+    assert.equal(engagement.criticalWorkflowId,workflow.workflows[0].id);
+    assert.equal(verifyApplicationCard(card),true);
+    assert.equal(verifyProofEngagement(engagement),true);
+  } finally { await fs.rm(dir,{recursive:true,force:true}); }
+});
+
+test('multi-step critical workflow intake fails closed on invalid step files', () => {
+  assert.throws(() => buildCriticalWorkflowsArtifact({
+    workflowName:'Invalid workflow',workflowPersona:'guest',workflowRoute:'/',
+    workflowSteps:[]
+  }), /1 to 12 steps/);
+  assert.throws(() => buildCriticalWorkflowsArtifact({
+    workflowName:'Invalid workflow',workflowPersona:'guest',workflowRoute:'/',
+    workflowSteps:[{label:'Missing route',action:'About Us'}]
+  }), /workflowSteps\[0\]\.route is required/);
+});
