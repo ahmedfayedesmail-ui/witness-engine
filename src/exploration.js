@@ -3,11 +3,12 @@ import { BLOCKED_ACTION_TERMS, HUMAN_GATE_ACTION_TERMS, SAFE_ACTION_TERMS } from
 function normalize(value='') { return String(value).trim().replace(/\s+/g,' ').slice(0,160); }
 function escCss(value='') { return String(value).replaceAll('\\','\\\\').replaceAll('"','\\"'); }
 
-export function classifyAction(label, tag='button') {
+export function classifyAction(label, tag='button', href='') {
   const value=normalize(label);
   if(!value) return 'unknown';
   if(BLOCKED_ACTION_TERMS.test(value)) return 'blocked-destructive';
   if(HUMAN_GATE_ACTION_TERMS.test(value)) return 'blocked-human-gate';
+  if(tag==='a' && /^(?:javascript|data|blob|file|mailto|tel):/i.test(String(href || ''))) return 'blocked-unsafe-navigation';
   if(/\bclose\b.*\b(?:banner|dialog|modal|overlay|notice|welcome)\b/i.test(value)) return 'safe-candidate';
   if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(value)) return 'safe-candidate';
   if(SAFE_ACTION_TERMS.test(value)) return 'safe-candidate';
@@ -25,24 +26,50 @@ export function selectorForAction(item) {
 }
 
 export async function collectActionInventory(page) {
-  return page.locator('a[href],button,[role="button"]').evaluateAll(nodes => nodes.map((node,index)=>{
-    const rect=node.getBoundingClientRect();
-    const style=getComputedStyle(node);
-    const visible=rect.width>0 && rect.height>0 && style.visibility!=='hidden' && style.display!=='none' && !node.hasAttribute('hidden');
-    return {
-    index,
-    locatorIndex:index,
-    visible,
-    tag:node.tagName.toLowerCase(),
-    id:node.id || '',
-    testId:node.getAttribute('data-testid') || '',
-    text:(node.textContent || '').trim().replace(/\s+/g,' ').slice(0,160),
-    aria:node.getAttribute('aria-label') || '',
-    href:node.getAttribute('href') || '',
-    type:node.getAttribute('type') || '',
-    disabled:Boolean(node.disabled || node.getAttribute('aria-disabled') === 'true')
+  return page.locator('a[href],button,[role="button"]').evaluateAll(nodes => {
+    const isRendered = node => {
+      const rect = node.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return false;
+
+      let effectiveOpacity = 1;
+      let current = node;
+      while (current && current.nodeType === 1) {
+        const style = getComputedStyle(current);
+        if (
+          style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          style.visibility === 'collapse' ||
+          style.contentVisibility === 'hidden' ||
+          current.hasAttribute('hidden') ||
+          current.hasAttribute('inert') ||
+          current.getAttribute('aria-hidden') === 'true'
+        ) return false;
+
+        const opacity = Number.parseFloat(style.opacity || '1');
+        if (Number.isFinite(opacity)) effectiveOpacity *= Math.max(0, Math.min(1, opacity));
+        if (effectiveOpacity <= 0.01) return false;
+        current = current.parentElement;
+      }
+
+      return getComputedStyle(node).pointerEvents !== 'none' && effectiveOpacity > 0.01;
     };
-  }));
+
+    return nodes.map((node, index) => ({
+      index,
+      locatorIndex: index,
+      visible: isRendered(node),
+      tag: node.tagName.toLowerCase(),
+      role: node.getAttribute('role') || '',
+      id: node.id || '',
+      testId: node.getAttribute('data-testid') || '',
+      text: (node.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 160),
+      accessibleLabel: (node.getAttribute('aria-label') || node.innerText || node.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 160),
+      aria: node.getAttribute('aria-label') || '',
+      href: node.getAttribute('href') || '',
+      type: node.getAttribute('type') || '',
+      disabled: Boolean(node.disabled || node.getAttribute('aria-disabled') === 'true')
+    }));
+  });
 }
 
 function actionLabel(item) {
@@ -62,7 +89,7 @@ export function selectSafeActions(inventory, limit=12) {
   for(const [sourceIndex,item] of inventory.entries()){
     if(item.disabled || item.visible === false) continue;
     const label=actionLabel(item);
-    const kind=classifyAction(label,item.tag);
+    const kind=classifyAction(label,item.tag,item.href);
     if(kind==='safe-candidate' || kind==='link-navigation'){
       scored.push({ ...item, kind, selector:selectorForAction(item), _sourceIndex:sourceIndex });
     }
@@ -75,7 +102,55 @@ export async function snapshotPage(page) {
   return page.evaluate(() => {
     const text=(document.body?.innerText || '').replace(/\s+/g,' ').trim();
     let hash=0; for(let i=0;i<text.length;i+=1) hash=((hash<<5)-hash+text.charCodeAt(i))|0;
-    const visibleButtons=[...document.querySelectorAll('a[href],button,[role="button"]')].filter(el=>{const r=el.getBoundingClientRect(); return r.width>0 && r.height>0;});
+    const isRendered = node => {
+      const rect = node.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return false;
+
+      let effectiveOpacity = 1;
+      let current = node;
+      while (current && current.nodeType === 1) {
+        const style = getComputedStyle(current);
+        if (
+          style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          style.visibility === 'collapse' ||
+          style.contentVisibility === 'hidden' ||
+          current.hasAttribute('hidden') ||
+          current.hasAttribute('inert') ||
+          current.getAttribute('aria-hidden') === 'true'
+        ) return false;
+
+        const opacity = Number.parseFloat(style.opacity || '1');
+        if (Number.isFinite(opacity)) effectiveOpacity *= Math.max(0, Math.min(1, opacity));
+        if (effectiveOpacity <= 0.01) return false;
+        current = current.parentElement;
+      }
+
+      return getComputedStyle(node).pointerEvents !== 'none' && effectiveOpacity > 0.01;
+    };
+    const visibleButtons = [...document.querySelectorAll('a[href],button,[role="button"]')].filter(isRendered);
+    const effectiveOpacityOf = node => {
+      let value = 1;
+      let current = node;
+      while (current && current.nodeType === 1) {
+        const opacity = Number.parseFloat(getComputedStyle(current).opacity || '1');
+        if (Number.isFinite(opacity)) value *= Math.max(0, Math.min(1, opacity));
+        current = current.parentElement;
+      }
+      return value;
+    };
+    const interactiveSignature = visibleButtons.map(el => [
+      el.tagName.toLowerCase(),
+      el.id || '',
+      el.getAttribute('aria-label') || '',
+      (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 120),
+      el.getAttribute('href') || '',
+      'opacity=' + effectiveOpacityOf(el).toFixed(3)
+    ].join('|')).sort().join('\n');
+    let interactiveHash = 0;
+    for (let i = 0; i < interactiveSignature.length; i += 1) {
+      interactiveHash = ((interactiveHash << 5) - interactiveHash + interactiveSignature.charCodeAt(i)) | 0;
+    }
     const formCount=document.querySelectorAll('form').length;
     const active=document.activeElement;
     const storageKeys=[]; try{storageKeys.push(...Object.keys(localStorage||{}).slice(0,60));}catch{}
@@ -93,6 +168,7 @@ export async function snapshotPage(page) {
       state,
       viewport:{width:innerWidth,height:innerHeight},
       interactiveCount:visibleButtons.length,
+      interactiveHash:String(interactiveHash >>> 0),
       formCount,
       focusedElement:active?.tagName ? { tag:active.tagName.toLowerCase(), id:active.id || '', aria:active.getAttribute?.('aria-label') || '' } : null,
       localStorageKeys:[...new Set(storageKeys)].sort(),
@@ -110,6 +186,7 @@ function settlementKey(snapshot) {
     snapshot?.textHash || '',
     snapshot?.state || '',
     snapshot?.interactiveCount || 0,
+    snapshot?.interactiveHash || '',
     snapshot?.formCount || 0,
     snapshot?.documentLanguage || '',
     snapshot?.documentDirection || '',
@@ -123,22 +200,67 @@ function settlementKey(snapshot) {
  * consecutive snapshots. This intentionally avoids fixed sleeps as the
  * decision mechanism and does not use MutationObserver.
  */
+export function isTransientNavigationError(error) {
+  return /Execution context was destroyed|frame was detached|Navigating frame was detached/i.test(
+    String(error?.message || error || '')
+  );
+}
+
+export async function withNavigationRecovery(page, operation, {
+  maxWaitMs = 1500,
+  intervalMs = 100,
+  stableSamples = 2
+} = {}) {
+  try {
+    return {value: await operation(), recovered: false, settlement: null};
+  } catch (error) {
+    if (!isTransientNavigationError(error)) throw error;
+
+    const settlement = await settlePage(page, {
+      maxWaitMs,
+      intervalMs,
+      stableSamples
+    });
+
+    if (!settlement.settlement.stable) {
+      throw error;
+    }
+
+    return {
+      value: await operation(),
+      recovered: true,
+      snapshot: settlement.snapshot,
+      settlement: settlement.settlement
+    };
+  }
+}
+
 export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, stableSamples = 2 } = {}) {
   const startedAt = Date.now();
   let attempts = 0;
-  let stableCount = 1;
-  let previous = await snapshotPage(page);
+  let stableCount = 0;
+  let previous = null;
 
   while (Date.now() - startedAt < maxWaitMs) {
-    await page.waitForTimeout(intervalMs);
-    const current = await snapshotPage(page);
-    attempts += 1;
+    if (previous) {
+      await page.waitForTimeout(intervalMs);
+    }
 
-    if (settlementKey(current) === settlementKey(previous)) {
-      stableCount += 1;
-    } else {
+    let current;
+    try {
+      current = await snapshotPage(page);
+      if (previous) attempts += 1;
+    } catch (error) {
+      if (!isTransientNavigationError(error)) throw error;
+      attempts += 1;
+      continue;
+    }
+
+    if (!previous || settlementKey(current) !== settlementKey(previous)) {
       stableCount = 1;
       previous = current;
+    } else {
+      stableCount += 1;
     }
 
     if (stableCount >= stableSamples) {
@@ -154,8 +276,10 @@ export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, sta
         }
       };
     }
+  }
 
-    previous = current;
+  if (!previous) {
+    throw new Error('PAGE_SETTLEMENT_UNOBSERVABLE: page never produced a readable snapshot.');
   }
 
   return {

@@ -24,7 +24,7 @@ const server=http.createServer(async(req,res)=>{
   if(role==='gateway'&&req.method==='OPTIONS'&&req.url==='/state'){
     const origin=req.headers.origin;
     if(origin!==allowedOrigin){res.writeHead(403);res.end();return;}
-    res.writeHead(204,{'access-control-allow-origin':allowedOrigin,'access-control-allow-methods':'GET, OPTIONS','access-control-allow-headers':'Authorization, Content-Type','access-control-max-age':'0'});
+    res.writeHead(204,{'access-control-allow-origin':allowedOrigin,'access-control-allow-methods':'GET, OPTIONS','access-control-allow-headers':'Authorization, Content-Type','access-control-allow-private-network':'true','access-control-max-age':'0'});
     res.end();return;
   }
   if(role==='gateway'&&req.method==='GET'&&req.url==='/state'){

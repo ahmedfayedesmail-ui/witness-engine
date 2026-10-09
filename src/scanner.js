@@ -6,7 +6,7 @@ import { buildBehaviorGraph } from './graph.js';
 import { detectPageIssues } from './detectors.js';
 import { choosePersonas, prioritizeActions } from './planner.js';
 import { inspectRepository, getChangedFiles } from './repository.js';
-import { collectActionInventory, selectSafeActions, settlePage } from './exploration.js';
+import { collectActionInventory, selectSafeActions, settlePage, withNavigationRecovery } from './exploration.js';
 import { detectContradictions } from './contradictions.js';
 import { detectBehaviorInvariants } from './invariants.js';
 import { contractObservation } from './behavior.js';
@@ -17,12 +17,13 @@ import { buildCoverage } from './coverage.js';
 import { buildSarif } from './sarif.js';
 import { defaultSafetyPolicy } from './policy.js';
 import { assertScanTarget } from './target-guard.js';
+import { installNavigationBoundary } from './navigation-boundary.js';
 import { discoverWebRoutes } from './discovery.js';
 import { buildStateModel, compareStateModels } from './state-model.js';
 import { buildApplicationSentinel } from './sentinel.js';
 import { updateBehaviorMemory } from './memory.js';
 import { defaultContracts, evaluateContracts } from './contracts.js';
-import { loadBusinessTruthContractsObject, runBusinessTruthChecks } from './business-truth.js';
+import { checkApplies, loadBusinessTruthContractsObject, runBusinessTruthChecks } from './business-truth.js';
 import { ensurePlaywrightChromium } from './browser-setup.js';
 import { analyzePersonaCollisions } from './persona-collision.js';
 import { authorizeFeatures, requiredFeaturesForScan } from './entitlements.js';
@@ -75,10 +76,9 @@ async function loadPlaywright(){
     const setup = await ensurePlaywrightChromium({playwright, quiet:true, install:true});
     if (setup.browserReady) return playwright;
   } catch {}
-  try {
-    const { NativeChromiumRuntime, systemChromiumAvailable } = await import('./browser-native.js');
-    if ((await systemChromiumAvailable()).available) return { chromium: { launch: async ({headless=true}={}) => new NativeChromiumRuntime({headless}).launch() }, __witnessNativeCdp: true };
-  } catch {}
+  // Active target scans fail closed without Playwright because the safety boundary
+  // relies on request routing, Service Worker blocking and WebSocket routing.
+  // The native CDP runtime remains available to setup/diagnostic surfaces only.
   return null;
 }
 
@@ -114,12 +114,29 @@ export async function runInitialBusinessTruthChecks({page,browserSnapshot,person
   });
 }
 
+function extendBoundaryForBusinessTruth(boundary,{checks=[],browserSnapshot=null,after=null,action=null,persona=null}={}){
+  if(!boundary?.networkOrigins) return;
+  const sourcePage=after || browserSnapshot || {};
+  for(const check of Array.isArray(checks)?checks:[]){
+    if(!checkApplies(check,{page:{...sourcePage,persona},after,action})) continue;
+    const observation=check?.api?.observation || {};
+    if(String(observation.mode || 'same-origin').toLowerCase()!=='cross-origin') continue;
+    const allowed=Array.isArray(observation.allowedOrigins) ? observation.allowedOrigins : (observation.allowedOrigins ? [observation.allowedOrigins] : []);
+    for(const value of allowed){
+      try{
+        const origin=new URL(String(value)).origin;
+        if(origin) boundary.networkOrigins.add(origin);
+      }catch{}
+    }
+  }
+}
+
 export async function scanApplication({
   url, output, repo=null, maxPages=30, focus=null, headed=false, mode='full', personas=['guest'],
   allowSafeActions=false, maxActionsPerPage=6, changeBase='HEAD~1', personaProfiles={}, baseline=null, authorization=null, allowPrivate=false, discoveryOnly=false, memoryFile=null, contracts=null, businessTruth=null,
   workflowConfig=null,
   evidenceSigningKeyFile=null, evidenceSigningKeyId=null,
-  licenseFile=null, licensePublicKeyFile=null, licenseRepoUrl=null
+  licenseFile=null, licensePublicKeyFile=null, licenseRepoUrl=null, allowedNavigationOrigins=[], allowedNetworkOrigins=[]
 }){
   if(!isHttp(url)) throw new Error('WITNESS supports http/https start URLs only.');
   await fs.mkdir(output,{recursive:true});
@@ -210,7 +227,7 @@ export async function scanApplication({
   for(const persona of personaMatrix){
     await evidence.append('persona.started',{id:persona.id,label:persona.label,locale:persona.locale,viewport:persona.viewport,profileProvided:Boolean(personaProfiles?.[persona.id])});
     const browser=await playwright.chromium.launch({headless:!headed});
-    const contextOptions={viewport:persona.viewport,locale:persona.locale,extraHTTPHeaders:{'Accept-Language':persona.locale}};
+    const contextOptions={viewport:persona.viewport,locale:persona.locale,serviceWorkers:'block',extraHTTPHeaders:{'Accept-Language':persona.locale}};
     const storageState=personaProfiles?.[persona.id];
     if(storageState){
       try{await fs.access(path.resolve(storageState)); contextOptions.storageState=path.resolve(storageState);}catch{blocked.push(`MISSING_PROFILE:${persona.id}`); await evidence.append('persona.profile-missing',{id:persona.id,path:storageState});}
@@ -229,7 +246,41 @@ export async function scanApplication({
       seen.add(current);
       const page=await context.newPage();
       const pageErrors=[], consoleErrors=[], failedRequests=[], actionNetwork=[];
+      const blockedNavigations=[];
+      const blockedNetworks=[];
       const websockets=[];
+      const navigationBoundary=await installNavigationBoundary({
+        page,
+        context,
+        targetUrl:url,
+        allowedOrigins:allowedNavigationOrigins,
+        allowedNetworkOrigins:allowedNetworkOrigins.length ? allowedNetworkOrigins : allowedNavigationOrigins,
+        onBlocked:async block=>{
+          const item={url:safeNetworkEndpoint(block.url),origin:block.origin,method:block.method,frameUrl:block.frameUrl,reason:block.reason,resourceType:block.resourceType || null};
+          if(String(block.reason || '').startsWith('navigation-')) blockedNavigations.push(item);
+          else blockedNetworks.push(item);
+        }
+      });
+      let absorbedBoundaryFailures = 0;
+      const absorbBoundaryFailures = () => {
+        const failures = navigationBoundary.callbackFailures || [];
+        while (absorbedBoundaryFailures < failures.length) {
+          const failure = failures[absorbedBoundaryFailures++];
+          const reason = String(failure.reason || 'navigation-boundary-callback-failed');
+          const item = {
+            url: failure.origin || null,
+            origin: failure.origin || null,
+            method: null,
+            frameUrl: null,
+            reason,
+            resourceType: failure.resourceType || null,
+            diagnosticError: String(failure.error || 'diagnostic callback failed')
+          };
+          if (reason.startsWith('navigation-')) blockedNavigations.push(item);
+          else blockedNetworks.push(item);
+          blocked.push('NAVIGATION_BOUNDARY_DIAGNOSTIC_FAILED');
+        }
+      };
       const networkSeen=new Set();
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
       page.on('pageerror',e=>pageErrors.push(safeError(e)));
@@ -254,22 +305,39 @@ export async function scanApplication({
         }
       });
 
-      const record={url:current,title:'',browserRuntime,viewport:persona.viewport,persona:persona.id,locale:persona.locale,links:[],forms:[],buttons:[],actions:[],transitions:[],initialBusinessTruth:[],documentOverflow:{},state:'neutral',pageErrors,consoleErrors,failedRequests,artifacts:[],auth:{},websockets,serviceWorkers:{available:false,controller:null,registrations:[]},pageSettlement:null};
+      const record={url:current,title:'',browserRuntime,viewport:persona.viewport,persona:persona.id,locale:persona.locale,links:[],forms:[],buttons:[],actions:[],transitions:[],initialBusinessTruth:[],documentOverflow:{},state:'neutral',pageErrors,consoleErrors,failedRequests,artifacts:[],auth:{},websockets,serviceWorkers:{available:false,controller:null,registrations:[]},pageSettlement:null,navigationBlocks:blockedNavigations,networkBlocks:blockedNetworks};
       try{
         await page.goto(current,{waitUntil:'domcontentloaded',timeout:45000});
-        const settlement=await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2});
-        record.pageSettlement=settlement.settlement;
-        record.serviceWorkers=await page.evaluate(async()=>{
-          try{const registrations=await navigator.serviceWorker.getRegistrations();return {available:true,controller:navigator.serviceWorker.controller?.scriptURL || null,registrations:registrations.map(reg=>({scope:reg.scope,scriptUrl:reg.active?.scriptURL || null,state:reg.active?.state || null,controlled:reg.active?.scriptURL===navigator.serviceWorker.controller?.scriptURL && Boolean(navigator.serviceWorker.controller)}))};}
+        let settlement=await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2});
+        let recovered=false;
+        const observe=async operation=>{
+          const result=await withNavigationRecovery(page,operation,{maxWaitMs:1800,intervalMs:100,stableSamples:2});
+          if(result.recovered){
+            recovered=true;
+            settlement={
+              snapshot:result.snapshot,
+              settlement:result.settlement
+            };
+          }
+          return result.value;
+        };
+
+        record.serviceWorkers=await observe(async()=>page.evaluate(async()=>{
+          try{const registrations=await navigator.serviceWorker.getRegistrations();return {available:true,controller:navigator.serviceWorker.controller?.scriptURL || null,registrations:registrations.map(reg=>({scope:reg.scope,scriptUrl:reg.active?.scriptURL || null,state:reg.active?.state || null,controlled:reg.active?.scriptURL===navigator.serviceWorker.controller?.scriptURL && Boolean(reg.active?.scriptURL===navigator.serviceWorker.controller?.scriptURL && navigator.serviceWorker.controller)}))};}
           catch(error){return {available:false,controller:null,registrations:[],error:String(error?.message||error).slice(0,400)};}
-        });
+        }));
         if(record.serviceWorkers.available){record.serviceWorkers.controller=record.serviceWorkers.controller ? safeNetworkEndpoint(record.serviceWorkers.controller).endpoint : null;record.serviceWorkers.registrations=record.serviceWorkers.registrations.map(reg=>({...reg,scope:safeNetworkEndpoint(reg.scope).endpoint,scriptUrl:reg.scriptUrl?safeNetworkEndpoint(reg.scriptUrl).endpoint:null}));}
         const initial=settlement.snapshot
+        extendBoundaryForBusinessTruth(navigationBoundary,{checks:activeBusinessTruth,browserSnapshot:initial,persona:persona.id});
+        record.pageSettlement=settlement.settlement;
         record.url=initial.url; record.title=initial.title; record.text=initial.text; record.textHash=initial.textHash; record.state=initial.state; record.viewport=initial.viewport; record.documentOverflow=initial.documentOverflow; record.documentLanguage=initial.documentLanguage; record.documentDirection=initial.documentDirection;
-        record.links=await page.locator('a[href]').evaluateAll(nodes=>nodes.map(n=>({text:(n.textContent||'').trim().replace(/\s+/g,' ').slice(0,120),href:n.getAttribute('href')||''})).filter(x=>x.href));
-        record.forms=await page.locator('form').evaluateAll(forms=>forms.map((form,index)=>{const inputs=[...form.querySelectorAll('input,textarea,select')];const accessibleLabels=inputs.filter(el=>el.labels?.length||el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')).length;return {index,action:form.getAttribute('action')||'',method:(form.getAttribute('method')||'get').toLowerCase(),inputs:inputs.length,accessibleLabels};}));
-        record.buttons=await page.locator('button,[role="button"]').evaluateAll(nodes=>nodes.map((b,index)=>({index,label:(b.getAttribute('aria-label')||b.innerText||'').trim().slice(0,160)})));
-        record.actions=await collectActionInventory(page);
+        record.links=await observe(()=>page.locator('a[href]').evaluateAll(nodes=>nodes.map(n=>({text:(n.textContent||'').trim().replace(/\s+/g,' ').slice(0,120),href:n.getAttribute('href')||''})).filter(x=>x.href)));
+        record.forms=await observe(()=>page.locator('form').evaluateAll(forms=>forms.map((form,index)=>{const inputs=[...form.querySelectorAll('input,textarea,select')];const accessibleLabels=inputs.filter(el=>el.labels?.length||el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')).length;return {index,action:form.getAttribute('action')||'',method:(form.getAttribute('method')||'get').toLowerCase(),inputs:inputs.length,accessibleLabels};})));
+        record.actions=await observe(()=>collectActionInventory(page));
+        record.buttons=record.actions
+          .filter(action=>action.tag==='button'||action.role==='button')
+          .map((action,index)=>({index,label:action.accessibleLabel,visible:action.visible}));
+        if(recovered) record.pageSettlement=settlement.settlement;
         record.auth={required:initial.state==='auth-required',forbidden:initial.state==='forbidden',profileProvided:Boolean(contextOptions.storageState)};
         for(const link of record.links){const next=absUrl(current,link.href);if(next&&sameOrigin(url,next)&&!seen.has(next)&&focusMatch(next,focus))queue.push(next);}
         const pageFindings=detectPageIssues({...record,text:initial.text});
@@ -324,6 +392,7 @@ export async function scanApplication({
             saveScreenshot,
             writeReplay: writeReplayScript,
             workflowConfig,
+            allowedNavigationOrigins,
             onStep: async ({transition,before,after,action,status,actionUrl}) => {
               const visibleNetwork=uniqueBy(actionNetwork,v=>[v.method||'',v.url||'',v.status||'',v.error||''].join('|')).slice(0,40);
               const contradictions=detectContradictions({before,after,network:visibleNetwork});
@@ -332,6 +401,7 @@ export async function scanApplication({
               const allBehaviorFindings=[...contradictions,...invariants,...contractFindings];
               let businessTruth={observations:[],findings:[]};
               if(activeBusinessTruth.length){
+                extendBoundaryForBusinessTruth(navigationBoundary,{checks:activeBusinessTruth,after,action,persona:persona.id});
                 businessTruth=await runBusinessTruthChecks({page,browserSnapshot:after,after,action,persona:persona.id,checks:activeBusinessTruth});
                 for(const observation of businessTruth.observations){ await evidence.append('business-truth.observed',observation); }
                 for(const finding of businessTruth.findings){
@@ -370,10 +440,14 @@ export async function scanApplication({
         }
         if(pageFindings.some(f=>['high','medium'].includes(f.severity)) && record.artifacts.length===0){const screenshot=await saveScreenshot(page,output,`${persona.id}-page-${pages.length+1}`);if(screenshot)record.artifacts.push(screenshot);}
       }catch(e){
+        absorbBoundaryFailures();
         const f={code:'NAV-001',severity:'high',title:'Navigation failed',page:current,persona:persona.id,evidence:{error:safeError(e)},confidence:'confirmed',reproduction:{startUrl:current,persona:persona.id}};
-        findings.push(f); await evidence.append('page.failed',{page:current,finding:f});
+        if(!blockedNavigations.length) { findings.push(f); await evidence.append('page.failed',{page:current,finding:f}); }
       }
-      pages.push(record); await page.close();
+      absorbBoundaryFailures();
+      if(blockedNavigations.length) await evidence.append('navigation.blocked',{page:current,blocks:[...blockedNavigations]});
+      if(blockedNetworks.length) await evidence.append('network.blocked',{page:current,blocks:[...blockedNetworks]});
+      pages.push(record); await navigationBoundary.dispose(); await page.close();
     }
     await browser.close(); await evidence.append('persona.completed',{id:persona.id,pages:seen.size,authProfileProvided:Boolean(storageState)});
   }

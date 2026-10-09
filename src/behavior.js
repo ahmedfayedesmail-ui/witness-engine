@@ -21,7 +21,14 @@ export function semanticStatus(snapshot = {}) {
 }
 
 export function contentFingerprint(snapshot = {}) {
-  const payload = [snapshot.url || '', snapshot.title || '', normalizeText(snapshot.text || '')].join('\n');
+  const payload = [
+    snapshot.url || '',
+    snapshot.title || '',
+    normalizeText(snapshot.text || ''),
+    `interactiveCount=${Number(snapshot.interactiveCount || 0)}`,
+    `interactiveHash=${String(snapshot.interactiveHash || '')}`,
+    `formCount=${Number(snapshot.formCount || 0)}`
+  ].join('\n');
   return crypto.createHash('sha256').update(payload).digest('hex').slice(0, 24);
 }
 
