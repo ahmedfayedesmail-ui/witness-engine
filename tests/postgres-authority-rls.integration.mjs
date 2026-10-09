@@ -65,8 +65,15 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     ];
 
     for (const table of tables) {
-      await pool.query('grant select, insert, update, delete on table ' + table + ' to anon, authenticated, "' + runtimeRole + '", "' + serviceRole + '"');
+      // Seed all Data API grants first so the migration test proves they are
+      // actually revoked, including TRUNCATE/REFERENCES/TRIGGER/PG17 MAINTAIN.
+      await pool.query('grant all privileges on table ' + table + ' to anon, authenticated');
+      await pool.query('grant select, insert, update, delete on table ' + table + ' to "' + runtimeRole + '", "' + serviceRole + '"');
     }
+    // Sequence privileges are separate from table ACLs and are not protected by RLS.
+    await pool.query(
+      'grant select, update, usage on sequence public.witness_license_authority_audit_audit_id_seq to anon, authenticated'
+    );
 
     await pool.query(await readMigration('005_authority_api_lockdown.sql'));
     await pool.query(
@@ -243,8 +250,8 @@ test('Authority lockdown revokes PUBLIC table and sequence grants even when anon
     ]) {
       await pool.query(await readMigration(migration));
     }
-    await pool.query('grant select on table witness_license_authority_records to PUBLIC');
-    await pool.query('grant usage on sequence public.witness_license_authority_audit_audit_id_seq to PUBLIC');
+    await pool.query('grant all privileges on table witness_license_authority_records to PUBLIC');
+    await pool.query('grant all privileges on sequence public.witness_license_authority_audit_audit_id_seq to PUBLIC');
     await pool.query(await readMigration('005_authority_api_lockdown.sql'));
 
     const publicTablePrivilege = await pool.query(
