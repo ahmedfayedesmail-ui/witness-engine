@@ -138,8 +138,74 @@ jobs:
       - name: Run onboarding unit tests
         run: npm run test:onboarding
 
-      - name: Run onboarding CLI smoke
-        run: node ./bin/witness.js onboarding --url https://example.com --repo . > /tmp/witness-onboarding.json && node -e "const r=require('fs').readFileSync('/tmp/witness-onboarding.json','utf8'); const x=JSON.parse(r); if(x.schema!=='witness-first-run-onboarding.v1'||x.authorization.required!==true) process.exit(1); console.log(JSON.stringify({schema:x.schema,readyForAuthorization:x.readyForAuthorization,readyToScan:x.readyToScan},null,2))"
+      - name: Run onboarding CLI smoke against a local fixture
+        env:
+          ONBOARDING_FIXTURE_PORT: 18787
+        run: |
+          set -euo pipefail
+          fixture_url="http://127.0.0.1:${ONBOARDING_FIXTURE_PORT}"
+          fixture_log="/tmp/witness-onboarding-fixture-${GITHUB_RUN_ID}.log"
+          result_file="/tmp/witness-onboarding-${GITHUB_RUN_ID}.json"
+
+          PORT="${ONBOARDING_FIXTURE_PORT}" node ./fixtures/reentry-app/server.mjs > "${fixture_log}" 2>&1 &
+          fixture_pid=$!
+          cleanup() {
+            kill "${fixture_pid}" 2>/dev/null || true
+            wait "${fixture_pid}" 2>/dev/null || true
+            rm -f "${fixture_log}" "${result_file}"
+          }
+          trap cleanup EXIT
+
+          ready=false
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent --show-error "${fixture_url}/" >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            if ! kill -0 "${fixture_pid}" 2>/dev/null; then
+              cat "${fixture_log}"
+              echo "Onboarding fixture exited before readiness." >&2
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "${ready}" != "true" ]; then
+            cat "${fixture_log}"
+            echo "Onboarding fixture did not become ready within 20 seconds." >&2
+            exit 1
+          fi
+
+          node ./bin/witness.js onboarding --url "${fixture_url}" --repo . --local > "${result_file}"
+          node --input-type=module - "${result_file}" <<'NODE'
+          import fs from 'node:fs';
+          const x = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const targetStep = x.steps?.find((step) => step.id === 'target');
+          if (
+            x.schema !== 'witness-first-run-onboarding.v1' ||
+            x.authorization?.required !== true ||
+            x.authorization?.method !== 'local-repository' ||
+            targetStep?.status !== 'ready' ||
+            x.readyForAuthorization !== true ||
+            x.readyToScan !== false
+          ) {
+            console.error(JSON.stringify({
+              schema: x.schema,
+              targetStep,
+              authorization: x.authorization,
+              readyForAuthorization: x.readyForAuthorization,
+              readyToScan: x.readyToScan
+            }, null, 2));
+            process.exit(1);
+          }
+          console.log(JSON.stringify({
+            schema: x.schema,
+            targetReachable: targetStep.status === 'ready',
+            explicitAuthorizationRequired: x.authorization.required,
+            authorizationMethod: x.authorization.method,
+            readyForAuthorization: x.readyForAuthorization,
+            readyToScan: x.readyToScan
+          }, null, 2));
+          NODE
 
 
   commercial-e2e-gate:
