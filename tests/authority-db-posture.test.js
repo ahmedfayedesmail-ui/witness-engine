@@ -21,7 +21,8 @@ function createFakePool({
   currentSequencePrivileges = {usage:true, update:true},
   publicSequencePrivileges = false,
   anonymousSequencePrivileges = {},
-  defaultPrivilegeEntries = []
+  defaultPrivilegeEntries = [],
+  globalFunctionDefaultAcl = true
 } = {}) {
   const roles = new Set([expectedRole, 'anon', 'authenticated']);
   return {
@@ -56,7 +57,20 @@ function createFakePool({
         };
       }
       if (sql.includes('from pg_default_acl d')) {
-        return {rows:defaultPrivilegeEntries};
+        const globalFunctionRows = globalFunctionDefaultAcl ? [{
+          owner_role:expectedRole,
+          schema_name:'<global>',
+          object_type:'f',
+          grantee:expectedRole,
+          privilege_type:'EXECUTE'
+        }] : [];
+        return {rows:[
+          ...globalFunctionRows,
+          ...defaultPrivilegeEntries.map(entry => ({
+            schema_name:'public',
+            ...entry
+          }))
+        ]};
       }
       if (sql.includes('from pg_class sequence_relation') && sql.includes('pg_depend')) {
         return {rows:[{
@@ -221,12 +235,13 @@ test('Authority DB posture fails closed on PUBLIC, anon, or authenticated defaul
       defaultPrivilegeEntries: [
         {owner_role:'witness_authority', object_type:'r', grantee:'PUBLIC', privilege_type:'TRUNCATE'},
         {owner_role:'witness_authority', object_type:'S', grantee:'anon', privilege_type:'USAGE'},
-        {owner_role:'witness_authority', object_type:'r', grantee:'authenticated', privilege_type:'MAINTAIN'}
+        {owner_role:'witness_authority', object_type:'r', grantee:'authenticated', privilege_type:'MAINTAIN'},
+        {owner_role:'witness_authority', object_type:'f', grantee:'anon', privilege_type:'EXECUTE'}
       ]
     }),
     {expectedRole:'witness_authority'}
   );
-  assert.equal(inspection.defaultTableSequencePrivilegesValid, false);
+  assert.equal(inspection.defaultPrivilegesValid, false);
   assert.equal(inspection.valid, false);
   await assert.rejects(
     assertAuthorityDatabasePosture(
@@ -238,7 +253,7 @@ test('Authority DB posture fails closed on PUBLIC, anon, or authenticated defaul
       {expectedRole:'witness_authority'}
     ),
     error => error.code === 'AUTHORITY_DB_POSTURE_UNSAFE' &&
-      error.invalidDefaultTableSequencePrivileges.includes('witness_authority:r:PUBLIC:TRUNCATE')
+      error.invalidDefaultPrivileges.includes('witness_authority:r:PUBLIC:TRUNCATE')
   );
 });
 
@@ -252,7 +267,18 @@ test('Authority DB posture preserves server-side service_role default grants', a
     }),
     {expectedRole:'witness_authority'}
   );
-  assert.equal(inspection.defaultTableSequencePrivilegesValid, true);
+  assert.equal(inspection.defaultPrivilegesValid, true);
   assert.equal(inspection.valid, true);
-  assert.deepEqual(inspection.defaultTableSequencePrivilegeFindings, []);
+  assert.deepEqual(inspection.defaultPrivilegeFindings, []);
+});
+
+test('Authority DB posture fails closed when the global function EXECUTE default is not overridden', async () => {
+  await assert.rejects(
+    assertAuthorityDatabasePosture(
+      createFakePool({globalFunctionDefaultAcl:false}),
+      {expectedRole:'witness_authority'}
+    ),
+    error => error.code === 'AUTHORITY_DB_POSTURE_UNSAFE' &&
+      error.invalidDefaultPrivileges.some(item => item.includes('GLOBAL_FUNCTION_DEFAULT_NOT_OVERRIDDEN'))
+  );
 });
