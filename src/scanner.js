@@ -333,8 +333,10 @@ export async function scanApplication({
         record.url=initial.url; record.title=initial.title; record.text=initial.text; record.textHash=initial.textHash; record.state=initial.state; record.viewport=initial.viewport; record.documentOverflow=initial.documentOverflow; record.documentLanguage=initial.documentLanguage; record.documentDirection=initial.documentDirection;
         record.links=await observe(()=>page.locator('a[href]').evaluateAll(nodes=>nodes.map(n=>({text:(n.textContent||'').trim().replace(/\s+/g,' ').slice(0,120),href:n.getAttribute('href')||''})).filter(x=>x.href)));
         record.forms=await observe(()=>page.locator('form').evaluateAll(forms=>forms.map((form,index)=>{const inputs=[...form.querySelectorAll('input,textarea,select')];const accessibleLabels=inputs.filter(el=>el.labels?.length||el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')).length;return {index,action:form.getAttribute('action')||'',method:(form.getAttribute('method')||'get').toLowerCase(),inputs:inputs.length,accessibleLabels};})));
-        record.buttons=await observe(()=>page.locator('button,[role="button"]').evaluateAll(nodes=>nodes.map((b,index)=>({index,label:(b.getAttribute('aria-label')||b.innerText||'').trim().slice(0,160)}))));
         record.actions=await observe(()=>collectActionInventory(page));
+        record.buttons=record.actions
+          .filter(action=>action.tag==='button'||action.role==='button')
+          .map((action,index)=>({index,label:action.accessibleLabel,visible:action.visible}));
         if(recovered) record.pageSettlement=settlement.settlement;
         record.auth={required:initial.state==='auth-required',forbidden:initial.state==='forbidden',profileProvided:Boolean(contextOptions.storageState)};
         for(const link of record.links){const next=absUrl(current,link.href);if(next&&sameOrigin(url,next)&&!seen.has(next)&&focusMatch(next,focus))queue.push(next);}
