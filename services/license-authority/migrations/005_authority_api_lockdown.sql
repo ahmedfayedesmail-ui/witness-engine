@@ -81,16 +81,26 @@ BEGIN
     LEFT JOIN pg_roles r ON r.oid = a.grantee
     WHERE d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = owner_name)
       AND d.defaclnamespace = 0
-      AND d.defaclobjtype IN ('r', 'S')
-      AND (a.grantee = 0 OR r.rolname IN ('anon', 'authenticated'))
       AND (
-        (d.defaclobjtype = 'r' AND a.privilege_type = ANY(
-          ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']::text[]
-        ))
+        (
+          d.defaclobjtype IN ('r', 'S')
+          AND (a.grantee = 0 OR r.rolname IN ('anon', 'authenticated'))
+          AND (
+            (d.defaclobjtype = 'r' AND a.privilege_type = ANY(
+              ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']::text[]
+            ))
+            OR
+            (d.defaclobjtype = 'S' AND a.privilege_type = ANY(
+              ARRAY['SELECT','UPDATE','USAGE']::text[]
+            ))
+          )
+        )
         OR
-        (d.defaclobjtype = 'S' AND a.privilege_type = ANY(
-          ARRAY['SELECT','UPDATE','USAGE']::text[]
-        ))
+        (
+          d.defaclobjtype = 'f'
+          AND r.rolname IN ('anon', 'authenticated')
+          AND a.privilege_type = 'EXECUTE'
+        )
       )
   ) THEN
     RAISE EXCEPTION
