@@ -13,11 +13,11 @@ This document supersedes the operational snapshot and immediate-next-step instru
 This is the immediate continuation point. Read this before the historical sections below. Do not restart from scratch.
 
 ### What was just completed
-- The owner cancelled the stale backlog. Latest API refresh shows **one queued run and zero top-level in-progress runs**. Run #910 has completed with FAILURE on its stale SHA (do not try to cancel it again): https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37963232185
-  - **Run #911** is the only queued run and is the fresh CI for current PR #177 head (preserve it): https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37972877432
+- The owner cancelled the stale backlog. Latest API refresh shows **one queued top-level run**. Run #910 is completed/FAILURE on the obsolete SHA (do not cancel it again): https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37963232185
+  - **Run #911** is the only queued top-level workflow, but job-level details show it has begun executing: RLS integration FAILURE, commercial E2E SUCCESS, browser smoke IN_PROGRESS, and remaining jobs still QUEUED. Preserve this run; do not dispatch a replacement: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37972877432
 - Run #902 and stale runs #896, #895, #904, #903, #901, #899, #898, #897, #909, #908, #907 and #906 are confirmed cancelled. Do not repeat cancellations on these.
 - Run #905 is completed FAILURE on PR #190's old stack, not running anymore: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37961843757
-- A source-backed defect was found in the parent PR #177 migration: the first PL/pgSQL DO block in `services/license-authority/migrations/005_authority_api_lockdown.sql` closed with `$;` rather than `$;` at old line 159. This explains PostgreSQL's `syntax error at or near DECLARE` in Run #905's RLS integration. I corrected that exact delimiter on PR #177's branch only. New commit/current PR #177 head: `d576aa8713340fdd5bcb8415045a48146301a340`. Current blob: `085dc5deb48922839dd51eb603370f5b88bd2768`. Run #911 is the first CI run for this fix and is still queued, so the fix is not yet verified by CI.
+- A source-backed defect was found in the parent PR #177 migration: the first PL/pgSQL DO block in `services/license-authority/migrations/005_authority_api_lockdown.sql` closed with `$;` rather than `$$;` at old line 159. This explains PostgreSQL's `syntax error at or near DECLARE` in the earlier RLS run. I corrected that delimiter on PR #177's branch only; the corrected commit is `d576aa8713340fdd5bcb8415045a48146301a340` (blob `085dc5deb48922839dd51eb603370f5b88bd2768`). The corrected-head Run #911 no longer fails at this delimiter, but its RLS integration now fails later in two isolated tests because `anon` / `authenticated` roles do not exist in the fresh test database. Thus migration parsing progressed, but RLS CI is still red and the fix is not green.
 - The fixed migration still includes table/RLS lockdown, protected identity-sequence revokes, global/per-schema default-ACL guards and future-function EXECUTE-default lockdown. No production migration was executed.
 
 ### Exact PR heads / status
@@ -40,7 +40,7 @@ Run #905 (SHA `a4aad98c3c9cc4e7c404819bd8c9913645191620`) ended FAILURE with 7 j
 - CI emitted a local test-license warning that the ephemeral lease would expire on 2026-10-10. Check whether this warning is expected in the test harness; do not conflate it with provider/production license expiry.
 
 ### Next steps in strict order
-1. Run #910 is now completed/FAILURE on the old SHA; no further cancellation is needed. Preserve Run #911 on the corrected SHA.
+1. Run #910 is completed/FAILURE on the old SHA; no further cancellation is needed. Preserve Run #911 and diagnose its current RLS fixture/role-setup failures.
 2. Inspect Run #911 to completion. Do not call it green until all jobs finish successfully on `d576aa8713340fdd5bcb8415045a48146301a340`.
 3. Reconcile PR #186 onto current #177 head; preserve security migration/test semantics and fix the faulty unit-test predicate within this reconciled change. Review all overlapping files and full diff.
 4. Reconcile PR #190 onto the resulting #186 head. Add safe diagnostics for Web Runtime certification failure and correct the fixture/detector behavior only with evidence. Full exact-head CI must pass on the final heads.
@@ -1004,3 +1004,23 @@ Fresh API check supersedes the earlier Section 31 instruction to cancel Run #910
 - Run #911 remains the only queued workflow and must be preserved: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37972877432. It targets corrected PR #177 head `d576aa8713340fdd5bcb8415045a48146301a340`; all nine jobs were still queued at the latest job refresh. Do not dispatch another run.
 - PR #177 is OPEN/Draft/unmerged at `d576aa8713340fdd5bcb8415045a48146301a340`. PR #186 remains OPEN/Draft/unmerged at `39912252075e3efc2848315f320145cf7ecfe797` and unmergeable/dirty. PR #190 remains OPEN/Draft/unmerged at `a4aad98c3c9cc4e7c404819bd8c9913645191620`.
 - No additional manual action is required from the owner right now. Continue by monitoring Run #911 via per-job API, then perform explicit PR-stack reconciliation and accurate Web Runtime failure diagnosis. Never merge, alter production RLS/schema/ACLs, or activate live billing as part of this checkpoint.
+
+
+## 33. RUN #911 CURRENT-HEAD RLS FAILURE DIAGNOSIS (2026-10-09 ~21:33 CAIRO)
+
+Run #911 uses the exact corrected PR #177 SHA `d576aa8713340fdd5bcb8415045a48146301a340`. The migration delimiter issue is no longer the current failure: the first end-to-end RLS scenario now PASSes, showing that SQL parsing proceeded beyond the former DECLARE syntax error.
+
+The remaining RLS integration test results are 1 PASS, 2 FAIL:
+- `Authority lockdown refuses unsafe global table/sequence/function defaults` fails at `tests/postgres-authority-rls.integration.mjs:373` because role `anon` does not exist.
+- `Authority lockdown fails closed on global function EXECUTE grants to Data API roles` fails at line 402 because role `authenticated` does not exist.
+- Both are independent tests. The main RLS test creates anon/authenticated temporarily and drops them in its cleanup, but these following tests assume those roles exist without creating them. They then issue ALTER DEFAULT PRIVILEGES GRANT commands to missing roles. This is a test-fixture/setup defect; don't weaken migration security assertions or change fail-closed behavior.
+- Likely safe fix for the next code pass: each standalone global-default integration test should create any missing roles needed for its probe, track only roles it created, revoke its test default privileges in finally, and drop only its own temporary roles after cleanup. Check exact code and role dependencies before implementing; avoid changes to production DB.
+
+Current Run #911 job statuses at the latest read:
+- authority-rls-integration: FAILURE (the two missing-role cases above)
+- commercial-e2e-gate: SUCCESS
+- browser-smoke: IN_PROGRESS on runner DESKTOP-J8LKF5J
+- onboarding-preflight, test-and-package, authority-postgres-integration, compatibility-matrix, billing-postgres-integration and lease-orchestration-postgres-integration: QUEUED
+Top-level workflow status may still say queued while individual jobs progress. Do not count this run as green.
+
+Run #910 is completed/FAILURE on its stale SHA and needs no further action. Only one top-level queued workflow remained—Run #911. No PR is merged, no production database is changed, and live billing remains blocked.
