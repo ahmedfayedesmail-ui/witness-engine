@@ -1243,3 +1243,38 @@ Success is not "100% universal coverage" or "no errors ever." Success is demonst
 
 This is an engineering hypothesis and validation plan, not a claim that the architecture is already implemented or that competitive uniqueness has been proven.
 
+
+
+## 40. PRELIMINARY SOURCE AUDIT AND ADAPTIVE-CONTROL DESIGN (2026-10-09)
+
+### Read-only source audit completed
+
+The adaptive-engine source audit was performed against PR #207's exact head `01cb6f5b8a510d3765fd39b5ea8ec804f773e676`, whose Run #917 is verified SUCCESS (9/9 jobs; 510/510 unit tests; Authority RLS integration 4/4). PR #207 remains OPEN/Draft/unmerged. No scanner/runtime code was changed.
+
+Findings:
+- WITNESS already has reusable scanner orchestration, target authorization/guarding, safe action inventory, bounded journey exploration, persona planning, deterministic action prioritization, evidence capture, behavior/state models, regression memory, replay and compatibility certification.
+- `src/planner.js` prioritizes configured workflow actions and static action-label/action-kind heuristics. This is a useful baseline, but the inspected source does not yet constitute a closed-loop, evidence-feedback adaptive controller.
+- `src/memory.js` / `src/regression-memory.js` track same-application behavior and regressions; memory deliberately rejects cross-origin reuse. Keep that invariant. If cross-target learning is added, use a separate, minimized strategy-memory schema; never combine raw target observations or findings across origins as though they were transferable proof.
+- The compatibility matrix contains 47 categories: 35 `measured`, 6 `measured-existing-ci`, 1 `contract-measured`, 1 `measured-eol`, 2 `boundary-only`, and 2 `unsupported-by-web-scanner`. The base Compatibility Lab runner makes 11 explicit checks and compares two semantic scans; other categories refer to separate certificate evidence. These counts describe the recorded matrix, not independent verification of every underlying certificate.
+- The next evidence task is to resolve the full 47-category matrix to its actual certificates/artifacts, test SHA, target/runtime/version, summary and evidence digest. Preserve contract-only, boundary-only and EOL distinctions; do not downgrade or upgrade a category based on its label alone.
+
+### Design proposal and first gate
+
+New doc: [`docs/adaptive-control-loop-v1-design.md`](https://github.com/ahmedfayedesmail-ui/witness-engine/blob/docs/master-handoff-continuation-2026-10-09/docs/adaptive-control-loop-v1-design.md). It proposes a deterministic, bounded control loop around existing seams, with hard policy filtering before ranking, explainable action decisions, verified outcomes, per-origin behavior memory, and any future cross-target strategy memory kept separate and data-minimized. AI remains an optional hypothesis/candidate layer, never authority for safety or a source of confirmed truth.
+
+The design was reviewed against eight gates: source/module reuse, testable requirements, safety threats, versioned/backward-compatible contracts, determinism, unit/negative tests, cross-target integration, and exact-SHA release/evidence review. This means the **design document passed its structural checklist only**; it does not mean code, compatibility, or the proposed controller has passed tests. The document is on the documentation branch only; no PR was merged and no source/runtime, production database, billing or website deployment was changed.
+
+### Immediate next sequence
+
+1. Complete the compatibility-certificate traceability audit for all 47 categories without rerunning already-successful historical evidence just to recreate artifacts.
+2. Freeze the synthetic adaptive-control fixture and baseline expected decisions/outcomes, then test the design contracts before source changes.
+3. Reconfirm the valid code parent after the Draft Authority/security stack is reviewed; do not start a new implementation branch from stale `main` or merge an unmerged dependency by assumption.
+4. Implement one narrow vertical slice at the existing `journey.js` / `planner.js` seam only after the evidence/fixture gate is complete. Validate it through the eight gates in the design doc, on the exact source SHA.
+5. Keep all existing security, billing/provider, email, public proof feed, legal/site, Vercel, secret/configuration and release-gate follow-ups open until directly verified. Preserve Juice Shop Run #17; do not rerun it as a substitute for new proof.
+
+### Fresh CI checks at this checkpoint
+
+- Run #917: SUCCESS, 9/9 jobs, exact head `01cb6f5b8a510d3765fd39b5ea8ec804f773e676`. [Run #917](https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37984655580)
+- Run #918: SUCCESS, 8/8 jobs, exact PR #134 head `07c7444a07905dbe2769f268166a26d1dbee6286`. [Run #918](https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37986886478). PR #134 remains OPEN/Draft/unmerged; its CI success does not itself close Issue #91's independent repeatability gate.
+
+**Continuation rule:** use the design proposal and evidence audit as the immediate generalization track, not permission to bypass the existing release/security backlog. No claim of universal compatibility, cross-target learning, commercial readiness, or zero defects is justified until the corresponding implementation and evidence exist.
