@@ -79,15 +79,25 @@ try{
   function safePagePath(value){
     try{return new URL(String(value??''),startUrl).pathname.slice(0,240)||'/';}catch{return '/';}
   }
+  function safeErrorSummary(value){
+    let message=String(value??'unknown error');
+    message=message.replace(/\b(?:https?|wss?):\/\/[^\s"'<>]+/gi,'[redacted-url]');
+    message=message.replace(/\b(?:token|secret|password|authorization|api[_-]?key)\b\s*[:=]\s*[^\s,;]+/gi,'[redacted-credential]');
+    message=message.replace(/\b127\.0\.0\.1:\d+\b/g,'127.0.0.1:[port]');
+    message=message.replace(/\?[^\s"'<>]*/g,'?[redacted-query]');
+    return boundedText(message,240);
+  }
   function safeFinding(finding){
     const evidence=finding?.evidence&&typeof finding.evidence==='object'?finding.evidence:{};
-    return {
+    const safe={
       code:boundedText(finding?.code,80)||'unknown',
       severity:boundedText(finding?.severity,24)||'unknown',
       title:boundedText(finding?.title,160)||'Untitled finding',
       pagePath:safePagePath(finding?.page??finding?.url),
       evidenceKeys:Object.keys(evidence).slice(0,40).map(key=>boundedText(key,80))
     };
+    if(typeof evidence.error==='string') safe.errorSummary=safeErrorSummary(evidence.error);
+    return safe;
   }
   function safeSummary(summary){
     const safeNumber=value=>Number.isFinite(Number(value))?Number(value):0;
