@@ -229,7 +229,8 @@ test('Authority DB posture fails closed on PUBLIC, anon, or authenticated defaul
         {owner_role:'witness_authority', object_type:'r', grantee:'PUBLIC', privilege_type:'TRUNCATE'},
         {owner_role:'witness_authority', object_type:'S', grantee:'anon', privilege_type:'USAGE'},
         {owner_role:'witness_authority', object_type:'r', grantee:'authenticated', privilege_type:'MAINTAIN'},
-        {owner_role:'witness_authority', object_type:'f', grantee:'anon', privilege_type:'EXECUTE'}
+        {owner_role:'witness_authority', object_type:'f', grantee:'anon', privilege_type:'EXECUTE'},
+        {owner_role:'witness_authority', schema_name:'<global>', object_type:'f', grantee:'authenticated', privilege_type:'EXECUTE'}
       ]
     }),
     {expectedRole:'witness_authority'}
