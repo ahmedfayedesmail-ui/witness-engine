@@ -8,56 +8,69 @@
 
 This document supersedes the operational snapshot and immediate-next-step instructions in the prior handoff. The prior handoff remains valuable background for the product, payment trust chain, and release requirements. Read this continuation first, then consult the prior handoff for supplemental detail. Do not restart from scratch, re-run successful runs, recreate already-landed changes, or treat this documentation branch as a code/release branch.
 
-## READ THIS FIRST — LATEST CHECKPOINT (2026-10-09, ~21:25 Cairo)
+## READ THIS FIRST — LATEST CHECKPOINT (2026-10-09, latest API refresh ~21:35 Cairo)
 
-This is the immediate continuation point. Read this before the historical sections below. Do not restart from scratch.
+This is the exact continuation point. Continue from here; do not restart from scratch.
 
-### What was just completed
-- The owner cancelled the stale backlog. Latest API refresh shows **one queued top-level run**. Run #910 is completed/FAILURE on the obsolete SHA (do not cancel it again): https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37963232185
-  - **Run #911** is the only queued top-level workflow, but job-level details show it has begun executing: RLS integration FAILURE, commercial E2E SUCCESS, browser smoke IN_PROGRESS, and remaining jobs still QUEUED. Preserve this run; do not dispatch a replacement: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37972877432
-- Run #902 and stale runs #896, #895, #904, #903, #901, #899, #898, #897, #909, #908, #907 and #906 are confirmed cancelled. Do not repeat cancellations on these.
-- Run #905 is completed FAILURE on PR #190's old stack, not running anymore: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37961843757
-- A source-backed defect was found in the parent PR #177 migration: the first PL/pgSQL DO block in `services/license-authority/migrations/005_authority_api_lockdown.sql` closed with `$;` rather than `$$;` at old line 159. This explains PostgreSQL's `syntax error at or near DECLARE` in the earlier RLS run. I corrected that delimiter on PR #177's branch only; the corrected commit is `d576aa8713340fdd5bcb8415045a48146301a340` (blob `085dc5deb48922839dd51eb603370f5b88bd2768`). The corrected-head Run #911 no longer fails at this delimiter, but its RLS integration now fails later in two isolated tests because `anon` / `authenticated` roles do not exist in the fresh test database. Thus migration parsing progressed, but RLS CI is still red and the fix is not green.
-- The fixed migration still includes table/RLS lockdown, protected identity-sequence revokes, global/per-schema default-ACL guards and future-function EXECUTE-default lockdown. No production migration was executed.
+### Owner cancellations — current truth
+- The backlog was successfully reduced. Latest GitHub API snapshot: **1 top-level workflow queued, 0 top-level in-progress**, but GitHub's top-level run status is inconsistent with per-job activity. Treat per-job state and SHA as authoritative.
+- **Run #910** is now **completed FAILURE**, not a cancellable active run. It executed several jobs before the cancellation could stop it. Do not ask the owner to cancel #910 again.
+  URL: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37963232185
+  SHA `8be60f94614d587be35d5254de22fa2726fa2bcd`, stale parent-PR #177 SHA.
+  Its jobs: SUCCESS — authority-postgres-integration, browser-smoke, compatibility-matrix, commercial-e2e-gate, billing-postgres-integration, lease-orchestration-postgres-integration, onboarding-preflight; FAILURE — authority-rls-integration and test-and-package. The unit suite on this older source reported 493 passing / 1 failing, with the remaining failure being Web Runtime certification `noConfirmedFindings=false`.
+- Confirmed cancelled stale runs include #902, #896, #895, #904, #903, #901, #899, #898, #897, #909, #908, #907 and #906. Do not repeat cancellations on these.
+- **Run #911** is the only top-level run still shown as queued and MUST BE PRESERVED; it targets the corrected current PR #177 head SHA `d576aa8713340fdd5bcb8415045a48146301a340`:
+  https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37972877432
+  The job-level API proves the runner has already executed jobs even though the top-level state remains queued. At the latest snapshot: SUCCESS — onboarding-preflight, browser-smoke, commercial-e2e-gate, authority-postgres-integration; FAILURE — authority-rls-integration; IN_PROGRESS — test-and-package / Unit tests; QUEUED — compatibility-matrix, billing-postgres-integration, lease-orchestration-postgres-integration. Refresh jobs before continuing because these can change independently.
+- Do not cancel Run #911. Do not dispatch a replacement merely because top-level status is stale.
 
-### Exact PR heads / status
-| PR | Current head | State | Blocker |
+### Root cause of corrected-head Run #911 RLS integration failure
+- The migration parsing defect is fixed in PR #177. The first PL/pgSQL block now terminates correctly with `$$;` (not a single-dollar `$;`); corrected commit is `d576aa8713340fdd5bcb8415045a48146301a340`, migration blob `085dc5deb48922839dd51eb603370f5b88bd2768`.
+- On Run #911, the SQL parsing defect no longer appears. The integration suite has one successful main RLS scenario but two standalone guard tests fail because the fresh `postgres:16-alpine` test database does not define Supabase's `anon` and `authenticated` roles:
+  - `Authority lockdown refuses unsafe global table/sequence/function defaults` → `role "anon" does not exist`.
+  - `Authority lockdown fails closed on global function EXECUTE grants to Data API roles` → `role "authenticated" does not exist`.
+- Root cause is test setup/cleanup isolation: the first integration test creates those roles and then drops them; the following independent tests assume they still exist, and do not provision them. Fix the two tests to create `anon`/`authenticated` only when absent, track which ones the test created, revoke temporary default grants, then clean up only those newly created roles. Keep the suite runnable on a fresh vanilla PostgreSQL container and on a Supabase-like environment. Do not change the migration to assume these roles always exist; its role-existence checks are intentional and should remain.
+- PR #177 remains OPEN/Draft/unmerged. The current CI for the fix is not green; only a later successful exact-head run can prove the correction.
+
+### Other red test in the stacked CI
+- Run #905 (PR #190 old head `a4aad98c3c9cc4e7c404819bd8c9913645191620`) is terminal FAILURE, 7/9 jobs SUCCESS. Its RLS error came from the stale stack copy with the malformed DO-block terminator. Do not rerun or treat its RLS failure as a result for the corrected PR #177 head.
+- Run #905 test-and-package reported 508 total, 506 passed, 2 failed: (1) Authority DB posture test for absent global function EXECUTE default had a false rejection predicate in that job's checkout/log context; (2) Web Runtime certification failed on `noConfirmedFindings=false`. Run #910 on an older PR #177 SHA later reported one unit-suite failure, the same Web Runtime certification check (493/494). Web finding detail is not currently exposed in logs or persisted because the certification script throws before writing `result.json`.
+- Do not weaken `noConfirmedFindings`. Add bounded sanitized diagnostics to `scripts/run-web-runtime-cert.mjs` and persist a failure-only report (finding code/severity/title, sanitized page path without query/hash, evidence-key names only). Never print raw payloads, evidence bodies, secret values or authorization tokens. Identify and fix the actual finding/fixture issue.
+- The PR #186 test source currently shows the intended `.some(item => item.includes('GLOBAL_FUNCTION_DEFAULT_NOT_OVERRIDDEN'))` predicate. Don't assume the test itself is wrong from old CI output. Inspect the exact checkout/merge SHA and the actual `invalidDefaultPrivileges` diagnostic once the PR stack is synchronized; preserve fail-closed runtime logic.
+- One RLS log included temporary Docker Hub DNS/HTTPS failures pulling the pinned PostgreSQL image; it later reached the SQL/test phase. Record as environment noise, distinct from the source/test failures.
+
+### Exact PR heads and stack order
+| PR | Current head | State | Required action |
 |---|---|---|---|
-| #177 | `d576aa8713340fdd5bcb8415045a48146301a340` | OPEN, Draft, unmerged | Run #911 current-head CI queued |
-| #186 | `39912252075e3efc2848315f320145cf7ecfe797` | OPEN, Draft, unmerged; GitHub reports dirty/unmergeable | 15 commits behind current #177 at the last direct comparison; needs explicit conflict resolution |
-| #190 | `a4aad98c3c9cc4e7c404819bd8c9913645191620` | OPEN, Draft, unmerged | 32 commits behind the then-current #186 at the last direct comparison; needs synchronization after #186 |
+| #177 | `d576aa8713340fdd5bcb8415045a48146301a340` | OPEN, Draft, unmerged | Fix standalone RLS test role setup; monitor Run #911, then validate latest exact head |
+| #186 | `39912252075e3efc2848315f320145cf7ecfe797` | OPEN, Draft, dirty/unmergeable | Rebase/synchronize against current #177 after explicit conflict resolution; inspect overlapping migration, CI and RLS test edits |
+| #190 | `a4aad98c3c9cc4e7c404819bd8c9913645191620` | OPEN, Draft, stale against intended parent | Synchronize only after #186 is reconciled and validated |
 
-The PRs are stacked: #186 bases on #177; #190 bases on #186. Do not merge or blindly change PR base branches. Synchronize/reconcile #186 against the now-updated #177, review migration 005 / CI / RLS integration overlaps in full, then synchronize #190 onto the resulting #186 branch. Only current exact-head CI can validate the final synchronized stack.
+The PR stack is #177 → #186 → #190. The last direct comparison showed #186 15 commits behind #177 and dirty; #190 32 commits behind #186. The new #177 commit changes this ancestry again, so recompute the comparisons after the parent test fix. Never blindly update branch bases or discard either side's security logic. Review the complete resulting diffs and require successful CI on each final exact head before merging. No PR has been merged.
 
-### Run #905 — exact final result and root causes
-Run #905 (SHA `a4aad98c3c9cc4e7c404819bd8c9913645191620`) ended FAILURE with 7 jobs SUCCESS and 2 jobs FAILURE:
-- SUCCESS: compatibility-matrix, lease-orchestration-postgres-integration, billing-postgres-integration, commercial-e2e-gate, browser-smoke, authority-postgres-integration, onboarding-preflight.
-- FAILURE: authority-rls-integration, due the malformed DO-block terminator on the stack version used by this run. Fix was applied later to PR #177 only and still awaits Run #911.
-- FAILURE: test-and-package. 508 tests total; 506 passed, 2 failed:
-  1. `tests/authority-db-posture.test.js:275`: the expected fail-closed test for absent global function EXECUTE default fails its rejection predicate. The predicate in the latest PR #186 test source uses `.some(item => item.includes('GLOBAL_FUNCTION_DEFAULT_NOT_OVERRIDDEN'))`, so do NOT alter it on the assumption it uses exact-array `.includes()`. The raw PR #190 head SHA's `db-posture.js`/test files do not show the same default-ACL implementation/test as the CI log, suggesting the PR merge/stack tree differs from a simple head-only file read. Inspect the exact checkout/merge SHA and `invalidDefaultPrivileges` evidence after #186/#190 are synchronized; preserve fail-closed runtime logic.
-  2. `tests/web-runtime-cert.test.js`: child `scripts/run-web-runtime-cert.mjs` returns `noConfirmedFindings=false`. Actual finding detail isn't printed or saved, so the actual finding remains unknown. Add bounded sanitized diagnostics and a failure report (finding code/severity/title, sanitized page path and evidence-key names only), then fix the source finding/fixture issue. Never remove or weaken the gate.
-- The RLS log also showed a transient Docker Hub DNS/HTTPS connectivity failure while pulling the pinned Postgres image. It eventually proceeded far enough to execute the integration test; distinguish this infrastructure noise from the deterministic SQL delimiter failure.
-- CI emitted a local test-license warning that the ephemeral lease would expire on 2026-10-10. Check whether this warning is expected in the test harness; do not conflate it with provider/production license expiry.
+### Continue in this exact order
+1. Refresh Run #911 job-level state/logs. Preserve it; no extra cancel is needed for #910 because #910 is already terminal FAILURE.
+2. Fix the two standalone RLS integration tests so they provision temporary roles safely, with cleanup, then let the next current-head CI validate it.
+3. Complete diagnosis of Web Runtime's actual confirmed finding using safe failure diagnostics; do not relax the assertion.
+4. Synchronize/reconcile PR #186 to the then-current #177 head; inspect the full diff and fix any exact-head CI failures.
+5. Synchronize/reconcile PR #190 onto the validated #186 head; rerun full exact-head CI only after the stack has been made coherent.
+6. Recheck existing callable-function ACLs / SECURITY DEFINER routines and review the cross-schema scope of the global function-default override before rollout.
+7. Only after the security, DB migration, CI and release gates close: continue website Terms/Privacy/Refund deployment alignment, Vercel commercial-plan entitlement, provider KYC/live readiness, Resend delivery and support mailbox verification, secrets/config cross-check, post-launch live URL checks and final release gate.
 
-### Next steps in strict order
-1. Run #910 is completed/FAILURE on the old SHA; no further cancellation is needed. Preserve Run #911 and diagnose its current RLS fixture/role-setup failures.
-2. Inspect Run #911 to completion. Do not call it green until all jobs finish successfully on `d576aa8713340fdd5bcb8415045a48146301a340`.
-3. Reconcile PR #186 onto current #177 head; preserve security migration/test semantics and fix the faulty unit-test predicate within this reconciled change. Review all overlapping files and full diff.
-4. Reconcile PR #190 onto the resulting #186 head. Add safe diagnostics for Web Runtime certification failure and correct the fixture/detector behavior only with evidence. Full exact-head CI must pass on the final heads.
-5. Review missing database function/SECURITY DEFINER exposure checks and the migration's broad global function-default scope before any production rollout.
-6. Only after security / migration / exact-head CI gates close, resume live-site Terms/Privacy/Refund alignment, Vercel commercial entitlement, provider readiness, email delivery, and release gate. No merge/live billing until separate proof gates pass.
+### Payments, secrets, config and commercial truth — non-negotiable
+- Lemon Squeezy remains the intended Merchant of Record path; KYC/live activation was last documented as incomplete / Test Mode. No end-to-end real customer lifecycle (payment → authenticated webhook → Authority transition → signed license → actual customer email) has been proved. Recheck the provider directly before claiming changed status.
+- Paddle remains backup only; Stripe availability in Egypt must be evidenced afresh.
+- Keep webhook order: raw-body size bound → HMAC authentication before JSON parsing or Authority DB access → event allowlist → schema/resource validation → store/product/variant/currency/amount/plan/customer/repository binding → provider API enrichment where required → idempotency/conflict handling → durable billing/Authority state → lease orchestration → signed license → retry-safe email → audit. Health checks and test events are not real payment evidence.
+- Do not enable `WITNESS_LIVE_ACTIVATION_CONFIRM` for testing and do not activate real billing before database and provider launch gates pass.
+- Never place actual keys, webhook secrets, private signing keys, DB URLs, grants, session cookies, bearer tokens or raw sensitive provider payloads in handoff/chat/PR evidence. Only names/statuses belong in docs; real values remain in protected deployment/local secret stores.
+- Configuration names and intended locations are already recorded in Section 9 below, including `WITNESS_BILLING_MODE`, `WITNESS_LIVE_ACTIVATION_CONFIRM`, Lemon Squeezy secrets/IDs, `WITNESS_AUTHORITY_DATABASE_URL`, Authority key path/ID, Resend credentials/sender, public-proof/critical-workflow keys and post-launch URLs. Preserve `.env.production` and `.witness-vault/` ignore rules; never dump environments wholesale.
+- Resend sender verification and real delivery remain unproven; verify support mailbox ownership/routing. Live Terms / Privacy / Refund pages must match canonical provider terms and pricing. Vercel preview Ready does not prove production domain commit or commercial hosting entitlement.
+- Pricing truth remains Pro $499/month/repository; Enterprise Shield $1,499/month/repository; Protection Engine $999 one-time Enterprise-only add-on. Customer ROI/value remains `NOT_CLAIMED`.
+- Production Authority DB remains unsafe based on read-only audit: RLS disabled/broad Data API grants and migration-history drift were recorded. Do not apply migration 005 or make production schema/RLS/ACL changes.
+- Do not rerun successful Juice Shop Run #17 (Run ID 37951243619); it is limited bounded technical evidence (3/51 source routes ≈ 6.06%, zero Business Truth checks), not broad coverage or ROI proof. Full marketplace coverage/customer-value program is deferred until security/launch gates close.
 
-### Payments / secrets / email — preserve these constraints
-- Lemon Squeezy remains the intended Merchant of Record path; KYC/live activation was last documented as incomplete/Test Mode. No real customer payment → authenticated webhook → Authority state → signed license → customer email lifecycle has been proved. Recheck provider state directly before any claim.
-- Paddle is only a backup candidate; Stripe availability must not be assumed without current evidence.
-- Preserve payment security ordering: authenticate raw-body HMAC before JSON parse and before opening Authority DB; validate event allowlist, product/store/variant/currency/amount/customer/repository binding, idempotency/conflict semantics, renewal enrichment, lease issuance, signed license, retry-safe email and audit.
-- Never enable `WITNESS_LIVE_ACTIVATION_CONFIRM` for testing. Never publish raw secrets, webhook payloads, access tokens, database URLs, private keys, auth grants or cookies. Actual values belong only in protected local/deployment secret stores; handoff contains configuration names only.
-- Canonical variables, lifecycle, KYC status, Resend/email, Authority key/vault and deployment checks remain detailed in Section 9 below. Resend sender verification and actual delivery remain unproven; support mailbox routing must be checked.
-- Live Authority database remains unsafe: RLS disabled/broad Data API grants and migration-history drift were recorded. No production RLS/ACL/schema changes have been made. Do not apply migration 005 to production.
-- Pricing truth unchanged: Pro $499/month/repository; Enterprise Shield $1,499/month/repository; Protection Engine $999 one-time Enterprise-only add-on. No customer ROI claim (still `NOT_CLAIMED`).
-- Full marketplace/app-surface coverage plan remains explicitly deferred until security/payment gates pass. Never rerun Juice Shop Run #17 or claim broad coverage/ROI from its 6.06% route sample.
+**No PR merged, no production DB writes, no live billing activation and no Juice Shop rerun occurred in this continuation.** The existing payment, signing, email, legal, pricing, secret/config, runner and release details remain in the historical sections below; use them rather than reconstructing from memory.
 
-**No PR has been merged, no live billing activated, no production database modified, and no Juice Shop rerun.** Continue from this checkpoint, not from a new project setup.
 
 ## 0. EXACT FIRST INSTRUCTION FOR THE NEXT CHAT
 
