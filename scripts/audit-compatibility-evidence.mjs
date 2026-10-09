@@ -4,18 +4,42 @@ import {fileURLToPath} from 'node:url';
 import {auditCompatibilityEvidence} from '../src/compatibility-contract.js';
 
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+const packagePath = path.join(ROOT, 'package.json');
 const matrixPath = path.join(ROOT, 'docs', 'compatibility-matrix.v1.json');
 const evidencePath = path.join(ROOT, 'docs', 'compatibility-evidence', 'frameworks-v1.json');
 const strict = process.argv.slice(2).includes('--strict');
 
+function expectedRepositoryFromPackage(pkg) {
+  const raw = typeof pkg?.repository === 'string' ? pkg.repository : pkg?.repository?.url;
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new Error('package.json must identify the source repository before CI evidence can be audited.');
+  }
+  const normalizedUrl = raw.trim().replace(/^git\+/i, '').replace(/\.git$/i, '');
+  let url;
+  try {
+    url = new URL(normalizedUrl);
+  } catch {
+    throw new Error('package.json repository URL is invalid.');
+  }
+  const parts = url.pathname.split('/').filter(Boolean);
+  if (url.protocol !== 'https:' || url.hostname.toLowerCase() !== 'github.com' || parts.length !== 2) {
+    throw new Error('Compatibility CI evidence audit currently requires a canonical GitHub owner/repository URL.');
+  }
+  return parts.join('/');
+}
+
+const pkg = JSON.parse(await fs.readFile(packagePath, 'utf8'));
 const matrix = JSON.parse(await fs.readFile(matrixPath, 'utf8'));
 const evidence = JSON.parse(await fs.readFile(evidencePath, 'utf8'));
-const audit = auditCompatibilityEvidence(matrix, evidence);
+const expectedRepositoryFullName = expectedRepositoryFromPackage(pkg);
+const audit = auditCompatibilityEvidence(matrix, evidence, {expectedRepositoryFullName});
 
 const report = {
   ...audit,
   strictRequested: strict,
+  expectedRepositoryFullName,
   sources: {
+    package: path.relative(ROOT, packagePath),
     matrix: path.relative(ROOT, matrixPath),
     evidence: path.relative(ROOT, evidencePath)
   },
