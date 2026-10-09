@@ -8,11 +8,8 @@ export function classifyAction(label, tag='button') {
   if(!value) return 'unknown';
   if(BLOCKED_ACTION_TERMS.test(value)) return 'blocked-destructive';
   if(/\bclose\b.*\b(?:banner|dialog|modal|overlay|notice|welcome)\b/i.test(value)) return 'safe-candidate';
-  // These three explicit UI affordances are non-mutating navigation/presentation
-  // controls in the controlled guest journey: open the side drawer, return to
-  // the catalog, and inspect a product's details. Payment/order controls remain blocked.
-  if(/\bopen sidenav\b/i.test(value)) return 'safe-candidate';
-  if(/\bback to homepage\b/i.test(value)) return 'safe-candidate';
+  // This explicit product-card affordance opens read-only product details;
+  // it does not add an item to the basket or execute a commerce mutation.
   if(/\bclick for more information about the product\b/i.test(value)) return 'safe-candidate';
   if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(value)) return 'safe-candidate';
   if(SAFE_ACTION_TERMS.test(value)) return 'safe-candidate';
