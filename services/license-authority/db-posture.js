@@ -100,6 +100,12 @@ async function inspectTables(pool, {currentUser, anonymousRoles, serverVersionNu
 
   const tables = AUTHORITY_DB_POSTURE_TABLES.map(name => {
     const row = byName.get(name);
+    const ownerRole = String(row.owner_role || '').trim();
+    if (!SAFE_ROLE_PATTERN.test(ownerRole)) {
+      fail('AUTHORITY_DB_POSTURE_OWNER_UNAVAILABLE',
+        'Authority table owner could not be determined.',
+        {table: name});
+    }
     const anonymous = Object.create(null);
     for (const role of anonymousRoles) {
       anonymous[role] = Object.fromEntries(
@@ -114,7 +120,7 @@ async function inspectTables(pool, {currentUser, anonymousRoles, serverVersionNu
     );
     return {
       table: name,
-      ownerRole: String(row.owner_role),
+      ownerRole,
       rlsEnabled: Boolean(row.rls_enabled),
       currentUserIsOwner: Boolean(row.current_user_is_owner),
       currentPrivileges,
