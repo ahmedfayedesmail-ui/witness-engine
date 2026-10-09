@@ -112,6 +112,9 @@ export async function installNavigationBoundary({
           throw new Error('Frame for this navigation request is not available.');
         }
       } catch (error) {
+        // Abort before recording; the evidence callback is fallible and must not
+        // control whether an out-of-scope document reaches its destination.
+        await route.abort('blockedbyclient');
         await onBlocked({
           url: request.url(),
           origin: originOf(request.url()),
@@ -123,7 +126,6 @@ export async function installNavigationBoundary({
           resourceType: request.resourceType(),
           error: String(error?.message || error || 'unknown error').slice(0, 800)
         });
-        try { await route.abort('blockedbyclient'); } catch {}
         return;
       }
     }
@@ -134,6 +136,8 @@ export async function installNavigationBoundary({
       ? allowed.has(requestOrigin)
       : networkOriginAllowed(requestOrigin, allowed, request.resourceType());
     if (!requestAllowed) {
+      // Enforce the boundary before attempting to persist the blocked event.
+      await route.abort('blockedbyclient');
       await onBlocked({
         url: request.url(),
         origin: requestOrigin,
@@ -144,7 +148,6 @@ export async function installNavigationBoundary({
         reason: documentRequest ? 'navigation-origin-not-allowed' : 'network-origin-not-allowed',
         resourceType: request.resourceType()
       });
-      try { await route.abort('blockedbyclient'); } catch {}
       return;
     }
 
@@ -193,34 +196,38 @@ export async function installNavigationBoundary({
           ? networkOriginAllowed(destinationOrigin, networkOrigins, 'websocket')
           : resourceOrigins.has(destinationOrigin);
         if (!destination || !destinationAllowed) {
-          try {
-            await onBlocked({
-              url: destination || requestUrl,
-              origin: destinationOrigin,
-              method: String(params.request?.method || 'GET'),
-              frameUrl: page.url?.() || null,
-              fromUrl: requestUrl,
-              status,
-              reason: documentRequest
-                ? 'navigation-redirect-origin-not-allowed'
-                : 'network-redirect-origin-not-allowed',
-              resourceType: String(params.resourceType || '').toLowerCase() || null
-            });
-          } catch {}
-
-          try {
-            await session.send('Fetch.failRequest', {
-              requestId: params.requestId,
-              errorReason: 'BlockedByClient'
-            });
-          } catch {}
+          const blockedEvidence = {
+            url: destination || requestUrl,
+            origin: destinationOrigin,
+            method: String(params.request?.method || 'GET'),
+            frameUrl: page.url?.() || null,
+            fromUrl: requestUrl,
+            status,
+            reason: documentRequest
+              ? 'navigation-redirect-origin-not-allowed'
+              : 'network-redirect-origin-not-allowed',
+            resourceType: String(params.resourceType || '').toLowerCase() || null
+          };
+          // Fail the redirected request before attempting fallible evidence work.
+          await session.send('Fetch.failRequest', {
+            requestId: params.requestId,
+            errorReason: 'BlockedByClient'
+          });
+          await onBlocked(blockedEvidence);
           return;
         }
       }
 
       await continuePausedResponse(session, params.requestId);
     } catch {
-      await continuePausedResponse(session, params.requestId);
+      // Fail closed on inspection or evidence-recording errors. Never resume a
+      // paused response here: it may be a cross-origin redirect under review.
+      try {
+        await session.send('Fetch.failRequest', {
+          requestId: params.requestId,
+          errorReason: 'BlockedByClient'
+        });
+      } catch {}
     }
   };
 

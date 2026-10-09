@@ -646,3 +646,112 @@ test('browser network WebSocket boundary covers secondary pages in the same cont
     ]);
   }
 });
+
+
+test('browser navigation boundary blocks a direct external document even if blocked-evidence recording throws', async () => {
+  const victimHits = [];
+  const target = http.createServer((req, res) => {
+    res.writeHead(200, {'content-type':'text/html'});
+    res.end('<!doctype html><title>Target</title>');
+  });
+  const attacker = http.createServer((req, res) => {
+    victimHits.push(req.url);
+    res.writeHead(200, {'content-type':'text/html'});
+    res.end('<!doctype html><title>Attacker</title>');
+  });
+
+  await new Promise((resolve, reject) => attacker.listen(0, '127.0.0.1', resolve).once('error', reject));
+  await new Promise((resolve, reject) => target.listen(0, '127.0.0.1', resolve).once('error', reject));
+
+  const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
+  const directExternalUrl = 'http://127.0.0.1:' + attacker.address().port + '/direct';
+  let blockedCalls = 0;
+  let failureText = null;
+  let browser = null;
+  let context = null;
+
+  try {
+    const { chromium } = await import('playwright');
+    browser = await chromium.launch({headless:true});
+    context = await browser.newContext();
+    const page = await context.newPage();
+    page.on('requestfailed', request => {
+      if (request.url() === directExternalUrl) failureText = request.failure()?.errorText || null;
+    });
+
+    await installNavigationBoundary({
+      page,
+      context,
+      targetUrl,
+      onBlocked: async () => {
+        blockedCalls += 1;
+        throw new Error('evidence sink unavailable');
+      }
+    });
+
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
+    await page.goto(directExternalUrl, {waitUntil:'domcontentloaded',timeout:3000}).catch(() => {});
+    await page.waitForTimeout(100);
+
+    assert.equal(blockedCalls, 1);
+    assert.match(failureText || '', /ERR_BLOCKED_BY_CLIENT|blocked/i);
+    assert.deepEqual(victimHits, []);
+  } finally {
+    try { await context?.close(); } catch {}
+    try { await browser?.close(); } catch {}
+    await Promise.all([
+      new Promise(resolve => target.close(resolve)),
+      new Promise(resolve => attacker.close(resolve))
+    ]);
+  }
+});
+
+test('browser navigation boundary fails a cross-origin redirect closed when blocked-evidence recording throws', async () => {
+  const victimHits = [];
+  const attacker = http.createServer((req, res) => {
+    victimHits.push(req.url);
+    res.writeHead(200, {'content-type':'text/html'});
+    res.end('<!doctype html><title>Redirect escaped</title>');
+  });
+  const target = http.createServer((req, res) => {
+    res.writeHead(302, {location:'http://127.0.0.1:' + attacker.address().port + '/evil'});
+    res.end();
+  });
+
+  await new Promise((resolve, reject) => attacker.listen(0, '127.0.0.1', resolve).once('error', reject));
+  await new Promise((resolve, reject) => target.listen(0, '127.0.0.1', resolve).once('error', reject));
+
+  const targetUrl = 'http://127.0.0.1:' + target.address().port + '/';
+  let blockedCalls = 0;
+  let browser = null;
+  let context = null;
+
+  try {
+    const { chromium } = await import('playwright');
+    browser = await chromium.launch({headless:true});
+    context = await browser.newContext();
+
+    await installNavigationBoundary({
+      page: await context.newPage(),
+      context,
+      targetUrl,
+      onBlocked: async () => {
+        blockedCalls += 1;
+        throw new Error('evidence sink unavailable');
+      }
+    });
+    const page = context.pages()[0];
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:5000}).catch(() => {});
+    await page.waitForTimeout(150);
+
+    assert.equal(blockedCalls, 1);
+    assert.deepEqual(victimHits, []);
+  } finally {
+    try { await context?.close(); } catch {}
+    try { await browser?.close(); } catch {}
+    await Promise.all([
+      new Promise(resolve => target.close(resolve)),
+      new Promise(resolve => attacker.close(resolve))
+    ]);
+  }
+});
