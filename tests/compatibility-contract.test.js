@@ -52,6 +52,7 @@ function directRecord(id, overrides = {}) {
 function ciReference(categoryId, overrides = {}) {
   return {
     kind: 'github-actions-artifact',
+    repositoryFullName: 'example/witness',
     runId: '12345',
     runUrl: 'https://github.com/example/witness/actions/runs/12345',
     sourceCommit: 'a'.repeat(40),
@@ -194,7 +195,7 @@ test('strict provenance accepts an evidence registration with an exact successfu
     evidence:'compatibility-lab',
     ciEvidence:[ciReference('static-html')]
   }]};
-  const result = validateCompatibilityEvidence(matrix, evidence, {requireTraceability:true});
+  const result = validateCompatibilityEvidence(matrix, evidence, {requireTraceability:true, expectedRepositoryFullName:'example/witness'});
   assert.equal(result.provenance.status, 'COMPLETE');
   assert.equal(result.provenance.proofTypes['ci-evidence'], 1);
 });
@@ -229,7 +230,7 @@ test('CI evidence with an invalid artifact digest is not traceable', () => {
     evidence:'compatibility-lab',
     ciEvidence:[ciReference('static-html', {artifactSha256:'not-a-sha256'})]
   }]};
-  const audit = auditCompatibilityEvidence(matrix, evidence);
+  const audit = auditCompatibilityEvidence(matrix, evidence, {expectedRepositoryFullName:'example/witness'});
   assert.equal(audit.valid, false);
   assert.ok(audit.gaps[0].issues.includes('missing-or-invalid-ci-artifact-digest'));
 });
@@ -269,4 +270,40 @@ test('direct certificate with malformed source revision or digest remains untrac
   assert.equal(audit.valid, false);
   assert.ok(audit.gaps[0].issues.includes('missing-or-invalid-source-revision'));
   assert.ok(audit.gaps[0].issues.includes('missing-or-invalid-evidence-digest'));
+});
+
+
+test('CI evidence rejects a foreign repository even when run, job and artifact IDs are well-formed', () => {
+  const matrix = smallMatrix([{id:'static-html', status:'measured', evidence:'compatibility-lab'}]);
+  const evidence = {targets:[{
+    id:'static-html',
+    status:'EVIDENCE-REGISTERED',
+    evidence:'compatibility-lab',
+    ciEvidence:[ciReference('static-html', {
+      repositoryFullName:'other/project',
+      runUrl:'https://github.com/other/project/actions/runs/12345',
+      jobUrl:'https://github.com/other/project/actions/runs/12345/job/67890',
+      artifactUrl:'https://github.com/other/project/actions/runs/12345/artifacts/99123'
+    })]
+  }]};
+  const audit = auditCompatibilityEvidence(matrix, evidence, {expectedRepositoryFullName:'example/witness'});
+  assert.equal(audit.valid, false);
+  assert.ok(audit.gaps[0].issues.includes('ci-repository-mismatch'));
+  assert.ok(audit.gaps[0].issues.includes('invalid-ci-run-url'));
+  assert.ok(audit.gaps[0].issues.includes('invalid-ci-artifact-url'));
+});
+
+test('CI evidence URLs must exactly match the expected action route, not merely contain the run ID', () => {
+  const matrix = smallMatrix([{id:'static-html', status:'measured', evidence:'compatibility-lab'}]);
+  const evidence = {targets:[{
+    id:'static-html',
+    status:'EVIDENCE-REGISTERED',
+    evidence:'compatibility-lab',
+    ciEvidence:[ciReference('static-html', {
+      runUrl:'https://github.com/example/witness/unexpected/actions/runs/12345'
+    })]
+  }]};
+  const audit = auditCompatibilityEvidence(matrix, evidence, {expectedRepositoryFullName:'example/witness'});
+  assert.equal(audit.valid, false);
+  assert.ok(audit.gaps[0].issues.includes('invalid-ci-run-url'));
 });
