@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import pg from 'pg';
 import { assertAuthorityDatabasePosture } from '../services/license-authority/db-posture.js';
+import { verifyAuthorityDatabaseForPreflight } from '../services/billing/authority-preflight.js';
 
 const adminUrl = process.env.WITNESS_AUTHORITY_ADMIN_DATABASE_URL;
 
@@ -318,6 +319,13 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
         assertAuthorityDatabasePosture(serviceClient, { expectedRole: serviceRole }),
         error => error?.code === 'AUTHORITY_DB_POSTURE_UNSAFE'
       );
+      await assert.rejects(
+        verifyAuthorityDatabaseForPreflight({
+          pool: serviceClient,
+          expectedRole: serviceRole
+        }),
+        error => error?.code === 'AUTHORITY_DB_POSTURE_UNSAFE'
+      );
       await pool.query('revoke all on table witness_license_authority_records from PUBLIC');
 
       const posture = await assertAuthorityDatabasePosture(serviceClient, {
@@ -327,6 +335,16 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
       assert.equal(posture.currentUser, serviceRole);
       assert.equal(posture.currentRole, serviceRole);
       assert.equal(posture.currentUserBypassRls, true);
+      const preflight = await verifyAuthorityDatabaseForPreflight({
+        pool: serviceClient,
+        expectedRole: serviceRole
+      });
+      assert.equal(preflight.reachable, true);
+      assert.equal(preflight.schema.valid, true);
+      assert.equal(preflight.posture.valid, true);
+      assert.equal(preflight.posture.expectedRole, serviceRole);
+      assert.equal(preflight.posture.currentUser, serviceRole);
+
 
       const visible = await serviceClient.query(
         'select count(*)::int as count from witness_license_authority_records where license_id=$1',
