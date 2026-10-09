@@ -121,18 +121,21 @@ function validateCiEvidenceReference(reference, categoryId, expectedRepositoryFu
   const runId = String(reference.runId ?? '');
   const jobId = String(reference.jobId ?? '');
   const declaredRepository = normalizeRepositoryFullName(reference.repositoryFullName);
-  const expectedRepository = expectedRepositoryFullName
+  const hasExpectedRepository = nonEmpty(expectedRepositoryFullName);
+  const expectedRepository = hasExpectedRepository
     ? normalizeRepositoryFullName(expectedRepositoryFullName)
-    : declaredRepository;
+    : null;
 
   if (!/^\d+$/.test(runId)) issues.push('invalid-ci-run-id');
   if (!/^\d+$/.test(jobId)) issues.push('invalid-ci-job-id');
   if (!isSourceRevision(reference.sourceCommit)) issues.push('missing-or-invalid-ci-source-commit');
   if (!nonEmpty(reference.jobName)) issues.push('missing-ci-job-name');
   if (!declaredRepository) issues.push('missing-or-invalid-ci-repository-full-name');
-  if (expectedRepositoryFullName && !normalizeRepositoryFullName(expectedRepositoryFullName)) {
+  if (!hasExpectedRepository) {
+    issues.push('expected-ci-repository-not-supplied');
+  } else if (!expectedRepository) {
     issues.push('invalid-expected-ci-repository-full-name');
-  } else if (expectedRepository && declaredRepository && expectedRepository !== declaredRepository) {
+  } else if (declaredRepository && expectedRepository !== declaredRepository) {
     issues.push('ci-repository-mismatch');
   }
 
@@ -344,6 +347,14 @@ export function auditCompatibilityEvidence(matrix, evidenceDocument, {expectedRe
 
   return Object.freeze({
     schema: 'witness-compatibility-evidence-audit.v1',
+    evidenceVerification: Object.freeze({
+      level: 'STRUCTURAL_REFERENCE_CHECK',
+      remoteResolution: 'NOT_PERFORMED',
+      digestContentVerification: 'NOT_PERFORMED',
+      expectedRepositoryFullName: expectedRepositoryFullName
+        ? normalizeRepositoryFullName(expectedRepositoryFullName)
+        : null
+    }),
     status: gaps.length ? 'REVIEW_REQUIRED' : 'COMPLETE',
     valid: gaps.length === 0,
     matrixCategoryCount: matrix.categories.length,
@@ -397,6 +408,7 @@ export function validateCompatibilityEvidence(matrix, evidenceDocument, {require
       traceableCount: provenance.traceableCount,
       untraceableCount: provenance.untraceableCount,
       proofTypes: provenance.proofTypes,
+      evidenceVerification: provenance.evidenceVerification,
       gaps: provenance.gaps
     }
   });

@@ -45,7 +45,7 @@ const report = {
   },
   exitPolicy: strict
     ? 'non-zero when any claimable category lacks traceable proof'
-    : 'report-only; legacy provenance gaps are surfaced but do not fail by default'
+    : 'report-only; legacy provenance gaps are surfaced but do not fail by default; no remote run lookup or digest recomputation is performed'
 };
 
 console.log(JSON.stringify(report, null, 2));

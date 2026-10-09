@@ -111,6 +111,9 @@ test('claimable compatibility categories require an evidence record and report p
   assert.ok(result.provenance.untraceableCount > 0);
   assert.ok(result.provenance.gaps.some(item => item.id === 'react-runtime'));
   assert.ok(result.provenance.gaps.some(item => item.id === 'static-html'));
+  assert.equal(result.provenance.evidenceVerification.level, 'STRUCTURAL_REFERENCE_CHECK');
+  assert.equal(result.provenance.evidenceVerification.remoteResolution, 'NOT_PERFORMED');
+  assert.equal(result.provenance.evidenceVerification.digestContentVerification, 'NOT_PERFORMED');
 });
 
 test('strict provenance mode rejects legacy evidence registrations until they are reconciled', async () => {
@@ -198,6 +201,19 @@ test('strict provenance accepts an evidence registration with an exact successfu
   const result = validateCompatibilityEvidence(matrix, evidence, {requireTraceability:true, expectedRepositoryFullName:'example/witness'});
   assert.equal(result.provenance.status, 'COMPLETE');
   assert.equal(result.provenance.proofTypes['ci-evidence'], 1);
+});
+
+test('CI evidence requires an explicit expected repository scope', () => {
+  const matrix = smallMatrix([{id:'static-html', status:'measured', evidence:'compatibility-lab'}]);
+  const evidence = {targets:[{
+    id:'static-html',
+    status:'EVIDENCE-REGISTERED',
+    evidence:'compatibility-lab',
+    ciEvidence:[ciReference('static-html')]
+  }]};
+  const audit = auditCompatibilityEvidence(matrix, evidence);
+  assert.equal(audit.valid, false);
+  assert.ok(audit.gaps[0].issues.includes('expected-ci-repository-not-supplied'));
 });
 
 test('strict provenance accepts a CI test selector only when its exact job and source revision are identified', () => {
