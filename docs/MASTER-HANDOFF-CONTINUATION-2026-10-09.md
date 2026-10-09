@@ -643,3 +643,25 @@ The migration changes are now aligned on:
 
 ### Release/production disposition
 No migration, grant, default ACL, RLS, schema, or role changes were applied to production. No PR was merged and live billing remains blocked. Production currently still has RLS disabled and broad privileges on the three existing Authority tables, with migrations 003/004 absent. Do not apply migration 005 until current-head CI passes, the complete PR stack and global function-default scope are reviewed, the actual migration role is confirmed, and the runbook requires/records the intended owner-level ACL change. Keep customerValue/ROI `NOT_CLAIMED`.
+
+
+## 21. LATEST ACL-GUARD REGRESSION COVERAGE AND RUNNER CHECK (2026-10-09)
+
+### Code deltas since section 20
+Both migration branches now additionally fail closed if global PostgreSQL default ACLs grant table/sequence privileges to PUBLIC, anon or authenticated. PostgreSQL does not allow an `IN SCHEMA public REVOKE` to remove global default grants, so the rollout checks and rejects those unexpected global table/sequence grants rather than pretending the public-schema revokes remove them.
+- Integration coverage now seeds the current production-like per-schema default grants and verifies a new table, identity sequence and function created after migration 005 do not inherit PUBLIC/anon/authenticated access.
+- A separate integration regression runs migration 005 against a global TABLE or SEQUENCE default grant and requires the explicit `AUTHORITY_RLS_ROLLOUT_GLOBAL_DEFAULT_ACL_UNSAFE` failure. The test applies migrations 001–004 itself, so it does not depend on another test having initialized the schema.
+- Runtime posture also detects unsafe global table/sequence default grants, validates the global function-default override even if its ACL array expands to no rows, and rejects global or public-schema EXECUTE defaults for PUBLIC/anon/authenticated.
+- The launch preflight summary in PR #190 exposes `defaultPrivilegesValid` and `defaultPrivilegeFindings` from the same runtime gate.
+- No change was made to production SQL or default ACLs. These tests are not yet validated because self-hosted CI is queued.
+
+### Exact latest PR heads (refresh if continuing later)
+- PR #177 head: `fa07141a9709b1b8d332e8630b98b6e0034cc01d`, Run #908 / `37962649577`: QUEUED.
+- PR #186 head: `131f1142789a900e139a91a56648a6e62e42d39a`. The GitHub commit-workflow lookup returned no associated current-head run at the latest query; do not treat older queued runs as verification.
+- PR #190 head: `a4aad98c3c9cc4e7c404819bd8c9913645191620`, Run #905 / `37961843757`: QUEUED.
+All three remain OPEN/Draft/unmerged. The Vercel check for current PR #177/#186 heads reports `api-deployments-free-per-day`; this is a Vercel deployment quota result, not a successful test and not a WITNESS runtime finding. The self-hosted device remains OFFLINE (last seen about 12 hours ago). Do not dispatch extra workflows while the single runner is offline.
+
+### Next safe step
+Wait for the owner-controlled runner to return, then inspect Run #908 and obtain a dedicated current-head CI run for #186. Check job logs for SQL/migration syntax, unit regressions and the disposable PostgreSQL integration suite; if failed, fix only from the observed failure and wait for exact-head CI. Do not merge the stacked PRs or apply migration 005 to production until both exact-head tests pass and the global function-default side effect across future PostgreSQL-owned functions has been explicitly reviewed.
+
+Existing live Authority risk remains unchanged: RLS disabled on three current WITNESS tables, broad grants to anon/authenticated, missing migrations 003/004. No production database mutation, payment activation, sale enablement or PR merge occurred. Run #17 remains preserved; do not rerun it; customer value remains NOT_CLAIMED.
