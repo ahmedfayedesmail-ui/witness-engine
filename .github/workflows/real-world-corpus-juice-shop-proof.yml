@@ -47,7 +47,7 @@ jobs:
           mkdir -p /tmp/witness-proof-context
           tar -C "$GITHUB_WORKSPACE" --exclude=node_modules --exclude=.git --exclude=runs -cf - . | tar -C /tmp/witness-proof-context -xf -
           cat > /tmp/witness-proof-context/Dockerfile <<'EOF'
-          ARG NODE_EXECUTOR_IMAGE
+          ARG NODE_EXECUTOR_IMAGE=node:24.21.0-bookworm@sha256:b977d0f785d96029d8d4c0790b6bf1c2a4c72e0f26319808e7ba2e9d966a1ac3
           FROM ${NODE_EXECUTOR_IMAGE}
           WORKDIR /witness
           COPY package*.json ./
@@ -132,6 +132,10 @@ jobs:
           docker exec "$executor" mkdir -p /target
           docker cp /tmp/witness-real-world-juice-shop/. "$executor:/target/"
           docker exec "$executor" test -d /target/.git
+          # The source clone is copied from the runner workspace into this disposable container.
+          # Git's ownership guard must be satisfied only inside this throwaway executor;
+          # never change the host runner's global safe.directory configuration.
+          docker exec "$executor" git config --global --add safe.directory /target
           actual_source_head="$(docker exec "$executor" git -C /target rev-parse HEAD)"
           test "$actual_source_head" = "$JUICE_COMMIT"
           echo "Verified in-executor Juice Shop source commit: $actual_source_head"
