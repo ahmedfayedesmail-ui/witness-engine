@@ -741,3 +741,23 @@ At the next live API refresh, Run #910 (`37963232185`, SHA `8be60f94614d587be35d
 Next action: keep the runner window open and avoid more dispatches. Let existing work proceed; refresh Run #910 and the most recent jobs, inspect current-head SHAs against the open PRs, and only treat a completed green run on the exact current SHA as validation. The existing Runner.Listener process and WSL runner installation remain in place; do not delete/re-register the runner or create a second listener.
 
 The full-application coverage/customer value phase is now explicitly documented in Section 22 and is deferred until Authority/RLS/default-ACL and payment preflight release gates are closed. It must eventually inventory routes, API operations, actions, roles/personas, transitions and workflow surfaces; show exact skipped/unknown reasons; and substantiate customer value. Do not start it during the present CI recovery.
+
+
+## 24. LATEST CI REFRESH — WEB RUNTIME CERTIFICATION FAILURE (2026-10-09)
+
+### Run #900 final outcome — genuine test failure, older SHA
+Run #900 / `37961111966` completed FAILURE at SHA `e75b3deda02140276e72e48b25b593269dd332a1`. This is older than current PR #190 head `a4aad98c3c9cc4e7c404819bd8c9913645191620`; it is not exact-current-head validation.
+
+Eight jobs completed SUCCESS: commercial-e2e-gate, onboarding-preflight, billing-postgres-integration, authority-postgres-integration, browser-smoke, authority-rls-integration, lease-orchestration-postgres-integration, compatibility-matrix. Only test-and-package failed.
+
+Exact failing assertion:
+- Test: `tests/web-runtime-cert.test.js`
+- Child script: `scripts/run-web-runtime-cert.mjs`
+- Check values: pagesObserved=true, websocketObserved=true, serviceWorkerObserved=true, serviceWorkerRegistrations=true, noWebSocketSecret=true, noServiceWorkerSecret=true, noConfirmedFindings=false.
+- Therefore the controlled fixture scan observed one or more confirmed findings. The script throws before saving `runs/web-runtime-cert/result.json` and does not print the finding details. The retrieved run artifacts do not include this result report. We do not yet know whether the cause is a true fixture finding or a scanner/fixture defect.
+- Do NOT relax the no-confirmed-findings gate and do NOT call this a false positive without evidence. On the next relevant code fix/CI cycle, first add a bounded, sanitized failure diagnostic (finding code/severity, safe page path, safe evidence keys) and persist a failure report without secrets, then fix the underlying issue. Re-run only after avoiding further CI queue saturation.
+
+### Current queue snapshot
+At last check: zero Actions runs were `in_progress`; 16 workflow runs were `queued`. Run #910 / `37963232185` remains queued on PR #177 SHA `8be60f94614d587be35d5254de22fa2726fa2bcd`. Run #905 / `37961843757` remains queued on PR #190 SHA `a4aad98c3c9cc4e7c404819bd8c9913645191620`. PR #186 latest head `39912252075e3efc2848315f320145cf7ecfe797` still has no current-head workflow associated. Do not treat older runs #890/#891/#892/#893/#900 or queued runs for other SHAs as current-head validation.
+
+Keep the runner window open when it is listening. Do not dispatch additional full CI runs, do not rerun Juice Shop Run #17, do not merge security PRs, and do not alter the live Authority database or activate billing. Full-application coverage planning remains deferred in Section 22 until current security/payment release gates are closed.
