@@ -22,7 +22,12 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
     const beforeKey = keyOf(before);
     visitedStates.add(beforeKey);
     const inventory = await collectActionInventory(page);
-    const preferredActions = preferredActionsForRoute(workflowConfig, persona, page.url());
+    const completedTransitions = journeys.filter(transition =>
+      transition.type !== 'reentry-probe' &&
+      transition.status === 'observed' &&
+      transition.action
+    );
+    const preferredActions = preferredActionsForRoute(workflowConfig, persona, page.url(), completedTransitions);
     const actions = prioritizeActions(selectSafeActions(inventory, 12), {preferredActions});
     if(!actions.length) break;
 
@@ -142,14 +147,51 @@ function routeMatches(route, pattern, mode = 'exact') {
   return route === String(pattern || '');
 }
 
-export function preferredActionsForRoute(workflowConfig, persona, url) {
+function actionMatchesPreferredAction(action, preferred) {
+  if (!action || !preferred) return false;
+  const text = String(action.text || action.aria || action.href || '').trim().toLowerCase();
+  const expected = String(preferred.text || '').trim().toLowerCase();
+  if (!expected) return false;
+  const textMatch = preferred.match === 'exact' ? text === expected : text.includes(expected);
+  const kindMatch = !preferred.kind || String(action.kind || '') === preferred.kind;
+  const hrefMatch = !preferred.href || String(action.href || '') === String(preferred.href);
+  return textMatch && kindMatch && hrefMatch;
+}
+
+function samePreferredAction(left, right) {
+  return String(left?.text || '').trim().toLowerCase() === String(right?.text || '').trim().toLowerCase() &&
+    String(left?.match || 'contains') === String(right?.match || 'contains') &&
+    String(left?.kind || '') === String(right?.kind || '') &&
+    String(left?.href || '') === String(right?.href || '');
+}
+
+export function preferredActionsForRoute(workflowConfig, persona, url, completedTransitions = []) {
   if (!workflowConfig) return [];
   let workflows = [];
   try { workflows = normalizeCriticalWorkflows(workflowConfig); } catch { return []; }
   const route = pathOf(url);
-  return workflows.flatMap(workflow => workflow.steps
-    .filter(step => step.persona === persona && step.action && routeMatches(route, step.route, step.routeMode))
-    .map(step => step.action));
+  const completed = Array.isArray(completedTransitions)
+    ? completedTransitions.filter(transition => transition?.status === 'observed' && transition.action)
+    : [];
+
+  return workflows.flatMap(workflow => workflow.steps.map((step, index, steps) => {
+    if (step.persona !== persona || !step.action || !routeMatches(route, step.route, step.routeMode)) return null;
+    // Preserve repeated steps with the same action: consume only as many copies
+    // of a hint as have already been observed on the same route/persona.
+    const equivalentEarlierSteps = steps.slice(0, index).filter(previous =>
+      previous.persona === step.persona &&
+      previous.action &&
+      samePreferredAction(previous.action, step.action) &&
+      routeMatches(step.route, previous.route, previous.routeMode) &&
+      routeMatches(previous.route, step.route, step.routeMode)
+    ).length;
+    const observedCount = completed.filter(transition =>
+      transition.persona === persona &&
+      routeMatches(pathOf(transition.from || ''), step.route, step.routeMode) &&
+      actionMatchesPreferredAction(transition.action, step.action)
+    ).length;
+    return observedCount <= equivalentEarlierSteps ? step.action : null;
+  }).filter(Boolean));
 }
 
 function beforeUrlDifferent(a,b){ return String(a||'') !== String(b||''); }
