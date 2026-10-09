@@ -11,6 +11,8 @@ export function classifyAction(label, tag='button') {
   // This explicit product-card affordance opens read-only product details;
   // it does not add an item to the basket or execute a commerce mutation.
   if(/\bclick for more information about the product\b/i.test(value)) return 'safe-candidate';
+  // OWASP Juice Shop's explicit cookie-consent label dismisses the banner only.
+  if(/\bme want it\b/i.test(value)) return 'safe-candidate';
   if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(value)) return 'safe-candidate';
   if(SAFE_ACTION_TERMS.test(value)) return 'safe-candidate';
   if(tag==='a') return 'link-navigation';
