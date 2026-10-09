@@ -1367,3 +1367,27 @@ The Desktop Commander device for the self-hosted runner, `DESKTOP-J8LKF5J`, is r
 
 PR #208 remains OPEN/Draft/unmerged; 5 files changed on its latest head. The compatibility audit command is report-only by default and is wired into `test-and-package`; strict mode intentionally fails while legacy evidence gaps remain. The audit's runtime output and its newly added unit tests have not yet been verified on the exact latest head. No production DB, billing/provider activation, secrets or website deployment were changed.
 
+
+
+## 44. FIRST PR #208 TEST FEEDBACK AND CORRECTION (2026-10-10)
+
+### Observed failure on the pre-fix head
+
+Run #919's `test-and-package` job failed on pre-fix head `ffd5983802994f2fe628f4dabdd11a9ebd9d7776`: 521 tests, 519 passed, 2 failed. Both failures were new provenance tests, not pre-existing tests:
+- `strict provenance accepts a grouped certificate only when every child has direct proof`
+- `strict provenance accepts an evidence registration with an exact successful CI artifact locator`
+
+Both raised a `TypeError` while reading `grouped-certificate` / `ci-evidence` from `result.provenance.proofTypes`. Root cause: `auditCompatibilityEvidence` computed `proofTypes`, but `validateCompatibilityEvidence` did not expose that summary in its returned `provenance` object. The expected behavior of the tests is valid; do not weaken them.
+
+### Corrective code change
+
+PR #208 was updated at head `06bfae08f0dc465eb92467eec62841b87f71cedf` by exposing `provenance.proofTypes` from the validation result. No unrelated behavior was altered. The PR remains OPEN/Draft/unmerged.
+
+### Verification still pending
+
+At this checkpoint the existing known run #921 was still queued for the previous head `687d10adff37b5e03e9c6ac34050018ba21153d6`; no completed run had yet been observed for fix head `06bfae08f0dc465eb92467eec62841b87f71cedf`. The next required proof is a new automatic CI run against the exact fix head, showing:
+- `test-and-package` passes all 521+ tests and reports zero failures;
+- `audit:compatibility-evidence` emits `REVIEW_REQUIRED` with specific legacy gaps, but exits 0 in report-only mode;
+- `compatibility-matrix` and all security/commercial/PostgreSQL/browser jobs pass.
+
+Do not call PR #208 ready until that exact-head evidence exists. Preserve failed Run #919 as diagnostic evidence; do not rerun it or rewrite history.
