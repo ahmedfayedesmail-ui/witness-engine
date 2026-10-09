@@ -32,7 +32,7 @@ async function dropRole(client, role) {
 }
 
 
-async function assertFutureDefaultPrivilegesAreLocked(pool, dataApiRoles) {
+async function assertFutureTableSequenceDefaultPrivilegesAreLocked(pool, dataApiRoles) {
   const tableName = 'witness_authority_future_acl_probe';
   const sequenceName = tableName + '_id_seq';
   await pool.query('drop table if exists public.' + tableName + ' cascade');
@@ -144,7 +144,7 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     );
 
     await pool.query(await readMigration('005_authority_api_lockdown.sql'));
-    await assertFutureDefaultPrivilegesAreLocked(pool, publicRoles);
+    await assertFutureTableSequenceDefaultPrivilegesAreLocked(pool, publicRoles);
 
     const serverVersion = await pool.query('select current_setting(\'server_version_num\')::int as value');
     const operations = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
