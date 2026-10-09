@@ -2,6 +2,9 @@
 -- Rollout gate: apply only after migrations 001-004 are present.
 -- Only the confirmed table owner may apply this migration.
 -- Authority tables are private infrastructure and are not granted to Data API roles.
+-- The global function EXECUTE default is revoked for this owner because PostgreSQL's
+-- built-in PUBLIC grant cannot be undone by a per-schema default ACL. Existing functions
+-- are unchanged; future functions created by this owner in any schema are affected.
 
 BEGIN;
 
@@ -90,6 +93,10 @@ BEGIN
       'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE ALL PRIVILEGES ON SEQUENCES FROM anon',
       owner_name
     );
+    EXECUTE format(
+      'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon',
+      owner_name
+    );
   END IF;
 
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
@@ -101,9 +108,20 @@ BEGIN
       'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE ALL PRIVILEGES ON SEQUENCES FROM authenticated',
       owner_name
     );
+    EXECUTE format(
+      'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM authenticated',
+      owner_name
+    );
   END IF;
+
+  -- PUBLIC's built-in default EXECUTE grant is global, so a per-schema REVOKE
+  -- cannot remove it. Limit the global change to defaults for this owner role.
+  EXECUTE format(
+    'ALTER DEFAULT PRIVILEGES FOR ROLE %I REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC',
+    owner_name
+  );
 END
-$$;
+$;
 
 ALTER TABLE public.witness_license_authority_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.witness_license_authority_audit ENABLE ROW LEVEL SECURITY;
