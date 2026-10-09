@@ -1391,3 +1391,23 @@ At this checkpoint the existing known run #921 was still queued for the previous
 - `compatibility-matrix` and all security/commercial/PostgreSQL/browser jobs pass.
 
 Do not call PR #208 ready until that exact-head evidence exists. Preserve failed Run #919 as diagnostic evidence; do not rerun it or rewrite history.
+
+
+## 45. PRE-MERGE REVIEW GAPS TO CLOSE AFTER CURRENT CI (2026-10-10)
+
+### Current exact-head CI
+
+The corrective commit `06bfae08f0dc465eb92467eec62841b87f71cedf` triggered Run #922, ID `37991818832`, which was queued at the last poll. Runs #919, #920 and #921 exist for older commit heads; they are not acceptance evidence for the current fix. Run #919 exposed the two `proofTypes` projection failures and was still finishing its remaining matrix job after `test-and-package` failed.
+
+### Additional static review item — bind CI proof to the expected repository
+
+Before calling the provenance contract complete, tighten `validateCiEvidenceReference`: it currently checks the GitHub host and verifies that URLs contain the supplied run/job/artifact IDs, but it does not bind the URLs to the expected WITNESS repository path. A fully shaped reference to another GitHub repository could satisfy the current structural checks.
+
+Follow-up requirements:
+- derive the expected source repository from WITNESS package metadata (or an explicit validator option);
+- include and compare a normalized `repositoryFullName` field on each CI proof reference;
+- validate run/job/artifact URL paths exactly against that owner/repository and their IDs rather than substring containment;
+- add negative tests for a foreign repo URL, owner/repo mismatch, foreign artifact URL, and unexpected path prefix; keep positive tests for correctly bound references;
+- pass the expected repository consistently from `auditCompatibilityEvidence`, `validateCompatibilityEvidence`, and the audit CLI.
+
+This is a review finding to address before PR #208 is considered complete. Do not weaken traceability checks to make current legacy rows pass; they should remain `REVIEW_REQUIRED` until authentic proof is registered.
