@@ -195,10 +195,26 @@ jobs:
           docker exec -i "witness-proof-executor-$GITHUB_RUN_ID" sh -c 'cat > /tmp/witness-juice-workflow-steps.json' <<'JSON'
           [
             {
+              "label": "Dismiss welcome banner",
+              "persona": "guest",
+              "route": "/#/",
+              "action": {"text": "Dismiss", "match": "contains", "kind": "safe-candidate"},
+              "expectedDestination": "/#/",
+              "expectedDestinationMode": "exact"
+            },
+            {
               "label": "Dismiss cookie message",
               "persona": "guest",
               "route": "/#/",
               "action": {"text": "Me want it!", "match": "contains", "kind": "safe-candidate"},
+              "expectedDestination": "/#/",
+              "expectedDestinationMode": "exact"
+            },
+            {
+              "label": "Open navigation drawer",
+              "persona": "guest",
+              "route": "/#/",
+              "action": {"text": "menu", "match": "contains", "kind": "safe-candidate"},
               "expectedDestination": "/#/",
               "expectedDestinationMode": "exact"
             },
@@ -208,6 +224,22 @@ jobs:
               "route": "/#/",
               "action": {"text": "About Us", "match": "contains", "kind": "link-navigation"},
               "expectedDestination": "/#/about",
+              "expectedDestinationMode": "exact"
+            },
+            {
+              "label": "Return to catalog",
+              "persona": "guest",
+              "route": "/#/about",
+              "action": {"text": "OWASP Juice Shop", "match": "contains", "kind": "safe-candidate"},
+              "expectedDestination": "/#/search",
+              "expectedDestinationMode": "exact"
+            },
+            {
+              "label": "Open Apple Juice product details",
+              "persona": "guest",
+              "route": "/#/search",
+              "action": {"text": "Apple Juice (1000ml)", "match": "contains", "kind": "safe-candidate"},
+              "expectedDestination": "/#/search",
               "expectedDestinationMode": "exact"
             }
           ]
@@ -225,7 +257,7 @@ jobs:
 
       - name: Execute controlled proof
         run: |
-          timeout --signal=TERM 600s docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof execute --application-card /witness/runs/real-world/juice-shop/intake/witness-application-card.v1.json --engagement /witness/runs/real-world/juice-shop/intake/witness-proof-engagement.v1.json --grant /tmp/witness-juice-grant.json --workflow /witness/runs/real-world/juice-shop/intake/witness-critical-workflows.v1.json --license /tmp/witness-juice-license/license.json --license-public-key /tmp/witness-juice-license/public.pem --repo /target --output-dir /witness/runs/real-world/juice-shop/execution --personas guest --max-pages 8 --max-actions 3 --evidence-signing-key /tmp/witness-evidence-private.pem --evidence-signing-key-id juice-shop-ci-2026-10-05 --evidence-public-key /tmp/witness-evidence-public.pem
+          timeout --signal=TERM 600s docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof execute --application-card /witness/runs/real-world/juice-shop/intake/witness-application-card.v1.json --engagement /witness/runs/real-world/juice-shop/intake/witness-proof-engagement.v1.json --grant /tmp/witness-juice-grant.json --workflow /witness/runs/real-world/juice-shop/intake/witness-critical-workflows.v1.json --license /tmp/witness-juice-license/license.json --license-public-key /tmp/witness-juice-license/public.pem --repo /target --output-dir /witness/runs/real-world/juice-shop/execution --personas guest --max-pages 8 --max-actions 8 --evidence-signing-key /tmp/witness-evidence-private.pem --evidence-signing-key-id juice-shop-ci-2026-10-05 --evidence-public-key /tmp/witness-evidence-public.pem
 
       - name: Verify WITNESS evidence bundle
         run: |
@@ -328,8 +360,8 @@ jobs:
             throw new Error('Provenance refuses an incomplete evidence bundle or mismatched evidence entry count.');
           }
           const observedSteps = workflowProof.observation?.steps || [];
-          if (workflowProof.observation?.status !== 'PASS' || observedSteps.length < 2) {
-            throw new Error('Critical workflow proof must PASS with at least two configured steps.');
+          if (workflowProof.observation?.status !== 'PASS' || observedSteps.length !== 6) {
+            throw new Error('Critical workflow proof must PASS with all six configured guest journey steps.');
           }
           if (observedSteps.some(step =>
             step.status !== 'EXPECTED' ||
@@ -343,9 +375,9 @@ jobs:
             throw new Error('Critical workflow proof contains an unobserved action or destination; refusing a green run.');
           }
           const workflowActionTexts = observedSteps.map(step => String(step.expectedAction?.text || '').toLowerCase());
-          if (!workflowActionTexts.some(value => value.includes('me want it!')) ||
-              !workflowActionTexts.some(value => value.includes('about us'))) {
-            throw new Error('Critical workflow proof does not contain both required guest actions.');
+          const requiredActions = ['dismiss','me want it!','menu','about us','owasp juice shop','apple juice (1000ml)'];
+          if (requiredActions.some((required, index) => !workflowActionTexts[index]?.includes(required))) {
+            throw new Error('Critical workflow steps do not match the required ordered guest journey.');
           }
           const evidenceSha256 = sha256(evidenceBytes);
           if (evidenceSha256 !== manifest.evidenceSha256) {
