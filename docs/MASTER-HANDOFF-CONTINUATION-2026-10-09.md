@@ -26,7 +26,7 @@ Scope is deliberately limited: 5 pages visited, 12 routes discovered, 3 explored
 
 Next chat actions:
 1. Verify latest GitHub state and preserve Run #17; do not rerun it.
-2. Record the exact run/source/target SHA, artifact ID/digest, metrics and limits in docs/real-world-corpus-evidence.md and Issue #91 if not already recorded.
+2. The Run #17 evidence record is already appended to docs/real-world-corpus-evidence.md on this documentation-only branch; Issue #91 has the corresponding evidence comment. Neither change is merged to main. Keep Issue #91 open until its independent same-SHA repeatability gate is satisfied.
 3. Continue the remaining security, Authority/database, payment/provider, secret/config, email, website/legal and commercial launch audit.
 4. Keep PR #179 and PR #206 Draft/unmerged until full release/dependency review is complete. Never activate real billing or claim customer value without separate direct evidence.
 
@@ -154,7 +154,7 @@ Rules:
 - Credential artifact audit PASS. Disposable target/executor/network teardown PASS. Ephemeral proof material cleanup PASS.
 - Finding outcome: 0 confirmed findings and 0 UX-001 occurrences in this artifact; no visible unnamed control was found on the pages observed. Do not turn this into a universal accessibility guarantee.
 - Coverage/limits: 5 pages visited, 12 routes discovered, 3 unique URLs explored, 7 states observed, 89 actions inventoried, 2 safe actions executed, 2 contracts observed, 1 guest persona. Repository source-derived candidates=51; route coverage 3/51 = 6.06%. Business Truth checks=0, contradictions=0, confirmed findings=0. Customer value=NOT_CLAIMED. This is a bounded technical pass, not broad app certification or willingness-to-pay evidence.
-- PR #179 and PR #206 have been updated with Run #17 and the evidence limits. Register the artifact in docs/real-world-corpus-evidence.md and Issue #91 if that work is not yet completed.
+- PR #179 and PR #206 have been updated with Run #17 and the evidence limits. The Run #17 evidence record is appended to docs/real-world-corpus-evidence.md on documentation branch docs/master-handoff-continuation-2026-10-09 at commit 8d11ea9bda21a1faf79d561934abfc0eb5ee7997. Issue #91 has a detailed artifact comment and remains open until the repeatability gate is met.
 - Preserve Run #17. Do not rerun Run #17, #16 or #15. A deliberate independent repeatability run with the same source/workflow SHAs can be planned later, after evidence registration and only if explicitly needed for the repeatability gate.
 
 ## 4. REAL-WORLD PROOF / VALUE GATE
@@ -470,7 +470,7 @@ Do not assume the source-of-truth docs live under site/; most canonical docs are
 ### Priority A — preserve and register the successful exact-SHA proof
 1. Run #17 is complete; do not dispatch or cancel it. URL: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37951243619.
 2. Preserve artifact #11626267600, ZIP SHA-256 a8dcc8e0cb00e8c2f756f58d6355a96270f27a6cd0586ad6e95c10957dc6e9f8. Provenance and evidence confirm exact source SHA b93751eabf0c3002ec25bf0dadc36816900e1a60 and pinned target commit/image digest.
-3. PR #179 and PR #206 comments now record Run #17 and the scope limits. Register the artifact in docs/real-world-corpus-evidence.md and Issue #91 if not already done.
+3. PR #179 and PR #206 comments record Run #17 and its limits. docs/real-world-corpus-evidence.md now includes the full exact-SHA record on this documentation branch, and Issue #91 has a detailed comment. Issue #91 remains open until the repeatability gate is met.
 4. Any repeatability run must intentionally reuse the exact WITNESS SHA and workflow revision, have an independent run ID, and compare evidence/fingerprint/observations. Do this only after the artifact is recorded and the formal repeatability gate is selected; no blind retry.
 
 ### Priority B — technical truth after the proof
@@ -528,7 +528,7 @@ Artifact #11626267600، ZIP SHA-256 a8dcc8e0cb00e8c2f756f58d6355a96270f27a6cd058
 
 الحدود مهمة: 5 صفحات، 12 routes مكتشفة، 3 URLs مستكشفة، 7 states، 89 actions، 2 safe actions، 2 contracts، Business Truth checks=0، وتغطية المرشحين 3/51 = 6.06%. لا ندعي قيمة تجارية أو ROI. PR #179 head b93751… وCI #886 SUCCESS 8/8. PR #206 على workflow commit ae4cbf0… وCI #889 SUCCESS 8/8. كلاهما Draft وغير مدموج.
 
-لا تبدأ من الصفر ولا تعيد Run #15 أو #16 أو #17. أول خطوة: تأكد أن الأدلة اتسجلت في docs/real-world-corpus-evidence.md وIssue #91، ثم واصل الأوديت العميق: security boundaries، Authority/schema/RLS، payment/webhook/idempotency، secret/config، Resend/email، Vercel/domain/legal pages، release dependency graph، وقدرات WITNESS العميقة. راجع أحدث حالة كل PR/Issue قبل تعديلها. لا تعمل Merge ولا تفعّل الدفع الحقيقي من غير أدلة كاملة، ولا تدعي customer value قبل repeatable customer-level outcome. لا تطلب مني تدخل يدوي إلا لو فعل owner-only ضروري؛ اشتغل بخطوات موثقة من غير تكرار ما نجح.”
+لا تبدأ من الصفر ولا تعيد Run #15 أو #16 أو #17. دليل Run #17 اتسجل بالفعل في docs/real-world-corpus-evidence.md على فرع التوثيق المنفصل، وIssue #91 عليها تعليق بالأدلة وتظل مفتوحة حتى بوابة repeatability. بعد كده واصل الأوديت العميق: security boundaries، Authority/schema/RLS، payment/webhook/idempotency، secret/config، Resend/email، Vercel/domain/legal pages، release dependency graph، وقدرات WITNESS العميقة. راجع أحدث حالة كل PR/Issue قبل تعديلها. لا تعمل Merge ولا تفعّل الدفع الحقيقي من غير أدلة كاملة، ولا تدعي customer value قبل repeatable customer-level outcome. لا تطلب مني تدخل يدوي إلا لو فعل owner-only ضروري؛ اشتغل بخطوات موثقة من غير تكرار ما نجح.”
 
 
 
