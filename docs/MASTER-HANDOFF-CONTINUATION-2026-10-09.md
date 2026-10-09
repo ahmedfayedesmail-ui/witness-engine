@@ -10,26 +10,27 @@ This document supersedes the operational snapshot and immediate-next-step instru
 
 ## 0. EXACT FIRST INSTRUCTION FOR THE NEXT CHAT
 
-**Start by checking Run #17. Do not dispatch a new run.**
+**Run #17 has completed SUCCESS. Do not dispatch a replacement run.**
 
 Run #17 — WITNESS Real-World Corpus — Juice Shop Proof  
 URL: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37951243619  
-Run ID: 37951243619  
-Workflow branch: proof/explicit-witness-sha-pr179-2026-10-09  
-Workflow commit / run-header SHA: ae4cbf0cc8723604c9773f7375360b7a4d424aa0  
-Last checked: IN PROGRESS.  
-Last observed job: juice-shop-controlled-proof, in progress. Steps 1–9 completed successfully (setup, validating requested source revision, checkout/assert exact proof commit, Docker health, build disposable executor, prepare target workspace, pull pinned Juice Shop, start isolated Juice Shop); step 10 “Start disposable WITNESS proof executor” was in progress; entity-initialization and rendered-control preflight had not yet started.
+Run ID 37951243619; run #17; SUCCESS.  
+Proof-workflow commit: ae4cbf0cc8723604c9773f7375360b7a4d424aa0.  
+Verified WITNESS source SHA: b93751eabf0c3002ec25bf0dadc36816900e1a60 (exact PR #179 head).  
+Pinned target: OWASP Juice Shop v20.2.0, target commit 5658473cf8814459bf89000ce373b20ed0b4eb37, image digest sha256:7f7539921b046863f2fc48b84061f957e50b3aa4652ae0a62014a2fc25654d0b.  
+Artifact ID 11626267600, name witness-real-world-juice-shop. ZIP SHA-256 a8dcc8e0cb00e8c2f756f58d6355a96270f27a6cd0586ad6e95c10957dc6e9f8.
 
-Important SHA distinction: the run header SHA ae4cbf… is the **proof-workflow revision**, not the WITNESS engine revision under test. The workflow dispatch default was updated to the PR #179 source SHA b93751eabf0c3002ec25bf0dadc36816900e1a60. The finished Run #17 logs and artifact/provenance must confirm the actual WITNESS source SHA; never infer it only from the run header.
+Artifact inspection is complete: 20 evidence entries; complete manifest; verification reports valid=true, chainValid=true, evidenceDigestValid=true and Ed25519 publisher signature valid=true. Critical Workflow status PASS with both ordered steps EXPECTED and destinations /#/. The cross-origin GitHub document redirect was blocked and recorded. Credential audit and teardown/ephemeral material cleanup passed. UX-001 did not occur in this artifact.
 
-Immediately:
-1. Refresh Run #17 status/jobs.
-2. If still running, keep monitoring this same run; do not cancel, re-run, or ask the user to press anything else.
-3. When complete, inspect the job steps, failure point if any, artifact metadata and artifact contents. If failed, diagnose its actual failure without rerunning first.
-4. If success, independently verify every acceptance criterion in section 3. A green status alone is insufficient.
-5. Update the PR #206 and PR #179 records with exact result/SHA/artifact findings. Keep both PRs Draft/unmerged until their full gate is satisfied.
+Scope is deliberately limited: 5 pages visited, 12 routes discovered, 3 explored URLs, 7 states observed, 89 actions inventoried, 2 safe actions executed, 2 contracts observed, 1 guest persona, 0 Business Truth checks, 0 confirmed findings, source-derived route coverage 3/51 = 6.06%. This is bounded technical proof, not customer-value/ROI or broad security certification.
 
-The user already manually pressed Run workflow and Run #17 is the run to follow. Do not make them repeat the action or use TinyFish to do user UI clicks. The user's preferred workflow is: assistant does research, repository inspection, edits, and CI checking autonomously; ask the user only when an explicitly owner-only action or a real approval is indispensable. Keep explanations in Arabic, concise and reassuring, and provide one precise action at a time if manual help is unavoidable.
+Next chat actions:
+1. Verify latest GitHub state and preserve Run #17; do not rerun it.
+2. Record the exact run/source/target SHA, artifact ID/digest, metrics and limits in docs/real-world-corpus-evidence.md and Issue #91 if not already recorded.
+3. Continue the remaining security, Authority/database, payment/provider, secret/config, email, website/legal and commercial launch audit.
+4. Keep PR #179 and PR #206 Draft/unmerged until full release/dependency review is complete. Never activate real billing or claim customer value without separate direct evidence.
+
+The run-header SHA ae4cbf… is the workflow revision, not the WITNESS source revision. Final provenance independently confirms WITNESS source b93751e… and the pinned target SHA/image listed above. The user already performed the manual Run workflow click; do not make them repeat it.
 
 ## 1. WORKING PHILOSOPHY — NON-NEGOTIABLE
 
@@ -79,7 +80,7 @@ Rules:
   3. Ignore a hidden unnamed control while detecting a separate visible unnamed control.
   4. Preserve conservative handling of older finding records without visibility metadata.
 - Scanner changes now take button evidence from the existing rendered-aware action inventory and preserve visible/accessibility-label data. UX-001 detector ignores explicitly hidden controls while remaining sensitive to visible ones.
-- Run #886 validates this detector change and its broader 8-job CI matrix. It does NOT prove the complete Juice Shop workflow on this SHA; that is why Run #17 is necessary.
+- Run #886 validates this detector change and its broader 8-job CI matrix. Run #17 now proves the controlled Juice Shop Critical Workflow on this exact source SHA; it does not prove broad route coverage, Business Truth, customer value, or production readiness.
 - Do not merge #179 just because Run #886 is green. Require the new exact-SHA controlled proof, artifact inspection, correct PR diff/ancestry/release review, and other gates.
 
 ### PR #206 — controlled proof workflow
@@ -92,7 +93,7 @@ Rules:
 - Latest confirmed workflow CI: Run #889 / 37948479614, SUCCESS 8/8:
   https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37948479614
 - Run #889 validates the latest readiness workflow: wait for the target application's backend entity initialization and “Server listening on port 3000” logs, then perform bounded read-only Chromium preflight that requires both target guest controls to be visibly rendered before WITNESS scan starts. The preflight does not click or mutate the target.
-- The dispatch default is intended to be the exact PR #179 source SHA b93751eabf0c3002ec25bf0dadc36816900e1a60. Verify the actual input/source provenance of Run #17 after the run finishes.
+- The dispatch default is the exact PR #179 source SHA b93751eabf0c3002ec25bf0dadc36816900e1a60. Run #17 final provenance verified this exact source SHA.
 - Keep PR #206 Draft/unmerged while any exact-SHA proof or artifact gate is incomplete.
 
 ### CI history relevant to the current handoff
@@ -100,7 +101,7 @@ Rules:
 - Proof workflow Run #887: SUCCESS 8/8 on workflow branch intermediate commit 3bd55bc4308f02cb774bf60aeffefc8f948c9ff3.
 - Proof workflow Run #888: SUCCESS 8/8 on workflow branch readiness-preflight commit 8d0d10d870928076c665ecb9275e0bd14f68fe65.
 - Proof workflow Run #889: SUCCESS 8/8 on workflow branch head ae4cbf0cc8723604c9773f7375360b7a4d424aa0.
-- Latest known current proof is Run #17 and remains in progress at snapshot.
+- Latest exact-SHA controlled proof is Run #17 / 37951243619, SUCCESS, with signed artifact #11626267600; inspected metrics and limitations are recorded below.
 - Do not rerun #886–#889 or the older proof attempts. Only consider a new run after diagnosis shows it is necessary and the exact workflow/source inputs have been verified.
 
 ## 3. JUICE SHOP CONTROLLED PROOF: RUN HISTORY, FAILURE DIAGNOSIS, ACCEPTANCE
@@ -134,35 +135,27 @@ Rules:
 - Workflow readiness correction was made to wait for target backend initialization logs, then run a bounded read-only browser preflight for both visibly rendered guest controls before scanning. Commits 8d0d10d… then ae4cbf0…; CI #888 and #889 passed.
 - Preserve Run #16 and artifact #11623446405; do not rerun it.
 
-### Run #17 — currently active; let it finish
-- URL: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37951243619
-- Run ID 37951243619, workflow branch SHA ae4cbf0cc8723604c9773f7375360b7a4d424aa0, started 2026-10-09 15:22:26 UTC.
-- At last check, steps 1–9 succeeded, executor launch was running, subsequent target-initialization/read-only visible-control gates had not started. No artifact existed at that moment.
-- Expected input from workflow default: WITNESS source b93751eabf0c3002ec25bf0dadc36816900e1a60. Confirm after completion from logs and final provenance.
-- The exact critical guest journey still is two safe, non-destructive steps on route /#/:
-  1. Dismiss the welcome banner.
-  2. Exercise cookie-consent control.
-- Never assume the second control changes visible UI; objective says observe behavior honestly, not presume an outcome.
-- Expected gates:
-  - Target initialization complete BEFORE scan (verified log markers).
-  - Read-only browser preflight sees both exact intended visible guest controls. It must never click them.
-  - WITNESS scans only after preflight passes.
-  - Both configured steps get actual observed actions and destinations; no UNKNOWN, NOT_OBSERVED, or DEVIATION.
-  - Cross-origin GitHub document redirect blocked and recorded with reason navigation-redirect-origin-not-allowed.
-  - Evidence manifest and 20-ish event chain match exactly, evidence JSONL digest matches manifest, Ed25519 publisher signature verifies against run’s public key, and provenance binds exact WITNESS SHA, workflow SHA, pinned target git commit and target image digest.
-  - Credential audit finds raw test-secret probe, does not treat redacted version as a leak, and detects no credential-like material in uploaded artifact.
-  - Unconditional teardown removes disposable target/executor/network and ephemeral grants/signing key material.
-  - Inspect findings. UX-001 must not be emitted merely for a hidden control; visible unlabeled controls must still be reported if found.
-  - Coverage metrics must be reported with exact artifact scope and limitations; no commercial claims.
-- If #17 passes all of these, record success as a new exact-SHA proof. If it fails, inspect the exact failed step/artifact before deciding next action. Do not automatically re-run.
+### Run #17 — exact-PR controlled proof PASS; preserve it
 
-### Earlier runs (retain historical scope; do not retry)
-- Run #9: SUCCESS with signed 21-entry evidence and only one-step “Open home” workflow; it proved homepage reachability, not multi-step value.
-- Runs #12 and #13 were successful earlier snapshots on different WITNESS commits; retain each against its exact SHA only.
-- Run #14 failed and consumed a long window; preserve and inspect only if diagnostically needed.
-- Run #15 success and #16 failure are described above.
-- Runs #17 is the current single active proof.
-- Do not cancel or re-run a run merely because it takes 10–25 minutes. This pinned app needs backend and frontend initialization; bounded readiness has been extended without weakening isolation.
+- URL: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37951243619
+- Run ID 37951243619, run number #17, SUCCESS.
+- Workflow commit: ae4cbf0cc8723604c9773f7375360b7a4d424aa0.
+- WITNESS source SHA: b93751eabf0c3002ec25bf0dadc36816900e1a60; exact current PR #179 head. Provenance confirms validated current PR head and commit object before checkout.
+- Pinned target: OWASP Juice Shop v20.2.0, git commit 5658473cf8814459bf89000ce373b20ed0b4eb37, image digest sha256:7f7539921b046863f2fc48b84061f957e50b3aa4652ae0a62014a2fc25654d0b.
+- Artifact: ID 11626267600, witness-real-world-juice-shop, 87,522 bytes, ZIP SHA-256 a8dcc8e0cb00e8c2f756f58d6355a96270f27a6cd0586ad6e95c10957dc6e9f8.
+- Provenance: outcome MEASURED; record SHA-256 19a2c312446015b2b037ec7c285efeb6eafa4a4e3b3e0868afa890d7809c7574; evidence SHA-256 3250c05f07fbe052bce3c91664ba25014fe8b9472423c2f2589297237c48339f; head hash 56a98df1042ea39d5eb803cae44bc3db180885dac67b72bb6e9697679f5bb5a8; 20 entries; bundle verification passed; critical-workflow observation PASS; scan blocking count 0; required GitHub redirect block observed.
+- Evidence verification output explicitly reports valid=true, chainValid=true, evidenceDigestValid=true, publisherSignature.valid=true. Manifest and Critical Workflow proof include Ed25519 signatures.
+- Guest Critical Workflow:
+  1. “Dismiss welcome banner” — observed safe action “visibility_off dismiss”, destination /#/, status EXPECTED.
+  2. “Exercise cookie-consent control” — observed safe action “me want it!”, destination /#/, status EXPECTED.
+  Both steps are ordered, record neutral → success states, and destinations match. safeActionsExecuted=2.
+- Readiness gates: HTTP readiness alone was insufficient, as Run #16 demonstrated. In Run #17, target initialization was confirmed (21/21 entity models plus application listener), then read-only rendered guest UI readiness found both controls on preflight attempt 2/60. The preflight does not click controls.
+- Navigation security: one cross-origin GitHub document redirect was blocked and recorded at evidence sequence 13 with reason navigation-redirect-origin-not-allowed, resourceType document.
+- Credential artifact audit PASS. Disposable target/executor/network teardown PASS. Ephemeral proof material cleanup PASS.
+- Finding outcome: 0 confirmed findings and 0 UX-001 occurrences in this artifact; no visible unnamed control was found on the pages observed. Do not turn this into a universal accessibility guarantee.
+- Coverage/limits: 5 pages visited, 12 routes discovered, 3 unique URLs explored, 7 states observed, 89 actions inventoried, 2 safe actions executed, 2 contracts observed, 1 guest persona. Repository source-derived candidates=51; route coverage 3/51 = 6.06%. Business Truth checks=0, contradictions=0, confirmed findings=0. Customer value=NOT_CLAIMED. This is a bounded technical pass, not broad app certification or willingness-to-pay evidence.
+- PR #179 and PR #206 have been updated with Run #17 and the evidence limits. Register the artifact in docs/real-world-corpus-evidence.md and Issue #91 if that work is not yet completed.
+- Preserve Run #17. Do not rerun Run #17, #16 or #15. A deliberate independent repeatability run with the same source/workflow SHAs can be planned later, after evidence registration and only if explicitly needed for the repeatability gate.
 
 ## 4. REAL-WORLD PROOF / VALUE GATE
 
@@ -244,7 +237,7 @@ Known host/engine constraints:
 All statuses below were observed as open at the 2026-10-09 snapshot. Before claiming any of them green/merged, refresh latest head, merge base, checks, test artifacts and ancestry. Do not merge them just because their descriptions look complete.
 
 Core release candidate / target-boundary PRs:
-- #179 Cross-origin browser document redirects, current head b93751eabf0c3002ec25bf0dadc36816900e1a60, Draft; CI #886 PASS 8/8; fresh Run #17 is the required next proof.
+- #179 Cross-origin browser document redirects, current head b93751eabf0c3002ec25bf0dadc36816900e1a60, Draft; CI #886 PASS 8/8; exact-head Run #17 SUCCESS with artifact #11626267600.
 - #163 Isolate real-world target execution, head 4363cda31ff7cf63d20724d102f8909a3e769c5c, Draft. Pins disposable target container/image and internal network; no bind mounts or privileged flags; cap-drop=ALL, no-new-privileges, resource limits, expected non-root UID, credential environment audit, unconditional teardown. Do not assume it includes later proof workflow fixes.
 - #162 Pin CI actions and service/runtime inputs, head f01565fb6a31847df6aee5f710b9390589caad8f, Draft.
 - #161 API target origin boundaries, head 5d429d59c61e02cf480022e727a28e8281141c61, open non-Draft.
@@ -472,47 +465,45 @@ Issue title is not evidence of completion. Update each issue with tested result,
 
 Do not assume the source-of-truth docs live under site/; most canonical docs are under docs/.
 
-## 14. RECOMMENDED ORDER OF WORK AFTER RUN #17
+## 14. RECOMMENDED ORDER OF WORK AFTER RUN #17 — THE PROOF PASSED
 
-### Priority A — finish the active proof without re-running
-1. Check #17 status.
-2. If active, monitor same run.
-3. If completed, inspect actual WITNESS_REF, workflow SHA, artifact and each verification step.
-4. If success, independently check exact critical workflow observation: two ordered guest steps PASS, not just workflow status.
-5. Verify signed manifest/chain/digest/provenance; pinned target commit/image digest; cross-origin redirect blocked and recorded; credential audit PASS; cleanup PASS; UX-001 outcome and coverage limitations.
-6. If failure, isolate exact step/root cause, check uploaded artifact and cleanup, make one source/workflow correction as appropriate, run exact CI, then dispatch one deliberate proof. Don't re-run without diagnosis.
+### Priority A — preserve and register the successful exact-SHA proof
+1. Run #17 is complete; do not dispatch or cancel it. URL: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37951243619.
+2. Preserve artifact #11626267600, ZIP SHA-256 a8dcc8e0cb00e8c2f756f58d6355a96270f27a6cd0586ad6e95c10957dc6e9f8. Provenance and evidence confirm exact source SHA b93751eabf0c3002ec25bf0dadc36816900e1a60 and pinned target commit/image digest.
+3. PR #179 and PR #206 comments now record Run #17 and the scope limits. Register the artifact in docs/real-world-corpus-evidence.md and Issue #91 if not already done.
+4. Any repeatability run must intentionally reuse the exact WITNESS SHA and workflow revision, have an independent run ID, and compare evidence/fingerprint/observations. Do this only after the artifact is recorded and the formal repeatability gate is selected; no blind retry.
 
-### Priority B — record evidence and close the false-positive loop
-- Update PR #179 and PR #206 with run/sha/artifact links and exact status.
-- Keep Run #15 as old-SHA PASS and #16 as exact-SHA diagnostic FAIL.
-- Register accepted evidence in docs/real-world-corpus-evidence.md and the relevant proof issue only after artifact review.
-- Confirm UX-001 detector does not ignore visible controls. If there is a hidden false positive, fix inventory/visibility provenance; if a real visible defect appears, keep it.
-- Do not claim customer value from Juice Shop.
+### Priority B — technical truth after the proof
+- Both guest steps passed in order; the cross-origin GitHub document redirect was blocked and recorded.
+- UX-001 was absent in the artifact; the visible-aware correction behaved as intended within this observed scope. Keep regression tests proving visible unnamed controls remain detectable.
+- Run #16 remains a preserved fail-closed diagnostic because UI initialization had not completed; it is not a test to rerun.
+- Report coverage as 5 pages, 12 routes discovered, 3 explored URLs, 7 states, 89 actions inventoried, 2 safe actions, 2 contracts, one guest persona and 3/51 (6.06%) candidate route coverage. Business Truth checks were 0. No broad Business Truth/customer value was proved.
+- Continue target coverage only from observed routes/stable selectors with safe authorized actions.
 
 ### Priority C — security/release integration review
-- Audit the current PR queue and merge-base graph, exact CI status, current ancestry and duplicate/dependent patch risk.
-- Work remaining real boundary vulnerabilities: DNS/connection-time TOCTOU, IPv4-mapped IPv6 classification, API origins/OpenAPI semantics, cross-origin browser navigation, popup/page context, Service Workers and browser actionability. All must fail closed and preserve evidence.
+- Audit current PR queue and merge-base graph, exact CI state, ancestry and duplicate/dependent patch risk.
+- Work remaining boundary vulnerabilities: DNS/connection-time TOCTOU, IPv4-mapped IPv6 classification, API origins/OpenAPI semantics, cross-origin browser navigation, popup/page context, Service Workers and browser actionability. All must fail closed and preserve evidence.
 - Review secret redaction and CI-pinned dependencies.
-- Propagate main proof-workflow changes into release-candidate deliberately only after review; main workflow updates and RC code branches are not automatically the same.
+- Propagate proof-workflow changes into the release-candidate branch only after review. Main, the workflow branch and release-candidate source are not interchangeable.
 
 ### Priority D — payment and commercial truth
 - Inspect Authority live schema/privileges/RLS and migration lineage; review #158/#177/#186/#190 together.
-- Finish webhook body bound, authentication before DB, provider-origin binding, idempotency/conflict behavior, refund/delivery races, signed OAuth state, checkout/fulfillment/license recovery and terminal entitlement tests.
-- Verify provider store/KYC/live state using owner account; test-mode only until explicitly authorized.
-- Verify sender/email receipt, support routing and customer license download.
+- Finish webhook body bounds, authentication before DB, provider-origin binding, idempotency/conflict behavior, refund/delivery races, signed OAuth state, checkout/fulfillment/license recovery and terminal entitlement tests.
+- Verify provider store/KYC/live state in the owner's account; keep test mode until explicitly authorized.
+- Verify sender/email receipt, support routing and license delivery.
 - Audit live Vercel plan, deployed SHA/domain and legal pages.
 - Keep live activation disabled until all gates pass.
-- Then continue diverse real-world corpus/customer validation and the formal commercial-value gate.
+- Continue diverse real-world corpus/customer validation and the formal commercial-value gate.
 
 ### Priority E — final deep repository audit
-- Source/API/CLI: all promised capabilities exposed through primary CLI, stable schemas, correct exit status, useful diagnostics.
-- Data/auth/DB: migration lineage, RLS, least privilege, tenant/customer/repository binding, state machine, revocation, idempotency, audit.
-- Runtime/browser/network: SSRF, DNS rebinding/connection-time verification, navigation/network origin separation, redirects, WebSocket/WebRTC, Service Workers, cookies, external links, browser sandbox, navigation lifecycle.
-- Evidence: chain, signature, digests, source and target provenance, redaction, reproducibility, artifact integrity.
-- Packaging/supply chain: pinned actions/images/runtime, lockfiles, install determinism, SBOM/dependency checks where appropriate, published package metadata.
+- Source/API/CLI: all promised capabilities exposed through primary CLI, stable schemas, correct exit status and diagnostics.
+- Data/auth/DB: migration lineage, RLS, least privilege, tenant/customer/repository binding, state machine, revocation, idempotency and audit.
+- Runtime/browser/network: SSRF, DNS rebinding/connection-time verification, navigation/network origin separation, redirects, WebSocket/WebRTC, Service Workers, cookies, external links, browser sandbox and navigation lifecycle.
+- Evidence: chain, signature, digests, source/target provenance, redaction, reproducibility and artifact integrity.
+- Packaging/supply chain: pinned actions/images/runtime, lockfiles, install determinism and dependency checks as appropriate.
 - Website/commercial: exact pricing, legal text, real deployment, checkout disabled unless proven.
-- Tests/CI: negative paths, concurrency, retry/race/crash recovery, multi-persona collisions, no reliance on public network when a fixture should be used.
-- Close issue #153 only with comprehensive evidence. Don't use “everything checked” as a substitute for a checklist/results.
+- Tests/CI: negative paths, concurrency, retry/race/crash recovery, multi-persona collisions, and no public-network dependency when a local fixture is appropriate.
+- Close issue #153 only with comprehensive direct evidence.
 
 ## 15. PRICING / CLAIMS — FIXED TRUTH
 
@@ -523,42 +514,45 @@ Do not change these prices without explicit product decision and evidence. The e
 
 ## 16. NEW CHAT COPY-PASTE START MESSAGE
 
-Use the following text as the first message in the next chat, and include the GitHub URL for this continuation file:
+Use this as the first message in the next chat, along with this continuation URL:
 
-“كمّل مشروع WITNESS من ملف Master Handoff المحدث ده، واقرأه أولًا قبل أي تغيير:
+“كمّل مشروع WITNESS من ملف Master Handoff المحدث، واقرأه أولًا:
 https://github.com/ahmedfayedesmail-ui/witness-engine/blob/docs/master-handoff-continuation-2026-10-09/docs/MASTER-HANDOFF-CONTINUATION-2026-10-09.md
 
-اقرأ كذلك الخلفية الأصلية:
+الخلفية الأصلية موجودة هنا:
 https://github.com/ahmedfayedesmail-ui/witness-engine/blob/main/docs/MASTER-HANDOFF-2026-10-09.md
 
-أهم قاعدة: ما تبدأش من الصفر وما تعيدش تشغيل شيء نجح. أول مهمة هي مراجعة نفس Run #17:
+Run #17 انتهى SUCCESS على Juice Shop، والتحقق من الـartifact أكد أنه اختبر بالضبط WITNESS SHA b93751eabf0c3002ec25bf0dadc36816900e1a60 وهو head الخاص بـPR #179. الرابط:
 https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37951243619
+Artifact #11626267600، ZIP SHA-256 a8dcc8e0cb00e8c2f756f58d6355a96270f27a6cd0586ad6e95c10957dc6e9f8. الـmanifest مكتمل، 20 evidence entries، valid/chainValid/evidenceDigestValid/publisherSignature.valid كلها true، والـCritical Workflow PASS بخطوتين EXPECTED. حظر التحويل إلى GitHub اتسجل، وفحص credential/cleanup نجح، وUX-001 لم يظهر في الـartifact.
 
-آخر حالة مؤكدة في التسليم أن Run #17 كان IN_PROGRESS على workflow commit ae4cbf0cc8723604c9773f7375360b7a4d424aa0، وأن الخطوات 1–9 نجحت والـdisposable executor كان بيبدأ. Run #16 فشل فشلًا صحيحًا لأن الخطوتين في Critical Workflow لم يتم رصدهما؛ الـWITNESS SHA b93751eabf0c3002ec25bf0dadc36816900e1a60 كان فعلًا مستخدمًا. إصلاح readiness الأخير على workflow commit ae4cbf0 ينتظر backend entity initialization ثم يفحص ظهور الخطوتين بالقراءة فقط. راجع Run #17 حتى النهاية ولا تعمله cancel/re-run.
+الحدود مهمة: 5 صفحات، 12 routes مكتشفة، 3 URLs مستكشفة، 7 states، 89 actions، 2 safe actions، 2 contracts، Business Truth checks=0، وتغطية المرشحين 3/51 = 6.06%. لا ندعي قيمة تجارية أو ROI. PR #179 head b93751… وCI #886 SUCCESS 8/8. PR #206 على workflow commit ae4cbf0… وCI #889 SUCCESS 8/8. كلاهما Draft وغير مدموج.
 
-PR #179 head هو b93751eabf0c3002ec25bf0dadc36816900e1a60 وCI #886 SUCCESS 8/8. PR #206 head/Workflow commit هو ae4cbf0cc8723604c9773f7375360b7a4d424aa0 وCI #889 SUCCESS 8/8. كلاهما Draft وغير مدموج. بعد اكتمال #17 افحص SHA الفعلي في الـprovenance، سلامة التوقيع/الـdigest، نجاح خطوتي الرحلة، حظر التحويل الخارجي، credential audit، والتنظيف، وسجّل النتيجة على الـPRs والـissues من غير ادعاء قيمة تجارية.
+لا تبدأ من الصفر ولا تعيد Run #15 أو #16 أو #17. أول خطوة: تأكد أن الأدلة اتسجلت في docs/real-world-corpus-evidence.md وIssue #91، ثم واصل الأوديت العميق: security boundaries، Authority/schema/RLS، payment/webhook/idempotency، secret/config، Resend/email، Vercel/domain/legal pages، release dependency graph، وقدرات WITNESS العميقة. راجع أحدث حالة كل PR/Issue قبل تعديلها. لا تعمل Merge ولا تفعّل الدفع الحقيقي من غير أدلة كاملة، ولا تدعي customer value قبل repeatable customer-level outcome. لا تطلب مني تدخل يدوي إلا لو فعل owner-only ضروري؛ اشتغل بخطوات موثقة من غير تكرار ما نجح.”
 
-بعد ذلك كمّل بنفس منهج evidence-first والأوديت الأمني العميق، مع إكمال كل البوابات المتبقية الخاصة بـAuthority/RLS/schema، Lemon Squeezy/Paddle/payment lifecycle، secrets/config، Resend/email، Vercel/domain/legal pages، أمن الشبكة/browser، قدرات WITNESS الأربعة العميقة، وReal-World Corpus. راجع الحالات الفعلية على GitHub قبل أي تعديل. لا تعمل Merge ولا تفعّل دفع حقيقي من غير دليل كامل. ما تطلبش مني تدخل يدوي إلا لو في فعل owner-only ضروري. سجّل أي تغييرات ونتائج بدليل مباشر، وما نسيبش أي نقص في النص.”
+
 
 ## 17. COMPLETE / INCOMPLETE TRUTH AT THIS SNAPSHOT
 
-**Confirmed:**
-- PR #179 exact head b93751e… has CI #886 SUCCESS 8/8.
-- Latest proof workflow commit ae4cbf0… has CI #889 SUCCESS 8/8.
-- Run #15 is an integrity-valid controlled proof for the older WITNESS SHA f6bf2a1… and should be preserved.
-- Run #16 tested the intended b93751e… source, but critical workflow steps were not observed; provenance correctly failed. Credential audit and cleanup passed.
-- Run #17 is the only active current proof; last observed step was executor startup after steps 1–9 succeeded.
-- PR #179 and PR #206 are Draft/unmerged.
-- Customer value/ROI remains NOT_CLAIMED; live payments remain disabled/not proven.
+**Verified green / completed:**
+- PR #179 exact source head b93751eabf0c3002ec25bf0dadc36816900e1a60 has CI #886 SUCCESS 8/8.
+- Proof workflow branch head ae4cbf0cc8723604c9773f7375360b7a4d424aa0 has CI #889 SUCCESS 8/8.
+- Run #17 / 37951243619 SUCCESS on exact WITNESS source b93751e…. Provenance binds the workflow SHA, WITNESS SHA and pinned target SHA/image.
+- Artifact #11626267600 is complete and signed; output verification reports valid=true, chainValid=true, evidenceDigestValid=true and publisherSignature.valid=true.
+- Both ordered guest steps PASS/EXPECTED with observed actions and /#/ destinations.
+- One required cross-origin GitHub document redirect was blocked and recorded. Credential audit and cleanup passed.
+- UX-001 did not occur in the artifact; no visible unlabeled button was found in the pages observed.
+- PR #179 and PR #206 remain Draft/unmerged. Preserve Runs #15/#16/#17; do not rerun them.
 
-**Not confirmed / still open:**
-- Run #17 final status and its exact source SHA/artifact.
-- Whether the new target initialization + read-only visible-control preflight makes both workflow steps observable in a full proof.
-- Customer-level proof of value, independent repeatability and representative corpus diversity.
+**Not done/not claimed:**
+- Broad coverage/security certification: coverage is only 3/51 candidate routes (6.06%).
+- Business Truth proof: zero Business Truth checks in Run #17.
+- Customer value/ROI/willingness-to-pay: NOT_CLAIMED.
+- Independent same-SHA repeatability: Run #17 has no repeat parent; plan a second independent run only after evidence is registered and the repeatability gate is explicitly selected.
 - Actual deployed Authority DB schema/RLS/roles after reviewed migrations.
-- Live Lemon Squeezy activation/KYC, actual charge, valid webhook, durable fulfillment, license issue and delivered email.
-- Vercel commercial hosting entitlement, live deployment/release SHA, canonical public legal pages and production configuration.
-- Full release-candidate integration/merge gate.
-- Completion of all open security/payment/website/corpus issues above.
+- Live Lemon Squeezy activation/KYC, actual charge, authenticated webhook, durable fulfillment, signed license issue and actual customer email.
+- Vercel commercial hosting entitlement, production domain/deployed SHA, public legal pages and production configuration.
+- Full release-candidate integration/merge gate, all queued security/payment PRs/issues, representative corpus, and full issue #153 audit.
 
-**Continue from Run #17. No restart. No blind rerun. No merge. No live payment activation.**
+**Continue from evidence registration and deep audit. No restart. No blind rerun. No merge. No live payment activation.**
+
