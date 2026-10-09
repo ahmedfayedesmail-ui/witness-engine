@@ -156,7 +156,7 @@ BEGIN
     owner_name
   );
 END
-$;
+$$;
 
 ALTER TABLE public.witness_license_authority_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.witness_license_authority_audit ENABLE ROW LEVEL SECURITY;
