@@ -59,15 +59,6 @@ function isParseableDate(value) {
   return nonEmpty(value) && Number.isFinite(Date.parse(value));
 }
 
-function isHttpUrl(value) {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
 function hasTargetIdentity(record) {
   return [
     record.targetCommit,
@@ -86,7 +77,7 @@ function directEvidenceIssues(record) {
 
   if (!isSourceRevision(sourceRevision)) issues.push('missing-or-invalid-source-revision');
   if (!nonEmpty(record.runId)) issues.push('missing-run-id');
-  if (!isParseableDate(record.measuredAt)) issues.push('missing-or-invalid-measured-at');
+  if (record.measuredAt !== undefined && !isParseableDate(record.measuredAt)) issues.push('invalid-measured-at');
   if (!isSha256(evidenceDigest)) issues.push('missing-or-invalid-evidence-digest');
   if (!nonEmpty(record.scan)) issues.push('missing-scan-identity');
   if (!hasTargetIdentity(record)) issues.push('missing-target-identity');
