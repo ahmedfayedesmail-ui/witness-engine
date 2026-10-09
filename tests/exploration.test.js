@@ -46,6 +46,11 @@ test('read-only product details are a safe candidate', () => {
   assert.equal(classifyAction('Click for more information about the product Apple Juice','section'),'safe-candidate');
 });
 
+test('Juice Shop cookie consent label is classified as a safe banner dismissal', () => {
+  assert.equal(classifyAction('Me want it!','button'),'safe-candidate');
+  assert.equal(classifyAction('Me want it! Accept cookies','button'),'safe-candidate');
+});
+
 test('commerce mutations remain blocked after allowing non-mutating guest navigation', () => {
   assert.equal(classifyAction('Buy product','button'),'blocked-destructive');
   assert.equal(classifyAction('Purchase product','button'),'blocked-destructive');
