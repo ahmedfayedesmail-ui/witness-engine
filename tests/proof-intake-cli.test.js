@@ -97,3 +97,34 @@ test('proof init artifacts fail verification after tampering', async () => {
     }
   } finally { await fs.rm(dir,{recursive:true,force:true}); }
 });
+
+test('proof init CLI accepts a deterministic multi-step critical workflow JSON file', async () => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'witness-proof-init-cli-multi-'));
+  try {
+    const repo=path.join(dir,'repo'); await makeRepo(repo);
+    const grant=path.join(dir,'grant.json');
+    await writeAuthorization(grant,await createLocalAuthorization({url:'http://127.0.0.1:4173/',repo,ttlHours:1}));
+    const stepsFile=path.join(dir,'workflow-steps.json');
+    await fs.writeFile(stepsFile,JSON.stringify([
+      {label:'Dismiss cookie message',persona:'guest',route:'/#/',action:{text:'Me want it!',match:'contains',kind:'safe-candidate'},expectedDestination:'/#/'},
+      {label:'Open About Us',persona:'guest',route:'/#/',action:{text:'About Us',match:'contains',kind:'link-navigation'},expectedDestination:'/#/about'}
+    ],null,2));
+    const output=path.join(dir,'out');
+    const args=[
+      CLI,'proof','init','--name','Example Commerce','--domain','ecommerce','--target-url','http://127.0.0.1:4173/','--environment','local',
+      '--grant',grant,'--authorized-by','owner@example.test','--authorization-reference','AUTH-MULTI-CLI-001',
+      '--workflow-name','Guest dismisses cookie message and opens About Us','--workflow-persona','guest','--workflow-route','/#/',
+      '--workflow-steps',stepsFile,'--output-dir',output
+    ];
+    await execFileAsync(process.execPath,args,{cwd:ROOT});
+    const card=JSON.parse(await fs.readFile(path.join(output,'witness-application-card.v1.json'),'utf8'));
+    const engagement=JSON.parse(await fs.readFile(path.join(output,'witness-proof-engagement.v1.json'),'utf8'));
+    const workflows=JSON.parse(await fs.readFile(path.join(output,'witness-critical-workflows.v1.json'),'utf8'));
+    assert.equal(verifyCriticalWorkflowsArtifact(workflows),true);
+    assert.equal(workflows.workflows[0].steps.length,2);
+    assert.equal(workflows.workflows[0].steps[0].label,'Dismiss cookie message');
+    assert.equal(workflows.workflows[0].steps[1].expectedDestination,'/#/about');
+    assert.equal(card.criticalWorkflows[0].id,workflows.workflows[0].id);
+    assert.equal(engagement.criticalWorkflowId,workflows.workflows[0].id);
+  } finally { await fs.rm(dir,{recursive:true,force:true}); }
+});
