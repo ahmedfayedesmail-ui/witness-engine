@@ -235,7 +235,7 @@ async function inspectDefaultPrivileges(pool, ownerRoles) {
        where pg_get_userbyid(d.defaclrole) = any($1::text[])
          and (
            (n.nspname = 'public' and d.defaclobjtype in ('r', 'S', 'f'))
-           or (d.defaclnamespace = 0 and d.defaclobjtype = 'f')
+           or (d.defaclnamespace = 0 and d.defaclobjtype in ('r', 'S', 'f'))
          )
        order by owner_role, schema_name, object_type, grantee, a.privilege_type`,
       [owners]
@@ -281,9 +281,11 @@ async function inspectDefaultPrivileges(pool, ownerRoles) {
     const privilege = String(row.privilege_type).toUpperCase();
     if (!exposedRoles.has(grantee)) continue;
 
-    const tablePrivilege = objectType === 'r' && schemaName === 'public' &&
+    const tablePrivilege = objectType === 'r' &&
+      (schemaName === 'public' || schemaName === '<global>') &&
       ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'].includes(privilege);
-    const sequencePrivilege = objectType === 'S' && schemaName === 'public' &&
+    const sequencePrivilege = objectType === 'S' &&
+      (schemaName === 'public' || schemaName === '<global>') &&
       ['SELECT','UPDATE','USAGE'].includes(privilege);
     const publicSchemaFunctionPrivilege = objectType === 'f' && schemaName === 'public' &&
       privilege === 'EXECUTE';
