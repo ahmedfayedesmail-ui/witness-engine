@@ -704,3 +704,22 @@ Integration coverage on both branches seeds broad ACLs, applies the guard, check
 5. Recheck Terms/Privacy/Refund live-site alignment and Vercel commercial entitlement only after CI and security rollout decisions are evidence-backed.
 
 No production state, live payments, PR merge, or Run #17 proof was changed during this continuation.
+
+
+## 22. FUTURE PHASE — FULL-APPLICATION COVERAGE / CUSTOMER VALUE PROOF
+
+This phase is explicitly deferred until the current Authority/RLS/default-ACL/payment release gates are resolved. Do not begin this phase during the current CI recovery.
+
+Goal: do not stop at a shallow route sample or represent partial exploration as 100% application coverage. WITNESS should inventory all observable application surfaces and clearly report what was covered, skipped, unreachable, unsupported, or inconclusive, with evidence for each boundary.
+
+Required future work:
+1. Build a complete discoverable surface inventory from repository source, router/framework config, navigation links, API/OpenAPI manifests, server routes, auth/role definitions, background/event-driven entrypoints, and observed runtime responses. Deduplicate aliases while preserving provenance and source locations.
+2. Build a coverage denominator from the inventory, not merely the routes that safe exploration happened to discover. Report coverage separately for routes/pages, user-visible actions, API operations, personas/roles, state transitions, and configured critical workflows.
+3. Use safe, authorized, bounded exploration. For every inventoried surface, track explored, blocked by auth/anti-bot, inaccessible, unsafe-to-execute, unsupported, failed, and not-observed states. Never execute destructive/financial/messaging actions without explicit authorization and isolated fixtures. Do not call a skipped/blocked surface “tested”.
+4. Generate a coverage-gap report with the exact missing surfaces and why they were not explored; let the owner choose prioritization when 100% execution is unsafe or impossible. The product must never claim universal coverage just because it traversed every discovered route.
+5. Validate on Ahmed's substantial marketplace and a representative authorized corpus only after current security gates pass. Capture the app card, the critical workflows, the exact source SHA, signed evidence, independent repeatability, confirmed findings, remediation usefulness and customer-attested time/risk reduction.
+6. Commercial gate: do not claim customer ROI/savings until the customer outcome and inputs are independently substantiated. Preserve `NOT_CLAIMED` until then.
+
+Acceptance criteria: complete and explainable inventory; coverage denominator grounded in evidence; explicit skipped/unknown reasons; stable findings across independent runs within declared variance; actionable reproduced customer-level issue; no unsafe action execution; customer-confirmed practical benefit before ROI/sales claims.
+
+Current priority remains unchanged: finish exact-head validation on the Authority/RLS/default-ACL and billing preflight PRs, inspect failed/cancelled CI accurately, review migration ownership/default-ACL blast radius, and keep production database and live billing unchanged until approved. No current work should restart Juice Shop or begin marketplace-wide coverage prematurely.
