@@ -397,7 +397,7 @@ test('Authority lockdown revokes PUBLIC table and sequence grants even when anon
 });
 
 
-test('Authority lockdown refuses unsafe global table/sequence default grants', {skip: !adminUrl}, async () => {
+test('Authority lockdown refuses unsafe global table/sequence/function defaults', {skip: !adminUrl}, async () => {
   const pool = new pg.Pool({connectionString: adminUrl, max: 4});
   const probes = [
     {
