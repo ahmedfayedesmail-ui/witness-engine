@@ -881,3 +881,30 @@ After Run #902 is canceled, resume exact-head review; do not rerun this stale SH
 2. Check whether Run #910 starts on exact current PR #177 head and capture the RLS integration outcome. If it passes, record that as the current-head validation for the historical sequence failure, but not as a full PR #177 green unless all jobs pass.
 3. Once the backlog allows, instrument the Web Runtime failure safely, synchronize PR #186 on the current #177 head while resolving migration/test/CI conflicts, and then synchronize PR #190 onto updated #186. No blind updates and no merging before exact-head CI.
 4. Owner should not need further manual action unless a new real blocker appears. Never restart or re-register the currently responsive WSL runner due to the Desktop Commander device's independent Offline status.
+
+
+## 29. POST-CANCELLATION PROGRESS — RUN #905 JOBS ADVANCING; STACK GAP CONFIRMED (2026-10-09)
+
+### Run #902 cancellation confirmed
+The owner cancelled Run #902. GitHub API now reports Run #902 (`37961353336`) as `completed/cancelled`, with its unit-test job and all pending jobs cancelled. The queued workflow count decreased from 16 to 15. No runner restart/re-registration was done.
+
+### Exact-head PR #190 workflow progress
+Run #905 (`37961843757`) is attached to the current PR #190 head SHA `a4aad98c3c9cc4e7c404819bd8c9913645191620`. GitHub's top-level run status inconsistently remains `queued`, but the per-job API proves real execution by runner `DESKTOP-J8LKF5J`:
+- `compatibility-matrix`: SUCCESS (18:05:05–18:07:09 UTC)
+- `lease-orchestration-postgres-integration`: SUCCESS (18:09:41–18:10:42 UTC)
+- `billing-postgres-integration`: SUCCESS (18:10:45–18:11:34 UTC)
+- `authority-rls-integration`: still QUEUED in the latest inspection; `test-and-package`, `authority-postgres-integration`, `onboarding-preflight`, `browser-smoke`, and `commercial-e2e-gate` were also QUEUED at that snapshot.
+Do not label the workflow green until every required job ends successfully and top-level/current-head evidence is reconciled.
+
+### RLS failure attribution and stale-branch confirmation
+The older PR #177 run #896 (SHA `431cca4b55bda1c3690c4ee7eb022cedee4ff428`) failed its Authority RLS test with `witness_license_authority_audit_audit_id_seq: anon must not retain sequence SELECT`. Inspection of that exact old SHA confirms its migration 005 did not contain sequence-lockdown logic. The current PR #177 head `8be60f94614d587be35d5254de22fa2726fa2bcd` is 13 commits ahead, and its migration/test do include explicit sequence revocation and sequence assertions. Thus the Run #896 failure is real for the old SHA but is not a verdict on the latest #177 source; its latest-head Run #910 remains QUEUED.
+
+However, PR #190's current source copy of migration 005 (blob `8d1435a47bff7e66f608f0bc8334cd67ac69de4e`) does **not** contain the sequence-lockdown loop. PR #190 is confirmed stale/diverged from current parent PR #186, which is itself dirty and behind current #177 by 15 commits. Therefore even a green Run #905 would validate only PR #190's present stale stack, not the intended complete latest security stack.
+
+### Next actions
+1. Let Run #905 advance without restarting or dispatching anything else; refresh per-job status/logs, particularly its queued RLS integration job.
+2. Preserve exact current-head CI requirements. Current queue after Run #902 cancellation: 15 queued, 0 top-level in_progress, despite Run #905's individual jobs having executed. Do not infer all queued runs are inert.
+3. After current runs finish, synchronize PR #186 onto #177 head with explicit conflict resolution, then PR #190 onto the resulting #186 head. The conflict overlaps migration 005 and the RLS integration test; a blind update is prohibited.
+4. Re-run/validate exact final heads once queue pressure is controlled. Keep migration 005 unapplied in production, keep live billing blocked, and do not merge draft PRs yet.
+
+The owner is exhausted and asked to avoid restarting completed work. No further owner-side action is needed at this moment; do not request Desktop Commander availability just to monitor GitHub Actions.
