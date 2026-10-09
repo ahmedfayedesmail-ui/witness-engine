@@ -59,6 +59,31 @@ function isParseableDate(value) {
   return nonEmpty(value) && Number.isFinite(Date.parse(value));
 }
 
+function normalizeRepositoryFullName(value) {
+  if (!nonEmpty(value)) return null;
+  const normalized = value.trim().replace(/\\.git$/i, '');
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?\\/[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?$/.test(normalized)) {
+    return null;
+  }
+  return normalized.toLowerCase();
+}
+
+function matchesGitHubActionsPath(value, repositoryFullName, suffix) {
+  try {
+    const parsed = new URL(value);
+    const expectedPath = `/${repositoryFullName}/actions/runs/${suffix}`;
+    return parsed.protocol === 'https:' &&
+      parsed.hostname.toLowerCase() === 'github.com' &&
+      !parsed.username &&
+      !parsed.password &&
+      parsed.pathname.toLowerCase() === expectedPath.toLowerCase() &&
+      !parsed.search &&
+      !parsed.hash;
+  } catch {
+    return false;
+  }
+}
+
 function hasTargetIdentity(record) {
   return [
     record.targetCommit,
@@ -86,7 +111,7 @@ function directEvidenceIssues(record) {
   return issues;
 }
 
-function validateCiEvidenceReference(reference, categoryId) {
+function validateCiEvidenceReference(reference, categoryId, expectedRepositoryFullName = null) {
   const issues = [];
   if (!isRecord(reference)) return ['invalid-ci-evidence-reference'];
   if (!['github-actions-job', 'github-actions-artifact'].includes(reference.kind)) {
@@ -95,43 +120,37 @@ function validateCiEvidenceReference(reference, categoryId) {
 
   const runId = String(reference.runId ?? '');
   const jobId = String(reference.jobId ?? '');
-  if (!/^\d+$/.test(runId)) issues.push('invalid-ci-run-id');
-  if (!/^\d+$/.test(jobId)) issues.push('invalid-ci-job-id');
+  const declaredRepository = normalizeRepositoryFullName(reference.repositoryFullName);
+  const expectedRepository = expectedRepositoryFullName
+    ? normalizeRepositoryFullName(expectedRepositoryFullName)
+    : declaredRepository;
+
+  if (!/^\\d+$/.test(runId)) issues.push('invalid-ci-run-id');
+  if (!/^\\d+$/.test(jobId)) issues.push('invalid-ci-job-id');
   if (!isSourceRevision(reference.sourceCommit)) issues.push('missing-or-invalid-ci-source-commit');
   if (!nonEmpty(reference.jobName)) issues.push('missing-ci-job-name');
-
-  try {
-    const runUrl = new URL(reference.runUrl);
-    if (runUrl.hostname !== 'github.com' || !runUrl.pathname.includes('/actions/runs/' + runId)) {
-      issues.push('invalid-ci-run-url');
-    }
-  } catch {
-    issues.push('invalid-ci-run-url');
+  if (!declaredRepository) issues.push('missing-or-invalid-ci-repository-full-name');
+  if (expectedRepositoryFullName && !normalizeRepositoryFullName(expectedRepositoryFullName)) {
+    issues.push('invalid-expected-ci-repository-full-name');
+  } else if (expectedRepository && declaredRepository && expectedRepository !== declaredRepository) {
+    issues.push('ci-repository-mismatch');
   }
 
-  try {
-    const jobUrl = new URL(reference.jobUrl);
-    if (jobUrl.hostname !== 'github.com' ||
-        !jobUrl.pathname.includes('/actions/runs/' + runId + '/job/' + jobId)) {
-      issues.push('invalid-ci-job-url');
-    }
-  } catch {
+  if (!expectedRepository || !matchesGitHubActionsPath(reference.runUrl, expectedRepository, runId)) {
+    issues.push('invalid-ci-run-url');
+  }
+  if (!expectedRepository || !matchesGitHubActionsPath(reference.jobUrl, expectedRepository, runId + '/job/' + jobId)) {
     issues.push('invalid-ci-job-url');
   }
 
   if (reference.kind === 'github-actions-artifact') {
     if (String(reference.caseId || '') !== categoryId) issues.push('ci-artifact-case-mismatch');
     if (String(reference.caseStatus || '').toUpperCase() !== 'PASS') issues.push('ci-artifact-case-not-passing');
-    if (!/^\d+$/.test(String(reference.artifactId ?? ''))) issues.push('invalid-ci-artifact-id');
+    if (!/^\\d+$/.test(String(reference.artifactId ?? ''))) issues.push('invalid-ci-artifact-id');
     if (!nonEmpty(reference.artifactName)) issues.push('missing-ci-artifact-name');
     if (!isSha256(reference.artifactSha256)) issues.push('missing-or-invalid-ci-artifact-digest');
-    try {
-      const artifactUrl = new URL(reference.artifactUrl);
-      if (artifactUrl.hostname !== 'github.com' ||
-          !artifactUrl.pathname.includes('/actions/runs/' + runId + '/artifacts/' + String(reference.artifactId))) {
-        issues.push('invalid-ci-artifact-url');
-      }
-    } catch {
+    if (!expectedRepository ||
+        !matchesGitHubActionsPath(reference.artifactUrl, expectedRepository, runId + '/artifacts/' + String(reference.artifactId))) {
       issues.push('invalid-ci-artifact-url');
     }
   } else {
@@ -140,10 +159,10 @@ function validateCiEvidenceReference(reference, categoryId) {
     if (String(reference.proofStatus || '').toLowerCase() !== 'success') issues.push('ci-proof-not-successful');
   }
 
-  return issues;
+  return [...new Set(issues)];
 }
 
-function inspectRecordProof(recordId, records, expectedEvidence, visiting = new Set()) {
+function inspectRecordProof(recordId, records, expectedEvidence, visiting = new Set(), expectedRepositoryFullName = null) {
   const record = records.get(recordId);
   if (!record) {
     return {traceable: false, proofType: null, issues: ['missing-evidence-record']};
@@ -176,7 +195,7 @@ function inspectRecordProof(recordId, records, expectedEvidence, visiting = new 
           issues.push('missing-grouped-case:' + childId);
           continue;
         }
-        const childProof = inspectRecordProof(childId, records, child.evidence, nextVisiting);
+        const childProof = inspectRecordProof(childId, records, child.evidence, nextVisiting, expectedRepositoryFullName);
         if (!childProof.traceable) {
           for (const code of childProof.issues) issues.push('grouped-case:' + childId + ':' + code);
         }
@@ -198,7 +217,7 @@ function inspectRecordProof(recordId, records, expectedEvidence, visiting = new 
       let oneValidRef = false;
       const refIssues = [];
       for (const ref of refs) {
-        const currentIssues = validateCiEvidenceReference(ref, recordId);
+        const currentIssues = validateCiEvidenceReference(ref, recordId, expectedRepositoryFullName);
         if (currentIssues.length === 0) oneValidRef = true;
         else refIssues.push(...currentIssues);
       }
@@ -282,10 +301,14 @@ export function isEvidenceBackedStatus(status) {
  * explicit. Use validateCompatibilityEvidence(..., {requireTraceability:true})
  * at a release gate only after all current records have been reconciled.
  */
-export function auditCompatibilityEvidence(matrix, evidenceDocument) {
+export function auditCompatibilityEvidence(matrix, evidenceDocument, {expectedRepositoryFullName = null} = {}) {
   validateCompatibilityMatrix(matrix, {requireTargets: false});
   if (!evidenceDocument || typeof evidenceDocument !== 'object' || !Array.isArray(evidenceDocument.targets)) {
     throw new Error('Compatibility evidence document must contain a targets array.');
+  }
+
+  if (expectedRepositoryFullName && !normalizeRepositoryFullName(expectedRepositoryFullName)) {
+    throw new Error('Expected CI evidence repository must use the owner/repository format.');
   }
 
   const targetEvidence = new Map();
@@ -302,7 +325,7 @@ export function auditCompatibilityEvidence(matrix, evidenceDocument) {
   for (const category of matrix.categories) {
     if (!CLAIMABLE.has(category.status)) continue;
     const id = String(category.id);
-    const proof = inspectRecordProof(id, targetEvidence, category.evidence);
+    const proof = inspectRecordProof(id, targetEvidence, category.evidence, new Set(), expectedRepositoryFullName);
     categories.push({
       id,
       matrixStatus: category.status,
@@ -334,7 +357,7 @@ export function auditCompatibilityEvidence(matrix, evidenceDocument) {
   });
 }
 
-export function validateCompatibilityEvidence(matrix, evidenceDocument, {requireTraceability = false} = {}) {
+export function validateCompatibilityEvidence(matrix, evidenceDocument, {requireTraceability = false, expectedRepositoryFullName = null} = {}) {
   if (!evidenceDocument || typeof evidenceDocument !== 'object' || !Array.isArray(evidenceDocument.targets)) {
     throw new Error('Compatibility evidence document must contain a targets array.');
   }
@@ -358,7 +381,7 @@ export function validateCompatibilityEvidence(matrix, evidenceDocument, {require
     }
   }
 
-  const provenance = auditCompatibilityEvidence(matrix, evidenceDocument);
+  const provenance = auditCompatibilityEvidence(matrix, evidenceDocument, {expectedRepositoryFullName});
   if (requireTraceability && !provenance.valid) {
     const missing = provenance.gaps.map(item => item.id + '[' + item.issues.join(',') + ']').join('; ');
     throw new Error('Compatibility evidence traceability is incomplete: ' + missing);
