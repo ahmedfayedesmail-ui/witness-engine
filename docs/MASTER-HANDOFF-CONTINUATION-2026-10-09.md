@@ -1121,3 +1121,18 @@ This section supersedes earlier sections wherever their CI/PR states conflict. P
 2. Preserve the narrowed Run #17 evidence and explicit gaps in the corpus.
 3. Complete source-to-production deployment mapping/access, public proof feed, and billing-provider gates before any sales claim or live checkout.
 4. Prepare the bounded customer pilot intake; tell the owner when all prerequisites are in place and only then ask for the system's target origin/workflow/authorization. No user-system scan has been performed as of this checkpoint.
+
+## 37. Latest corpus documentation validation and bounded user-pilot readiness (2026-10-09)
+
+### Corpus docs PR and CI
+- PR #134 head: `07c7444a07905dbe2769f268166a26d1dbee6286`, OPEN/Draft; main was not modified.
+- Corpus JSON and evidence markdown now register controlled exact-PR Juice Shop Run #17 as a separate measured workflow from the older Apple Juice workflow.
+- Run #918 (ID `37986886478`) exact-head CI has `test-and-package` SUCCESS (405/405 tests, Package safety check PASS, Runtime doctor PASS), `commercial-e2e-gate` SUCCESS, and `browser-smoke` IN_PROGRESS on `DESKTOP-J8LKF5J`; Lease, Compatibility, Billing, Onboarding and Authority PostgreSQL jobs remain queued at the latest read. Top-level workflow status can lag job-level execution. Preserve this run and wait; don't dispatch another docs validation run.
+
+### Pilot readiness — distinguish scope
+- Read-only live website fetch: homepage and Terms/Privacy/Refund pages resolve; list prices are consistent with source truth. Homepage says the public proof feed is still waiting and checkout activates only after verified live Lemon Squeezy URLs are connected.
+- Vercel connector cannot currently resolve the WITNESS project/domain mapping: listing surfaced a `witness-engine-sales` record, but project/domain details returned 404 and live deployment fetch returned 403. Production source-to-deployment SHA remains UNKNOWN; resolve the proper Vercel team/project access before release attestation.
+- Technical threshold reached for a **first bounded user-owned/staging pilot**, not for full paid-tier certification or live commercial launch. No scan of the user's system has been run.
+- At pilot intake, first collect: the user-controlled staging/local target origin; explicit authorization and scope reference; exactly one critical workflow; allowed persona(s); and forbidden actions. Start with the read-only `witness target probe`, then use a valid origin-scoped, time-limited grant. Do not ask for/paste passwords, cookies, API keys, private keys or signing material into chat or source control. Start with read/safe-exploration/reproduction only.
+- After authorization, run one bounded pass, review the signed evidence bundle/coverage/deviations, then conduct a separate repeat for repeatability. If the target is production, do not mutate it; prefer staging or an owner-controlled development environment. The owner must explicitly confirm target authorization before execution.
+- Release boundary remains unchanged: public proof feed, live checkout URLs/provider settings/webhook/fulfillment and Vercel source-to-live deployment mapping are not verified. Customer value/ROI remains NOT_CLAIMED until the customer confirms a concrete outcome. No PR merge or live billing activation occurred in this checkpoint.
