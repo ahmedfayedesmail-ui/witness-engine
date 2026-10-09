@@ -42,10 +42,12 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf /tmp/witness-proof-context
+          rm -f /tmp/witness-juice-license.json
           mkdir -p /tmp/witness-proof-context
           tar -C "$GITHUB_WORKSPACE" --exclude=node_modules --exclude=.git --exclude=runs -cf - . | tar -C /tmp/witness-proof-context -xf -
           cat > /tmp/witness-proof-context/Dockerfile <<'EOF'
-          FROM node:24.21.0-bookworm@sha256:b977d0f785d96029d8d4c0790b6bf1c2a4c72e0f26319808e7ba2e9d966a1ac3
+          ARG NODE_EXECUTOR_IMAGE
+          FROM ${NODE_EXECUTOR_IMAGE}
           WORKDIR /witness
           COPY package*.json ./
           RUN npm ci --ignore-scripts
@@ -53,7 +55,7 @@ jobs:
           RUN npx playwright install --with-deps chromium
           ENTRYPOINT ["sleep","infinity"]
           EOF
-          docker build --pull -t "witness-proof-executor-$GITHUB_RUN_ID" /tmp/witness-proof-context
+          docker build --pull --build-arg "NODE_EXECUTOR_IMAGE=$NODE_EXECUTOR_IMAGE" -t "witness-proof-executor-$GITHUB_RUN_ID" /tmp/witness-proof-context
 
       - name: Prepare target source workspace
         run: |
@@ -92,7 +94,7 @@ jobs:
           container_user="$(docker inspect "$JUICE_CONTAINER" --format '{{.Config.User}}')"
           cap_drop="$(docker inspect "$JUICE_CONTAINER" --format '{{json .HostConfig.CapDrop}}')"
           security_opts="$(docker inspect "$JUICE_CONTAINER" --format '{{json .HostConfig.SecurityOpt}}')"
-          port_binding="$(docker inspect "$JUICE_CONTAINER" --format '{{json .HostConfig.PortBindings}}')"
+          published_ports="$(docker inspect "$JUICE_CONTAINER" --format '{{range $containerPort, $bindings := .HostConfig.PortBindings}}{{range $bindings}}{{$containerPort}}={{.HostIp}}:{{.HostPort}}{{"\\n"}}{{end}}{{end}}')"
           network_internal="$(docker network inspect "$JUICE_NETWORK" --format '{{.Internal}}')"
           image_env="$(docker inspect "$JUICE_CONTAINER" --format '{{json .Config.Env}}')"
 
@@ -102,7 +104,7 @@ jobs:
           test "$container_user" = "65532"
           printf '%s' "$cap_drop" | grep -q 'ALL'
           printf '%s' "$security_opts" | grep -q 'no-new-privileges:true'
-          test "$port_binding" = "{}"
+          test -z "$published_ports"
           test "$network_internal" = "true"
           if printf '%s' "$image_env" | grep -Eiq '(GITHUB_TOKEN|ACTIONS_RUNTIME_TOKEN|ACTIONS_ID_TOKEN|RUNNER_TOKEN|GH_TOKEN)'; then
             echo 'Target image declares a GitHub/Actions credential environment variable.'
@@ -135,7 +137,7 @@ jobs:
 
       - name: Create ephemeral target-bound WITNESS license
         run: |
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/tests/create-ci-license.mjs /tmp/witness-juice-license > /tmp/witness-juice-license.json
+          docker exec -w /target "witness-proof-executor-$GITHUB_RUN_ID" node /witness/tests/create-ci-license.mjs /tmp/witness-juice-license > /tmp/witness-juice-license.json
 
       - name: Create explicit local authorization
         run: |
