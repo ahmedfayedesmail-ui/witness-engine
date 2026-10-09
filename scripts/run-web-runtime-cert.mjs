@@ -73,7 +73,63 @@ try{
     noServiceWorkerSecret:!all.includes('SYNTHETIC-SERVICE-WORKER-SECRET-NOT-REAL'),
     noConfirmedFindings:result.summary.confirmedFindings===0
   };
-  if(!Object.values(checks).every(Boolean)) throw new Error('Web runtime certification failed: '+JSON.stringify(checks));
+  function boundedText(value, limit=160){
+    return String(value??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,limit);
+  }
+  function safePagePath(value){
+    try{return new URL(String(value??''),startUrl).pathname.slice(0,240)||'/';}catch{return '/';}
+  }
+  function safeErrorSummary(value){
+    let message=String(value??'unknown error');
+    message=message.replace(/\b(?:https?|wss?):\/\/[^\s"'<>]+/gi,'[redacted-url]');
+    message=message.replace(/\b(?:token|secret|password|authorization|api[_-]?key)\b\s*[:=]\s*[^\s,;]+/gi,'[redacted-credential]');
+    message=message.replace(/\b127\.0\.0\.1:\d+\b/g,'127.0.0.1:[port]');
+    message=message.replace(/\?[^\s"'<>]*/g,'?[redacted-query]');
+    return boundedText(message,240);
+  }
+  function safeFinding(finding){
+    const evidence=finding?.evidence&&typeof finding.evidence==='object'?finding.evidence:{};
+    const safe={
+      code:boundedText(finding?.code,80)||'unknown',
+      severity:boundedText(finding?.severity,24)||'unknown',
+      title:boundedText(finding?.title,160)||'Untitled finding',
+      pagePath:safePagePath(finding?.page??finding?.url),
+      evidenceKeys:Object.keys(evidence).slice(0,40).map(key=>boundedText(key,80))
+    };
+    if(typeof evidence.error==='string') safe.errorSummary=safeErrorSummary(evidence.error);
+    return safe;
+  }
+  function safeSummary(summary){
+    const safeNumber=value=>Number.isFinite(Number(value))?Number(value):0;
+    return {
+      pagesVisited:safeNumber(summary?.pagesVisited),
+      routesDiscovered:safeNumber(summary?.routesDiscovered),
+      actionsInventoried:safeNumber(summary?.actionsInventoried),
+      safeActionsExecuted:safeNumber(summary?.safeActionsExecuted),
+      confirmedFindings:safeNumber(summary?.confirmedFindings),
+      high:safeNumber(summary?.high),
+      medium:safeNumber(summary?.medium),
+      low:safeNumber(summary?.low),
+      blockedCount:Array.isArray(summary?.blocked)?summary.blocked.length:0
+    };
+  }
+  if(!Object.values(checks).every(Boolean)){
+    const failureReport={
+      schema:'witness-web-runtime-cert-failure.v1',
+      status:'FAIL',
+      failure:'CERTIFICATION_CHECKS_FAILED',
+      scanRunId:boundedText(result.runId,100),
+      checks,
+      summary:safeSummary(result.summary),
+      findingCount:Array.isArray(result.findings)?result.findings.length:0,
+      findings:(Array.isArray(result.findings)?result.findings:[]).slice(0,30).map(safeFinding)
+    };
+    const encoded=JSON.stringify(failureReport,null,2)+'\n';
+    await fs.writeFile(path.join(runDir,'failure.json'),encoded);
+    await fs.writeFile(path.join(runDir,'result.json'),encoded);
+    console.error('[web-runtime-cert] sanitized failure diagnostics '+JSON.stringify(failureReport));
+    throw new Error('Web runtime certification failed: '+JSON.stringify(checks));
+  }
   const report={schema:'witness-web-runtime-cert.v1',status:'PASS',checks,websockets:socketRecords,serviceWorkers:swRecords,summary:result.summary,scanRunId:result.runId,startUrl,fixturePort:port};
   await fs.writeFile(path.join(runDir,'result.json'),JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report,null,2));
