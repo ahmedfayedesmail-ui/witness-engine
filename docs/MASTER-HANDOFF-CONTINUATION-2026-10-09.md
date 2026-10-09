@@ -792,3 +792,29 @@ Keep the runner window open when it is listening. Do not dispatch additional ful
 5. Obtain successful full CI on exact current heads for PRs #177, #186 and #190; for PR #186, first resolve why no current-head workflow exists. Then re-audit PR ancestry and rollout/rollback controls. Only after those gates are proven should website/commercial launch alignment resume.
 
 Production remains frozen for RLS/grants/default ACL/schema changes. Do not merge these draft PRs, enable live billing, claim customer ROI, or begin the deferred marketplace-wide coverage phase while the security/CI gates remain open.
+
+
+## 26. STACKED-PR ANCESTRY CHECK — BLOCKER BEFORE MERGE REVIEW (2026-10-09)
+
+### Direct GitHub API comparison — do not infer ancestry from PR labels
+The stack is not currently coherent at the latest parent heads:
+
+- PR #177 remains based on `fix/audit-authority-schema-lineage-2026-10-07` at `ac03911386e99bb9116e0f9f3b2435ba3af4110c`, with current head `8be60f94614d587be35d5254de22fa2726fa2bcd`.
+- PR #186 base branch is PR #177's branch, but the merge base between the current #177 head and #186 head is still `4db6e926bffcbe4b1ffd33dfce057510d090656a`. Comparing current #177 head to #186 head reports `diverged`, 46 commits ahead / 15 behind; GitHub PR metadata reports `mergeable=false`, `mergeable_state=dirty`.
+- PR #190 base branch is PR #186's branch, but the merge base between current #186 head and #190 head is still `84bbe37a0c7acdd6c662cc873446c622561d7b62`. Comparing current #186 head to #190 head reports `diverged`, 10 commits ahead / 32 behind. GitHub currently reports `mergeable=true`, `mergeable_state=unstable`, but this child branch is not synchronized with its intended parent head.
+- PR #186's diff against current #177 overlaps `.github/workflows/ci.yml`, `services/license-authority/migrations/005_authority_api_lockdown.sql`, and `tests/postgres-authority-rls.integration.mjs`. This explains the dirty/conflict state and means the stack must not be repaired by a blind branch update or by changing PR base branches.
+
+Top-level stack-integrity comments were added:
+- PR #186 comment ID `6086274445`
+- PR #190 comment ID `6086275523`
+
+No branch history was rewritten, no source branch was updated, no PR was merged, and no CI was dispatched in response to this finding. This was intentional: conflict resolution must preserve the newer RLS migration and integration-test assertions and then be checked in full.
+
+### Required stack repair sequence
+1. Treat PR #177 as the parent checkpoint. Keep its current head SHA fixed while reviewing its exact-head CI.
+2. Once queue capacity allows, synchronize PR #186 with the latest #177 head. Explicitly resolve overlaps in migration 005, the RLS integration test and CI configuration; review the whole PR diff to ensure neither parent's security checks nor child's runtime posture checks are lost.
+3. Run the full CI on the resulting #186 head and verify the resulting comparison is no longer behind #177.
+4. Then synchronize PR #190 with the resulting #186 head, reconcile its RLS integration-test overlap, and inspect the full diff. Only then obtain exact-head CI for #190.
+5. The current Runs #910/#905 and any older #186 runs are not validation of a future synchronized stack. Do not merge any of these draft PRs until the parent-child ancestry, conflicts, current-head CI, rollout requirements, and rollback evidence are all independently verified.
+
+Latest refresh still showed 16 queued workflows and 0 in progress. The Desktop Commander device `DESKTOP-J8LKF5J` remains Offline (last seen approximately 13 hours earlier); this is separate from the user's screenshot showing the GitHub Actions runner listener connected in WSL. Do not infer the GitHub runner process is stopped solely from the Desktop Commander device status, and do not register a duplicate runner.
