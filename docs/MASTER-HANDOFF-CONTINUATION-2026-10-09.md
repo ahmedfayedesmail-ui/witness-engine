@@ -13,9 +13,8 @@ This document supersedes the operational snapshot and immediate-next-step instru
 This is the immediate continuation point. Read this before the historical sections below. Do not restart from scratch.
 
 ### What was just completed
-- The owner manually cancelled most stale runs. Latest API list shows only **two queued top-level workflows** and zero top-level in-progress runs; however, job-level status reveals Run #910 is still executing some jobs despite its stale top-level queued status:
-  - **Run #911** is the fresh run for the current PR #177 head (retain it): https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37972877432
-  - **Run #910** is an obsolete run on the superseded PR #177 SHA (needs owner cancellation in the GitHub UI): https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37963232185
+- The owner cancelled the stale backlog. Latest API refresh shows **one queued run and zero top-level in-progress runs**. Run #910 has completed with FAILURE on its stale SHA (do not try to cancel it again): https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37963232185
+  - **Run #911** is the only queued run and is the fresh CI for current PR #177 head (preserve it): https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37972877432
 - Run #902 and stale runs #896, #895, #904, #903, #901, #899, #898, #897, #909, #908, #907 and #906 are confirmed cancelled. Do not repeat cancellations on these.
 - Run #905 is completed FAILURE on PR #190's old stack, not running anymore: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37961843757
 - A source-backed defect was found in the parent PR #177 migration: the first PL/pgSQL DO block in `services/license-authority/migrations/005_authority_api_lockdown.sql` closed with `$;` rather than `$;` at old line 159. This explains PostgreSQL's `syntax error at or near DECLARE` in Run #905's RLS integration. I corrected that exact delimiter on PR #177's branch only. New commit/current PR #177 head: `d576aa8713340fdd5bcb8415045a48146301a340`. Current blob: `085dc5deb48922839dd51eb603370f5b88bd2768`. Run #911 is the first CI run for this fix and is still queued, so the fix is not yet verified by CI.
@@ -41,7 +40,7 @@ Run #905 (SHA `a4aad98c3c9cc4e7c404819bd8c9913645191620`) ended FAILURE with 7 j
 - CI emitted a local test-license warning that the ephemeral lease would expire on 2026-10-10. Check whether this warning is expected in the test harness; do not conflate it with provider/production license expiry.
 
 ### Next steps in strict order
-1. Cancel only stale Run #910 because it uses old SHA `8be60f94614d587be35d5254de22fa2726fa2bcd`; preserve Run #911 on the corrected SHA.
+1. Run #910 is now completed/FAILURE on the old SHA; no further cancellation is needed. Preserve Run #911 on the corrected SHA.
 2. Inspect Run #911 to completion. Do not call it green until all jobs finish successfully on `d576aa8713340fdd5bcb8415045a48146301a340`.
 3. Reconcile PR #186 onto current #177 head; preserve security migration/test semantics and fix the faulty unit-test predicate within this reconciled change. Review all overlapping files and full diff.
 4. Reconcile PR #190 onto the resulting #186 head. Add safe diagnostics for Web Runtime certification failure and correct the fixture/detector behavior only with evidence. Full exact-head CI must pass on the final heads.
@@ -995,3 +994,13 @@ Direct GitHub API reports only two top-level queued workflows and zero top-level
 - Do not rerun Juice Shop Run #17 (it is already successful and fully inspected); full marketplace/application-surface coverage remains deferred until Authority/RLS/payment/security gates are closed.
 
 No PR merge, production schema/RLS/ACL write, live billing activation, or repeat of Juice Shop Run #17 occurred in this update. The documentation branch is a continuation record only, not release evidence.
+
+
+## 32. LATEST STATUS AFTER RUN #910 FINISHED (2026-10-09 ~21:32 CAIRO)
+
+Fresh API check supersedes the earlier Section 31 instruction to cancel Run #910:
+
+- Top-level queue: **1 queued, 0 in progress**. Run #910 is now completed / failure on old SHA `8be60f94614d587be35d5254de22fa2726fa2bcd`; it is finished and requires no cancellation. Its completed job failures are described in Section 31.
+- Run #911 remains the only queued workflow and must be preserved: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37972877432. It targets corrected PR #177 head `d576aa8713340fdd5bcb8415045a48146301a340`; all nine jobs were still queued at the latest job refresh. Do not dispatch another run.
+- PR #177 is OPEN/Draft/unmerged at `d576aa8713340fdd5bcb8415045a48146301a340`. PR #186 remains OPEN/Draft/unmerged at `39912252075e3efc2848315f320145cf7ecfe797` and unmergeable/dirty. PR #190 remains OPEN/Draft/unmerged at `a4aad98c3c9cc4e7c404819bd8c9913645191620`.
+- No additional manual action is required from the owner right now. Continue by monitoring Run #911 via per-job API, then perform explicit PR-stack reconciliation and accurate Web Runtime failure diagnosis. Never merge, alter production RLS/schema/ACLs, or activate live billing as part of this checkpoint.
