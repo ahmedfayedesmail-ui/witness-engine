@@ -31,6 +31,11 @@ async function dropRole(client, role) {
   }
 }
 
+async function ensureRoleExists(client, role, rolesCreated) {
+  if (await roleExists(client, role)) return;
+  await client.query('create role "' + role + '" nologin');
+  rolesCreated.push(role);
+}
 
 async function assertFutureDefaultPrivilegesAreLocked(pool, dataApiRoles) {
   const tableName = 'witness_authority_future_acl_probe';
@@ -139,10 +144,14 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
   const rolesCreated = [];
 
   try {
-    for (const role of [...publicRoles, runtimeRole, serviceRole]) {
-      await dropRole(pool, role);
-      await pool.query('create role "' + role + '"');
-      rolesCreated.push(role);
+    for (const role of publicRoles) {
+      await ensureRoleExists(pool, role, rolesCreated);
+    }
+    for (const role of [runtimeRole, serviceRole]) {
+      if (await roleExists(pool, role)) {
+        throw new Error('Refusing to modify pre-existing Authority RLS test role: ' + role);
+      }
+      await ensureRoleExists(pool, role, rolesCreated);
     }
     await pool.query('alter role "' + runtimeRole + '" nologin');
     await pool.query('alter role "' + serviceRole + '" nologin bypassrls');
@@ -342,6 +351,7 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
 
 test('Authority lockdown refuses unsafe global table/sequence/function defaults', {skip: !adminUrl}, async () => {
   const pool = new pg.Pool({connectionString: adminUrl, max: 4});
+  const rolesCreated = [];
   const probes = [
     {
       grant: 'alter default privileges for role postgres grant select on tables to PUBLIC',
@@ -360,6 +370,7 @@ test('Authority lockdown refuses unsafe global table/sequence/function defaults'
   ];
   try {
     // Keep this test independently runnable instead of relying on another test's setup.
+    await ensureRoleExists(pool, 'anon', rolesCreated);
     for (const migration of [
       '001_authority.sql',
       '002_lease_orchestration.sql',
@@ -383,6 +394,9 @@ test('Authority lockdown refuses unsafe global table/sequence/function defaults'
     for (const probe of probes) {
       await pool.query(probe.revoke).catch(() => {});
     }
+    for (const role of rolesCreated.reverse()) {
+      await dropRole(pool, role).catch(() => {});
+    }
     await pool.end();
   }
 });
@@ -390,7 +404,9 @@ test('Authority lockdown refuses unsafe global table/sequence/function defaults'
 
 test('Authority lockdown fails closed on global function EXECUTE grants to Data API roles', {skip: !adminUrl}, async () => {
   const pool = new pg.Pool({connectionString: adminUrl, max: 4});
+  const rolesCreated = [];
   try {
+    await ensureRoleExists(pool, 'authenticated', rolesCreated);
     for (const migration of [
       '001_authority.sql',
       '002_lease_orchestration.sql',
@@ -407,6 +423,9 @@ test('Authority lockdown fails closed on global function EXECUTE grants to Data 
   } finally {
     await pool.query('rollback').catch(() => {});
     await pool.query('alter default privileges for role postgres revoke execute on functions from authenticated').catch(() => {});
+    for (const role of rolesCreated.reverse()) {
+      await dropRole(pool, role).catch(() => {});
+    }
     await pool.end();
   }
 });
