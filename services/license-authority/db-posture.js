@@ -221,30 +221,40 @@ async function inspectDefaultPrivileges(pool, ownerRoles) {
       'Authority table owners could not be determined for default privilege inspection.');
   }
 
-  const result = await pool.query(
-    `select pg_get_userbyid(d.defaclrole) as owner_role,
-       coalesce(n.nspname, '<global>') as schema_name,
-       d.defaclobjtype::text as object_type,
-       case when a.grantee = 0 then 'PUBLIC' else r.rolname end as grantee,
-       a.privilege_type
-     from pg_default_acl d
-     left join pg_namespace n on n.oid = d.defaclnamespace
-     cross join lateral aclexplode(d.defaclacl) a
-     left join pg_roles r on r.oid = a.grantee
-     where pg_get_userbyid(d.defaclrole) = any($1::text[])
-       and (
-         (n.nspname = 'public' and d.defaclobjtype in ('r', 'S', 'f'))
-         or (d.defaclnamespace = 0 and d.defaclobjtype = 'f')
-       )
-     order by owner_role, schema_name, object_type, grantee, a.privilege_type`,
-    [owners]
-  );
+  const [result, globalFunctionDefaults] = await Promise.all([
+    pool.query(
+      `select pg_get_userbyid(d.defaclrole) as owner_role,
+         coalesce(n.nspname, '<global>') as schema_name,
+         d.defaclobjtype::text as object_type,
+         case when a.grantee = 0 then 'PUBLIC' else r.rolname end as grantee,
+         a.privilege_type
+       from pg_default_acl d
+       left join pg_namespace n on n.oid = d.defaclnamespace
+       cross join lateral aclexplode(d.defaclacl) a
+       left join pg_roles r on r.oid = a.grantee
+       where pg_get_userbyid(d.defaclrole) = any($1::text[])
+         and (
+           (n.nspname = 'public' and d.defaclobjtype in ('r', 'S', 'f'))
+           or (d.defaclnamespace = 0 and d.defaclobjtype = 'f')
+         )
+       order by owner_role, schema_name, object_type, grantee, a.privilege_type`,
+      [owners]
+    ),
+    // Test the catalog row directly: a valid global override may have an empty
+    // ACL array, in which case aclexplode() returns no rows for that override.
+    pool.query(
+      `select pg_get_userbyid(d.defaclrole) as owner_role
+       from pg_default_acl d
+       where d.defaclnamespace = 0
+         and d.defaclobjtype = 'f'
+         and pg_get_userbyid(d.defaclrole) = any($1::text[])`,
+      [owners]
+    )
+  ]);
 
   const rows = result.rows || [];
   const globalFunctionOverrides = new Set(
-    rows
-      .filter(row => String(row.schema_name) === '<global>' && String(row.object_type) === 'f')
-      .map(row => String(row.owner_role))
+    (globalFunctionDefaults.rows || []).map(row => String(row.owner_role))
   );
   const findings = [];
 
