@@ -67,7 +67,7 @@ Usage:
   witness proof decision-verify --input <release-decision.json> [--decision-public-key <pem|json>]
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof application init --input <application-card-input.json> --output <application-card.json>
-  witness proof init --name <name> --domain <domain> --target-url <url> --environment <type> --grant <grant.json> --authorized-by <principal> --authorization-reference <ref> --workflow-name <name> --workflow-persona <persona> --workflow-route <route> [--workflow-action <text>] [--workflow-destination <route>] [--output-dir <dir>]
+  witness proof init --name <name> --domain <domain> --target-url <url> --environment <type> --grant <grant.json> --authorized-by <principal> --authorization-reference <ref> --workflow-name <name> --workflow-persona <persona> --workflow-route <route> [--workflow-action <text>] [--workflow-destination <route>] [--workflow-steps <json-file>] [--output-dir <dir>]
   witness proof execute --application-card <application-card.json> --engagement <engagement.json> --grant <grant.json> --workflow <critical-workflows.json> [--target-url <url>] [--repo <path>] [--repo-url <url>] [--license <file>] [--license-public-key <file>] [--output-dir <dir>] [--personas <csv>] [--profiles <profiles.json>] [--max-pages <n>] [--max-actions <n>] [--headed] --evidence-signing-key <pem> --evidence-signing-key-id <kid> --evidence-public-key <pem|json> [--evidence-class <class>] [--repeat-of-run-id <run-id>]
   witness proof execution-verify --input <witness-real-world-execution.v1.json>
   witness proof application verify --input <application-card.json>
@@ -637,6 +637,13 @@ async function main(){
       return 0;
     }
     if(action==='init'){
+      const workflowStepsFile=arg('--workflow-steps',null);
+      const workflowSteps=workflowStepsFile
+        ? JSON.parse(await fs.readFile(path.resolve(workflowStepsFile),'utf8'))
+        : null;
+      if(workflowStepsFile && !Array.isArray(workflowSteps)) {
+        throw new Error('proof init --workflow-steps file must contain a JSON array.');
+      }
       const result=await buildProofIntake({
         name:arg('--name'),
         domain:arg('--domain'),
@@ -650,6 +657,7 @@ async function main(){
         workflowRoute:arg('--workflow-route'),
         workflowAction:arg('--workflow-action',null),
         workflowDestination:arg('--workflow-destination',null),
+        workflowSteps,
         objective:arg('--objective',null),
         outputDir:arg('--output-dir','./witness-proof-intake')
       });
