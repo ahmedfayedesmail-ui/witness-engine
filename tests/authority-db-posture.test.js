@@ -56,21 +56,14 @@ function createFakePool({
           }))
         };
       }
+      if (sql.includes('from pg_default_acl d') && sql.includes('where d.defaclnamespace = 0')) {
+        return {rows:globalFunctionDefaultAcl ? [{owner_role:expectedRole}] : []};
+      }
       if (sql.includes('from pg_default_acl d')) {
-        const globalFunctionRows = globalFunctionDefaultAcl ? [{
-          owner_role:expectedRole,
-          schema_name:'<global>',
-          object_type:'f',
-          grantee:expectedRole,
-          privilege_type:'EXECUTE'
-        }] : [];
-        return {rows:[
-          ...globalFunctionRows,
-          ...defaultPrivilegeEntries.map(entry => ({
-            schema_name:'public',
-            ...entry
-          }))
-        ]};
+        return {rows:defaultPrivilegeEntries.map(entry => ({
+          schema_name:'public',
+          ...entry
+        }))};
       }
       if (sql.includes('from pg_class sequence_relation') && sql.includes('pg_depend')) {
         return {rows:[{
