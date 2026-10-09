@@ -35,6 +35,189 @@ export const REQUIRED_COMPATIBILITY_TARGETS = Object.freeze([
 ]);
 
 const CLAIMABLE = new Set(['measured', 'measured-existing-ci', 'contract-measured']);
+const SOURCE_SHA_PATTERN = /^[a-f0-9]{40}$/i;
+const EVIDENCE_SHA_PATTERN = /^[a-f0-9]{64}$/i;
+const TRACEABLE_RECORD_STATUSES = new Set(['PASS', 'EVIDENCE-REGISTERED']);
+
+function isRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function nonEmpty(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isSha256(value) {
+  return typeof value === 'string' && EVIDENCE_SHA_PATTERN.test(value);
+}
+
+function isSourceRevision(value) {
+  return typeof value === 'string' && SOURCE_SHA_PATTERN.test(value);
+}
+
+function isParseableDate(value) {
+  return nonEmpty(value) && Number.isFinite(Date.parse(value));
+}
+
+function isHttpUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function hasTargetIdentity(record) {
+  return [
+    record.targetCommit,
+    record.targetRepoCommit,
+    record.targetRuntime,
+    record.frameworkVersion,
+    record.repoOrigin,
+    record.servedUrl
+  ].some(nonEmpty);
+}
+
+function directEvidenceIssues(record) {
+  const issues = [];
+  const sourceRevision = record.witnessCommit || record.commit;
+  const evidenceDigest = record.evidenceSha256 || record.manifestSha256 || record.artifactSha256 || record.testLogSha256;
+
+  if (!isSourceRevision(sourceRevision)) issues.push('missing-or-invalid-source-revision');
+  if (!nonEmpty(record.runId)) issues.push('missing-run-id');
+  if (!isParseableDate(record.measuredAt)) issues.push('missing-or-invalid-measured-at');
+  if (!isSha256(evidenceDigest)) issues.push('missing-or-invalid-evidence-digest');
+  if (!nonEmpty(record.scan)) issues.push('missing-scan-identity');
+  if (!hasTargetIdentity(record)) issues.push('missing-target-identity');
+  if (!isRecord(record.summary)) issues.push('missing-result-summary');
+
+  return issues;
+}
+
+function validateCiEvidenceReference(reference, categoryId) {
+  const issues = [];
+  if (!isRecord(reference)) return ['invalid-ci-evidence-reference'];
+  if (!['github-actions-job', 'github-actions-artifact'].includes(reference.kind)) {
+    issues.push('unsupported-ci-evidence-kind');
+  }
+
+  const runId = String(reference.runId ?? '');
+  const jobId = String(reference.jobId ?? '');
+  if (!/^\d+$/.test(runId)) issues.push('invalid-ci-run-id');
+  if (!/^\d+$/.test(jobId)) issues.push('invalid-ci-job-id');
+  if (!isSourceRevision(reference.sourceCommit)) issues.push('missing-or-invalid-ci-source-commit');
+  if (!nonEmpty(reference.jobName)) issues.push('missing-ci-job-name');
+
+  try {
+    const runUrl = new URL(reference.runUrl);
+    if (runUrl.hostname !== 'github.com' || !runUrl.pathname.includes('/actions/runs/' + runId)) {
+      issues.push('invalid-ci-run-url');
+    }
+  } catch {
+    issues.push('invalid-ci-run-url');
+  }
+
+  try {
+    const jobUrl = new URL(reference.jobUrl);
+    if (jobUrl.hostname !== 'github.com' ||
+        !jobUrl.pathname.includes('/actions/runs/' + runId + '/job/' + jobId)) {
+      issues.push('invalid-ci-job-url');
+    }
+  } catch {
+    issues.push('invalid-ci-job-url');
+  }
+
+  if (reference.kind === 'github-actions-artifact') {
+    if (String(reference.caseId || '') !== categoryId) issues.push('ci-artifact-case-mismatch');
+    if (String(reference.caseStatus || '').toUpperCase() !== 'PASS') issues.push('ci-artifact-case-not-passing');
+    if (!/^\d+$/.test(String(reference.artifactId ?? ''))) issues.push('invalid-ci-artifact-id');
+    if (!nonEmpty(reference.artifactName)) issues.push('missing-ci-artifact-name');
+    if (!isSha256(reference.artifactSha256)) issues.push('missing-or-invalid-ci-artifact-digest');
+    try {
+      const artifactUrl = new URL(reference.artifactUrl);
+      if (artifactUrl.hostname !== 'github.com' ||
+          !artifactUrl.pathname.includes('/actions/runs/' + runId + '/artifacts/' + String(reference.artifactId))) {
+        issues.push('invalid-ci-artifact-url');
+      }
+    } catch {
+      issues.push('invalid-ci-artifact-url');
+    }
+  } else {
+    if (!nonEmpty(reference.stepName)) issues.push('missing-ci-step-name');
+    if (!nonEmpty(reference.testSelector)) issues.push('missing-ci-test-selector');
+    if (String(reference.proofStatus || '').toLowerCase() !== 'success') issues.push('ci-proof-not-successful');
+  }
+
+  return issues;
+}
+
+function inspectRecordProof(recordId, records, expectedEvidence, visiting = new Set()) {
+  const record = records.get(recordId);
+  if (!record) {
+    return {traceable: false, proofType: null, issues: ['missing-evidence-record']};
+  }
+
+  const issues = [];
+  if (!TRACEABLE_RECORD_STATUSES.has(record.status)) issues.push('unsupported-evidence-record-status');
+  if (!nonEmpty(record.evidence)) issues.push('missing-evidence-reference');
+  else if (expectedEvidence && record.evidence !== expectedEvidence) issues.push('evidence-reference-mismatch');
+
+  if (visiting.has(recordId)) {
+    issues.push('cyclic-grouped-evidence');
+    return {traceable: false, proofType: null, issues: [...new Set(issues)]};
+  }
+
+  if (record.status === 'PASS' && Array.isArray(record.cases)) {
+    if (record.cases.length === 0) {
+      issues.push('empty-grouped-evidence');
+    } else {
+      const nextVisiting = new Set(visiting);
+      nextVisiting.add(recordId);
+      for (const childIdValue of record.cases) {
+        const childId = String(childIdValue || '');
+        if (!childId) {
+          issues.push('invalid-grouped-case-id');
+          continue;
+        }
+        const child = records.get(childId);
+        if (!child) {
+          issues.push('missing-grouped-case:' + childId);
+          continue;
+        }
+        const childProof = inspectRecordProof(childId, records, child.evidence, nextVisiting);
+        if (!childProof.traceable) {
+          for (const code of childProof.issues) issues.push('grouped-case:' + childId + ':' + code);
+        }
+      }
+    }
+    return {traceable: issues.length === 0, proofType: 'grouped-certificate', issues: [...new Set(issues)]};
+  }
+
+  if (record.status === 'PASS') {
+    issues.push(...directEvidenceIssues(record));
+    return {traceable: issues.length === 0, proofType: 'direct-certificate', issues: [...new Set(issues)]};
+  }
+
+  if (record.status === 'EVIDENCE-REGISTERED') {
+    const refs = Array.isArray(record.ciEvidence) ? record.ciEvidence : [];
+    if (refs.length === 0) {
+      issues.push('missing-ci-evidence-reference');
+    } else {
+      let oneValidRef = false;
+      const refIssues = [];
+      for (const ref of refs) {
+        const currentIssues = validateCiEvidenceReference(ref, recordId);
+        if (currentIssues.length === 0) oneValidRef = true;
+        else refIssues.push(...currentIssues);
+      }
+      if (!oneValidRef) issues.push(...refIssues);
+    }
+    return {traceable: issues.length === 0, proofType: refs.length ? 'ci-evidence' : null, issues: [...new Set(issues)]};
+  }
+
+  return {traceable: false, proofType: null, issues: [...new Set(issues)]};
+}
 
 export function validateCompatibilityMatrix(matrix, {requireTargets = true, requireEvidenceForMeasured = true} = {}) {
   if (!matrix || typeof matrix !== 'object') throw new TypeError('Compatibility matrix must be an object.');
@@ -100,27 +283,106 @@ export function isEvidenceBackedStatus(status) {
   return CLAIMABLE.has(status);
 }
 
-export function validateCompatibilityEvidence(matrix, evidenceDocument) {
+/**
+ * Audits whether each claimable matrix category resolves to traceable proof.
+ *
+ * This is intentionally separate from structural validation: legacy records can
+ * remain readable while the returned report makes their missing provenance
+ * explicit. Use validateCompatibilityEvidence(..., {requireTraceability:true})
+ * at a release gate only after all current records have been reconciled.
+ */
+export function auditCompatibilityEvidence(matrix, evidenceDocument) {
+  validateCompatibilityMatrix(matrix, {requireTargets: false});
   if (!evidenceDocument || typeof evidenceDocument !== 'object' || !Array.isArray(evidenceDocument.targets)) {
     throw new Error('Compatibility evidence document must contain a targets array.');
   }
-  const targetEvidence = new Map(
-    evidenceDocument.targets
-      .filter(target => target && target.id)
-      .map(target => [String(target.id), target])
-  );
+
+  const targetEvidence = new Map();
+  for (const record of evidenceDocument.targets) {
+    if (!isRecord(record) || !nonEmpty(record.id)) {
+      throw new Error('Every compatibility evidence target must have a non-empty id.');
+    }
+    const id = String(record.id);
+    if (targetEvidence.has(id)) throw new Error('Duplicate compatibility evidence record: ' + id);
+    targetEvidence.set(id, record);
+  }
+
+  const categories = [];
+  for (const category of matrix.categories) {
+    if (!CLAIMABLE.has(category.status)) continue;
+    const id = String(category.id);
+    const proof = inspectRecordProof(id, targetEvidence, category.evidence);
+    categories.push({
+      id,
+      matrixStatus: category.status,
+      traceable: proof.traceable,
+      proofType: proof.proofType,
+      issues: proof.issues
+    });
+  }
+
+  const gaps = categories.filter(item => !item.traceable);
+  const proofTypes = {};
+  for (const item of categories) {
+    if (!item.traceable || !item.proofType) continue;
+    proofTypes[item.proofType] = (proofTypes[item.proofType] || 0) + 1;
+  }
+
+  return Object.freeze({
+    schema: 'witness-compatibility-evidence-audit.v1',
+    status: gaps.length ? 'REVIEW_REQUIRED' : 'COMPLETE',
+    valid: gaps.length === 0,
+    matrixCategoryCount: matrix.categories.length,
+    evidenceRecordCount: targetEvidence.size,
+    claimableCategoryCount: categories.length,
+    traceableCount: categories.length - gaps.length,
+    untraceableCount: gaps.length,
+    proofTypes,
+    categories,
+    gaps: gaps.map(({id, issues}) => ({id, issues}))
+  });
+}
+
+export function validateCompatibilityEvidence(matrix, evidenceDocument, {requireTraceability = false} = {}) {
+  if (!evidenceDocument || typeof evidenceDocument !== 'object' || !Array.isArray(evidenceDocument.targets)) {
+    throw new Error('Compatibility evidence document must contain a targets array.');
+  }
+  const targetEvidence = new Map();
+  for (const target of evidenceDocument.targets) {
+    if (target && target.id) {
+      const id = String(target.id);
+      if (targetEvidence.has(id)) throw new Error('Duplicate compatibility evidence record: ' + id);
+      targetEvidence.set(id, target);
+    }
+  }
+
   for (const category of matrix.categories) {
     if (!CLAIMABLE.has(category.status)) continue;
     const record = targetEvidence.get(String(category.id));
     if (!record) {
       throw new Error('Measured compatibility category lacks durable evidence record: ' + category.id);
     }
-    if (!record.status || record.status === 'FAIL') {
-      throw new Error('Compatibility evidence record is not successful: ' + category.id);
+    if (!record.status || !TRACEABLE_RECORD_STATUSES.has(record.status)) {
+      throw new Error('Compatibility evidence record has an unsupported status: ' + category.id);
     }
   }
+
+  const provenance = auditCompatibilityEvidence(matrix, evidenceDocument);
+  if (requireTraceability && !provenance.valid) {
+    const missing = provenance.gaps.map(item => item.id + '[' + item.issues.join(',') + ']').join('; ');
+    throw new Error('Compatibility evidence traceability is incomplete: ' + missing);
+  }
+
   return Object.freeze({
     valid: true,
-    evidenceTargets: targetEvidence.size
+    evidenceTargets: targetEvidence.size,
+    provenance: {
+      status: provenance.status,
+      valid: provenance.valid,
+      claimableCategoryCount: provenance.claimableCategoryCount,
+      traceableCount: provenance.traceableCount,
+      untraceableCount: provenance.untraceableCount,
+      gaps: provenance.gaps
+    }
   });
 }
