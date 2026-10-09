@@ -1262,7 +1262,7 @@ Findings:
 
 New doc: [`docs/adaptive-control-loop-v1-design.md`](https://github.com/ahmedfayedesmail-ui/witness-engine/blob/docs/master-handoff-continuation-2026-10-09/docs/adaptive-control-loop-v1-design.md). It proposes a deterministic, bounded control loop around existing seams, with hard policy filtering before ranking, explainable action decisions, verified outcomes, per-origin behavior memory, and any future cross-target strategy memory kept separate and data-minimized. AI remains an optional hypothesis/candidate layer, never authority for safety or a source of confirmed truth.
 
-The design was reviewed against eight gates: source/module reuse, testable requirements, safety threats, versioned/backward-compatible contracts, determinism, unit/negative tests, cross-target integration, and exact-SHA release/evidence review. This means the **design document passed its structural checklist only**; it does not mean code, compatibility, or the proposed controller has passed tests. The document is on the documentation branch only; no PR was merged and no source/runtime, production database, billing or website deployment was changed.
+The draft was checked with an eight-item structural/presence checklist covering: source/module reuse, testable requirements, safety threats, versioned/backward-compatible contracts, determinism, unit/negative tests, cross-target integration, and exact-SHA release/evidence review. These were not eight independent engineering reviews; the design document passed a structural checklist only; it does not mean code, compatibility, or the proposed controller has passed tests. The document is on the documentation branch only; no PR was merged and no source/runtime, production database, billing or website deployment was changed.
 
 ### Immediate next sequence
 
@@ -1278,3 +1278,23 @@ The design was reviewed against eight gates: source/module reuse, testable requi
 - Run #918: SUCCESS, 8/8 jobs, exact PR #134 head `07c7444a07905dbe2769f268166a26d1dbee6286`. [Run #918](https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37986886478). PR #134 remains OPEN/Draft/unmerged; its CI success does not itself close Issue #91's independent repeatability gate.
 
 **Continuation rule:** use the design proposal and evidence audit as the immediate generalization track, not permission to bypass the existing release/security backlog. No claim of universal compatibility, cross-target learning, commercial readiness, or zero defects is justified until the corresponding implementation and evidence exist.
+
+
+## 41. COMPATIBILITY EVIDENCE TRACEABILITY — FIRST PASS (2026-10-09)
+
+### Results of the first-pass evidence audit
+
+Read-only comparison of `docs/compatibility-matrix.v1.json`, `docs/compatibility-evidence/frameworks-v1.json`, `src/compatibility-contract.js` and `tests/compatibility-contract.test.js` on PR #207 source head `01cb6f5b8a510d3765fd39b5ea8ec804f773e676` found:
+
+- The matrix contains 47 categories; the evidence registry contains 47 records. All 42 claimable matrix categories have a same-ID registry record. The four registry omissions correspond to the non-claimable boundary/unsupported categories, while four extra records are exact React/Vite and Next/React child-version cases. Do not treat this intentional grouping as a missing-claim failure.
+- The present validator confirms row existence and a truthy, non-FAIL status. It does not require a source SHA, run ID, evidence digest, CI artifact locator, matrix-to-registry evidence-ID consistency or complete group-child references.
+- Seven broad framework/runtime summary rows currently lack their own WITNESS commit, run ID and evidence digest: `react-runtime`, `angular-runtime`, `vue-runtime`, `nextjs-runtime`, `nest-runtime`, `node-runtime`, and `api-only-runtime`. There are other stronger, exact-version certificate records with run/evidence hashes; use those before repeating any historical scans.
+- The 11-case Compatibility Lab succeeded on Run #917's exact PR #207 head and on Run #918's PR #134 head. Artifacts were uploaded and remain available. These runs prove that their Compatibility Matrix job succeeded; they do not independently certify every one of the 47 categories.
+
+Detailed audit and proposed validator contract: [`docs/compatibility-traceability-audit-2026-10-09.md`](https://github.com/ahmedfayedesmail-ui/witness-engine/blob/docs/master-handoff-continuation-2026-10-09/docs/compatibility-traceability-audit-2026-10-09.md).
+
+### Decision / next action
+
+Do not bulk-change statuses or rerun successful historical target scans. After the correct code parent is confirmed for the open Draft security stack, tighten the compatibility evidence contract with positive and negative tests for direct certificates, CI-backed records, grouped child cases, evidence hashes/source identities, and non-claimable boundaries. Reconcile all existing records explicitly and require green exact-head CI. Then implement the narrow adaptive control-loop slice described in `docs/adaptive-control-loop-v1-design.md`.
+
+This audit is evidence traceability work, not a finding that the underlying measured systems never worked. No PR was merged and no production/runtime code was changed.
