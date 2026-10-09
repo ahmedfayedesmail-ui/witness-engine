@@ -340,7 +340,7 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
 });
 
 
-test('Authority lockdown refuses unsafe global table/sequence default grants', {skip: !adminUrl}, async () => {
+test('Authority lockdown refuses unsafe global table/sequence/function defaults', {skip: !adminUrl}, async () => {
   const pool = new pg.Pool({connectionString: adminUrl, max: 4});
   const probes = [
     {
