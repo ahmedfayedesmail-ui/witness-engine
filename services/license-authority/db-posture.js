@@ -212,7 +212,7 @@ async function inspectSequences(pool, {currentUser, anonymousRoles, roleSet}) {
   return sequences;
 }
 
-async function inspectDefaultTableSequencePrivileges(pool, ownerRoles) {
+async function inspectDefaultPrivileges(pool, ownerRoles) {
   const owners = [...new Set(
     ownerRoles.map(value => String(value || '').trim()).filter(value => SAFE_ROLE_PATTERN.test(value))
   )];
@@ -223,38 +223,73 @@ async function inspectDefaultTableSequencePrivileges(pool, ownerRoles) {
 
   const result = await pool.query(
     `select pg_get_userbyid(d.defaclrole) as owner_role,
+       coalesce(n.nspname, '<global>') as schema_name,
        d.defaclobjtype::text as object_type,
        case when a.grantee = 0 then 'PUBLIC' else r.rolname end as grantee,
        a.privilege_type
      from pg_default_acl d
-     join pg_namespace n on n.oid = d.defaclnamespace
+     left join pg_namespace n on n.oid = d.defaclnamespace
      cross join lateral aclexplode(d.defaclacl) a
      left join pg_roles r on r.oid = a.grantee
-     where n.nspname = 'public'
-       and pg_get_userbyid(d.defaclrole) = any($1::text[])
-       and d.defaclobjtype in ('r', 'S')
-     order by owner_role, object_type, grantee, a.privilege_type`,
+     where pg_get_userbyid(d.defaclrole) = any($1::text[])
+       and (
+         (n.nspname = 'public' and d.defaclobjtype in ('r', 'S', 'f'))
+         or (d.defaclnamespace = 0 and d.defaclobjtype = 'f')
+       )
+     order by owner_role, schema_name, object_type, grantee, a.privilege_type`,
     [owners]
   );
 
+  const rows = result.rows || [];
+  const globalFunctionOverrides = new Set(
+    rows
+      .filter(row => String(row.schema_name) === '<global>' && String(row.object_type) === 'f')
+      .map(row => String(row.owner_role))
+  );
+  const findings = [];
+
+  // PostgreSQL's built-in PUBLIC EXECUTE default is global. If there is no
+  // global function ACL override for an owner, future functions remain public.
+  for (const ownerRole of owners) {
+    if (!globalFunctionOverrides.has(ownerRole)) {
+      findings.push(Object.freeze({
+        ownerRole,
+        schemaName: '<global>',
+        objectType: 'f',
+        grantee: 'PUBLIC',
+        privilege: 'EXECUTE',
+        reason: 'GLOBAL_FUNCTION_DEFAULT_NOT_OVERRIDDEN'
+      }));
+    }
+  }
+
   const exposedRoles = new Set(['PUBLIC', 'anon', 'authenticated']);
-  const findings = (result.rows || [])
-    .filter(row => {
-      if (!exposedRoles.has(String(row.grantee))) return false;
-      const objectType = String(row.object_type);
-      const privilege = String(row.privilege_type).toUpperCase();
-      if (objectType === 'r') {
-        return ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'].includes(privilege);
-      }
-      if (objectType === 'S') return ['SELECT','UPDATE','USAGE'].includes(privilege);
-      return false;
-    })
-    .map(row => Object.freeze({
-      ownerRole: String(row.owner_role),
-      objectType: String(row.object_type),
-      grantee: String(row.grantee),
-      privilege: String(row.privilege_type).toUpperCase()
-    }));
+  for (const row of rows) {
+    const schemaName = String(row.schema_name);
+    const objectType = String(row.object_type);
+    const grantee = String(row.grantee);
+    const privilege = String(row.privilege_type).toUpperCase();
+    if (!exposedRoles.has(grantee)) continue;
+
+    const tablePrivilege = objectType === 'r' && schemaName === 'public' &&
+      ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'].includes(privilege);
+    const sequencePrivilege = objectType === 'S' && schemaName === 'public' &&
+      ['SELECT','UPDATE','USAGE'].includes(privilege);
+    const publicSchemaFunctionPrivilege = objectType === 'f' && schemaName === 'public' &&
+      privilege === 'EXECUTE';
+    const globalPublicFunctionPrivilege = objectType === 'f' && schemaName === '<global>' &&
+      grantee === 'PUBLIC' && privilege === 'EXECUTE';
+
+    if (tablePrivilege || sequencePrivilege || publicSchemaFunctionPrivilege || globalPublicFunctionPrivilege) {
+      findings.push(Object.freeze({
+        ownerRole: String(row.owner_role),
+        schemaName,
+        objectType,
+        grantee,
+        privilege
+      }));
+    }
+  }
 
   return Object.freeze({
     valid: findings.length === 0,
@@ -290,7 +325,7 @@ export async function inspectAuthorityDatabasePosture(
   const sequences = await inspectSequences(pool, {
     currentUser: connection.currentUser, anonymousRoles: roles, roleSet
   });
-  const defaultPrivileges = await inspectDefaultTableSequencePrivileges(
+  const defaultPrivileges = await inspectDefaultPrivileges(
     pool,
     [...new Set(tables.map(table => table.ownerRole))]
   );
@@ -322,8 +357,8 @@ export async function inspectAuthorityDatabasePosture(
   return Object.freeze({
     valid: expectedRoleExists && identityMatch && tablesValid && sequencesValid && defaultPrivileges.valid,
     expectedRole: expected, expectedRoleExists,
-    defaultTableSequencePrivilegesValid: defaultPrivileges.valid,
-    defaultTableSequencePrivilegeFindings: Object.freeze([...defaultPrivileges.findings]),
+    defaultPrivilegesValid: defaultPrivileges.valid,
+    defaultPrivilegeFindings: Object.freeze([...defaultPrivileges.findings]),
     currentUser: connection.currentUser, currentRole: connection.currentRole,
     currentUserBypassRls: connection.currentUserBypassRls, identityMatch,
     tables: Object.freeze(tables.map(table => Object.freeze({
@@ -367,8 +402,8 @@ export async function assertAuthorityDatabasePosture(
         currentRole: inspection.currentRole,
         expectedRoleExists: inspection.expectedRoleExists,
         identityMatch: inspection.identityMatch,
-        defaultTableSequencePrivilegesValid: inspection.defaultTableSequencePrivilegesValid,
-        invalidDefaultTableSequencePrivileges: inspection.defaultTableSequencePrivilegeFindings.map(item =>
+        defaultPrivilegesValid: inspection.defaultPrivilegesValid,
+        invalidDefaultPrivileges: inspection.defaultPrivilegeFindings.map(item =>
           item.ownerRole + ':' + item.objectType + ':' + item.grantee + ':' + item.privilege
         ),
         invalidTables: inspection.tables
