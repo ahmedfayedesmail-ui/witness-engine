@@ -32,10 +32,12 @@ async function dropRole(client, role) {
 }
 
 
-async function assertFutureTableSequenceDefaultPrivilegesAreLocked(pool, dataApiRoles) {
+async function assertFutureDefaultPrivilegesAreLocked(pool, dataApiRoles) {
   const tableName = 'witness_authority_future_acl_probe';
   const sequenceName = tableName + '_id_seq';
+  const functionName = 'witness_authority_future_acl_probe_fn';
   await pool.query('drop table if exists public.' + tableName + ' cascade');
+  await pool.query('drop function if exists public.' + functionName + '()');
   try {
     // This object is created AFTER migration 005. It must not inherit grants
     // from the pre-existing owner-specific default ACL configuration.
@@ -90,7 +92,41 @@ async function assertFutureTableSequenceDefaultPrivilegesAreLocked(pool, dataApi
     );
     assert.equal(publicSequence.rows[0].value, false,
       'a future public sequence must not inherit PUBLIC privileges');
+
+    await pool.query(
+      "create function public." + functionName + "() returns integer language sql as 'select 1'"
+    );
+    const functionRows = await pool.query(
+      'select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace '
+        + 'where n.nspname = \'public\' and p.proname = $1 '
+        + 'and pg_get_function_identity_arguments(p.oid) = \'\'',
+      [functionName]
+    );
+    assert.equal(functionRows.rows.length, 1, 'the future function probe must exist');
+    const functionOid = functionRows.rows[0].oid;
+    const publicFunction = await pool.query(
+      `select coalesce(bool_or(
+         a.grantee = 0 and a.privilege_type = 'EXECUTE'
+       ), false) as value
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+       left join lateral aclexplode(coalesce(p.proacl, acldefault('f'::"char", p.proowner))) a on true
+       where n.nspname='public' and p.oid=$1::oid
+       group by p.oid`,
+      [functionOid]
+    );
+    assert.equal(publicFunction.rows[0].value, false,
+      'a future public function must not inherit PUBLIC EXECUTE');
+    for (const role of dataApiRoles) {
+      const access = await pool.query(
+        'select has_function_privilege($1, format(\'public.%I()\', $2::text), \'EXECUTE\') as value',
+        [role, functionName]
+      );
+      assert.equal(access.rows[0].value, false,
+        'a future public function must not inherit EXECUTE for ' + role);
+    }
   } finally {
+    await pool.query('drop function if exists public.' + functionName + '()').catch(() => {});
     await pool.query('drop table if exists public.' + tableName + ' cascade');
   }
 }
@@ -114,6 +150,9 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     // Reproduce the live Supabase defaults so migration 005 must revoke them.
     await pool.query("alter default privileges for role postgres in schema public grant all privileges on tables to PUBLIC, anon, authenticated");
     await pool.query("alter default privileges for role postgres in schema public grant all privileges on sequences to PUBLIC, anon, authenticated");
+
+    await pool.query("alter default privileges for role postgres grant execute on functions to PUBLIC");
+    await pool.query("alter default privileges for role postgres in schema public grant execute on functions to anon, authenticated");
 
     for (const migration of [
       '001_authority.sql',
@@ -144,7 +183,7 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
     );
 
     await pool.query(await readMigration('005_authority_api_lockdown.sql'));
-    await assertFutureTableSequenceDefaultPrivilegesAreLocked(pool, publicRoles);
+    await assertFutureDefaultPrivilegesAreLocked(pool, publicRoles);
     await pool.query(
       "delete from witness_license_authority_records where license_id = 'lic_rls_probe'"
     );
