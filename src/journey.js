@@ -28,7 +28,10 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
       transition.action
     );
     const preferredActions = preferredActionsForRoute(workflowConfig, persona, page.url(), completedTransitions);
-    const actions = prioritizeActions(selectSafeActions(inventory, 12), {preferredActions});
+    // Critical workflow hints may point past hidden drawer items or deep product controls.
+    // Do not truncate those candidates before applying the explicit ordered preferences.
+    const candidateLimit = workflowConfig ? inventory.length : 12;
+    const actions = prioritizeActions(selectSafeActions(inventory, candidateLimit), {preferredActions});
     if(!actions.length) break;
 
     let progressed = false;
