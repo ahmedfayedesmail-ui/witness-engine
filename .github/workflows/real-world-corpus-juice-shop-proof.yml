@@ -154,17 +154,37 @@ jobs:
           fi
 
       - name: Start disposable WITNESS proof executor
+        timeout-minutes: 7
         run: |
           set -euo pipefail
-          docker run -d --name "witness-proof-executor-$GITHUB_RUN_ID" --network "$JUICE_NETWORK" --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit 1024 --memory 2400m --cpus 2 "witness-proof-executor-$GITHUB_RUN_ID"
+          executor="witness-proof-executor-$GITHUB_RUN_ID"
 
-          for i in {1..60}; do
-            if docker exec "witness-proof-executor-$GITHUB_RUN_ID" node -e "fetch('http://$JUICE_HOST:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"; then
+          if ! timeout 30s docker run -d --name "$executor" --network "$JUICE_NETWORK" --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit 1024 --memory 2400m --cpus 2 "$executor"; then
+            echo "Disposable WITNESS executor failed to start within 30 seconds."
+            docker ps -a --no-trunc || true
+            docker network inspect "$JUICE_NETWORK" || true
+            exit 1
+          fi
+
+          ready=false
+          for i in $(seq 1 30); do
+            if timeout 10s docker exec "$executor" node -e "fetch('http://$JUICE_HOST:3000/',{signal:AbortSignal.timeout(5000)}).then(async r=>{await r.arrayBuffer();if(!r.ok)process.exitCode=1}).catch(()=>process.exitCode=1)"; then
+              echo "Juice Shop readiness probe passed on attempt $i/30."
+              ready=true
               break
             fi
+            echo "Juice Shop readiness probe attempt $i/30 did not complete; retrying after 2 seconds."
             sleep 2
           done
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node -e "fetch('http://$JUICE_HOST:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+
+          if [[ "$ready" != "true" ]]; then
+            echo "Juice Shop did not become reachable from the disposable executor within the bounded readiness window."
+            docker inspect "$JUICE_CONTAINER" --format 'target_state={{json .State}}' || true
+            docker logs --tail 80 "$JUICE_CONTAINER" || true
+            docker inspect "$executor" --format 'executor_state={{json .State}}' || true
+            docker network inspect "$JUICE_NETWORK" || true
+            exit 1
+          fi
 
       - name: Prepare target source inside proof executor
         run: |
