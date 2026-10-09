@@ -1,5 +1,6 @@
 import { LicenseAuthorityError } from '../../src/license-authority.js';
 import { createLiveBillingRuntime } from '../../services/billing/live-runtime.js';
+import { verifyLemonSqueezySignature } from '../../services/billing/lemon-squeezy-adapter.js';
 
 export const config = {
   api: {
@@ -38,6 +39,15 @@ export default async function handler(req, res) {
     const rawBody = await readRawBody(req);
     const signature = header(req, 'x-signature');
     const eventName = header(req, 'x-event-name');
+    const signingSecret = process.env.WITNESS_LEMONSQUEEZY_WEBHOOK_SECRET;
+    if (!signingSecret || !verifyLemonSqueezySignature({
+      rawBody,
+      signature,
+      signingSecrets: [signingSecret]
+    })) {
+      res.status(400).json({ok:false, error:'LEMON_SIGNATURE_INVALID'});
+      return;
+    }
 
     runtime = await createLiveBillingRuntime();
     const result = await runtime.providers.lemonSqueezy.handleWebhook({
