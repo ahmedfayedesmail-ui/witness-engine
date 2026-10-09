@@ -86,6 +86,23 @@ export async function installNavigationBoundary({
     throw new Error('NAVIGATION_BOUNDARY_TARGET_INVALID: target URL must have a valid HTTP(S) origin.');
   }
 
+  // Network blocking must not depend on the diagnostic callback succeeding.
+  // Retain only bounded, non-sensitive metadata so the scanner can surface the
+  // loss of a blocked-event diagnostic without allowing the request to proceed.
+  const callbackFailures = [];
+  const notifyBlocked = async block => {
+    try {
+      await onBlocked(block);
+    } catch (error) {
+      callbackFailures.push({
+        origin: originOf(block?.url) || block?.origin || null,
+        reason: String(block?.reason || 'blocked').slice(0, 120),
+        resourceType: String(block?.resourceType || 'unknown').slice(0, 80),
+        error: String(error?.message || error || 'unknown error').slice(0, 400)
+      });
+    }
+  };
+
   const navigationOrigins = new Set([targetOrigin]);
   for (const value of Array.isArray(allowedOrigins) ? allowedOrigins : []) {
     const origin = originOf(value);
@@ -115,7 +132,7 @@ export async function installNavigationBoundary({
         // Abort before recording; the evidence callback is fallible and must not
         // control whether an out-of-scope document reaches its destination.
         await route.abort('blockedbyclient');
-        await onBlocked({
+        await notifyBlocked({
           url: request.url(),
           origin: originOf(request.url()),
           method: request.method(),
@@ -138,7 +155,7 @@ export async function installNavigationBoundary({
     if (!requestAllowed) {
       // Enforce the boundary before attempting to persist the blocked event.
       await route.abort('blockedbyclient');
-      await onBlocked({
+      await notifyBlocked({
         url: request.url(),
         origin: requestOrigin,
         method: request.method(),
@@ -241,7 +258,9 @@ export async function installNavigationBoundary({
     const origin = originOf(url);
 
     if (!networkOriginAllowed(origin, networkOrigins, 'websocket')) {
-      await onBlocked({
+      // Close the forbidden channel before attempting diagnostic work.
+      try { await ws.close({code: 1008, reason: 'WITNESS network origin blocked'}); } catch {}
+      await notifyBlocked({
         url,
         origin,
         method: 'GET',
@@ -251,14 +270,13 @@ export async function installNavigationBoundary({
         reason: 'network-origin-not-allowed',
         resourceType: 'websocket'
       });
-      try { await ws.close({code: 1008, reason: 'WITNESS network origin blocked'}); } catch {}
       return;
     }
 
     try {
       await ws.connectToServer();
     } catch (error) {
-      await onBlocked({
+      await notifyBlocked({
         url,
         origin,
         method: 'GET',
@@ -280,6 +298,7 @@ export async function installNavigationBoundary({
   return {
     origins: navigationOrigins,
     networkOrigins,
+    callbackFailures,
     dispose: async() => {
       try { await owner.unroute('**/*', handler); } catch {}
       try { await session.send('Fetch.disable'); } catch {}
