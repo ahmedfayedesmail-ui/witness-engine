@@ -257,7 +257,7 @@ export async function scanApplication({
       const record={url:current,title:'',browserRuntime,viewport:persona.viewport,persona:persona.id,locale:persona.locale,links:[],forms:[],buttons:[],actions:[],transitions:[],initialBusinessTruth:[],documentOverflow:{},state:'neutral',pageErrors,consoleErrors,failedRequests,artifacts:[],auth:{},websockets,serviceWorkers:{available:false,controller:null,registrations:[]},pageSettlement:null};
       try{
         await page.goto(current,{waitUntil:'domcontentloaded',timeout:45000});
-        const settlement=await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2});
+        const settlement=await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2,expectedOrigin:new URL(url).origin});
         record.pageSettlement=settlement.settlement;
         record.serviceWorkers=await page.evaluate(async()=>{
           try{const registrations=await navigator.serviceWorker.getRegistrations();return {available:true,controller:navigator.serviceWorker.controller?.scriptURL || null,registrations:registrations.map(reg=>({scope:reg.scope,scriptUrl:reg.active?.scriptURL || null,state:reg.active?.state || null,controlled:reg.active?.scriptURL===navigator.serviceWorker.controller?.scriptURL && Boolean(navigator.serviceWorker.controller)}))};}

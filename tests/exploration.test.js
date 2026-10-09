@@ -30,6 +30,52 @@ test('settlePage returns once observable state is stable', async () => {
   assert.equal(out.settlement.attempts,2);
 });
 
+test('settlePage retries a transient execution-context loss for a same-origin document navigation', async () => {
+  let evaluations = 0;
+  const page = {
+    evaluate: async () => {
+      evaluations += 1;
+      if (evaluations === 1) {
+        throw new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation');
+      }
+      return {...base, url:'https://app.test/controlled', textHash:'after-navigation'};
+    },
+    waitForTimeout: async () => {}
+  };
+  const out = await settlePage(page, {
+    maxWaitMs:100,
+    intervalMs:1,
+    stableSamples:2,
+    expectedOrigin:'https://app.test'
+  });
+  assert.equal(out.snapshot.url,'https://app.test/controlled');
+  assert.equal(out.settlement.stable,true);
+  assert.equal(out.settlement.navigationRetries,1);
+});
+
+test('settlePage refuses to recover into a different origin', async () => {
+  let evaluations = 0;
+  const page = {
+    evaluate: async () => {
+      evaluations += 1;
+      if (evaluations === 1) {
+        throw new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation');
+      }
+      return {...base, url:'https://outside.test/landing', textHash:'foreign-document'};
+    },
+    waitForTimeout: async () => {}
+  };
+  await assert.rejects(
+    () => settlePage(page, {
+      maxWaitMs:100,
+      intervalMs:1,
+      stableSamples:2,
+      expectedOrigin:'https://app.test'
+    }),
+    /authorized scan origin/
+  );
+});
+
 test('settlePage records bounded uncertainty when state never stabilizes', async () => {
   let tick = 0;
   const page = {
