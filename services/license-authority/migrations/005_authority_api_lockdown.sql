@@ -72,6 +72,31 @@ BEGIN
       array_to_string(mismatched_tables, ',');
   END IF;
 
+  -- Per-schema REVOKE cannot undo a global default grant. Fail closed rather
+  -- than silently applying a public-only lockdown over global table/sequence grants.
+  IF EXISTS (
+    SELECT 1
+    FROM pg_default_acl d
+    CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+    LEFT JOIN pg_roles r ON r.oid = a.grantee
+    WHERE d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = owner_name)
+      AND d.defaclnamespace = 0
+      AND d.defaclobjtype IN ('r', 'S')
+      AND (a.grantee = 0 OR r.rolname IN ('anon', 'authenticated'))
+      AND (
+        (d.defaclobjtype = 'r' AND a.privilege_type = ANY(
+          ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']::text[]
+        ))
+        OR
+        (d.defaclobjtype = 'S' AND a.privilege_type = ANY(
+          ARRAY['SELECT','UPDATE','USAGE']::text[]
+        ))
+      )
+  ) THEN
+    RAISE EXCEPTION
+      'AUTHORITY_RLS_ROLLOUT_GLOBAL_DEFAULT_ACL_UNSAFE: remove global table/sequence grants to PUBLIC, anon and authenticated before rollout';
+  END IF;
+
   -- Existing Supabase default ACLs grant newly-created public tables/sequences
   -- to Data API roles. Remove only PUBLIC/anon/authenticated defaults for the
   -- Authority object's owner; retain the separate backend service_role defaults.
