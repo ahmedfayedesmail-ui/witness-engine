@@ -1343,3 +1343,27 @@ These were automatic PR synchronization runs; do not manually rerun them. The so
 Run #917 and Run #918 remain successful historical evidence. Run #918 remains untampered. PR #208 changes no live billing, production DB, secrets, scanner execution behavior or website deployment.
 
 **Status truth:** implementation is under CI validation; traceability is intentionally not declared complete, and adaptive control is not implemented yet.
+
+
+## 43. PR #208 RUNNER STALL — ACCEPTANCE BLOCKER (2026-10-10)
+
+### Latest CI evidence
+
+PR #208's latest source head is `687d10adff37b5e03e9c6ac34050018ba21153d6`; its acceptance workflow is Run #921 (ID `37991186916`) and was still queued at the last poll. Earlier automatic PR-sync runs #919 and #920 also remain visible in GitHub's Actions queue; no manual retry was issued.
+
+Run #919's browser-smoke job ID `114025047673` is marked `in_progress` although its retrieved logs show test and cleanup output through `2026-10-09T21:08:27Z`. It has no completion timestamp/result. This is a runner/job finalization stall, not a verified green completion. Run #919 has its RLS integration job complete SUCCESS; the rest of the job set is still queued behind the stuck browser-smoke job. Run #920 and Run #921 were reported queued on the last poll.
+
+The Desktop Commander device for the self-hosted runner, `DESKTOP-J8LKF5J`, is reported OFFLINE (last seen ~17 hours ago). GitHub's job payload still associates the in-progress browser-smoke job with this machine. This strongly suggests a self-hosted runner availability/finalization issue, but does not prove whether the host, agent, or runner process specifically failed.
+
+### Acceptance decision
+
+- Do not treat Run #919 as complete merely because the visible browser test steps ended successfully in its log.
+- Do not manually rerun successful jobs, dispatch duplicate runs, or weaken validation to bypass queue blockage.
+- Accept PR #208 only against a completed Run #921 (exact source head `687d10adff37b5e03e9c6ac34050018ba21153d6`) with `test-and-package`, the report-only compatibility audit, `compatibility-matrix`, and the remaining security/commercial/DB/browser jobs green.
+- If the queue remains blocked, recover the owner's runner host/agent through the local device-management workflow; once online, poll existing runs before considering any retry.
+- New source commits while the single runner is stuck will create more queued CI runs. Avoid unnecessary changes until the exact-head result can be obtained. Continue read-only source/design review and documentation only.
+
+### Last verified state
+
+PR #208 remains OPEN/Draft/unmerged; 5 files changed on its latest head. The compatibility audit command is report-only by default and is wired into `test-and-package`; strict mode intentionally fails while legacy evidence gaps remain. The audit's runtime output and its newly added unit tests have not yet been verified on the exact latest head. No production DB, billing/provider activation, secrets or website deployment were changed.
+
