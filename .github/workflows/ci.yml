@@ -26,6 +26,9 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: Compatibility evidence traceability audit (report-only)
+        run: npm run audit:compatibility-evidence
+
       - name: Package safety check
         run: npm run pack:check
 
