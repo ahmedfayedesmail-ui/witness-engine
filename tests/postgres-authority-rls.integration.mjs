@@ -24,6 +24,9 @@ async function roleExists(client, role) {
 
 async function dropRole(client, role) {
   if (await roleExists(client, role)) {
+    // Remove object ACL dependencies before dropping test-only roles.
+    await client.query('reassign owned by "' + role + '" to current_user');
+    await client.query('drop owned by "' + role + '"');
     await client.query('drop role "' + role + '"');
   }
 }
