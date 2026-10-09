@@ -1469,3 +1469,82 @@ The last recorded strict-contract audit on the preserved 47-category matrix repo
 6. Preserve all prior handoff items: live website/Vercel deployment-source alignment, public proof feed, commercial hosting entitlement, Lemon Squeezy activation/KYC, release/security gates, and the second distinct Juice Shop bounded run required by Issue #91. Run #17 must not be recreated or counted as its own repeat.
 
 **No merge, no production DB writes, no live billing activation, no website deployment, no secrets changed.**
+
+
+## 48. CHAT-CUTOFF RECOVERY CHECKPOINT — 2026-10-10
+
+### Continuity — no restart
+
+The conversation reached its length limit. This is a continuation checkpoint, not a restart. Sections 1–47 above preserve the detailed project history. A shorter entrypoint is in [docs/MASTER-HANDOFF-CURRENT-2026-10-10.md](https://github.com/ahmedfayedesmail-ui/witness-engine/blob/docs/master-handoff-continuation-2026-10-09/docs/MASTER-HANDOFF-CURRENT-2026-10-10.md). This section gives the freshest source/CI state and supersedes older snapshots only where they conflict.
+
+The owner's north star remains: WITNESS must be a reusable, evidence-grounded adaptive behavioral engine—not a Juice Shop-specific tool. Work in short, checkpointed bursts because chats have cut off repeatedly. Preserve all green evidence, do not redo completed work, avoid many tiny commits that spawn duplicate workflows, and do not call something done without evidence.
+
+### Exact current code / PR
+
+- PR #208, “feat: audit compatibility evidence provenance”: OPEN, Draft, UNMERGED.
+- Current head: 4f2398c67091a82beb9519815bd2ec98c2b7296d, message “fix: clarify structural provenance verification limits”.
+- Base: branch security/authority-preflight-reconciled-2026-10-09 at the verified green PR #207 head 01cb6f5b8a510d3765fd39b5ea8ec804f773e676. Current main diverges and is not an interchangeable base for this stacked work.
+- PR #207 remains OPEN/Draft/UNMERGED at 01cb6f5b8a510d3765fd39b5ea8ec804f773e676. Its Run #917 is SUCCESS 9/9 jobs, 510/510 unit tests, Authority RLS integration 4/4.
+- PR #134 remains OPEN/Draft/UNMERGED, head 07c7444a07905dbe2769f268166a26d1dbee6286. Run #918 SUCCESS 8/8, but this does not close Issue #91's distinct repeatability requirement.
+- PR #190 is CLOSED as superseded, not merged.
+- No PR was merged during this continuation; no production DB writes, live billing activation, secrets changes or website deployments were performed.
+
+### PR #208 implementation and evidence scope
+
+Five files are changed: src/compatibility-contract.js, tests/compatibility-contract.test.js, scripts/audit-compatibility-evidence.mjs, package.json, and .github/workflows/ci.yml.
+
+The change introduces a provenance audit for direct certificates, grouped certificates and CI-backed evidence; checks record/source/run/digest/target references and exact GitHub repository/path binding; adds npm run audit:compatibility-evidence; and surfaces the report in CI. Default is report-only; legacy gaps must appear as REVIEW_REQUIRED plus a warning but not be converted into PASS. Optional --strict exits non-zero while claimable evidence gaps remain. The historical matrix and evidence registry were deliberately not bulk-edited, and no IDs or hashes were fabricated.
+
+The newest source explicitly calls its result STRUCTURAL_REFERENCE_CHECK. Remote run resolution is NOT_PERFORMED and digest-content recomputation is NOT_PERFORMED. This does not cryptographically reverify artifact contents or prove that a remote CI run/artifact is live/current.
+
+### Compatibility evidence truth
+
+- Compatibility matrix: 47 categories; evidence registry: 47 records.
+- 42 categories are claimable under the recorded status scheme.
+- The last recorded strict-contract audit found 12/42 structurally traceable and 30/42 needing stronger provenance; result REVIEW_REQUIRED.
+- Those 30 are provenance gaps, not 30 confirmed runtime failures or product incompatibilities. Source statuses remain unchanged until the underlying certificate/artifact/CI evidence is traced.
+- Keep measured, existing-CI, contract-measured, boundary-only, EOL and unsupported states distinct.
+
+### Current CI state
+
+- Run #929 (ID 37992750966) was created for exact current head 4f2398c67091a82beb9519815bd2ec98c2b7296d. At the latest direct poll, it was QUEUED with all 9 jobs queued. [Run #929](https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966).
+- Run #928 on 491210b2fc64e54881e5062741ad2aea4d3e5063 was also queued at last poll.
+- Run #920 on older head 62a06421c9c3328ae8cdd9ec8de7a1fa6cd5eedc had test-and-package fail with 519/521 tests: two newly added grouped/CI provenance tests could not read provenance.proofTypes. That head predates the fix at 06bfae08f0dc465eb92467eec62841b87f71cedf. Therefore this is diagnostic failure for an older head, not proof that the current head fails. Several other jobs on #920 succeeded; lease integration was still in progress at the last poll.
+- Run #919 also failed those same two tests before the projection fix. Preserve these as diagnostics; do not rerun to rewrite history.
+- Runs #921–#929 were triggered on successive intermediate heads; older-head status is not acceptance evidence for current SHA.
+- Desktop Commander management shows DESKTOP-J8LKF5J OFFLINE/last-seen about 17 hours ago, but GitHub Actions did execute jobs on it during Runs #919/#920. This is not enough to claim the GitHub runner itself cannot work. Diagnose from live job state before restarting anything.
+- Accept PR #208 only after a completed run on exact head 4f2398c67091a82beb9519815bd2ec98c2b7296d with all nine jobs green. Inspect test-and-package, the report-only audit JSON/warning, compatibility-matrix and all security/commercial/PostgreSQL/browser/preflight jobs.
+
+### Product north star — adaptive core, not target-specific code
+
+The intended loop is observe → normalize → propose hypotheses/candidates → hard authorization/policy filter → rank only permitted actions → execute within fixed budgets → verify observed outcomes → update target-scoped memory → continue or stop. AI may propose hypotheses but may never grant itself permission or convert guesses to confirmed findings.
+
+Source already has scanner/orchestration, authorization/target guard, safe exploration, journey exploration, planner, behavior/state graph, evidence, replay, regression memory and compatibility checks. Static action ranking exists; closed-loop evidence-feedback adaptation is NOT IMPLEMENTED. Reuse current seams instead of building a second scanner. Keep target history origin-scoped. Any cross-target strategy memory must be abstract, minimized, versioned and provenance-aware—not copied raw DOM, URL, selector, credentials or raw target evidence.
+
+### Real-world proof status
+
+- Juice Shop Run #17 remains preserved. Target v20.2.0 commit 5658473cf8814459bf89000ce373b20ed0b4eb37; image digest sha256:7f7539921b046863f2fc48b84061f957e50b3aa4652ae0a62014a2fc25654d0b; artifact ID 11626267600; ZIP SHA-256 a8dcc8e0cb00e8c2f756f58d6355a96270f27a6cd0586ad6e95c10957dc6e9f8; WITNESS source PR #179 head b93751eabf0c3002ec25bf0dadc36816900e1a60.
+- Scope: 5 pages, 12 routes, 3/51 candidate actions explored (6.06% of that candidate set, not 6.06% of the entire app), 7 states, 89 actions inventoried, 2 safe actions executed, guest persona, 2 configured critical steps passed, one cross-origin redirect blocked, 0 findings within this bounded run. Business Truth checks=0, counterfactual NOT_RUN, repeatability NOT_MEASURED, ROI NOT_CLAIMED. Issue #91 stays open until a second distinct bounded execution proves repeatability. Never rerun Run #17 as its own repeat.
+- Owner-controlled Velora: https://velora-marketplace-kgf6z70of-ahmedconccc-7063.vercel.app/. Owner explicitly confirmed ownership. Only read-only homepage text extraction was done; 0 products showed at that moment. This is NOT a WITNESS scan; scan status remains NOT_RUN. Start only with guest/catalog and an agreed read-only critical workflow; no login/cart/checkout/payments/data mutation. TinyFish automation could not start because its wallet was about -$0.16; do not pay or retry its metered automation without explicit owner choice.
+- Expand to at least three materially different authorized targets and maintain application cards/critical workflows; existing target corpus goal is 8–12, growing toward 20+ as capacity permits.
+
+### Commercial / security / deployment blockers not closed
+
+- Pricing truth: Pro $499/month/repository; Enterprise Shield $1,499/month/repository; Protection Engine $999 one-time, Enterprise-only add-on. Do not change without evidence.
+- Lemon Squeezy remains selected Merchant of Record but KYC/store activation was still incomplete/Test Mode because ID verification repeatedly failed; Paddle is fallback. No live billing activation until all gates pass.
+- Public page still said “Waiting for public proof feed”; checkout requires verified live Lemon Squeezy URLs. Vercel bot reported witness-engine-sales deployment rate-limited by Hobby free cap api-deployments-free-per-day (>100/day). Correct live project/domain/source-SHA mapping and hosting entitlement remain unverified. A failed deployment or green CI is not proof of what's live.
+- Retain open tasks for Lemon webhook auth/raw-body limits, checkout state/ownership/idempotency, provider origin-bound credentials, lease/fulfillment/retry/refund races, Resend endpoint/delivery/support mailbox, rate limiting, legal pages, signed public proof, secret/config audit and final release gate.
+- Production Authority DB had RLS/privilege posture concerns and schema drift recorded as AUD-F-011 (billing idempotency/fulfillment tables missing from the production schema at that inspection). Never write to production DB or blindly enable RLS; use approved migrations/preflight and read-only evidence.
+- Large open PR stack still exists. Current inventory includes #208, #207, #206, #205, #204, #202, #200, #198, #196, #195, #192, #188, #186, #184, #183, #181, #180, #179, #178, #177, #176, #175, #174, #173, #172, #171, #170, #169, #168, #167, #166, #165, #164, #163, #162, #161, #160, #159, #158, #157, #156, #155, #154, #152, #139, #135, #134, #133, #132, and #130; verify live states before action. PR #190 is closed/superseded. The full master handoff retains purposes/branches/SHA context.
+
+### Exact next steps
+
+1. Resume here; read Sections 40–48 of the full master handoff and this entrypoint.
+2. Poll Run #929. Don't commit more changes or manually rerun jobs just to move the queue.
+3. Inspect all nine job conclusions and the exact current test-and-package/audit output. Current exact-head CI must be the authority.
+4. If the latest head fails, fix root cause in one consolidated change without weakening negative tests; wait for new exact-head CI.
+5. After a green exact-head run, reconcile the 30 provenance gaps using authentic existing certificates/artifacts/CI only. Do not turn the report strict until every claimable row is traceable.
+6. Only then implement one narrow adaptive-loop slice at existing src/planner.js / src/journey.js after the fixture, threat model, expected decisions, budgets and repeatability tests are frozen.
+7. Keep the release/security/website/payment/email/legal/secret gates alive in parallel. Do not merge PRs, touch production DB, activate live billing or deploy the website.
+
+**Current truth:** PR #208 is still the active code change, exact-head CI is pending, adaptive loop is designed but not implemented, Velora is not scanned by WITNESS, Juice Shop repeatability is not proven, and commercial launch readiness is not attested.
