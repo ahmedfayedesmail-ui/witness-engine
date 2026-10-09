@@ -1,16 +1,23 @@
-name: WITNESS Real-World Corpus — Juice Shop Proof (PR #163)
+name: WITNESS Real-World Corpus — Juice Shop Proof (PR #179 head, pinned Juice Shop target)
 
 on:
   workflow_dispatch:
+    inputs:
+      witness_commit:
+        description: "Exact WITNESS source SHA; must match the current head of PR #179."
+        required: true
+        type: string
+        default: "162c0959cb6d6ff50f221b43f707cf9e70d124c8"
 
 jobs:
   juice-shop-controlled-proof:
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
+      pull-requests: read
     env:
-      TARGET_REF: 4363cda31ff7cf63d20724d102f8909a3e769c5c
-      TARGET_PR: "163"
+      WITNESS_REF: ${{ inputs.witness_commit }}
+      WITNESS_PR: "179"
       JUICE_TAG: v20.2.0
       JUICE_COMMIT: 5658473cf8814459bf89000ce373b20ed0b4eb37
       JUICE_IMAGE: bkimminich/juice-shop:v20.2.0@sha256:7f7539921b046863f2fc48b84061f957e50b3aa4652ae0a62014a2fc25654d0b
@@ -19,18 +26,52 @@ jobs:
       JUICE_HOST: witness-juice-shop-${{ github.run_id }}.test
       JUICE_NETWORK: witness-juice-net-${{ github.run_id }}
     steps:
+      - name: Validate requested WITNESS source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$WITNESS_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "WITNESS source must be a full lowercase 40-character commit SHA." >&2
+            exit 1
+          fi
+
+          pr_head="$(curl --fail --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$WITNESS_PR" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["head"]["sha"])')"
+          if [[ "$WITNESS_REF" != "$pr_head" ]]; then
+            echo "Refusing stale or unapproved source: input must equal current PR #$WITNESS_PR head." >&2
+            echo "requested=$WITNESS_REF current_pr_head=$pr_head" >&2
+            exit 1
+          fi
+
+          resolved_sha="$(curl --fail --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/$WITNESS_REF" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
+          if [[ "$resolved_sha" != "$WITNESS_REF" ]]; then
+            echo "GitHub did not resolve the requested WITNESS SHA to the same repository commit." >&2
+            exit 1
+          fi
+          echo "Validated WITNESS source commit: PR #$WITNESS_PR @ $resolved_sha"
+
       - name: Checkout WITNESS proof commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ env.TARGET_REF }}
+          ref: ${{ env.WITNESS_REF }}
           fetch-depth: 1
 
       - name: Assert exact proof commit
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
-          test "$actual" = "$TARGET_REF"
-          echo "Proof target: PR #$TARGET_PR @ $actual"
+          test "$actual" = "$WITNESS_REF"
+          echo "WITNESS proof source: PR #$WITNESS_PR @ $actual"
 
       - name: Verify Docker engine and storage health
         run: |
@@ -176,7 +217,7 @@ jobs:
           set -euo pipefail
           # Node.js is intentionally confined to the disposable proof executor,
           # not installed on the self-hosted runner host.
-          docker exec -i -e TARGET_REF="$TARGET_REF" "witness-proof-executor-$GITHUB_RUN_ID" node --input-type=module <<'NODE'
+          docker exec -i -e WITNESS_REF="$WITNESS_REF" "witness-proof-executor-$GITHUB_RUN_ID" node --input-type=module <<'NODE'
           import fs from 'node:fs/promises';
           const record=JSON.parse(await fs.readFile('/witness/runs/real-world/juice-shop/execution/witness-real-world-execution.v1.json','utf8'));
           if (record.schema !== 'witness-real-world-execution.v1') process.exit(1);
@@ -191,7 +232,7 @@ jobs:
           }
           console.log(JSON.stringify({
             target: 'OWASP Juice Shop',
-            proofCommit: process.env.TARGET_REF,
+            proofCommit: process.env.WITNESS_REF,
             evidenceClass: record.evidenceClass,
             outcomeStatus: record.execution.outcomeStatus,
             runId: record.execution.runId,
