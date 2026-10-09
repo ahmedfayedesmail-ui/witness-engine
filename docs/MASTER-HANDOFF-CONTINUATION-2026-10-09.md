@@ -831,3 +831,20 @@ Interpretation:
 - A later GitHub API snapshot still returned 16 queued and 0 in-progress workflows, inconsistent with the runner-console event. Treat this as an unresolved UI/API/queue-state discrepancy and do not claim the new test-and-package attempt passed until a workflow run and exact job logs confirm terminal status.
 
 Owner is exhausted and asked us to continue. Do not require manual laptop steps unless there is a concrete blocker that cannot be worked around with the connected GitHub tools. Continue read-only evidence collection; avoid adding another CI-triggering commit before understanding the old queued backlog. Release PR stack remains unsynchronized: #186 behind #177 by 15 commits and dirty; #190 behind #186 by 32 commits. No merges or production writes.
+
+
+## 28. IDENTIFIED ACTIVE JOB — RUN #902 STALLED IN UNIT TESTS (2026-10-09 18:03 UTC)
+
+A fresh direct GitHub API read resolved the previous status discrepancy:
+
+- Run #902: `37961353336`, link https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37961353336
+- Head branch: `fix/post-launch-preflight-authority-posture-2026-10-08`
+- Head SHA: `af95fe6a9d1e82fd8e813d5f82f45b649c7f7d38`, older than current PR #190 head `a4aad98c3c9cc4e7c404819bd8c9913645191620`.
+- Job `test-and-package`, job ID `113924690730`, runner `DESKTOP-J8LKF5J`, started at `2026-10-09T17:38:10Z`.
+- Direct API job steps show Set up job, Checkout, Setup Node, and Install dependencies succeeded; `Unit tests` remains `in_progress`; Package safety check and Runtime doctor are pending.
+- At the 18:03 UTC API read, the job had been in progress for about 25 minutes. Its log endpoint returned BlobNotFound while the job remained active, so no test-level output is currently available. This is strong evidence of a stalled or unusually long unit-test step, not proof of the exact test causing it.
+- The workflow run's top-level status still says `queued` while one job is `in_progress`; record this API inconsistency. The job-level API includes the runner identity and exact start time and is the better evidence for the active job.
+
+Manual intervention needed because the connected GitHub toolset is read-only for run state and offers no cancel-workflow action: cancel stale Run #902 in GitHub Actions UI. This stops only the old workflow's jobs; it does not change repository code, runner registration, or production. Do not press Ctrl+C in the WSL listener and do not restart/re-register the runner.
+
+After Run #902 is canceled, resume exact-head review; do not rerun this stale SHA. The open release stack remains unsynchronized (#186 dirty/behind #177; #190 behind #186), and the current heads still need current-head CI after synchronization. The queue otherwise remains saturated with stale workflows. No PR merged and no production mutation occurred.
