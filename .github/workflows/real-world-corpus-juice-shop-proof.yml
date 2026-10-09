@@ -193,6 +193,41 @@ jobs:
             exit 1
           fi
 
+      - name: Wait for Juice Shop entity initialization
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          ready=false
+          echo "HTTP reachability is not enough; waiting for the pinned Juice Shop entity models and application listener."
+          for attempt in $(seq 1 60); do
+            status="$(docker inspect "$JUICE_CONTAINER" --format '{{.State.Status}}' 2>/dev/null || echo missing)"
+            if [[ "$status" != "running" ]]; then
+              echo "Juice Shop container stopped before application initialization (state=$status)."
+              docker logs --tail 120 "$JUICE_CONTAINER" || true
+              exit 1
+            fi
+
+            target_logs="$(docker logs "$JUICE_CONTAINER" 2>&1)"
+            if printf '%s' "$target_logs" | grep -Fq 'Entity models 21 of 21 are initialized (SUCCESS)' &&
+               printf '%s' "$target_logs" | grep -Fq 'Server listening on port 3000'; then
+              echo "Juice Shop entity initialization and application listener are ready on attempt $attempt/60."
+              ready=true
+              break
+            fi
+
+            if (( attempt % 10 == 0 )); then
+              echo "Juice Shop application initialization is still pending at attempt $attempt/60; recent target logs:"
+              printf '%s\n' "$target_logs" | tail -n 20
+            fi
+            sleep 2
+          done
+
+          if [[ "$ready" != "true" ]]; then
+            echo "Juice Shop did not complete entity initialization and start its application listener within 120 seconds."
+            docker logs --tail 120 "$JUICE_CONTAINER" || true
+            exit 1
+          fi
+
       - name: Require rendered guest journey controls before scanning
         timeout-minutes: 3
         run: |
