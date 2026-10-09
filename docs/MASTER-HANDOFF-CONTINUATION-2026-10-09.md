@@ -1,6 +1,6 @@
 # WITNESS — MASTER CONTINUATION HANDOFF (AUTHORITATIVE SNAPSHOT)
 
-**Snapshot date:** 2026-10-09, approximately 18:25 Cairo time (UTC+3)  
+**Snapshot date:** 2026-10-09, latest API refresh around 21:30 Cairo time (UTC+3)  
 **Repository:** https://github.com/ahmedfayedesmail-ui/witness-engine  
 **Package:** @witness-engine/cli, version 0.9.1  
 **Prior handoff:** https://github.com/ahmedfayedesmail-ui/witness-engine/blob/main/docs/MASTER-HANDOFF-2026-10-09.md  
@@ -13,7 +13,7 @@ This document supersedes the operational snapshot and immediate-next-step instru
 This is the immediate continuation point. Read this before the historical sections below. Do not restart from scratch.
 
 ### What was just completed
-- The owner manually cancelled the stale queued workflow backlog. Latest API refresh shows only **two queued runs**, no top-level in-progress runs:
+- The owner manually cancelled most stale runs. Latest API list shows only **two queued top-level workflows** and zero top-level in-progress runs; however, job-level status reveals Run #910 is still executing some jobs despite its stale top-level queued status:
   - **Run #911** is the fresh run for the current PR #177 head (retain it): https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37972877432
   - **Run #910** is an obsolete run on the superseded PR #177 SHA (needs owner cancellation in the GitHub UI): https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37963232185
 - Run #902 and stale runs #896, #895, #904, #903, #901, #899, #898, #897, #909, #908, #907 and #906 are confirmed cancelled. Do not repeat cancellations on these.
@@ -35,7 +35,7 @@ Run #905 (SHA `a4aad98c3c9cc4e7c404819bd8c9913645191620`) ended FAILURE with 7 j
 - SUCCESS: compatibility-matrix, lease-orchestration-postgres-integration, billing-postgres-integration, commercial-e2e-gate, browser-smoke, authority-postgres-integration, onboarding-preflight.
 - FAILURE: authority-rls-integration, due the malformed DO-block terminator on the stack version used by this run. Fix was applied later to PR #177 only and still awaits Run #911.
 - FAILURE: test-and-package. 508 tests total; 506 passed, 2 failed:
-  1. `tests/authority-db-posture.test.js:275`: test for missing global function EXECUTE default uses an assertion predicate that returns false. The runtime correctly throws `AUTHORITY_DB_POSTURE_UNSAFE`; the test's string containment check appears to use exact array `.includes()` instead of checking whether an item contains `GLOBAL_FUNCTION_DEFAULT_NOT_OVERRIDDEN`. Verify and fix when synchronizing #186; do not change fail-closed production logic just to satisfy the test.
+  1. `tests/authority-db-posture.test.js:275`: the expected fail-closed test for absent global function EXECUTE default fails its rejection predicate. The predicate in the latest PR #186 test source uses `.some(item => item.includes('GLOBAL_FUNCTION_DEFAULT_NOT_OVERRIDDEN'))`, so do NOT alter it on the assumption it uses exact-array `.includes()`. The raw PR #190 head SHA's `db-posture.js`/test files do not show the same default-ACL implementation/test as the CI log, suggesting the PR merge/stack tree differs from a simple head-only file read. Inspect the exact checkout/merge SHA and `invalidDefaultPrivileges` evidence after #186/#190 are synchronized; preserve fail-closed runtime logic.
   2. `tests/web-runtime-cert.test.js`: child `scripts/run-web-runtime-cert.mjs` returns `noConfirmedFindings=false`. Actual finding detail isn't printed or saved, so the actual finding remains unknown. Add bounded sanitized diagnostics and a failure report (finding code/severity/title, sanitized page path and evidence-key names only), then fix the source finding/fixture issue. Never remove or weaken the gate.
 - The RLS log also showed a transient Docker Hub DNS/HTTPS connectivity failure while pulling the pinned Postgres image. It eventually proceeded far enough to execute the integration test; distinguish this infrastructure noise from the deterministic SQL delimiter failure.
 - CI emitted a local test-license warning that the ephemeral lease would expire on 2026-10-10. Check whether this warning is expected in the test harness; do not conflate it with provider/production license expiry.
@@ -960,3 +960,38 @@ However, PR #190's current source copy of migration 005 (blob `8d1435a47bff7e66f
 4. Re-run/validate exact final heads once queue pressure is controlled. Keep migration 005 unapplied in production, keep live billing blocked, and do not merge draft PRs yet.
 
 The owner is exhausted and asked to avoid restarting completed work. No further owner-side action is needed at this moment; do not request Desktop Commander availability just to monitor GitHub Actions.
+
+ 
+## 31. FINAL REFRESH AFTER OWNER'S MASS CANCELLATION (2026-10-09 ~21:30 CAIRO)
+
+### What remains in CI
+Direct GitHub API reports only two top-level queued workflows and zero top-level in-progress workflows, but job-level status reveals the top-level status can lag actual execution.
+
+- **Run #910 — stale; cancel:** https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37963232185
+  - SHA: `8be60f94614d587be35d5254de22fa2726fa2bcd`, older PR #177 head before the migration delimiter fix.
+  - Latest per-job state: authority-postgres integration SUCCESS; browser smoke SUCCESS; compatibility matrix SUCCESS; commercial E2E SUCCESS; `authority-rls-integration` FAILURE; `test-and-package` FAILURE; onboarding-preflight IN_PROGRESS; billing and lease integration jobs QUEUED.
+  - RLS log confirms PostgreSQL `syntax error at or near DECLARE` because this old SHA still has `$;` instead of `$$;` at the first DO-block terminator. Unit-test job reports 494 tests, 493 pass, 1 fail — Web Runtime certification still reports `noConfirmedFindings=false`.
+  - Cancel this run even though the top-level workflow says queued. It is stale and already has failures; it should not consume the runner ahead of the corrected SHA.
+- **Run #911 — preserve; corrected PR #177 head:** https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37972877432
+  - SHA `d576aa8713340fdd5bcb8415045a48146301a340`. All nine job entries were QUEUED at the latest poll. This is the exact-head CI required to validate the migration delimiter repair.
+- **Run #905 — finished FAILURE:** https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37961843757. Seven jobs succeeded; `authority-rls-integration` failed due to the malformed delimiter in the pre-fix stack version; `test-and-package` failed with 508 tests total, 506 pass and 2 fail: the global-function-default rejection assertion and the Web Runtime `noConfirmedFindings` gate.
+
+### Verified defect and code change
+- In the current PR #177 branch, `services/license-authority/migrations/005_authority_api_lockdown.sql` had its first PL/pgSQL block ending changed from `$;` to `$$;` in commit `d576aa8713340fdd5bcb8415045a48146301a340`. Current blob at last verification: `085dc5deb48922839dd51eb603370f5b88bd2768`.
+- It still contains the intended least-privilege changes: fail-closed owner/schema/global ACL gates, RLS on five Authority/Billing tables, revocation of current table grants, dedicated revocation on owned identity sequences, removal of unsafe per-schema default grants and the reviewed global function EXECUTE default override.
+- Run #911 is queued; do not claim the SQL delimiter fix is verified until its RLS integration succeeds on the exact SHA.
+
+### Accurate interpretation of the global function-default unit-test failure
+- The latest PR #186 test source uses `.some(item => item.includes('GLOBAL_FUNCTION_DEFAULT_NOT_OVERRIDDEN'))`; the earlier note claiming an incorrect exact-array `.includes()` predicate was wrong and is corrected above.
+- A direct file read of PR #190 head `a4aad98c3c9cc4e7c404819bd8c9913645191620` found an older `services/license-authority/db-posture.js` without `inspectDefaultPrivileges` and an older test file without the new global-default test, whereas Run #905's CI log includes that test. The failing run therefore appears to have validated a PR merge/stack tree rather than just that raw head tree. This discrepancy reinforces that #190 must be synchronized with the correct #186 parent before using its test output to pin the exact source defect.
+- Next action after stale Run #910 is cancelled and Run #911 validates: reconcile PR #186 with current #177, inspect final merged tree/diffs, then reconcile #190 and inspect its merge tree. Keep `AUTHORITY_DB_POSTURE_UNSAFE` fail-closed behavior. For Web Runtime, first add sanitized diagnostics and preserve `noConfirmedFindings`; do not suppress the finding.
+
+### Payments, secrets/configuration, website and complete-product audit
+- The original handoff's Sections 9–17 remain authoritative for payment lifecycle, exact config-variable names, secret-vault rules, Resend, legal/deployed website alignment, Vercel entitlement, pricing, outstanding issues, release gates and copy/paste starter instructions.
+- Lemon Squeezy remains intended Merchant of Record but latest documented KYC/live status is incomplete/Test Mode; no real customer payment → authenticated webhook → Authority state → signed license → customer email round-trip is proven. Do not activate live billing, set `WITNESS_LIVE_ACTIVATION_CONFIRM`, or test with real money before all independent gates pass.
+- Never put secrets, API keys, webhook secrets, database URLs, license private keys, grants or cookies in the handoff/chat/PR logs. Only config variable names and boolean presence/malformed/mode status belong in evidence.
+- Recheck `.env.production.example`, `docs/live-billing-activation.md`, `docs/operational-launch-gates.md`, Resend sender proof, support mailbox, Vercel commercial plan, deployed Terms/Privacy/Refund pages and real provider status after security gates.
+- Pricing remains Pro $499/month/repository; Enterprise Shield $1,499/month/repository; Protection Engine $999 one-time Enterprise-only add-on. Customer ROI remains `NOT_CLAIMED`.
+- Do not rerun Juice Shop Run #17 (it is already successful and fully inspected); full marketplace/application-surface coverage remains deferred until Authority/RLS/payment/security gates are closed.
+
+No PR merge, production schema/RLS/ACL write, live billing activation, or repeat of Juice Shop Run #17 occurred in this update. The documentation branch is a continuation record only, not release evidence.
