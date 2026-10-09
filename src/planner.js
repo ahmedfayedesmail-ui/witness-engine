@@ -32,7 +32,8 @@ export function prioritizeActions(actions = [], {preferredActions = []} = {}) {
   const score = (action) => {
     let value = 0;
     const label = `${String(action.aria || '').trim()} ${String(action.text || '').trim()}`.trim();
-    if (preferredActions.some(preferred => actionMatchesPreferred(action, preferred))) value += 1000;
+    const preferredIndex = preferredActions.findIndex(preferred => actionMatchesPreferred(action, preferred));
+    if (preferredIndex >= 0) value += (preferredActions.length - preferredIndex) * 1000;
     if (/\b(?:close)\b.*\b(?:banner|dialog|modal|overlay|notice|welcome)\b/i.test(label)) value += 140;
     if (/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(label)) value += 120;
     if (action.kind === 'safe-candidate') value += 50;
