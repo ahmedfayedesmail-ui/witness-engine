@@ -243,6 +243,122 @@ jobs:
           }, null, 2));
           NODE
 
+      - name: Write WITNESS proof-source provenance
+        run: |
+          set -euo pipefail
+          executor="witness-proof-executor-$GITHUB_RUN_ID"
+          docker exec -i \
+            -e WITNESS_REF="$WITNESS_REF" \
+            -e WITNESS_PR="$WITNESS_PR" \
+            -e GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            -e GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+            -e GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+            -e GITHUB_WORKFLOW="$GITHUB_WORKFLOW" \
+            -e GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" \
+            -e GITHUB_SHA="$GITHUB_SHA" \
+            -e JUICE_TAG="$JUICE_TAG" \
+            -e JUICE_COMMIT="$JUICE_COMMIT" \
+            -e JUICE_IMAGE="$JUICE_IMAGE" \
+            "$executor" node --input-type=module <<'NODE'
+          import fs from 'node:fs/promises';
+          import crypto from 'node:crypto';
+
+          const root = '/witness/runs/real-world/juice-shop';
+          const executionDir = root + '/execution';
+          const recordPath = executionDir + '/witness-real-world-execution.v1.json';
+          const manifestPath = executionDir + '/manifest.json';
+          const evidencePath = executionDir + '/evidence.jsonl';
+          const recordBytes = await fs.readFile(recordPath);
+          const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+          const record = JSON.parse(recordBytes.toString('utf8'));
+          const evidenceBytes = await fs.readFile(evidencePath);
+          const evidenceLines = evidenceBytes.toString('utf8').split('\n').filter(Boolean);
+          const evidenceEvents = evidenceLines.map(line => JSON.parse(line));
+          const navigationBlocks = evidenceEvents
+            .filter(event => event.type === 'navigation.blocked')
+            .flatMap(event => (event.payload?.blocks || []).map(block => ({
+              sequence: event.seq,
+              origin: block.origin || null,
+              reason: block.reason || 'unknown',
+              resourceType: block.resourceType || null
+            })));
+
+          const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
+          if (!/^[0-9a-f]{40}$/.test(process.env.WITNESS_REF || '')) {
+            throw new Error('Provenance refuses a WITNESS source ref that is not a full commit SHA.');
+          }
+          if (record.schema !== 'witness-real-world-execution.v1' || !record.fingerprint) {
+            throw new Error('Provenance requires a valid real-world execution record and fingerprint.');
+          }
+          if (manifest.status !== 'complete' || evidenceLines.length !== manifest.entries) {
+            throw new Error('Provenance refuses an incomplete evidence bundle or mismatched evidence entry count.');
+          }
+          const evidenceSha256 = sha256(evidenceBytes);
+          if (evidenceSha256 !== manifest.evidenceSha256) {
+            throw new Error('Evidence JSONL digest does not match the evidence manifest.');
+          }
+
+          const provenance = {
+            schema: 'witness-proof-provenance.v1',
+            createdAt: new Date().toISOString(),
+            workflow: {
+              repository: process.env.GITHUB_REPOSITORY,
+              runId: process.env.GITHUB_RUN_ID,
+              runAttempt: process.env.GITHUB_RUN_ATTEMPT,
+              name: process.env.GITHUB_WORKFLOW,
+              workflowRef: process.env.GITHUB_WORKFLOW_REF,
+              workflowCommit: process.env.GITHUB_SHA
+            },
+            witnessSource: {
+              repository: process.env.GITHUB_REPOSITORY,
+              pullRequest: Number(process.env.WITNESS_PR),
+              commit: process.env.WITNESS_REF,
+              validation: 'current-pull-request-head-and-commit-object-verified-before-checkout'
+            },
+            target: {
+              name: 'OWASP Juice Shop',
+              gitCommit: process.env.JUICE_COMMIT,
+              tag: process.env.JUICE_TAG,
+              image: process.env.JUICE_IMAGE,
+              imageDigest: process.env.JUICE_IMAGE.split('@')[1] || null
+            },
+            execution: {
+              runId: record.execution.runId,
+              targetRepositoryHead: record.execution.repositoryHead,
+              outcomeStatus: record.execution.outcomeStatus,
+              recordFingerprint: record.fingerprint,
+              recordSha256: sha256(recordBytes),
+              evidenceSha256,
+              evidenceHeadHash: manifest.headHash,
+              evidenceEntryCount: evidenceLines.length,
+              bundleVerification: 'passed-before-provenance-generation',
+              criticalWorkflowObservation: record.criticalWorkflow?.proof?.observationStatus || 'UNKNOWN',
+              criticalWorkflowStepCount: record.criticalWorkflow?.proof?.stepStatuses?.length || 0,
+              scanBlockingCount: record.execution.summary?.blockedCount ?? null,
+              policyBlockedNavigationEventCount: navigationBlocks.length,
+              policyBlockedNavigations: navigationBlocks
+            },
+            commercialBoundary: {
+              customerValue: record.customerValue?.status || 'NOT_CLAIMED',
+              customerValueClaimed: false
+            }
+          };
+
+          const destination = root + '/witness-proof-provenance.v1.json';
+          await fs.writeFile(destination, JSON.stringify(provenance, null, 2) + '\n', {mode: 0o600});
+          console.log(JSON.stringify({
+            provenanceFile: destination,
+            witnessCommit: provenance.witnessSource.commit,
+            targetImageDigest: provenance.target.imageDigest,
+            evidenceSha256: provenance.execution.evidenceSha256,
+            evidenceEntryCount: provenance.execution.evidenceEntryCount,
+            policyBlockedNavigationEventCount: provenance.execution.policyBlockedNavigationEventCount,
+            scanBlockingCount: provenance.execution.scanBlockingCount
+          }, null, 2));
+          NODE
+
+          docker cp "$executor:/witness/runs/real-world/juice-shop/witness-proof-provenance.v1.json" runs/real-world/juice-shop/
+          
       - name: Audit corpus artifact for raw credential material
         id: credential_scan
         if: always()
