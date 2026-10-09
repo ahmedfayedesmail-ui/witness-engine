@@ -104,7 +104,7 @@ BEGIN
       )
   ) THEN
     RAISE EXCEPTION
-      'AUTHORITY_RLS_ROLLOUT_GLOBAL_DEFAULT_ACL_UNSAFE: remove global table/sequence grants to PUBLIC, anon and authenticated before rollout';
+      'AUTHORITY_RLS_ROLLOUT_GLOBAL_DEFAULT_ACL_UNSAFE: remove unsafe global table/sequence grants and anon/authenticated function EXECUTE grants before rollout';
   END IF;
 
   -- Existing Supabase default ACLs grant newly-created public tables/sequences
