@@ -16,6 +16,7 @@ jobs:
       JUICE_IMAGE: bkimminich/juice-shop:v20.2.0@sha256:7f7539921b046863f2fc48b84061f957e50b3aa4652ae0a62014a2fc25654d0b
       NODE_EXECUTOR_IMAGE: node:24.21.0-bookworm@sha256:b977d0f785d96029d8d4c0790b6bf1c2a4c72e0f26319808e7ba2e9d966a1ac3
       JUICE_CONTAINER: witness-juice-shop-${{ github.run_id }}
+      JUICE_HOST: witness-juice-shop-${{ github.run_id }}.test
       JUICE_NETWORK: witness-juice-net-${{ github.run_id }}
     steps:
       - name: Checkout WITNESS proof commit
@@ -86,7 +87,7 @@ jobs:
         run: |
           set -euo pipefail
           docker network create --driver bridge --internal "$JUICE_NETWORK"
-          docker run -d --name "$JUICE_CONTAINER" --network "$JUICE_NETWORK" --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit 512 --memory 1024m --cpus 1 "$JUICE_IMAGE"
+          docker run -d --name "$JUICE_CONTAINER" --network "$JUICE_NETWORK" --network-alias "$JUICE_HOST" --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit 512 --memory 1024m --cpus 1 "$JUICE_IMAGE"
 
           mounts="$(docker inspect "$JUICE_CONTAINER" --format '{{json .Mounts}}')"
           privileged="$(docker inspect "$JUICE_CONTAINER" --format '{{.HostConfig.Privileged}}')"
@@ -94,7 +95,7 @@ jobs:
           container_user="$(docker inspect "$JUICE_CONTAINER" --format '{{.Config.User}}')"
           cap_drop="$(docker inspect "$JUICE_CONTAINER" --format '{{json .HostConfig.CapDrop}}')"
           security_opts="$(docker inspect "$JUICE_CONTAINER" --format '{{json .HostConfig.SecurityOpt}}')"
-          published_ports="$(docker inspect "$JUICE_CONTAINER" --format '{{range $containerPort, $bindings := .HostConfig.PortBindings}}{{range $bindings}}{{$containerPort}}={{.HostIp}}:{{.HostPort}}{{"\\n"}}{{end}}{{end}}')"
+          published_ports="$(docker inspect "$JUICE_CONTAINER" --format '{{range $bindings := .HostConfig.PortBindings}}{{range $bindings}}{{.HostIp}}:{{.HostPort}} {{end}}{{end}}')"
           network_internal="$(docker network inspect "$JUICE_NETWORK" --format '{{.Internal}}')"
           image_env="$(docker inspect "$JUICE_CONTAINER" --format '{{json .Config.Env}}')"
 
@@ -117,7 +118,7 @@ jobs:
           docker run -d --name "witness-proof-executor-$GITHUB_RUN_ID" --network "$JUICE_NETWORK" --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit 1024 --memory 2400m --cpus 2 "witness-proof-executor-$GITHUB_RUN_ID"
 
           for i in {1..60}; do
-            if docker exec "witness-proof-executor-$GITHUB_RUN_ID" node -e "fetch('http://$JUICE_CONTAINER:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"; then
+            if docker exec "witness-proof-executor-$GITHUB_RUN_ID" node -e "fetch('http://$JUICE_HOST:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"; then
               break
             fi
             sleep 2
@@ -141,12 +142,12 @@ jobs:
 
       - name: Create explicit local authorization
         run: |
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js target authorize-local --url "http://$JUICE_CONTAINER:3000" --repo /target --output /tmp/witness-juice-grant.json
+          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js target authorize-local --url "http://$JUICE_HOST:3000" --repo /target --output /tmp/witness-juice-grant.json
 
       - name: Initialize proof intake
         run: |
           rm -rf runs/real-world/juice-shop
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url "http://$JUICE_CONTAINER:3000" --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Open home" --workflow-persona guest --workflow-route "/" --objective "Measure WITNESS execution evidence on a real open-source Angular/Node.js/Express application without destructive actions." --output-dir /witness/runs/real-world/juice-shop/intake
+          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url "http://$JUICE_HOST:3000" --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Open home" --workflow-persona guest --workflow-route "/" --objective "Measure WITNESS execution evidence on a real open-source Angular/Node.js/Express application without destructive actions." --output-dir /witness/runs/real-world/juice-shop/intake
 
       - name: Generate ephemeral evidence signing key
         run: |
