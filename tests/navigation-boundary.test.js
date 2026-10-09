@@ -679,7 +679,7 @@ test('browser navigation boundary blocks a direct external document even if bloc
       if (request.url() === directExternalUrl) failureText = request.failure()?.errorText || null;
     });
 
-    await installNavigationBoundary({
+    const boundary = await installNavigationBoundary({
       page,
       context,
       targetUrl,
@@ -694,6 +694,8 @@ test('browser navigation boundary blocks a direct external document even if bloc
     await page.waitForTimeout(100);
 
     assert.equal(blockedCalls, 1);
+    assert.equal(boundary.callbackFailures.length, 1);
+    assert.match(boundary.callbackFailures[0].error, /evidence sink unavailable/);
     assert.match(failureText || '', /ERR_BLOCKED_BY_CLIENT|blocked/i);
     assert.deepEqual(victimHits, []);
   } finally {
@@ -731,7 +733,7 @@ test('browser navigation boundary fails a cross-origin redirect closed when bloc
     browser = await chromium.launch({headless:true});
     context = await browser.newContext();
 
-    await installNavigationBoundary({
+    const boundary = await installNavigationBoundary({
       page: await context.newPage(),
       context,
       targetUrl,
@@ -745,6 +747,8 @@ test('browser navigation boundary fails a cross-origin redirect closed when bloc
     await page.waitForTimeout(150);
 
     assert.equal(blockedCalls, 1);
+    assert.equal(boundary.callbackFailures.length, 1);
+    assert.match(boundary.callbackFailures[0].error, /evidence sink unavailable/);
     assert.deepEqual(victimHits, []);
   } finally {
     try { await context?.close(); } catch {}
