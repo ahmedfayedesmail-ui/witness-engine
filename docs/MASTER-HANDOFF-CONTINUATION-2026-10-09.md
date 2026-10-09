@@ -1024,3 +1024,14 @@ Current Run #911 job statuses at the latest read:
 Top-level workflow status may still say queued while individual jobs progress. Do not count this run as green.
 
 Run #910 is completed/FAILURE on its stale SHA and needs no further action. Only one top-level queued workflow remained—Run #911. No PR is merged, no production database is changed, and live billing remains blocked.
+
+
+## 34. Latest execution checkpoint (2026-10-09, about 21:34 Cairo)
+
+Run #910 has finished with FAILURE on its old source revision; no more cancellation is needed. Keep Run #911: https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37972877432. It is the current PR #177 source revision d576aa8713340fdd5bcb8415045a48146301a340.
+
+In Run #911, the migration parsing problem no longer appears to be the RLS blocker. The main RLS scenario passes, but two isolated global-default tests fail because the test database lacks the roles anon and authenticated. The first RLS scenario creates then removes those roles; the following standalone tests grant privileges to them without creating them. Fix each test's temporary-role setup/cleanup; do not weaken the migration guard. At the latest poll, commercial E2E, browser smoke and onboarding-preflight succeeded; authority PostgreSQL integration was still running; test-and-package, compatibility matrix, billing and lease jobs were queued; RLS integration failed. Overall workflow status may lag individual jobs.
+
+PR #177 remains open/draft at d576aa8713340fdd5bcb8415045a48146301a340. PR #186 remains open/draft and dirty at 39912252075e3efc2848315f320145cf7ecfe797. PR #190 remains open/draft at a4aad98c3c9cc4e7c404819bd8c9913645191620. Keep them unmerged until the stack is reconciled and exact-head CI is clean.
+
+Payments, KYC/live billing, configuration and secret hygiene, Resend/email, legal and deployed-site alignment, Vercel entitlement, pricing, broad marketplace coverage and real-world value proof remain governed by the earlier Sections 9–17 and the existing security/release gates. No production mutation, live billing activation or Juice Shop rerun was made.
