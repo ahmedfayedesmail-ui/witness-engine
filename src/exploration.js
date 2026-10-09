@@ -26,24 +26,48 @@ export function selectorForAction(item) {
 }
 
 export async function collectActionInventory(page) {
-  return page.locator('a[href],button,[role="button"]').evaluateAll(nodes => nodes.map((node,index)=>{
-    const rect=node.getBoundingClientRect();
-    const style=getComputedStyle(node);
-    const visible=rect.width>0 && rect.height>0 && style.visibility!=='hidden' && style.display!=='none' && !node.hasAttribute('hidden');
-    return {
-    index,
-    locatorIndex:index,
-    visible,
-    tag:node.tagName.toLowerCase(),
-    id:node.id || '',
-    testId:node.getAttribute('data-testid') || '',
-    text:(node.textContent || '').trim().replace(/\s+/g,' ').slice(0,160),
-    aria:node.getAttribute('aria-label') || '',
-    href:node.getAttribute('href') || '',
-    type:node.getAttribute('type') || '',
-    disabled:Boolean(node.disabled || node.getAttribute('aria-disabled') === 'true')
+  return page.locator('a[href],button,[role="button"]').evaluateAll(nodes => {
+    const isRendered = node => {
+      const rect = node.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return false;
+
+      let effectiveOpacity = 1;
+      let current = node;
+      while (current && current.nodeType === 1) {
+        const style = getComputedStyle(current);
+        if (
+          style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          style.visibility === 'collapse' ||
+          style.contentVisibility === 'hidden' ||
+          current.hasAttribute('hidden') ||
+          current.hasAttribute('inert') ||
+          current.getAttribute('aria-hidden') === 'true'
+        ) return false;
+
+        const opacity = Number.parseFloat(style.opacity || '1');
+        if (Number.isFinite(opacity)) effectiveOpacity *= Math.max(0, Math.min(1, opacity));
+        if (effectiveOpacity <= 0.01) return false;
+        current = current.parentElement;
+      }
+
+      return getComputedStyle(node).pointerEvents !== 'none' && effectiveOpacity > 0.01;
     };
-  }));
+
+    return nodes.map((node, index) => ({
+      index,
+      locatorIndex: index,
+      visible: isRendered(node),
+      tag: node.tagName.toLowerCase(),
+      id: node.id || '',
+      testId: node.getAttribute('data-testid') || '',
+      text: (node.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 160),
+      aria: node.getAttribute('aria-label') || '',
+      href: node.getAttribute('href') || '',
+      type: node.getAttribute('type') || '',
+      disabled: Boolean(node.disabled || node.getAttribute('aria-disabled') === 'true')
+    }));
+  });
 }
 
 function actionLabel(item) {
@@ -76,7 +100,44 @@ export async function snapshotPage(page) {
   return page.evaluate(() => {
     const text=(document.body?.innerText || '').replace(/\s+/g,' ').trim();
     let hash=0; for(let i=0;i<text.length;i+=1) hash=((hash<<5)-hash+text.charCodeAt(i))|0;
-    const visibleButtons=[...document.querySelectorAll('a[href],button,[role="button"]')].filter(el=>{const r=el.getBoundingClientRect(); return r.width>0 && r.height>0;});
+    const isRendered = node => {
+      const rect = node.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return false;
+
+      let effectiveOpacity = 1;
+      let current = node;
+      while (current && current.nodeType === 1) {
+        const style = getComputedStyle(current);
+        if (
+          style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          style.visibility === 'collapse' ||
+          style.contentVisibility === 'hidden' ||
+          current.hasAttribute('hidden') ||
+          current.hasAttribute('inert') ||
+          current.getAttribute('aria-hidden') === 'true'
+        ) return false;
+
+        const opacity = Number.parseFloat(style.opacity || '1');
+        if (Number.isFinite(opacity)) effectiveOpacity *= Math.max(0, Math.min(1, opacity));
+        if (effectiveOpacity <= 0.01) return false;
+        current = current.parentElement;
+      }
+
+      return getComputedStyle(node).pointerEvents !== 'none' && effectiveOpacity > 0.01;
+    };
+    const visibleButtons = [...document.querySelectorAll('a[href],button,[role="button"]')].filter(isRendered);
+    const interactiveSignature = visibleButtons.map(el => [
+      el.tagName.toLowerCase(),
+      el.id || '',
+      el.getAttribute('aria-label') || '',
+      (el.innerText || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 120),
+      el.getAttribute('href') || ''
+    ].join('|')).sort().join('\\n');
+    let interactiveHash = 0;
+    for (let i = 0; i < interactiveSignature.length; i += 1) {
+      interactiveHash = ((interactiveHash << 5) - interactiveHash + interactiveSignature.charCodeAt(i)) | 0;
+    }
     const formCount=document.querySelectorAll('form').length;
     const active=document.activeElement;
     const storageKeys=[]; try{storageKeys.push(...Object.keys(localStorage||{}).slice(0,60));}catch{}
@@ -94,6 +155,7 @@ export async function snapshotPage(page) {
       state,
       viewport:{width:innerWidth,height:innerHeight},
       interactiveCount:visibleButtons.length,
+      interactiveHash:String(interactiveHash >>> 0),
       formCount,
       focusedElement:active?.tagName ? { tag:active.tagName.toLowerCase(), id:active.id || '', aria:active.getAttribute?.('aria-label') || '' } : null,
       localStorageKeys:[...new Set(storageKeys)].sort(),
@@ -111,6 +173,7 @@ function settlementKey(snapshot) {
     snapshot?.textHash || '',
     snapshot?.state || '',
     snapshot?.interactiveCount || 0,
+    snapshot?.interactiveHash || '',
     snapshot?.formCount || 0,
     snapshot?.documentLanguage || '',
     snapshot?.documentDirection || '',

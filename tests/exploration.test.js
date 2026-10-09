@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settlePage, classifyAction, selectSafeActions } from '../src/exploration.js';
+import { settlePage, classifyAction, selectSafeActions, collectActionInventory } from '../src/exploration.js';
 
 function fakePage(snapshots) {
   let index = 0;
@@ -73,4 +73,56 @@ test('safe exploration refuses executable and non-web URI links', () => {
   ], 10);
   assert.equal(actions.length, 1);
   assert.equal(actions[0].href, '/safe');
+});
+
+
+test('action inventory excludes controls hidden by a transparent ancestor', async () => {
+  const originalGetComputedStyle = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = node => node.computedStyle;
+
+  const makeElement = ({tagName='A', parentElement=null, opacity='1', text='', attrs={}}={}) => ({
+    nodeType: 1,
+    parentElement,
+    tagName,
+    id: '',
+    textContent: text,
+    disabled: false,
+    type: '',
+    computedStyle: {
+      opacity,
+      display: 'block',
+      visibility: 'visible',
+      contentVisibility: 'visible',
+      pointerEvents: 'auto'
+    },
+    getBoundingClientRect: () => ({width:120,height:32}),
+    hasAttribute: name => Object.prototype.hasOwnProperty.call(attrs,name) && attrs[name] !== false,
+    getAttribute: name => Object.prototype.hasOwnProperty.call(attrs,name) ? attrs[name] : null
+  });
+
+  try {
+    const transparentWrapper = makeElement({tagName:'DIV',opacity:'0'});
+    const hiddenConsent = makeElement({
+      parentElement:transparentWrapper,
+      text:'Me want it!',
+      attrs:{'aria-label':'dismiss cookie message'}
+    });
+    const visibleAction = makeElement({
+      text:'Visible action',
+      attrs:{'aria-label':'visible action'}
+    });
+    const page = {
+      locator: () => ({
+        evaluateAll: async callback => callback([hiddenConsent,visibleAction])
+      })
+    };
+
+    const inventory = await collectActionInventory(page);
+    assert.equal(inventory[0].visible,false);
+    assert.equal(inventory[1].visible,true);
+    assert.deepEqual(selectSafeActions(inventory,10).map(action=>action.text),['Visible action']);
+  } finally {
+    if (originalGetComputedStyle === undefined) delete globalThis.getComputedStyle;
+    else globalThis.getComputedStyle = originalGetComputedStyle;
+  }
 });
