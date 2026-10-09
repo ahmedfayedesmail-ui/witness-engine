@@ -230,7 +230,7 @@ export async function installNavigationBoundary({
             requestId: params.requestId,
             errorReason: 'BlockedByClient'
           });
-          await onBlocked(blockedEvidence);
+          await notifyBlocked(blockedEvidence);
           return;
         }
       }
