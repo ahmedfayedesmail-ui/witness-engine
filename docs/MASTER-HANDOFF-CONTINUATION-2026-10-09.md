@@ -665,3 +665,42 @@ All three remain OPEN/Draft/unmerged. The Vercel check for current PR #177/#186 
 Wait for the owner-controlled runner to return, then inspect Run #908 and obtain a dedicated current-head CI run for #186. Check job logs for SQL/migration syntax, unit regressions and the disposable PostgreSQL integration suite; if failed, fix only from the observed failure and wait for exact-head CI. Do not merge the stacked PRs or apply migration 005 to production until both exact-head tests pass and the global function-default side effect across future PostgreSQL-owned functions has been explicitly reviewed.
 
 Existing live Authority risk remains unchanged: RLS disabled on three current WITNESS tables, broad grants to anon/authenticated, missing migrations 003/004. No production database mutation, payment activation, sale enablement or PR merge occurred. Run #17 remains preserved; do not rerun it; customer value remains NOT_CLAIMED.
+
+
+## 21. CONTINUATION UPDATE — EXACT CI / PR CHECKPOINT AFTER CHAT INTERRUPTION (2026-10-09)
+
+This is the newest continuation checkpoint. It supersedes prior status snapshots where the same PRs or CI runs are described with older heads. The underlying Run #17 Juice Shop proof remains preserved and unchanged.
+
+### Current PR state, exact heads, and CI
+- PR #177, Authority RLS rollout gate: OPEN, Draft, unmerged. Head `8be60f94614d587be35d5254de22fa2726fa2bcd`. Latest run #910 / `37963232185` is QUEUED against this exact head. Vercel check failed with the explicit `build-rate-limit` upgrade URL; this is deployment quota, not a source/test assertion result.
+- PR #186, Authority database role/RLS posture: OPEN, Draft, unmerged. Head `39912252075e3efc2848315f320145cf7ecfe797`. GitHub Actions history currently shows only older runs #890/#891/#892 and #894/#895, all failed/cancelled or queued as described below; it does not yet show a workflow run on this latest head. The most recent queued run #895 is pinned to the older SHA `b26562d8b91ef8140851c4b233d2f0082bc90ca0` and must NOT be treated as validation for the current head. Vercel check failed with build-rate-limit.
+- PR #190, Authority live-billing preflight posture wiring: OPEN, Draft, unmerged. Head `a4aad98c3c9cc4e7c404819bd8c9913645191620`. Runs #900, #902 and #905 are QUEUED; #905 is the newest and matches this head. It is not validated yet.
+- PR #177 and #186 branches both contain the complete 40-character setup-node v6.5.0 pin. A previously truncated 39-character SHA was repaired; the setup-node action resolution problem observed in earlier failed run logs is now source-corrected. Exact-head CI has not passed, so do not claim the fix is validated.
+- Desktop Commander device `DESKTOP-J8LKF5J` remains OFFLINE (last seen approximately 12 hours before this checkpoint). Every job in latest visible runs #910 and #905 remains QUEUED. Do not dispatch more full workflows or create extra listener processes while the owner runner is offline.
+
+### Latest Authority findings and hardening already pushed to branches
+Read-only metadata inspection of Supabase project `witness-authority` confirmed that live project default ACLs from owner role `postgres` in schema `public` grant broad TABLE privileges (including TRUNCATE and PostgreSQL 17 MAINTAIN) and sequence privileges to `anon` and `authenticated`. It also showed schema-specific default FUNCTION EXECUTE grants to Data API roles. No existing functions in `public` were found; the new-function default is future-risk prevention rather than an assertion of a currently exposed function.
+
+The migration 005 on PR #177/#186 now:
+- Requires all five Authority/Billing tables (from migrations 001–004) to exist, share the verified owner, and requires migration execution by that exact owner before any lockdown changes.
+- Fails closed on unsafe global TABLE/SEQUENCE defaults granted to PUBLIC/anon/authenticated and unsafe global FUNCTION EXECUTE grants to anon/authenticated, because an IN SCHEMA revoke cannot undo a global default grant.
+- Revokes per-schema public TABLE/SEQUENCE default privileges and FUNCTION EXECUTE defaults to anon/authenticated for the Authority owner; overrides the global built-in PUBLIC EXECUTE default for functions created by that owner. That last global function-default change affects future functions created by the owner in any schema and must be reviewed explicitly.
+- Enables RLS on the five private tables and revokes current PUBLIC/anon/authenticated table grants and current PUBLIC/anon/authenticated grants on their owned sequences.
+
+Integration coverage on both branches seeds broad ACLs, applies the guard, checks all table privileges (including PostgreSQL 17 MAINTAIN), checks sequence privileges, creates future table/sequence/function probes after lockdown, and tests rejection of unsafe global default grants. Runtime posture inspection and PR #190's preflight summaries include default table/sequence/function privilege state. Source edits were validated by static content checks only; no local test runner was available while the owner device was offline, and CI has not verified them.
+
+### Failure interpretation and release decisions
+- Run #890 failed in job setup because the setup-node commit pin was malformed, before the affected tests started. This is not an RLS test failure. The pin is now corrected in source.
+- Runs #890, #891, #892, #894, #895 and earlier PR177 snapshots are not evidence for the latest PR heads. Treat only a green completed run whose SHA exactly equals the current PR head as final validation.
+- Vercel deployment quota failures must be tracked separately from GitHub Actions and must not be “fixed” by changing application code or changing plan without an explicit business decision.
+- Production database remains unchanged: live Authority tables still have RLS disabled and broad Data API grants; migrations 003/004 are absent in live migration history. No production migration, grant/default ACL/RLS/role change was applied.
+- No PR has been merged. No live billing, live activation, or sales enablement is authorized. Customer-level value/ROI remains `NOT_CLAIMED`.
+
+### Next actions — resume from here, do not start over
+1. Check if `DESKTOP-J8LKF5J` is back online; inspect the already-installed runner process before any restart to avoid duplicate listeners.
+2. Observe existing Run #910 (PR #177) and #905 (PR #190). For PR #186, determine why a current-head workflow was not created and arrange one validation run only when runner/queue is available. Do not call older queued runs current-head proof.
+3. When jobs actually execute, inspect the complete logs and fix source/test failures on their respective PR branches. Ensure PR #177 base/PR #186/PR #190 ancestry is still coherent before merge review.
+4. Do not apply migration 005 to production while current-head CI is unverified. Before rollout, verify owner/executor, schema lineage/migrations 001–004, runtime and service-role paths, the broader global function-default scope, and rollback/runbook evidence.
+5. Recheck Terms/Privacy/Refund live-site alignment and Vercel commercial entitlement only after CI and security rollout decisions are evidence-backed.
+
+No production state, live payments, PR merge, or Run #17 proof was changed during this continuation.
