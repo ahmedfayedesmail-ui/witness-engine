@@ -8,6 +8,35 @@
 
 This document supersedes the operational snapshot and immediate-next-step instructions in the prior handoff. The prior handoff remains valuable background for the product, payment trust chain, and release requirements. Read this continuation first, then consult the prior handoff for supplemental detail. Do not restart from scratch, re-run successful runs, recreate already-landed changes, or treat this documentation branch as a code/release branch.
 
+## EXECUTION ADDENDUM — 2026-10-09, latest API refresh ~21:49 Cairo time (UTC+3)
+
+This addendum is newer than the snapshot below; preserve the older history as context.
+
+### Work completed in this continuation (PR #177 branch only; pending exact-head CI)
+- Commit `6a3b47d5dfadbaf3abdafd227387d37cb8c5f31e` — `test: isolate Authority RLS data API role setup`. In `tests/postgres-authority-rls.integration.mjs`, added role-existence setup, independently provisioned `anon`/`authenticated` in their guard tests, tracked only roles created by each test for cleanup, stopped dropping pre-existing Data API roles, and added a fail-closed collision check for private runtime/service test roles. This is a source change, not a pass claim.
+- Commit `33c02997566fa7f704b7015d59304ffa759d8877` — `test: persist sanitized Web Runtime failure diagnostics`. In `scripts/run-web-runtime-cert.mjs`, failures now write `runs/web-runtime-cert/failure.json` and a sanitized `result.json`, logging bounded diagnostic fields (finding code/severity/title, page path only, evidence-key names, checks and numeric summary). The `noConfirmedFindings` gate remains unchanged. The actual runtime finding is still unknown until a current-head run emits this report.
+- Current PR #177 head: `33c02997566fa7f704b7015d59304ffa759d8877`. PR #177 remains OPEN/Draft/unmerged.
+
+### Latest CI truth
+- Run #911 (ID `37972877432`) remains pinned to older head `d576aa8713340fdd5bcb8415045a48146301a340`. Its `authority-rls-integration` job failed because standalone guard tests attempted global function EXECUTE grants to `anon` and `authenticated` after test 1 had removed those roles. `test-and-package` remained IN_PROGRESS at the latest job-level refresh. Preserve #911; do not cancel it or use it to validate the new commits.
+- Run #912 (ID `37975485983`) is QUEUED for commit `6a3b47d5dfadbaf3abdafd227387d37cb8c5f31e`; all nine jobs were queued at the latest read.
+- Run #913 (ID `37975774519`) is QUEUED for current commit `33c02997566fa7f704b7015d59304ffa759d8877`; all nine jobs were queued at the latest read.
+- Vercel status on the latest commit is FAILURE due to the documented free-tier deployment rate limit. Treat it as a hosting/deployment-capacity status, not a source test result. No deployment retry was made.
+- Runs #912/#913 were created by necessary source-commit push events; no manual replacement workflow was dispatched.
+
+### Stack integrity — read-only comparison; do not reconcile yet
+- PR #186 remains OPEN/Draft at `39912252075e3efc2848315f320145cf7ecfe797`, based on `security/authority-rls-rollout-gate-2026-10-08`, mergeable=false. Comparing current #177 head `33c0299…` to #186 head `3991225…` is DIVERGED: #186 is 46 commits ahead and 18 behind #177.
+- PR #190 remains OPEN/Draft at `a4aad98c3c9cc4e7c404819bd8c9913645191620`, based on `security/authority-db-role-posture-2026-10-08`. Comparing #186 to #190 is DIVERGED: #190 is 10 commits ahead and 32 behind #186.
+- Do not synchronize/rebase #186 or #190 until the exact-head RLS and Web Runtime work in #177 is validated. Then reconcile the overlapping `services/license-authority/migrations/005_authority_api_lockdown.sql` and `tests/postgres-authority-rls.integration.mjs` changes by inspecting both sides; never blindly take one side. Require green CI on each exact final stack head before any merge decision.
+
+### Next actions
+1. Refresh per-job states for #911 and then #912/#913. Preserve #911; do not dispatch a manual replacement or cancel queued work.
+2. Read the current exact-head results from #912/#913. For #913, inspect the sanitized Web Runtime diagnostics and fix the actual source/fixture issue; never lower the zero-confirmed-findings assertion.
+3. Only after #177 passes at its exact current head, reconcile #186 to #177 and then #190 onto the validated #186 head. Review full diffs and run exact-head CI before considering merge.
+4. Continue read-only Authority ACL/SECURITY DEFINER review, provider/payment, Secrets/Config, Resend, live legal/site alignment, Vercel entitlement and final release gates only after the security stack is coherent.
+
+No PR was merged, no production database was changed, no real billing was activated, and successful Juice Shop Run #17 was not rerun in this continuation.
+
 ## READ THIS FIRST — LATEST CHECKPOINT (2026-10-09, latest API refresh ~21:35 Cairo)
 
 This is the exact continuation point. Continue from here; do not restart from scratch.
