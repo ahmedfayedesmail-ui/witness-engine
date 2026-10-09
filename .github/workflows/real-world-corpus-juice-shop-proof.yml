@@ -173,9 +173,12 @@ jobs:
 
       - name: Verify execution record and print corpus evidence
         run: |
-          node --input-type=module <<'NODE'
+          set -euo pipefail
+          # Node.js is intentionally confined to the disposable proof executor,
+          # not installed on the self-hosted runner host.
+          docker exec -i -e TARGET_REF="$TARGET_REF" "witness-proof-executor-$GITHUB_RUN_ID" node --input-type=module <<'NODE'
           import fs from 'node:fs/promises';
-          const record=JSON.parse(await fs.readFile('runs/real-world/juice-shop/execution/witness-real-world-execution.v1.json','utf8'));
+          const record=JSON.parse(await fs.readFile('/witness/runs/real-world/juice-shop/execution/witness-real-world-execution.v1.json','utf8'));
           if (record.schema !== 'witness-real-world-execution.v1') process.exit(1);
           if (!['MEASURED','REPEATABLE','DEVIATION','UNSUPPORTED','BLOCKED','UNKNOWN'].includes(record.execution.outcomeStatus)) process.exit(1);
           console.log(JSON.stringify({
