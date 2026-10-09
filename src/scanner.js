@@ -261,6 +261,26 @@ export async function scanApplication({
           else blockedNetworks.push(item);
         }
       });
+      let absorbedBoundaryFailures = 0;
+      const absorbBoundaryFailures = () => {
+        const failures = navigationBoundary.callbackFailures || [];
+        while (absorbedBoundaryFailures < failures.length) {
+          const failure = failures[absorbedBoundaryFailures++];
+          const reason = String(failure.reason || 'navigation-boundary-callback-failed');
+          const item = {
+            url: failure.origin || null,
+            origin: failure.origin || null,
+            method: null,
+            frameUrl: null,
+            reason,
+            resourceType: failure.resourceType || null,
+            diagnosticError: String(failure.error || 'diagnostic callback failed')
+          };
+          if (reason.startsWith('navigation-')) blockedNavigations.push(item);
+          else blockedNetworks.push(item);
+          blocked.push('NAVIGATION_BOUNDARY_DIAGNOSTIC_FAILED');
+        }
+      };
       const networkSeen=new Set();
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
       page.on('pageerror',e=>pageErrors.push(safeError(e)));
@@ -418,10 +438,12 @@ export async function scanApplication({
         }
         if(pageFindings.some(f=>['high','medium'].includes(f.severity)) && record.artifacts.length===0){const screenshot=await saveScreenshot(page,output,`${persona.id}-page-${pages.length+1}`);if(screenshot)record.artifacts.push(screenshot);}
       }catch(e){
+        absorbBoundaryFailures();
         const f={code:'NAV-001',severity:'high',title:'Navigation failed',page:current,persona:persona.id,evidence:{error:safeError(e)},confidence:'confirmed',reproduction:{startUrl:current,persona:persona.id}};
-        if(blockedNavigations.length) await evidence.append('navigation.blocked',{page:current,blocks:[...blockedNavigations]});
-        else { findings.push(f); await evidence.append('page.failed',{page:current,finding:f}); }
+        if(!blockedNavigations.length) { findings.push(f); await evidence.append('page.failed',{page:current,finding:f}); }
       }
+      absorbBoundaryFailures();
+      if(blockedNavigations.length) await evidence.append('navigation.blocked',{page:current,blocks:[...blockedNavigations]});
       if(blockedNetworks.length) await evidence.append('network.blocked',{page:current,blocks:[...blockedNetworks]});
       pages.push(record); await navigationBoundary.dispose(); await page.close();
     }
