@@ -1203,3 +1203,43 @@ Do not infer support for OIDC/SAML, WebRTC, cross-origin runtime, queues or othe
 - Never ask for or commit credentials, cookies, private keys, raw secret values or full sensitive environment dumps. Do not claim compatibility or release readiness from documentation alone.
 
 **Continuation rule:** continue from this handoff and its current GitHub states. Keep completed green evidence intact; preserve every unresolved item until verified closed. Treat the general-purpose compatibility roadmap as a parallel product track that begins with a source/test audit, not as permission to postpone the release backlog indefinitely or to rewrite unrelated areas.
+
+
+## 39. ADAPTIVE ENGINE BET — GENERALIZATION WITH EVIDENCE (2026-10-09)
+
+### Owner intent
+
+The product goal is not to customize WITNESS to Juice Shop. Juice Shop is one benchmark target. The reusable engine should infer application structure from observed signals, formulate and prioritize hypotheses, explore only within an explicit action policy, verify outcomes against direct evidence, and reuse proven knowledge without needing target-specific core-code edits for every new application.
+
+The north star is **broad, evidence-grounded adaptation**, not a literal guarantee of compatibility with every conceivable software system. Claims should be calibrated to exposed interfaces, permissions, target family and measured results. This clarification extends Section 38; it does not replace or reorder the open security/release backlog.
+
+### Adaptation model to validate
+
+- **Stable core, adaptive control loop:** Keep evidence schemas, policy enforcement, execution, provenance and verification deterministic and reviewable. Use AI/heuristics to propose hypotheses, interpret context and choose among permitted strategies; do not let model output alone confirm a finding.
+- **Observe → hypothesize → plan → execute safely → verify → remember:** Each cycle must use new observations to update the behavioral model and select the next useful action. A failed or uninformative action should update strategy rather than trigger blind repeated clicks.
+- **Capability discovery, not framework guessing:** Infer which interfaces and evidence sources are available (browser UI, source repository, API contract, authorized runtime/network observations, test fixtures). Do not assume support merely from framework names. Use an adapter only where the generic contract genuinely needs technology-specific interpretation.
+- **Evidence-scoped memory:** Reuse prior strategy/selector/route/contract lessons with target, version and confidence provenance. Expire or revalidate brittle observations. Learning must not silently turn one app's behavior into a universal rule.
+- **Safety is invariant:** Adaptation may choose among authorized actions but may not grant itself new authorization, invent credentials, cross origin boundaries, submit purchases, mutate production state, or relax evidence gates.
+- **Generalization is measured:** Prefer the same WITNESS core and core conformance harness across multiple target families. A change is stronger when it fixes the reusable engine and improves multiple targets, not only one benchmark.
+
+### Differentiation and prior-art rule
+
+Initial public research shows the broad category is active: for example, the public Agentic Test Explorer repository describes product-agnostic browser exploration, persona agents, cross-session memory, self-healing, and reproducible Playwright output; published research also explores LLM-based testing combined with behavior models and feedback. These findings are preliminary, not an exhaustive competitive or patent search.
+
+Therefore do not market "AI that tests any application", "adaptive testing", "memory", or "self-healing" alone as an original WITNESS invention. Treat existing approaches as prior art and conduct an evidence-based competitive teardown before asserting differentiation. The WITNESS differentiation hypothesis to test is the integrated combination of behavioral truth/graph, evidence-backed causal diagnosis, counterfactual analysis, reachable-invalid-state detection, behavioral archaeology, multi-persona collision, independent replay and verifiable release governance under explicit safety boundaries. Each claimed difference must be checked against real competitors and demonstrated on pinned scenarios; do not assume it is unique merely because it exists in WITNESS.
+
+### First implementation gate — audit before building
+
+1. Audit the current repository for already implemented observation, planning, safe exploration, behavior graph, memory, evidence verification, adapters/capability probes and regression controls. Map existing modules and tests; do not recreate completed work or start a wholesale rewrite.
+2. Identify concrete target-specific assumptions and distinguish core behavior, target fixture/configuration, adapter logic and undocumented assumptions.
+3. Define a reusable generalization benchmark using at least three materially different authorized targets/families when execution capacity allows. Start with Juice Shop and the owner-controlled Velora application (prefer staging/local scope for live probing) plus a third suitably distinct fixture/target.
+4. Freeze an explicit critical workflow and action policy per target. Compare detection/classification quality, critical-step outcomes, repeatability, unsupported capability calibration, false positives where ground truth is available, safe-abort behavior, coverage with denominators, and cost/latency.
+5. Test whether the same core can succeed through target-origin/workflow configuration alone. Record every required target-specific patch, then reduce such patches only where direct evidence shows a generic capability can replace them safely.
+6. Only after baseline evidence exists, implement the smallest high-leverage improvements and test exact-head regressions across relevant targets.
+
+### What success means
+
+Success is not "100% universal coverage" or "no errors ever." Success is demonstrably higher generalization with fewer target-specific changes, lower avoidable failure/flakiness, well-calibrated unsupported/unknown outcomes, safe behavior under uncertainty, and reproducible evidence for customer-relevant conclusions. Unknowns and unsupported interfaces must remain visible rather than be guessed away.
+
+This is an engineering hypothesis and validation plan, not a claim that the architecture is already implemented or that competitive uniqueness has been proven.
+
