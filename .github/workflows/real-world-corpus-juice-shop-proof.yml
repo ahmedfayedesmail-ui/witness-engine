@@ -189,10 +189,35 @@ jobs:
         run: |
           docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js target authorize-local --url "http://$JUICE_HOST:3000" --repo /target --output /tmp/witness-juice-grant.json
 
+      - name: Configure multi-step guest critical workflow
+        run: |
+          set -euo pipefail
+          docker exec -i "witness-proof-executor-$GITHUB_RUN_ID" sh -c 'cat > /tmp/witness-juice-workflow-steps.json' <<'JSON'
+          [
+            {
+              "label": "Dismiss cookie message",
+              "persona": "guest",
+              "route": "/#/",
+              "action": {"text": "Me want it!", "match": "contains", "kind": "safe-candidate"},
+              "expectedDestination": "/#/",
+              "expectedDestinationMode": "exact"
+            },
+            {
+              "label": "Open About Us",
+              "persona": "guest",
+              "route": "/#/",
+              "action": {"text": "About Us", "match": "contains", "kind": "link-navigation"},
+              "expectedDestination": "/#/about",
+              "expectedDestinationMode": "exact"
+            }
+          ]
+          JSON
+
       - name: Initialize proof intake
         run: |
+          set -euo pipefail
           rm -rf runs/real-world/juice-shop
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url "http://$JUICE_HOST:3000" --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Open home" --workflow-persona guest --workflow-route "/#/" --objective "Measure WITNESS execution evidence on a real open-source Angular/Node.js/Express application without destructive actions." --output-dir /witness/runs/real-world/juice-shop/intake
+          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url "http://$JUICE_HOST:3000" --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Guest dismisses cookie message and opens About Us" --workflow-persona guest --workflow-route "/#/" --workflow-steps /tmp/witness-juice-workflow-steps.json --objective "Measure two bounded guest actions on the Juice Shop landing route: dismiss the cookie message and open About Us, without destructive actions." --output-dir /witness/runs/real-world/juice-shop/intake
 
       - name: Generate ephemeral evidence signing key
         run: |
@@ -271,6 +296,7 @@ jobs:
           const recordBytes = await fs.readFile(recordPath);
           const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
           const record = JSON.parse(recordBytes.toString('utf8'));
+          const workflowProof = JSON.parse(await fs.readFile(executionDir + '/witness-critical-workflow-proof.json', 'utf8'));
           const evidenceBytes = await fs.readFile(evidencePath);
           const evidenceLines = evidenceBytes.toString('utf8').split('\n').filter(Boolean);
           const evidenceEvents = evidenceLines.map(line => JSON.parse(line));
@@ -282,6 +308,14 @@ jobs:
               reason: block.reason || 'unknown',
               resourceType: block.resourceType || null
             })));
+          const requiredRedirectBlock = navigationBlocks.some(block =>
+            block.origin === 'https://github.com' &&
+            block.reason === 'navigation-redirect-origin-not-allowed' &&
+            block.resourceType === 'document'
+          );
+          if (!requiredRedirectBlock) {
+            throw new Error('Controlled proof did not record the expected cross-origin GitHub redirect block.');
+          }
 
           const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
           if (!/^[0-9a-f]{40}$/.test(process.env.WITNESS_REF || '')) {
@@ -292,6 +326,26 @@ jobs:
           }
           if (manifest.status !== 'complete' || evidenceLines.length !== manifest.entries) {
             throw new Error('Provenance refuses an incomplete evidence bundle or mismatched evidence entry count.');
+          }
+          const observedSteps = workflowProof.observation?.steps || [];
+          if (workflowProof.observation?.status !== 'PASS' || observedSteps.length < 2) {
+            throw new Error('Critical workflow proof must PASS with at least two configured steps.');
+          }
+          if (observedSteps.some(step =>
+            step.status !== 'EXPECTED' ||
+            !step.expectedAction?.text ||
+            !Array.isArray(step.observedActions) ||
+            step.observedActions.length === 0 ||
+            !step.expectedDestination ||
+            !Array.isArray(step.observedDestinations) ||
+            step.observedDestinations.length === 0
+          )) {
+            throw new Error('Critical workflow proof contains an unobserved action or destination; refusing a green run.');
+          }
+          const workflowActionTexts = observedSteps.map(step => String(step.expectedAction?.text || '').toLowerCase());
+          if (!workflowActionTexts.some(value => value.includes('me want it!')) ||
+              !workflowActionTexts.some(value => value.includes('about us'))) {
+            throw new Error('Critical workflow proof does not contain both required guest actions.');
           }
           const evidenceSha256 = sha256(evidenceBytes);
           if (evidenceSha256 !== manifest.evidenceSha256) {
@@ -332,10 +386,12 @@ jobs:
               evidenceHeadHash: manifest.headHash,
               evidenceEntryCount: evidenceLines.length,
               bundleVerification: 'passed-before-provenance-generation',
-              criticalWorkflowObservation: record.criticalWorkflow?.proof?.observationStatus || 'UNKNOWN',
-              criticalWorkflowStepCount: record.criticalWorkflow?.proof?.stepStatuses?.length || 0,
+              criticalWorkflowObservation: workflowProof.observation.status,
+              criticalWorkflowStepCount: observedSteps.length,
+              criticalWorkflowSteps: observedSteps.map(step => ({label:step.label,action:step.expectedAction.text,destination:step.expectedDestination,status:step.status})),
               scanBlockingCount: record.execution.summary?.blockedCount ?? null,
               policyBlockedNavigationEventCount: navigationBlocks.length,
+              requiredGitHubRedirectBlockObserved: requiredRedirectBlock,
               policyBlockedNavigations: navigationBlocks
             },
             commercialBoundary: {
