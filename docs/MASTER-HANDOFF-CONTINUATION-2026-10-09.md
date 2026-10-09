@@ -818,3 +818,16 @@ No branch history was rewritten, no source branch was updated, no PR was merged,
 5. The current Runs #910/#905 and any older #186 runs are not validation of a future synchronized stack. Do not merge any of these draft PRs until the parent-child ancestry, conflicts, current-head CI, rollout requirements, and rollback evidence are all independently verified.
 
 Latest refresh still showed 16 queued workflows and 0 in progress. The Desktop Commander device `DESKTOP-J8LKF5J` remains Offline (last seen approximately 13 hours earlier); this is separate from the user's screenshot showing the GitHub Actions runner listener connected in WSL. Do not infer the GitHub runner process is stopped solely from the Desktop Commander device status, and do not register a duplicate runner.
+
+
+## 27. OWNER SCREENSHOT — RUNNER IS ACCEPTING JOBS; DO NOT ASK FOR A RESTART (2026-10-09)
+
+The owner shared a console photo showing the existing GitHub Actions runner log around 17:26–17:38 UTC. It records multiple jobs being assigned and completed. Most shown jobs succeeded, including onboarding-preflight, compatibility-matrix, browser-smoke, lease-orchestration-postgres-integration, and commercial-e2e-gate. The displayed failures include `authority-rls-integration` around 17:36:42 and `test-and-package` around 17:37:29. At 17:38:10 the runner output says `Running job: test-and-package` again.
+
+Interpretation:
+- The screenshot is direct evidence the GitHub Actions runner listener was responsive and accepting work at the screenshot time. It is not evidence of a stopped listener.
+- The subsequent `test-and-package` line indicates a new job dispatch/attempt was starting; do not tell the owner to press Ctrl+C, relaunch `run.sh`, or register a second GitHub runner.
+- Desktop Commander Remote reporting its separate Windows device as Offline does not mean the WSL GitHub Actions runner is offline. The previous request to start Desktop Commander was an unnecessary diversion for GitHub Actions processing; don't repeat it as a prerequisite for continuing repository work.
+- A later GitHub API snapshot still returned 16 queued and 0 in-progress workflows, inconsistent with the runner-console event. Treat this as an unresolved UI/API/queue-state discrepancy and do not claim the new test-and-package attempt passed until a workflow run and exact job logs confirm terminal status.
+
+Owner is exhausted and asked us to continue. Do not require manual laptop steps unless there is a concrete blocker that cannot be worked around with the connected GitHub tools. Continue read-only evidence collection; avoid adding another CI-triggering commit before understanding the old queued backlog. Release PR stack remains unsynchronized: #186 behind #177 by 15 commits and dirty; #190 behind #186 by 32 commits. No merges or production writes.
