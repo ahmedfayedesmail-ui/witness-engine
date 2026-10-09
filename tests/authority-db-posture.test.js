@@ -226,7 +226,7 @@ test('Authority DB posture fails closed on PUBLIC, anon, or authenticated defaul
     }),
     {expectedRole:'witness_authority'}
   );
-  assert.equal(inspection.defaultPrivilegesValid, false);
+  assert.equal(inspection.defaultTableSequencePrivilegesValid, false);
   assert.equal(inspection.valid, false);
   await assert.rejects(
     assertAuthorityDatabasePosture(
@@ -238,7 +238,7 @@ test('Authority DB posture fails closed on PUBLIC, anon, or authenticated defaul
       {expectedRole:'witness_authority'}
     ),
     error => error.code === 'AUTHORITY_DB_POSTURE_UNSAFE' &&
-      error.invalidDefaultPrivileges.includes('witness_authority:r:PUBLIC:TRUNCATE')
+      error.invalidDefaultTableSequencePrivileges.includes('witness_authority:r:PUBLIC:TRUNCATE')
   );
 });
 
@@ -252,7 +252,7 @@ test('Authority DB posture preserves server-side service_role default grants', a
     }),
     {expectedRole:'witness_authority'}
   );
-  assert.equal(inspection.defaultPrivilegesValid, true);
+  assert.equal(inspection.defaultTableSequencePrivilegesValid, true);
   assert.equal(inspection.valid, true);
-  assert.deepEqual(inspection.defaultPrivilegeFindings, []);
+  assert.deepEqual(inspection.defaultTableSequencePrivilegeFindings, []);
 });
