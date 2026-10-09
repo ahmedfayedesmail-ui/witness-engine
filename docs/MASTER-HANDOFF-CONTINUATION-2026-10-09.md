@@ -610,3 +610,36 @@ The connected Desktop Commander device DESKTOP-J8LKF5J reports OFFLINE (last see
 Do not dispatch additional full workflows, rerun the Juice Shop proof, merge PRs, or touch production while the runner is unavailable. When the owner-controlled device is back online, check the existing runner process first (avoid starting a duplicate listener), then observe the current-head Runs #895 and #897 and capture failing job logs if any. Prefer letting existing current-head runs consume the queue before requesting more work.
 
 Production Authority remains unchanged and unsafe for live billing: the three Authority tables still have RLS disabled and broad Data API grants; migrations 003/004 are absent from production. No DB migration, privilege change, RLS change, billing activation, sales enablement, or PR merge has been performed. Run #17 remains preserved and must not be rerun; customer value remains NOT_CLAIMED.
+
+
+## 20. CONTINUATION UPDATE — DEFAULT ACL AND FUTURE FUNCTION HARDENING (2026-10-09)
+
+### New production finding (read-only Supabase metadata; no mutations)
+The owner-specific `pg_default_acl` entries for role `postgres` in schema `public` currently grant:
+- TABLES: `SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER` and PostgreSQL 17 `MAINTAIN` to `anon` and `authenticated`.
+- SEQUENCES: `SELECT, UPDATE, USAGE` to `anon` and `authenticated`.
+- FUNCTIONS: `EXECUTE` to `anon`, `authenticated` and `service_role`; there was no global function default ACL override for `postgres`, so PostgreSQL's built-in global `PUBLIC EXECUTE` default still applies to future functions.
+A separate read-only inventory query found zero existing functions in `public` (including zero SECURITY DEFINER functions), so no current public function exposure was discovered. The future function default remains a real hardening concern.
+
+Authoritative behavior reviewed: PostgreSQL documents that per-schema default privileges are additive and cannot revoke a privilege that comes from a global default. Consequently, removing the built-in default EXECUTE grant requires a global default ACL change for the object-creating role. References:
+- https://www.postgresql.org/docs/current/sql-alterdefaultprivileges.html
+- https://supabase.com/docs/guides/api/securing-your-api
+
+### Migration 005 hardening now present on both PR branches
+The migration changes are now aligned on:
+- PR #177 branch head family and PR #186 branch head family.
+- A strict rollout guard requires all five tables from migrations 001–004 to exist, share the verified Authority owner, and be migrated by that exact owner role. It fails before changing ACLs if schema/owner checks fail.
+- Enable RLS on the five private Authority/Billing tables; revoke PUBLIC and Data API role table grants independently.
+- Revoke default TABLE and SEQUENCE privileges to PUBLIC, anon and authenticated for the verified owner role in public; preserve service_role defaults.
+- Revoke per-schema public FUNCTION EXECUTE defaults from anon/authenticated and revoke the global built-in PUBLIC EXECUTE default for future functions created by the Authority owner role. The global function-default step intentionally affects future functions created by that owner in any schema; existing functions are unchanged. This wider effect must be explicitly reviewed before production application.
+- Integration tests seed the broad default ACLs observed on production before migrations, apply migration 005, then create a *new* table, identity sequence and function to verify future objects do not regain PUBLIC/anon/authenticated access.
+- Runtime posture inspection now checks table/sequence object ACLs, public-schema table/sequence defaults, public-schema function EXECUTE defaults, and the existence/content of the global function default ACL override. It fails closed on exposed or missing default ACL protection. Launch preflight reports the same default privilege state.
+
+### Current code heads and CI truth
+- PR #177 remains OPEN/Draft/unmerged. Current head: `2fa5d3d4dbe6d1d3887c07280fd092745007de59`. Run #904 / `37961681097` is QUEUED.
+- PR #186 remains OPEN/Draft/unmerged. Current head: `7a7ffbb732b9d8c1e23df3e2ed4bee4576c4abb5`. No associated completed CI run was returned for this exact current head at last query; an older queued run is not evidence for it.
+- PR #190 remains OPEN/Draft/unmerged. Current head: `a4aad98c3c9cc4e7c404819bd8c9913645191620`. Run #905 / `37961843757` is QUEUED.
+- The self-hosted owner device `DESKTOP-J8LKF5J` remains OFFLINE in Desktop Commander (last seen about 12 hours ago); all jobs returned for Runs #904/#905 were queued. Do not dispatch more workflows until the runner returns. Run #17 is unrelated and must not be rerun.
+
+### Release/production disposition
+No migration, grant, default ACL, RLS, schema, or role changes were applied to production. No PR was merged and live billing remains blocked. Production currently still has RLS disabled and broad privileges on the three existing Authority tables, with migrations 003/004 absent. Do not apply migration 005 until current-head CI passes, the complete PR stack and global function-default scope are reviewed, the actual migration role is confirmed, and the runbook requires/records the intended owner-level ACL change. Keep customerValue/ROI `NOT_CLAIMED`.
