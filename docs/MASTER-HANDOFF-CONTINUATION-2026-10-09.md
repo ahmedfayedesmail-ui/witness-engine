@@ -1411,3 +1411,34 @@ Follow-up requirements:
 - pass the expected repository consistently from `auditCompatibilityEvidence`, `validateCompatibilityEvidence`, and the audit CLI.
 
 This is a review finding to address before PR #208 is considered complete. Do not weaken traceability checks to make current legacy rows pass; they should remain `REVIEW_REQUIRED` until authentic proof is registered.
+
+
+## 46. REPOSITORY-BOUND PROVENANCE CONTRACT — FINAL STATIC REVIEW (2026-10-10)
+
+### Latest source head and CI queue
+
+PR #208 current code head at this checkpoint: `491210b2fc64e54881e5062741ad2aea4d3e5063`; base remains the verified green PR #207 head `01cb6f5b8a510d3765fd39b5ea8ec804f773e676`. PR #208 is still OPEN/Draft/unmerged.
+
+The latest automatic run is Run #928, ID `37992411024`, on exact head `491210b2fc64e54881e5062741ad2aea4d3e5063`; it was QUEUED at the latest poll. Several earlier PR-sync runs #919–#927 exist for successive source commits. Do not treat older-head runs as acceptance for the latest head. No extra source commits should be made until the latest head's test-and-package/audit output is available, unless a critical correctness defect is discovered.
+
+The failed Run #919 test-and-package result remains diagnostic: 521 tests, 519 pass, 2 failures caused by the missing `provenance.proofTypes` projection. The source fix was made, then repository-binding checks were added. The newest exact-head tests are still pending.
+
+### Repository-bound CI evidence checks — code and synthetic validation
+
+The current source now accepts `expectedRepositoryFullName` in `auditCompatibilityEvidence` and `validateCompatibilityEvidence`, and validates CI URLs against an exact `https://github.com/<owner>/<repo>/actions/runs/<id>...` path. The audit CLI derives the expected repository from the canonical `package.json` repository URL. New negative tests cover a foreign owner/repository and a non-canonical route prefix; CI unit-test evidence records now name their repository explicitly.
+
+A read-only syntax parse of `src/compatibility-contract.js`, `tests/compatibility-contract.test.js`, and `scripts/audit-compatibility-evidence.mjs` passed. A separate synthetic invocation of the actual validator functions passed four checks: direct certificate accepted, correctly bound CI artifact accepted, foreign repository rejected, and non-canonical CI path rejected. This is supplemental targeted evidence only—not a substitute for Node unit tests or PR CI.
+
+### Current compatibility traceability result
+
+Against the preserved 47-category matrix and 47-record registry on the PR #207 baseline, the current validator reports:
+- 42 claimable matrix categories;
+- 12 categories with traceable proof under the stricter schema;
+- 30 categories requiring stronger provenance;
+- overall `REVIEW_REQUIRED`.
+
+Do not describe those 30 as confirmed product incompatibilities or failed runtime tests. They are records whose stored proof does not yet satisfy the new provenance contract. The source matrix/status fields remain unchanged; no run IDs, repository identities or digests were fabricated. The CI report-only command should emit the same gap inventory when its exact-head job runs.
+
+### Next action
+
+Wait for Run #928 on exact head `491210b2fc64e54881e5062741ad2aea4d3e5063`. Inspect the 521+ test suite, audit command output, package safety, compatibility matrix and every remaining job. If anything fails, fix root cause with a consolidated change and avoid extra one-file commits that create duplicate full-workflow runs. Do not merge PR #208 until exact-head CI is green and the reported legacy evidence gaps have a clear reconciliation plan. After this traceability layer is stable, continue the adaptive-control-loop feature at the existing journey/planner seam.
