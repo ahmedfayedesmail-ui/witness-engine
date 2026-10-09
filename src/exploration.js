@@ -127,13 +127,24 @@ export async function snapshotPage(page) {
       return getComputedStyle(node).pointerEvents !== 'none' && effectiveOpacity > 0.01;
     };
     const visibleButtons = [...document.querySelectorAll('a[href],button,[role="button"]')].filter(isRendered);
+    const effectiveOpacityOf = node => {
+      let value = 1;
+      let current = node;
+      while (current && current.nodeType === 1) {
+        const opacity = Number.parseFloat(getComputedStyle(current).opacity || '1');
+        if (Number.isFinite(opacity)) value *= Math.max(0, Math.min(1, opacity));
+        current = current.parentElement;
+      }
+      return value;
+    };
     const interactiveSignature = visibleButtons.map(el => [
       el.tagName.toLowerCase(),
       el.id || '',
       el.getAttribute('aria-label') || '',
-      (el.innerText || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 120),
-      el.getAttribute('href') || ''
-    ].join('|')).sort().join('\\n');
+      (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 120),
+      el.getAttribute('href') || '',
+      'opacity=' + effectiveOpacityOf(el).toFixed(3)
+    ].join('|')).sort().join('\n');
     let interactiveHash = 0;
     for (let i = 0; i < interactiveSignature.length; i += 1) {
       interactiveHash = ((interactiveHash << 5) - interactiveHash + interactiveSignature.charCodeAt(i)) | 0;

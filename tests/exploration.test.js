@@ -126,3 +126,21 @@ test('action inventory excludes controls hidden by a transparent ancestor', asyn
     else globalThis.getComputedStyle = originalGetComputedStyle;
   }
 });
+
+
+test('settlePage waits for opacity-transition signatures to stabilize before continuing', async () => {
+  const snapshots = [
+    {...base, interactiveCount:12, interactiveHash:'cookie-opacity-1.000'},
+    {...base, interactiveCount:12, interactiveHash:'cookie-opacity-0.820'},
+    {...base, interactiveCount:12, interactiveHash:'cookie-opacity-0.410'},
+    {...base, interactiveCount:11, interactiveHash:'cookie-dismissed'},
+    {...base, interactiveCount:11, interactiveHash:'cookie-dismissed'}
+  ];
+  const page = fakePage(snapshots);
+  const out = await settlePage(page,{maxWaitMs:1000,intervalMs:1,stableSamples:2});
+
+  assert.equal(out.settlement.stable,true);
+  assert.equal(out.snapshot.interactiveCount,11);
+  assert.equal(out.snapshot.interactiveHash,'cookie-dismissed');
+  assert.equal(out.settlement.attempts,4);
+});
