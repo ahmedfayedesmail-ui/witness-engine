@@ -26,8 +26,8 @@ export async function verifyAuthorityDatabaseForPreflight({
       currentRole: posture.currentRole,
       currentUserBypassRls: posture.currentUserBypassRls,
       identityMatch: posture.identityMatch,
-      defaultPrivilegesValid: posture.defaultPrivilegesValid,
-      defaultPrivilegeFindings: [...(posture.defaultPrivilegeFindings || [])]
+      defaultTableSequencePrivilegesValid: posture.defaultTableSequencePrivilegesValid,
+      defaultTableSequencePrivilegeFindings: [...(posture.defaultTableSequencePrivilegeFindings || [])]
     }
   });
 }
