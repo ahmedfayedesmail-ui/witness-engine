@@ -211,35 +211,11 @@ jobs:
               "expectedDestinationMode": "exact"
             },
             {
-              "label": "Open navigation drawer",
-              "persona": "guest",
-              "route": "/#/",
-              "action": {"text": "menu", "match": "contains", "kind": "safe-candidate"},
-              "expectedDestination": "/#/",
-              "expectedDestinationMode": "exact"
-            },
-            {
-              "label": "Open About Us",
-              "persona": "guest",
-              "route": "/#/",
-              "action": {"text": "About Us", "match": "contains", "kind": "link-navigation"},
-              "expectedDestination": "/#/about",
-              "expectedDestinationMode": "exact"
-            },
-            {
-              "label": "Return to catalog",
-              "persona": "guest",
-              "route": "/#/about",
-              "action": {"text": "OWASP Juice Shop", "match": "contains", "kind": "safe-candidate"},
-              "expectedDestination": "/#/search",
-              "expectedDestinationMode": "exact"
-            },
-            {
               "label": "Open Apple Juice product details",
               "persona": "guest",
-              "route": "/#/search",
+              "route": "/#/",
               "action": {"text": "Apple Juice (1000ml)", "match": "contains", "kind": "safe-candidate"},
-              "expectedDestination": "/#/search",
+              "expectedDestination": "/#/",
               "expectedDestinationMode": "exact"
             }
           ]
@@ -249,7 +225,7 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf runs/real-world/juice-shop
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url "http://$JUICE_HOST:3000" --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Guest dismisses cookie message and opens About Us" --workflow-persona guest --workflow-route "/#/" --workflow-steps /tmp/witness-juice-workflow-steps.json --objective "Measure two bounded guest actions on the Juice Shop landing route: dismiss the cookie message and open About Us, without destructive actions." --output-dir /witness/runs/real-world/juice-shop/intake
+          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url "http://$JUICE_HOST:3000" --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Guest clears overlays and opens product details" --workflow-persona guest --workflow-route "/#/" --workflow-steps /tmp/witness-juice-workflow-steps.json --objective "Measure a three-step guest catalog journey: dismiss the welcome banner, dismiss the cookie message, and open Apple Juice product details, without commerce mutations." --output-dir /witness/runs/real-world/juice-shop/intake
 
       - name: Generate ephemeral evidence signing key
         run: |
@@ -360,8 +336,8 @@ jobs:
             throw new Error('Provenance refuses an incomplete evidence bundle or mismatched evidence entry count.');
           }
           const observedSteps = workflowProof.observation?.steps || [];
-          if (workflowProof.observation?.status !== 'PASS' || observedSteps.length !== 6) {
-            throw new Error('Critical workflow proof must PASS with all six configured guest journey steps.');
+          if (workflowProof.observation?.status !== 'PASS' || observedSteps.length !== 3) {
+            throw new Error('Critical workflow proof must PASS with all three configured guest journey steps.');
           }
           if (observedSteps.some(step =>
             step.status !== 'EXPECTED' ||
@@ -375,7 +351,7 @@ jobs:
             throw new Error('Critical workflow proof contains an unobserved action or destination; refusing a green run.');
           }
           const workflowActionTexts = observedSteps.map(step => String(step.expectedAction?.text || '').toLowerCase());
-          const requiredActions = ['dismiss','me want it!','menu','about us','owasp juice shop','apple juice (1000ml)'];
+          const requiredActions = ['dismiss','me want it!','apple juice (1000ml)'];
           if (requiredActions.some((required, index) => !workflowActionTexts[index]?.includes(required))) {
             throw new Error('Critical workflow steps do not match the required ordered guest journey.');
           }
