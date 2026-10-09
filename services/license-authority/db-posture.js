@@ -415,6 +415,7 @@ export async function assertAuthorityDatabasePosture(
         defaultPrivilegesValid: inspection.defaultPrivilegesValid,
         invalidDefaultPrivileges: inspection.defaultPrivilegeFindings.map(item =>
           item.ownerRole + ':' + item.objectType + ':' + item.grantee + ':' + item.privilege
+            + (item.reason ? ':' + item.reason : '')
         ),
         invalidTables: inspection.tables
           .filter(table =>
