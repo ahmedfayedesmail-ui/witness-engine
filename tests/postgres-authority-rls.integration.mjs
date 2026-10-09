@@ -342,18 +342,41 @@ test('Authority RLS rollout denies Data API roles while preserving privileged ow
 
 test('Authority lockdown refuses unsafe global table/sequence default grants', {skip: !adminUrl}, async () => {
   const pool = new pg.Pool({connectionString: adminUrl, max: 4});
+  const probes = [
+    {
+      grant: 'alter default privileges for role postgres grant select on tables to PUBLIC',
+      revoke: 'alter default privileges for role postgres revoke select on tables from PUBLIC'
+    },
+    {
+      grant: 'alter default privileges for role postgres grant usage on sequences to PUBLIC',
+      revoke: 'alter default privileges for role postgres revoke usage on sequences from PUBLIC'
+    }
+  ];
   try {
-    // Global defaults cannot be revoked by an IN SCHEMA public REVOKE.
-    await pool.query('alter default privileges for role postgres grant select on tables to PUBLIC');
-    await pool.query('alter default privileges for role postgres grant usage on sequences to PUBLIC');
-    await assert.rejects(
-      pool.query(await readMigration('005_authority_api_lockdown.sql')),
-      /AUTHORITY_RLS_ROLLOUT_GLOBAL_DEFAULT_ACL_UNSAFE/
-    );
+    // Keep this test independently runnable instead of relying on another test's setup.
+    for (const migration of [
+      '001_authority.sql',
+      '002_lease_orchestration.sql',
+      '003_billing_idempotency.sql',
+      '004_license_fulfillment.sql'
+    ]) {
+      await pool.query(await readMigration(migration));
+    }
+
+    for (const probe of probes) {
+      await pool.query(probe.grant);
+      await assert.rejects(
+        pool.query(await readMigration('005_authority_api_lockdown.sql')),
+        /AUTHORITY_RLS_ROLLOUT_GLOBAL_DEFAULT_ACL_UNSAFE/
+      );
+      await pool.query('rollback').catch(() => {});
+      await pool.query(probe.revoke);
+    }
   } finally {
     await pool.query('rollback').catch(() => {});
-    await pool.query('alter default privileges for role postgres revoke select on tables from PUBLIC').catch(() => {});
-    await pool.query('alter default privileges for role postgres revoke usage on sequences from PUBLIC').catch(() => {});
+    for (const probe of probes) {
+      await pool.query(probe.revoke).catch(() => {});
+    }
     await pool.end();
   }
 });
