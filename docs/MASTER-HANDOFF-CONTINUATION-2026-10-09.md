@@ -761,3 +761,34 @@ Exact failing assertion:
 At last check: zero Actions runs were `in_progress`; 16 workflow runs were `queued`. Run #910 / `37963232185` remains queued on PR #177 SHA `8be60f94614d587be35d5254de22fa2726fa2bcd`. Run #905 / `37961843757` remains queued on PR #190 SHA `a4aad98c3c9cc4e7c404819bd8c9913645191620`. PR #186 latest head `39912252075e3efc2848315f320145cf7ecfe797` still has no current-head workflow associated. Do not treat older runs #890/#891/#892/#893/#900 or queued runs for other SHAs as current-head validation.
 
 Keep the runner window open when it is listening. Do not dispatch additional full CI runs, do not rerun Juice Shop Run #17, do not merge security PRs, and do not alter the live Authority database or activate billing. Full-application coverage planning remains deferred in Section 22 until current security/payment release gates are closed.
+
+
+## 25. READ-ONLY SECURITY REVIEW AND CI ATTRIBUTION (2026-10-09)
+
+### Run #900 attribution refined
+- Re-fetched the Run #900 test-and-package log. It reports 506 tests passed, 1 failed, 0 cancelled. The only failing test is `tests/web-runtime-cert.test.js`; the exact false check remains `noConfirmedFindings=false`. Its child script `scripts/run-web-runtime-cert.mjs` throws before writing `runs/web-runtime-cert/result.json`, so finding details are unavailable in the failed job record.
+- This test failure is outside the file set changed by PR #190 (which changes `scripts/post-launch-preflight.mjs`, `services/billing/authority-preflight.js`, `tests/authority-preflight.test.js`, and the Authority RLS integration test). Do not attribute the failure to PR #190's specific patch without further evidence.
+- The older successful Run #37948479614 had 416 tests, not 507. At that SHA (`ae4cbf0cc8723604c9773f7375360b7a4d424aa0`), the web-runtime certification test/script/fixture paths did not exist. Therefore that older green run does not demonstrate this new test is stable. The result is neither proven flaky nor proven a product defect yet.
+- Before the next relevant test execution, add bounded failure diagnostics that print only finding code/severity/title, a sanitized origin+path (no query/hash), and evidence-key names; also save a failure report before exiting. Never print raw evidence or secret-bearing payloads. Keep `noConfirmedFindings` strict until the source finding is understood.
+
+### PR #186 posture-gate review note
+- Read the current `services/license-authority/db-posture.js` and migration 005 on the latest PR #186 branch. The gate checks role identity, protected table/RLS/grants, related sequences and default ACLs, including whether the global function EXECUTE default has been overridden.
+- The current runtime gate does not independently inventory effective EXECUTE permissions or SECURITY DEFINER status for already-existing functions in `public`. Migration 005 hardens defaults for future functions but does not revoke existing function ACLs.
+- The prior read-only production catalog audit found zero functions in `public` at the time of that audit. This is not evidence of an exposed function now; it is a guard coverage gap if functions are added later or carry explicit grants. A top-level review comment was added to PR #186 (comment ID `6086231921`) asking for a fail-closed existing-function ACL/SECURITY DEFINER check or an independently evidenced rollout precondition. No code change was made during this review.
+- Migration 005 still has a deliberate broad scope: the global default ACL override affects future functions created by the selected owner role across schemas. That scope and required application/RPC compatibility must be reviewed before rollout. Do not execute migration 005 against production based on CI alone.
+
+### Latest queue/PR snapshot after review
+- Latest GitHub API refresh: `queued=16`, `in_progress=0`. The queue did not move during this review.
+- PR #177 is still OPEN/Draft/unmerged at `8be60f94614d587be35d5254de22fa2726fa2bcd`; Run #910 (`37963232185`) on that exact SHA remains QUEUED. Numerous other queued PR #177 runs refer to older SHAs and must not be called current-head evidence.
+- PR #186 is still OPEN/Draft/unmerged at `39912252075e3efc2848315f320145cf7ecfe797`; there is still no workflow run associated with that exact head SHA. Runs #895 and prior snapshots are stale.
+- PR #190 is still OPEN/Draft/unmerged at `a4aad98c3c9cc4e7c404819bd8c9913645191620`; Run #905 (`37961843757`) on that exact SHA remains QUEUED.
+- No new CI workflow was dispatched, no PR was merged, no production DB state was altered, no live billing was activated, and Juice Shop Run #17 was not repeated.
+
+### Next actions, in order
+1. Keep the runner listener stable; do not launch a second listener or re-register it.
+2. Let the existing queue drain. Before making additional commits that trigger CI, address stale-run accumulation (a per-PR concurrency policy or controlled cancellation of superseded queued runs) so each commit does not add another full nine-job workflow. Do not count an older queued run as current-head proof.
+3. When queue capacity is available, instrument the web-runtime certification failure safely and fix the actual finding/test-or-fixture defect; do not relax the assertion.
+4. Complete review/guard coverage for existing callable functions and SECURITY DEFINER routines, or preserve an explicit independently evidenced prerequisite that none exist and remain unexposed.
+5. Obtain successful full CI on exact current heads for PRs #177, #186 and #190; for PR #186, first resolve why no current-head workflow exists. Then re-audit PR ancestry and rollout/rollback controls. Only after those gates are proven should website/commercial launch alignment resume.
+
+Production remains frozen for RLS/grants/default ACL/schema changes. Do not merge these draft PRs, enable live billing, claim customer ROI, or begin the deferred marketplace-wide coverage phase while the security/CI gates remain open.
