@@ -287,10 +287,10 @@ async function inspectDefaultPrivileges(pool, ownerRoles) {
       ['SELECT','UPDATE','USAGE'].includes(privilege);
     const publicSchemaFunctionPrivilege = objectType === 'f' && schemaName === 'public' &&
       privilege === 'EXECUTE';
-    const globalPublicFunctionPrivilege = objectType === 'f' && schemaName === '<global>' &&
-      grantee === 'PUBLIC' && privilege === 'EXECUTE';
+    const globalFunctionPrivilege = objectType === 'f' && schemaName === '<global>' &&
+      privilege === 'EXECUTE';
 
-    if (tablePrivilege || sequencePrivilege || publicSchemaFunctionPrivilege || globalPublicFunctionPrivilege) {
+    if (tablePrivilege || sequencePrivilege || publicSchemaFunctionPrivilege || globalFunctionPrivilege) {
       findings.push(Object.freeze({
         ownerRole: String(row.owner_role),
         schemaName,
