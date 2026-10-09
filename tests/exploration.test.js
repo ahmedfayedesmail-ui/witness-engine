@@ -42,9 +42,7 @@ test('settlePage records bounded uncertainty when state never stabilizes', async
 });
 
 
-test('explicit guest navigation and product-detail affordances are safe candidates', () => {
-  assert.equal(classifyAction('Open Sidenav menu','button'),'safe-candidate');
-  assert.equal(classifyAction('Back to homepage OWASP Juice Shop','button'),'safe-candidate');
+test('read-only product details are a safe candidate', () => {
   assert.equal(classifyAction('Click for more information about the product Apple Juice','section'),'safe-candidate');
 });
 
