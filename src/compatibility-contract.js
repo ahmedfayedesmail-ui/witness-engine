@@ -61,8 +61,8 @@ function isParseableDate(value) {
 
 function normalizeRepositoryFullName(value) {
   if (!nonEmpty(value)) return null;
-  const normalized = value.trim().replace(/\\.git$/i, '');
-  if (!/^[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?\\/[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?$/.test(normalized)) {
+  const normalized = value.trim().replace(/\.git$/i, '');
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?\/[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?$/.test(normalized)) {
     return null;
   }
   return normalized.toLowerCase();
