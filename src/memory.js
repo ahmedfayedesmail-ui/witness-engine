@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { evaluateReleaseGate } from './release-gate.js';
+import { sanitizeEvidencePayload } from './evidence-sanitizer.js';
 import { behaviorDigest, buildBehaviorTimelineFromScan } from './deep-behavioral.js';
 import {
   buildRegressionSnapshot,
@@ -157,7 +158,7 @@ export async function updateBehaviorMemory(file, { result, stateModel, sentinel,
   memory.runs = memory.runs.slice(-100);
 
   await fs.mkdir(path.dirname(memoryPath), {recursive:true});
-  await fs.writeFile(memoryPath, JSON.stringify(memory,null,2), {mode:0o600});
+  await fs.writeFile(memoryPath, JSON.stringify(sanitizeEvidencePayload('behavior-memory', memory),null,2), {mode:0o600});
 
   return {
     enabled:true,

@@ -23,6 +23,9 @@ import { buildApplicationSentinel } from './sentinel.js';
 import { updateBehaviorMemory } from './memory.js';
 import { defaultContracts, evaluateContracts } from './contracts.js';
 import { loadBusinessTruthContractsObject, runBusinessTruthChecks } from './business-truth.js';
+import { serializeEvidenceArtifact } from './evidence-sanitizer.js';
+
+const safeJSONStringify = (value, _replacer = null, space = 2) => serializeEvidenceArtifact(value, space);
 import { ensurePlaywrightChromium } from './browser-setup.js';
 import { analyzePersonaCollisions } from './persona-collision.js';
 import { authorizeFeatures, requiredFeaturesForScan } from './entitlements.js';
@@ -161,15 +164,15 @@ export async function scanApplication({
   await evidence.append('license.verified',{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,requiredFeatures:requiredCommercialFeatures});
 
   if(repository){
-    await fs.writeFile(path.join(output,'repository.json'),JSON.stringify(repository,null,2));
+    await fs.writeFile(path.join(output,'repository.json'),safeJSONStringify(repository,null,2));
     await evidence.append('repository.inspected',{root:repository.root,scannedFiles:repository.scannedFiles,candidateRoutes:repository.routes.length,apiSurfaces:repository.api.length,roles:repository.roles,states:repository.states,git:repository.git});
     if(mode==='change'){
-      await fs.writeFile(path.join(output,'changed-files.json'),JSON.stringify({base:changeBase,files:changedFiles},null,2));
+      await fs.writeFile(path.join(output,'changed-files.json'),safeJSONStringify({base:changeBase,files:changedFiles},null,2));
       await evidence.append('repository.change-scan',{base:changeBase,files:changedFiles});
     }
   }
   await evidence.append('personas.selected',personaMatrix.map(p=>({id:p.id,label:p.label,locale:p.locale,viewport:p.viewport,profile:personaProfiles?.[p.id] ? 'provided' : 'not-provided'})));
-  await fs.writeFile(path.join(output,'web-discovery.json'),JSON.stringify(webDiscovery,null,2));
+  await fs.writeFile(path.join(output,'web-discovery.json'),safeJSONStringify(webDiscovery,null,2));
   await evidence.append('web.discovery',webDiscovery);
 
   const playwright=await loadPlaywright();
@@ -180,21 +183,21 @@ export async function scanApplication({
     const result={schema:'witness-scan.v5',runId,browserRuntime,mode:'static-only-blocked',focus,personas:personaMatrix.map(p=>p.id),authorization:targetAuthorization,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,requiredFeatures:requiredCommercialFeatures},businessTruth:[],summary:{pagesVisited:0,routesDiscovered:repository?.routes.length||0,personasExecuted:0,statesObserved:0,actionsInventoried:0,safeActionsExecuted:0,businessTruthChecks:0,businessTruthContradictions:0,confirmedFindings:0,high:0,medium:0,low:0,blocked:['PLAYWRIGHT_NOT_INSTALLED']},repository,changedFiles,pages:[],findings:[],contracts:[],graph:{nodes:[],edges:[]},stateModel,stateDiff:null,coverage,policy:defaultSafetyPolicy()};
     result.sentinel=buildApplicationSentinel({result,stateModel,previousStateModel:null});
     result.deepBehavioral=buildDeepBehaviorScanSurface(result);
-    await fs.writeFile(path.join(output,'deep-behavior.json'),JSON.stringify(result.deepBehavioral,null,2));
+    await fs.writeFile(path.join(output,'deep-behavior.json'),safeJSONStringify(result.deepBehavioral,null,2));
     await evidence.append('deep.behavior.timeline',result.deepBehavioral.summary);
     await evidence.append('run.blocked',result); await evidence.append('sentinel.evaluated',{status:result.sentinel.gate.status,riskBand:result.sentinel.risk.riskBand}); await evidence.finalize({status:'blocked',summary:result.summary});
     if(memoryFile){ try { result.memory=await updateBehaviorMemory(memoryFile,{result,stateModel,sentinel:result.sentinel}); } catch(e) { result.memory={enabled:false,error:safeError(e),file:memoryFile}; } }
-    await fs.writeFile(path.join(output,'result.json'),JSON.stringify(result,null,2));
-    await fs.writeFile(path.join(output,'behavior.json'),JSON.stringify({schema:'witness-behavior.v2',runId,contracts:[],graph:result.graph,coverage,stateModel,stateDiff:null},null,2));
-    await fs.writeFile(path.join(output,'state-model.json'),JSON.stringify(stateModel,null,2));
-    await fs.writeFile(path.join(output,'persona-simulation.json'),JSON.stringify(result.sentinel.simulation,null,2));
-    await fs.writeFile(path.join(output,'contracts-applied.json'),JSON.stringify({schema:'witness-contracts-applied.v1',contracts:activeContracts},null,2));
-    await fs.writeFile(path.join(output,'business-truth-applied.json'),JSON.stringify({schema:'witness-business-truth.v1',checks:activeBusinessTruth},null,2));
-    await fs.writeFile(path.join(output,'change-impact.json'),JSON.stringify(result.sentinel.risk,null,2));
-    await fs.writeFile(path.join(output,'sentinel.json'),JSON.stringify(result.sentinel,null,2));
-    await fs.writeFile(path.join(output,'coverage.json'),JSON.stringify(coverage,null,2));
-    await fs.writeFile(path.join(output,'policy.json'),JSON.stringify(defaultSafetyPolicy(),null,2));
-    await fs.writeFile(path.join(output,'results.sarif'),JSON.stringify(buildSarif(result),null,2));
+    await fs.writeFile(path.join(output,'result.json'),safeJSONStringify(result,null,2));
+    await fs.writeFile(path.join(output,'behavior.json'),safeJSONStringify({schema:'witness-behavior.v2',runId,contracts:[],graph:result.graph,coverage,stateModel,stateDiff:null},null,2));
+    await fs.writeFile(path.join(output,'state-model.json'),safeJSONStringify(stateModel,null,2));
+    await fs.writeFile(path.join(output,'persona-simulation.json'),safeJSONStringify(result.sentinel.simulation,null,2));
+    await fs.writeFile(path.join(output,'contracts-applied.json'),safeJSONStringify({schema:'witness-contracts-applied.v1',contracts:activeContracts},null,2));
+    await fs.writeFile(path.join(output,'business-truth-applied.json'),safeJSONStringify({schema:'witness-business-truth.v1',checks:activeBusinessTruth},null,2));
+    await fs.writeFile(path.join(output,'change-impact.json'),safeJSONStringify(result.sentinel.risk,null,2));
+    await fs.writeFile(path.join(output,'sentinel.json'),safeJSONStringify(result.sentinel,null,2));
+    await fs.writeFile(path.join(output,'coverage.json'),safeJSONStringify(coverage,null,2));
+    await fs.writeFile(path.join(output,'policy.json'),safeJSONStringify(defaultSafetyPolicy(),null,2));
+    await fs.writeFile(path.join(output,'results.sarif'),safeJSONStringify(buildSarif(result),null,2));
     return result;
   }
 
@@ -399,31 +402,31 @@ export async function scanApplication({
     summary:{pagesVisited:pages.length,routesDiscovered:routeNodes.length,personasExecuted:personaMatrix.length,statesObserved:observedStateCount,actionsInventoried:pages.reduce((n,p)=>n+p.actions.length,0),safeActionsExecuted:pages.reduce((n,p)=>n+p.transitions.length,0),contractsObserved:observations.length,businessTruthChecks:pages.reduce((n,p)=>n+(p.initialBusinessTruth?.length||0)+p.transitions.reduce((m,t)=>m+(t.businessTruth?.length||0),0),0),businessTruthContradictions:uniqueFindings.filter(f=>f.code==='BUSINESS-TRUTH-001').length,confirmedFindings:uniqueFindings.length,high:uniqueFindings.filter(f=>f.severity==='high').length,medium:uniqueFindings.filter(f=>f.severity==='medium').length,low:uniqueFindings.filter(f=>f.severity==='low').length,blocked:[...blocked]},
     pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,workflowConfigApplied:Boolean(workflowConfig),safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
   };
-  if(baseline){try{result.baseline=await compareToBaseline(result,baseline);await fs.writeFile(path.join(output,'baseline-diff.json'),JSON.stringify(result.baseline,null,2));await evidence.append('baseline.compared',result.baseline);}catch(e){result.baseline={schema:'witness-baseline-diff.v1',error:safeError(e),path:baseline};await evidence.append('baseline.failed',result.baseline);}}
+  if(baseline){try{result.baseline=await compareToBaseline(result,baseline);await fs.writeFile(path.join(output,'baseline-diff.json'),safeJSONStringify(result.baseline,null,2));await evidence.append('baseline.compared',result.baseline);}catch(e){result.baseline={schema:'witness-baseline-diff.v1',error:safeError(e),path:baseline};await evidence.append('baseline.failed',result.baseline);}}
   result.deepBehavioral=buildDeepBehaviorScanSurface(result);
-  await fs.writeFile(path.join(output,'deep-behavior.json'),JSON.stringify(result.deepBehavioral,null,2));
+  await fs.writeFile(path.join(output,'deep-behavior.json'),safeJSONStringify(result.deepBehavioral,null,2));
   await evidence.append('deep.behavior.timeline',result.deepBehavioral.summary);
   result.sentinel=buildApplicationSentinel({result,stateModel,previousStateModel:baselineJson?.stateModel||null});
   if(memoryFile){ try { result.memory=await updateBehaviorMemory(memoryFile,{result,stateModel,sentinel:result.sentinel}); } catch(e) { result.memory={enabled:false,error:safeError(e),file:memoryFile}; } }
   if (result.memory?.timeline) {
-    await fs.writeFile(path.join(output,'regression-timeline.json'),JSON.stringify(result.memory.timeline,null,2));
+    await fs.writeFile(path.join(output,'regression-timeline.json'),safeJSONStringify(result.memory.timeline,null,2));
   }
-  await fs.writeFile(path.join(output,'persona-collisions.json'),JSON.stringify(personaCollisions,null,2));
+  await fs.writeFile(path.join(output,'persona-collisions.json'),safeJSONStringify(personaCollisions,null,2));
   await evidence.append('persona.collision-candidates',personaCollisions.summary);
-  await fs.writeFile(path.join(output,'behavior.json'),JSON.stringify({schema:'witness-behavior.v2',runId,contracts:observations,graph:result.graph,coverage,stateModel,stateDiff,personaCollisions,memory:result.memory||null},null,2));
-  await fs.writeFile(path.join(output,'state-model.json'),JSON.stringify(stateModel,null,2));
-  await fs.writeFile(path.join(output,'persona-simulation.json'),JSON.stringify(result.sentinel.simulation,null,2));
-    await fs.writeFile(path.join(output,'contracts-applied.json'),JSON.stringify({schema:'witness-contracts-applied.v1',contracts:activeContracts},null,2));
-    await fs.writeFile(path.join(output,'business-truth-applied.json'),JSON.stringify({schema:'witness-business-truth.v1',checks:activeBusinessTruth},null,2));
-  await fs.writeFile(path.join(output,'change-impact.json'),JSON.stringify(result.sentinel.risk,null,2));
-  await fs.writeFile(path.join(output,'sentinel.json'),JSON.stringify(result.sentinel,null,2));
-  await fs.writeFile(path.join(output,'coverage.json'),JSON.stringify(coverage,null,2));
-  await fs.writeFile(path.join(output,'policy.json'),JSON.stringify(defaultSafetyPolicy(),null,2));
-  await fs.writeFile(path.join(output,'results.sarif'),JSON.stringify(buildSarif(result),null,2));
+  await fs.writeFile(path.join(output,'behavior.json'),safeJSONStringify({schema:'witness-behavior.v2',runId,contracts:observations,graph:result.graph,coverage,stateModel,stateDiff,personaCollisions,memory:result.memory||null},null,2));
+  await fs.writeFile(path.join(output,'state-model.json'),safeJSONStringify(stateModel,null,2));
+  await fs.writeFile(path.join(output,'persona-simulation.json'),safeJSONStringify(result.sentinel.simulation,null,2));
+    await fs.writeFile(path.join(output,'contracts-applied.json'),safeJSONStringify({schema:'witness-contracts-applied.v1',contracts:activeContracts},null,2));
+    await fs.writeFile(path.join(output,'business-truth-applied.json'),safeJSONStringify({schema:'witness-business-truth.v1',checks:activeBusinessTruth},null,2));
+  await fs.writeFile(path.join(output,'change-impact.json'),safeJSONStringify(result.sentinel.risk,null,2));
+  await fs.writeFile(path.join(output,'sentinel.json'),safeJSONStringify(result.sentinel,null,2));
+  await fs.writeFile(path.join(output,'coverage.json'),safeJSONStringify(coverage,null,2));
+  await fs.writeFile(path.join(output,'policy.json'),safeJSONStringify(defaultSafetyPolicy(),null,2));
+  await fs.writeFile(path.join(output,'results.sarif'),safeJSONStringify(buildSarif(result),null,2));
   await evidence.append('state.modelled',stateModel.summary);
   await evidence.append('sentinel.evaluated',{status:result.sentinel.gate.status,riskBand:result.sentinel.risk.riskBand,stateCount:stateModel.summary.states,divergentActions:stateModel.summary.divergentActions});
   await evidence.append('run.completed',{summary:result.summary,findingCount:uniqueFindings.length,baseline:result.baseline?.summary||null,gate:result.sentinel.gate.status});
   await evidence.finalize({status:'complete',summary:result.summary});
-  await fs.writeFile(path.join(output,'result.json'),JSON.stringify(result,null,2));
+  await fs.writeFile(path.join(output,'result.json'),safeJSONStringify(result,null,2));
   return result;
 }

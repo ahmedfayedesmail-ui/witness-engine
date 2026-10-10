@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { sanitizeEvidencePayload } from './evidence-sanitizer.js';
 import {
   loadEvidencePublisherPublicKeys,
   loadEvidencePublisherSigner,
@@ -29,7 +30,7 @@ export async function createEvidenceStore(dir, meta, { publisherSigner = null, r
   const manifest = {
     schema: 'witness-evidence.v1',
     createdAt: new Date().toISOString(),
-    meta,
+    meta: sanitizeEvidencePayload('manifest.meta', meta),
     entries: 0,
     headHash: state.previousHash
   };
@@ -37,12 +38,14 @@ export async function createEvidenceStore(dir, meta, { publisherSigner = null, r
 
   return {
     async append(type, payload) {
+      const safeType = sanitizeEvidencePayload('evidence.type', String(type));
+      const safePayload = sanitizeEvidencePayload(String(type), payload);
       const entry = {
         seq: state.count + 1,
-        type,
+        type: safeType,
         at: new Date().toISOString(),
         previousHash: state.previousHash,
-        payload
+        payload: safePayload
       };
       const hash = sha256(canonical(entry));
       entry.hash = hash;
@@ -62,7 +65,7 @@ export async function createEvidenceStore(dir, meta, { publisherSigner = null, r
       manifest.entries = state.count;
       manifest.headHash = state.previousHash;
       manifest.evidenceSha256 = sha256(evidenceRaw);
-      Object.assign(manifest, extra);
+      Object.assign(manifest, sanitizeEvidencePayload('manifest.finalize', extra));
       delete manifest.publisherSignature;
 
       if (signer) {
