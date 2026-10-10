@@ -168,8 +168,8 @@ test('credential-shaped provider tokens and JWTs are redacted from adaptive reco
   const stripeKey = 'sk_live_1234567890abcdef1234567890abcdef';
   const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.Abcdefghijklmnopqrstuvwxyz1234567890';
   const inventory = [
-    { index: 0, locatorIndex: 0, tag: 'button', text: \`Continue with \${githubToken} and \${stripeKey}\`, visible: true, disabled: false },
-    { index: 1, locatorIndex: 1, tag: 'a', text: 'Open callback', href: \`/callback/\${jwt}\`, visible: true, disabled: false }
+    { index: 0, locatorIndex: 0, tag: 'button', text: 'Continue with ' + githubToken + ' and ' + stripeKey, visible: true, disabled: false },
+    { index: 1, locatorIndex: 1, tag: 'a', text: 'Open callback', href: '/callback/' + jwt, visible: true, disabled: false }
   ];
   const plan = createPlan({ inventory });
   const serialized = JSON.stringify(plan.decision);
