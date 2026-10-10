@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import pg from 'pg';
+
+const databaseUrl = process.env.WITNESS_AUTHORITY_DATABASE_URL;
+const privateTables = [
+  'witness_license_authority_records',
+  'witness_license_authority_audit',
+  'witness_license_lease_orchestration',
+  'witness_billing_idempotency',
+  'witness_license_fulfillment'
+];
+const apiRoles = ['anon', 'authenticated', 'service_role'];
+const tablePrivileges = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
+
+function assertLoopbackDatabaseUrl(value) {
+  const url = new URL(value);
+  assert.ok(
+    ['127.0.0.1', 'localhost', '::1'].includes(url.hostname),
+    'access-control integration test may only run against a loopback PostgreSQL service'
+  );
+}
+
+async function ensureSupabaseRoles(pool) {
+  const definitions = {
+    anon: 'NOLOGIN',
+    authenticated: 'NOLOGIN',
+    service_role: 'NOLOGIN BYPASSRLS'
+  };
+
+  for (const [role, attributes] of Object.entries(definitions)) {
+    const exists = await pool.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role]);
+    if (exists.rowCount === 0) {
+      await pool.query('CREATE ROLE ' + role + ' ' + attributes);
+    }
+  }
+}
+
+async function applyMigration(pool, name) {
+  const migration = await fs.readFile(
+    path.resolve('services/license-authority/migrations/' + name),
+    'utf8'
+  );
+  await pool.query(migration);
+}
+
+async function hasPrivilege(pool, role, table, privilege) {
+  const result = await pool.query(
+    'SELECT has_table_privilege($1, $2, $3) AS allowed',
+    [role, 'public.' + table, privilege]
+  );
+  return result.rows[0].allowed;
+}
+
+test('Authority API lockdown revokes existing and default grants while private DB owner remains usable', {skip: !databaseUrl}, async () => {
+  assertLoopbackDatabaseUrl(databaseUrl);
+  const pool = new pg.Pool({connectionString: databaseUrl, max: 4});
+
+  try {
+    await ensureSupabaseRoles(pool);
+
+    // Apply the canonical lineage to an isolated PostgreSQL service. Migration 001
+    // may already exist because the adapter integration job runs before this test.
+    await applyMigration(pool, '001_authority.sql');
+    await applyMigration(pool, '002_lease_orchestration.sql');
+
+    // Recreate the observed Supabase ACL problem in the disposable database.
+    // This proves the security migration removes existing broad grants as well.
+    await pool.query('GRANT ALL PRIVILEGES ON TABLE public.witness_license_authority_records, public.witness_license_authority_audit, public.witness_license_lease_orchestration TO anon, authenticated, service_role');
+    await pool.query(
+      'DO $probe$ BEGIN EXECUTE format(\'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT ALL PRIVILEGES ON TABLES TO anon, authenticated, service_role\', current_user); END $probe$'
+    );
+
+    await applyMigration(pool, '003_billing_idempotency.sql');
+    await applyMigration(pool, '004_license_fulfillment.sql');
+    await applyMigration(pool, '005_private_authority_access.sql');
+
+    const rls = await pool.query(
+      'SELECT c.relname AS table_name, c.relrowsecurity AS enabled FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = \'public\' AND c.relname = ANY($1::text[]) ORDER BY c.relname',
+      [privateTables]
+    );
+    assert.deepEqual(
+      rls.rows.filter(row => row.enabled).map(row => row.table_name).sort(),
+      [...privateTables].sort(),
+      'all Authority and billing persistence tables must enable RLS'
+    );
+
+    for (const role of apiRoles) {
+      for (const table of privateTables) {
+        for (const privilege of tablePrivileges) {
+          assert.equal(
+            await hasPrivilege(pool, role, table, privilege),
+            false,
+            role + ' must not have ' + privilege + ' on ' + table
+          );
+        }
+      }
+    }
+
+    // No policy is intentionally created for these internal-only tables. Verify
+    // that RLS still prevents reads/writes if a table-level grant is accidentally
+    // reintroduced later.
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('GRANT SELECT, INSERT ON TABLE public.witness_license_authority_records TO anon');
+      await client.query('SET LOCAL ROLE anon');
+      const deniedRead = await client.query('SELECT license_id FROM public.witness_license_authority_records');
+      assert.deepEqual(deniedRead.rows, [], 'RLS without policies must hide all Authority rows');
+      await assert.rejects(
+        client.query('INSERT INTO public.witness_license_authority_records (license_id, record, lease_generation, created_at, updated_at) VALUES (\'rls-negative-probe\', \'{"licenseId":"rls-negative-probe","leaseGeneration":0}\'::jsonb, 0, now(), now())'),
+        error => error.code === '42501'
+      );
+      await client.query('ROLLBACK');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    // Supabase defaults previously gave future tables to API roles. Verify the
+    // migration revokes those defaults for tables subsequently created by this owner.
+    await pool.query('CREATE TABLE public.witness_authority_acl_probe (id integer)');
+    try {
+      for (const role of apiRoles) {
+        for (const privilege of tablePrivileges) {
+          assert.equal(
+            await hasPrivilege(pool, role, 'witness_authority_acl_probe', privilege),
+            false,
+            role + ' must not receive default ' + privilege + ' on future public tables'
+          );
+        }
+      }
+    } finally {
+      await pool.query('DROP TABLE IF EXISTS public.witness_authority_acl_probe');
+    }
+
+    // The direct PostgreSQL migration/runtime identity is the owner in this
+    // controlled test and must retain access; service access is not via PostgREST.
+    for (const table of privateTables) {
+      await pool.query('SELECT count(*) FROM public.' + table);
+    }
+  } finally {
+    await pool.end();
+  }
+});
