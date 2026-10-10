@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settlePage } from '../src/exploration.js';
+import { settlePage, withNavigationContextRetry } from '../src/exploration.js';
 
 function fakePage(snapshots) {
   let index = 0;
@@ -85,4 +85,45 @@ test('settlePage records bounded uncertainty when state never stabilizes', async
   const out = await settlePage(page,{maxWaitMs:5,intervalMs:2,stableSamples:2});
   assert.equal(out.settlement.stable,false);
   assert.equal(out.settlement.schema,'witness-page-settlement.v1');
+});
+
+test('DOM inventory retries a transient same-origin navigation and returns the settled document snapshot', async () => {
+  let currentUrl='https://app.test/';
+  let reads=0;
+  const page={
+    url:()=>currentUrl,
+    evaluate:async()=>({...base,url:currentUrl}),
+    waitForTimeout:async(ms)=>new Promise(resolve=>setTimeout(resolve,ms))
+  };
+  const result=await withNavigationContextRetry(page,async()=>{
+    reads+=1;
+    if(reads===1){
+      currentUrl='https://app.test/controlled';
+      throw new Error('locator.evaluateAll: Execution context was destroyed, most likely because of a navigation');
+    }
+    return {readUrl:currentUrl};
+  },{expectedOrigin:'https://app.test',expectedUrl:'https://app.test/',maxRetries:2});
+  assert.equal(reads,2);
+  assert.equal(result.value.readUrl,'https://app.test/controlled');
+  assert.equal(result.snapshot.url,'https://app.test/controlled');
+  assert.equal(result.navigationRetries,1);
+});
+
+test('DOM inventory navigation retry still fails closed when the page crosses the authorized origin', async () => {
+  let currentUrl='https://app.test/';
+  let reads=0;
+  const page={
+    url:()=>currentUrl,
+    evaluate:async()=>({...base,url:currentUrl}),
+    waitForTimeout:async(ms)=>new Promise(resolve=>setTimeout(resolve,ms))
+  };
+  await assert.rejects(
+    () => withNavigationContextRetry(page,async()=>{
+      reads+=1;
+      currentUrl='https://outside.test/landing';
+      throw new Error('locator.evaluateAll: Execution context was destroyed, most likely because of a navigation');
+    },{expectedOrigin:'https://app.test',expectedUrl:'https://app.test/',maxRetries:2}),
+    /authorized scan origin/
+  );
+  assert.equal(reads,1);
 });

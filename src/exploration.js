@@ -212,3 +212,85 @@ export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, sta
     }
   };
 }
+
+/**
+ * Run read-only DOM work across same-origin navigations without turning a
+ * transient execution-context loss into a confirmed navigation finding.
+ * Retrying is bounded and always preserves the authorized-origin boundary.
+ */
+export async function withNavigationContextRetry(page, operation, {
+  expectedOrigin = null,
+  expectedUrl = null,
+  maxRetries = 3,
+  retryDelayMs = 50
+} = {}) {
+  if (typeof operation !== 'function') throw new TypeError('Page read operation must be a function.');
+  let navigationRetries = 0;
+  let latestSettlement = null;
+  let lastExpectedUrl = expectedUrl;
+
+  while (true) {
+    const beforeUrl = String(page.url() || '');
+    const beforeOrigin = snapshotOrigin({url:beforeUrl});
+    if (expectedOrigin && beforeOrigin !== expectedOrigin) {
+      throw new Error('Page URL differs from the authorized scan origin before DOM read');
+    }
+
+    if (lastExpectedUrl && beforeUrl !== lastExpectedUrl) {
+      if (navigationRetries >= maxRetries) {
+        throw new Error('Page did not stabilize within the authorized navigation retry budget');
+      }
+      navigationRetries += 1;
+      latestSettlement = await settlePage(page, {
+        maxWaitMs:1200,
+        intervalMs:100,
+        stableSamples:2,
+        expectedOrigin
+      });
+      lastExpectedUrl = latestSettlement.snapshot.url;
+      continue;
+    }
+
+    try {
+      const value = await operation();
+      const afterUrl = String(page.url() || '');
+      const afterOrigin = snapshotOrigin({url:afterUrl});
+      if (expectedOrigin && afterOrigin !== expectedOrigin) {
+        throw new Error('Page snapshot origin differs from the authorized scan origin after navigation');
+      }
+
+      if (afterUrl !== beforeUrl) {
+        if (navigationRetries >= maxRetries) {
+          throw new Error('Page did not stabilize within the authorized navigation retry budget');
+        }
+        navigationRetries += 1;
+        latestSettlement = await settlePage(page, {
+          maxWaitMs:1200,
+          intervalMs:100,
+          stableSamples:2,
+          expectedOrigin
+        });
+        lastExpectedUrl = latestSettlement.snapshot.url;
+        continue;
+      }
+
+      return {
+        value,
+        snapshot:latestSettlement?.snapshot || null,
+        settlement:latestSettlement?.settlement || null,
+        navigationRetries
+      };
+    } catch (error) {
+      if (!isTransientNavigationContextError(error) || navigationRetries >= maxRetries) throw error;
+      navigationRetries += 1;
+      latestSettlement = await settlePage(page, {
+        maxWaitMs:1200,
+        intervalMs:100,
+        stableSamples:2,
+        expectedOrigin
+      });
+      lastExpectedUrl = latestSettlement.snapshot.url;
+      await page.waitForTimeout(Math.min(retryDelayMs * navigationRetries, 150)).catch(() => {});
+    }
+  }
+}
