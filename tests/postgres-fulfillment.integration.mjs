@@ -55,13 +55,13 @@ const baseRecord = {
 
 test('PostgreSQL fulfillment state survives a fresh store instance and serializes activation updates', {skip: !databaseUrl}, async () => {
   const pool = new pg.Pool({connectionString: databaseUrl, max: 12});
-  await ensureSupabaseApiRoles(pool);
   const migration = await fs.readFile(
     path.resolve('services/license-authority/migrations/004_license_fulfillment.sql'),
     'utf8'
   );
 
   try {
+    await ensureSupabaseApiRoles(pool);
     await pool.query(migration);
     await pool.query('TRUNCATE witness_license_fulfillment');
 
