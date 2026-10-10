@@ -17,7 +17,7 @@ export function choosePersonas({ requested = ['guest'], repository = null } = {}
   return [...new Set(names)].map(resolvePersona);
 }
 
-function actionMatchesPreferred(action, preferred) {
+export function actionMatchesPreferred(action, preferred) {
   if (!preferred) return false;
   const text = String(action.text || action.aria || action.href || '').trim().toLowerCase();
   const expected = String(preferred.text || '').trim().toLowerCase();
