@@ -12,7 +12,11 @@
       "binarySha256": "56c1520ee33b801e8bdb92fb321cf2e98529735b6d12bd4a2a6dec0ac0bab937",
       "archiveSha256": "dc3700fdd57a63eedb8fd7e3c7baaa32e6a740a1b904167ff4204bc68ed8bf77",
       "testLogSha256": "4270005b6d50b2e3ec03208aae7d1e83f28d2667ebcd5a7b72caf77d0381c074",
-      "summary": {"tests": 430, "passed": 430, "failed": 0},
+      "summary": {
+        "tests": 430,
+        "passed": 430,
+        "failed": 0
+      },
       "notes": [
         "Full WITNESS Node test suite executed sequentially under Node 20.20.2 on Windows.",
         "Node.js 20 is EOL as of 2026-03-24; this evidence records technical compatibility only and is deliberately non-claimable for production support."
@@ -23,24 +27,39 @@
       "id": "react-version-matrix",
       "framework": "React exact-version matrix",
       "status": "PASS",
-      "cases": ["react18-vite7-version-case", "react19-vite8-version-case"],
-      "notes": ["Two executable React version cases are recorded below; this record does not claim all React versions or combinations."],
+      "cases": [
+        "react18-vite7-version-case",
+        "react19-vite8-version-case"
+      ],
+      "notes": [
+        "Two executable React version cases are recorded below; this record does not claim all React versions or combinations."
+      ],
       "evidence": "framework-version-matrix-v1"
     },
     {
       "id": "next-version-matrix",
       "framework": "Next.js exact-version matrix",
       "status": "PASS",
-      "cases": ["next15-react19-version-case", "next16-react19-version-case"],
-      "notes": ["Two executable Next.js major-version cases are recorded below; this record does not claim all Next.js versions or configurations."],
+      "cases": [
+        "next15-react19-version-case",
+        "next16-react19-version-case"
+      ],
+      "notes": [
+        "Two executable Next.js major-version cases are recorded below; this record does not claim all Next.js versions or configurations."
+      ],
       "evidence": "framework-version-matrix-v1"
     },
     {
       "id": "vite-version-matrix",
       "framework": "Vite exact-version matrix",
       "status": "PASS",
-      "cases": ["react18-vite7-version-case", "react19-vite8-version-case"],
-      "notes": ["Two executable Vite major-version cases are recorded below; this record does not claim all Vite versions or plugin combinations."],
+      "cases": [
+        "react18-vite7-version-case",
+        "react19-vite8-version-case"
+      ],
+      "notes": [
+        "Two executable Vite major-version cases are recorded below; this record does not claim all Vite versions or plugin combinations."
+      ],
       "evidence": "framework-version-matrix-v1"
     },
     {
@@ -55,8 +74,18 @@
       "runId": "569f236f-d306-4a90-b0e0-bcc60926a2c6",
       "evidenceSha256": "785fc234ef2004f48972fd2e06e30d91db1ad365166e334cbf7d2e961ea9d5aa",
       "manifestSha256": "1fbb230535587885daa4ecde07636150afa14a297236f6fca65072613bd44cea",
-      "summary": {"pagesVisited":8,"routesDiscovered":3,"personasExecuted":4,"confirmedFindings":0},
-      "notes": ["Synthetic local version-matrix case only","React 18.3.1 paired with Vite 7.3.6 and @vitejs/plugin-react 5.2.0","Build succeeded and WITNESS scan completed with zero confirmed findings","This case does not certify every React/Vite combination"],
+      "summary": {
+        "pagesVisited": 8,
+        "routesDiscovered": 3,
+        "personasExecuted": 4,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Synthetic local version-matrix case only",
+        "React 18.3.1 paired with Vite 7.3.6 and @vitejs/plugin-react 5.2.0",
+        "Build succeeded and WITNESS scan completed with zero confirmed findings",
+        "This case does not certify every React/Vite combination"
+      ],
       "evidence": "framework-version-matrix-v1"
     },
     {
@@ -71,8 +100,18 @@
       "runId": "8a490261-f1df-4897-bd14-2264ae5ed47b",
       "evidenceSha256": "55a837fc4ca6fc8258c13687ef51c2b2ef182cc569264289f3ef391cb483cc8d",
       "manifestSha256": "89f08b4c9436f22591afa1fb7ea324cde2ea8cb14aad91f3aea8715215884dcc",
-      "summary": {"pagesVisited":8,"routesDiscovered":3,"personasExecuted":4,"confirmedFindings":0},
-      "notes": ["Synthetic local version-matrix case only","React 19.3.0 paired with Vite 8.3.3 and @vitejs/plugin-react 6.1.2","Build succeeded and WITNESS scan completed with zero confirmed findings","This case does not certify every React/Vite combination"],
+      "summary": {
+        "pagesVisited": 8,
+        "routesDiscovered": 3,
+        "personasExecuted": 4,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Synthetic local version-matrix case only",
+        "React 19.3.0 paired with Vite 8.3.3 and @vitejs/plugin-react 6.1.2",
+        "Build succeeded and WITNESS scan completed with zero confirmed findings",
+        "This case does not certify every React/Vite combination"
+      ],
       "evidence": "framework-version-matrix-v1"
     },
     {
@@ -87,8 +126,18 @@
       "runId": "39e76809-0173-4235-87e2-401c9a6609df",
       "evidenceSha256": "06f69bdd3c8c0f302a317b230c1c80897de9b8816419a71b80e0893d0f35ab59",
       "manifestSha256": "5956b85cf5dc75fd6161f635a5c424855ef82c6d2eee1c09df450bc6c81292c1",
-      "summary": {"pagesVisited":12,"routesDiscovered":4,"personasExecuted":4,"confirmedFindings":0},
-      "notes": ["Synthetic local version-matrix case only","Next.js 15.5.27 with React 19.3.0 App Router","Build and full WITNESS browser scan passed","This case does not certify every Next.js 15 configuration"],
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Synthetic local version-matrix case only",
+        "Next.js 15.5.27 with React 19.3.0 App Router",
+        "Build and full WITNESS browser scan passed",
+        "This case does not certify every Next.js 15 configuration"
+      ],
       "evidence": "framework-version-matrix-v1"
     },
     {
@@ -103,8 +152,18 @@
       "runId": "7eafe540-96c9-4a25-bff0-5e1d9c18d046",
       "evidenceSha256": "f5acfca482b80f0a187027080c4de77f5fca1aaa38de29e3bf5444da125bed00",
       "manifestSha256": "38b47bc44cc604bb830b2b089a9f25d7e961a07973daa3f3eb3faf7450bb6900",
-      "summary": {"pagesVisited":12,"routesDiscovered":4,"personasExecuted":4,"confirmedFindings":0},
-      "notes": ["Synthetic local version-matrix case only","Next.js 16.3.8 with React 19.3.0 App Router and Turbopack build","Build and full WITNESS browser scan passed","This case does not certify every Next.js 16 configuration"],
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Synthetic local version-matrix case only",
+        "Next.js 16.3.8 with React 19.3.0 App Router and Turbopack build",
+        "Build and full WITNESS browser scan passed",
+        "This case does not certify every Next.js 16 configuration"
+      ],
       "evidence": "framework-version-matrix-v1"
     },
     {
@@ -127,7 +186,8 @@
         "Local synthetic application",
         "Explicit local authorization",
         "No production data"
-      ]
+      ],
+      "evidence": "framework-cert-local-browser-scan-v1"
     },
     {
       "id": "vue-runtime",
@@ -149,7 +209,8 @@
         "Local synthetic application",
         "Explicit local authorization",
         "No production data"
-      ]
+      ],
+      "evidence": "framework-cert-local-browser-scan-v1"
     },
     {
       "id": "nextjs-runtime",
@@ -171,7 +232,8 @@
         "Local synthetic Next.js App Router application",
         "Explicit local authorization",
         "No production data"
-      ]
+      ],
+      "evidence": "framework-cert-local-browser-scan-v1"
     },
     {
       "id": "api-only-runtime",
@@ -189,7 +251,8 @@
         "OpenAPI 3.1 contract",
         "unsafe POST never executed",
         "synthetic secret payload not persisted in evidence"
-      ]
+      ],
+      "evidence": "api-only-cert-local-openapi-scan-v1"
     },
     {
       "id": "sso-oidc",
@@ -264,7 +327,8 @@
         "production build PASS",
         "explicit local authorization",
         "no production data"
-      ]
+      ],
+      "evidence": "framework-cert-local-browser-scan-v1"
     },
     {
       "id": "django-runtime",
@@ -295,7 +359,8 @@
         "Re-measured after license repository-binding was corrected by running the WITNESS CLI from the target repository root",
         "No production data, customer data, credentials, or destructive operations",
         "The scan was a full Playwright observation run; this evidence does not claim universal Django/version/provider compatibility"
-      ]
+      ],
+      "evidence": "framework-cert-local-browser-scan-v1"
     },
     {
       "id": "nest-runtime",
@@ -320,7 +385,8 @@
         "explicit local authorization",
         "read-only browser exploration",
         "no production data"
-      ]
+      ],
+      "evidence": "framework-cert-local-browser-scan-v1"
     },
     {
       "id": "node-runtime",
@@ -339,7 +405,8 @@
         "OpenAPI 3.1",
         "safe methods only",
         "synthetic secret minimization verified"
-      ]
+      ],
+      "evidence": "api-only-cert-local-openapi-scan-v1"
     },
     {
       "id": "static-html",
@@ -348,6 +415,24 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-artifact",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877527",
+          "jobName": "compatibility-matrix",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877527",
+          "artifactId": "11659784843",
+          "artifactName": "witness-compatibility-matrix",
+          "artifactUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/artifacts/11659784843",
+          "artifactSha256": "c2d94fd4afb380a8f5c2cff3f1f61c7cdf56fb40ed30a6f67f3e3d49d061c19d",
+          "caseId": "static-html",
+          "caseStatus": "PASS"
+        }
       ]
     },
     {
@@ -357,6 +442,24 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-artifact",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877527",
+          "jobName": "compatibility-matrix",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877527",
+          "artifactId": "11659784843",
+          "artifactName": "witness-compatibility-matrix",
+          "artifactUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/artifacts/11659784843",
+          "artifactSha256": "c2d94fd4afb380a8f5c2cff3f1f61c7cdf56fb40ed30a6f67f3e3d49d061c19d",
+          "caseId": "spa-style-routing",
+          "caseStatus": "PASS"
+        }
       ]
     },
     {
@@ -366,6 +469,24 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-artifact",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877527",
+          "jobName": "compatibility-matrix",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877527",
+          "artifactId": "11659784843",
+          "artifactName": "witness-compatibility-matrix",
+          "artifactUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/artifacts/11659784843",
+          "artifactSha256": "c2d94fd4afb380a8f5c2cff3f1f61c7cdf56fb40ed30a6f67f3e3d49d061c19d",
+          "caseId": "redirect-navigation",
+          "caseStatus": "PASS"
+        }
       ]
     },
     {
@@ -375,6 +496,24 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-artifact",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877527",
+          "jobName": "compatibility-matrix",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877527",
+          "artifactId": "11659784843",
+          "artifactName": "witness-compatibility-matrix",
+          "artifactUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/artifacts/11659784843",
+          "artifactSha256": "c2d94fd4afb380a8f5c2cff3f1f61c7cdf56fb40ed30a6f67f3e3d49d061c19d",
+          "caseId": "same-origin-read-only-api",
+          "caseStatus": "PASS"
+        }
       ]
     },
     {
@@ -384,6 +523,24 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-artifact",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877527",
+          "jobName": "compatibility-matrix",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877527",
+          "artifactId": "11659784843",
+          "artifactName": "witness-compatibility-matrix",
+          "artifactUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/artifacts/11659784843",
+          "artifactSha256": "c2d94fd4afb380a8f5c2cff3f1f61c7cdf56fb40ed30a6f67f3e3d49d061c19d",
+          "caseId": "network-degradation",
+          "caseStatus": "PASS"
+        }
       ]
     },
     {
@@ -393,6 +550,24 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-artifact",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877527",
+          "jobName": "compatibility-matrix",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877527",
+          "artifactId": "11659784843",
+          "artifactName": "witness-compatibility-matrix",
+          "artifactUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/artifacts/11659784843",
+          "artifactSha256": "c2d94fd4afb380a8f5c2cff3f1f61c7cdf56fb40ed30a6f67f3e3d49d061c19d",
+          "caseId": "auth-boundary",
+          "caseStatus": "PASS"
+        }
       ]
     },
     {
@@ -402,6 +577,24 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-artifact",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877527",
+          "jobName": "compatibility-matrix",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877527",
+          "artifactId": "11659784843",
+          "artifactName": "witness-compatibility-matrix",
+          "artifactUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/artifacts/11659784843",
+          "artifactSha256": "c2d94fd4afb380a8f5c2cff3f1f61c7cdf56fb40ed30a6f67f3e3d49d061c19d",
+          "caseId": "forbidden-boundary",
+          "caseStatus": "PASS"
+        }
       ]
     },
     {
@@ -411,6 +604,24 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-artifact",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877527",
+          "jobName": "compatibility-matrix",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877527",
+          "artifactId": "11659784843",
+          "artifactName": "witness-compatibility-matrix",
+          "artifactUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/artifacts/11659784843",
+          "artifactSha256": "c2d94fd4afb380a8f5c2cff3f1f61c7cdf56fb40ed30a6f67f3e3d49d061c19d",
+          "caseId": "rtl-locale",
+          "caseStatus": "PASS"
+        }
       ]
     },
     {
@@ -420,6 +631,21 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877527",
+          "jobName": "compatibility-matrix",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877527",
+          "stepName": "Run measured compatibility matrix",
+          "testSelector": "compatibility-matrix.json#/cases/desktop-mobile-rtl-personas (desktop persona)",
+          "proofStatus": "success"
+        }
       ]
     },
     {
@@ -429,6 +655,21 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877527",
+          "jobName": "compatibility-matrix",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877527",
+          "stepName": "Run measured compatibility matrix",
+          "testSelector": "compatibility-matrix.json#/cases/desktop-mobile-rtl-personas (mobile persona)",
+          "proofStatus": "success"
+        }
       ]
     },
     {
@@ -438,6 +679,21 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877403",
+          "jobName": "test-and-package",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877403",
+          "stepName": "Unit tests",
+          "testSelector": "tests/persona-collision.test.js",
+          "proofStatus": "success"
+        }
       ]
     },
     {
@@ -447,6 +703,34 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877403",
+          "jobName": "test-and-package",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877403",
+          "stepName": "Unit tests",
+          "testSelector": "tests/cross-origin-distributed-cert.test.js",
+          "proofStatus": "success"
+        },
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877403",
+          "jobName": "test-and-package",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877403",
+          "stepName": "Unit tests",
+          "testSelector": "tests/runtime-observation.test.js",
+          "proofStatus": "success"
+        }
       ]
     },
     {
@@ -456,6 +740,21 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877403",
+          "jobName": "test-and-package",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877403",
+          "stepName": "Unit tests",
+          "testSelector": "tests/deep-behavior-case.test.js",
+          "proofStatus": "success"
+        }
       ]
     },
     {
@@ -465,6 +764,21 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877403",
+          "jobName": "test-and-package",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877403",
+          "stepName": "Unit tests",
+          "testSelector": "tests/authorization.test.js",
+          "proofStatus": "success"
+        }
       ]
     },
     {
@@ -474,6 +788,21 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877576",
+          "jobName": "browser-smoke",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877576",
+          "stepName": "Run authorized browser smoke",
+          "testSelector": "Playwright Chromium authorized browser smoke",
+          "proofStatus": "success"
+        }
       ]
     },
     {
@@ -482,7 +811,23 @@
       "evidence": "browser-runtime-contract",
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
-        "Not a new re-measurement."
+        "Not a new re-measurement.",
+        "Evidence scope remains contract-level browser runtime status only; this CI test does not claim that a native CDP fallback launch occurred."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877403",
+          "jobName": "test-and-package",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877403",
+          "stepName": "Unit tests",
+          "testSelector": "tests/browser-setup.test.js",
+          "proofStatus": "success"
+        }
       ]
     },
     {
@@ -492,6 +837,21 @@
       "notes": [
         "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
         "Not a new re-measurement."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "37992750966",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966",
+          "sourceCommit": "4f2398c67091a82beb9519815bd2ec98c2b7296d",
+          "jobId": "114030877527",
+          "jobName": "compatibility-matrix",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/37992750966/job/114030877527",
+          "stepName": "Run measured compatibility matrix",
+          "testSelector": "compatibility-matrix.json#/environment/node (24.21.0)",
+          "proofStatus": "success"
+        }
       ]
     },
     {
@@ -634,7 +994,8 @@
         "Explicit local repository authorization scopes: read, safe-exploration, reproduction",
         "No production data or destructive operations",
         "Evidence proves this recorded monorepo layout only; it does not prove every monorepo toolchain, package manager or repository topology"
-      ]
+      ],
+      "evidence": "monorepo-cert-local-browser-scan-v1"
     },
     {
       "id": "websocket",
@@ -728,9 +1089,22 @@
       "evidenceSha256": "36b46b7164dd732a7e21fe778bc6d446ecd7daaaaaa792ed2ceb9ddfc053c578",
       "manifestSha256": "e4ae24038861b622493b5f3d961e8b946aed2904cd9df09f275e4a48290dc014",
       "authorizationSha256": "71db4433bc0ff2ef9517283ac7729365fadaa1408ab3d6c2fbc8c712def30d79",
-      "summary": {"pagesVisited":8,"routesDiscovered":3,"personasExecuted":4,"confirmedFindings":0},
-      "checks": {"http200": true, "strictCsp": true, "nosniff": true, "backendForwarding": true},
-      "notes": ["Synthetic localhost reverse-proxy/edge case with strict CSP and backend forwarding.","This measures the recorded proxy/CSP shape only; it does not certify every reverse proxy, CDN, CSP policy, edge network or production topology."],
+      "summary": {
+        "pagesVisited": 8,
+        "routesDiscovered": 3,
+        "personasExecuted": 4,
+        "confirmedFindings": 0
+      },
+      "checks": {
+        "http200": true,
+        "strictCsp": true,
+        "nosniff": true,
+        "backendForwarding": true
+      },
+      "notes": [
+        "Synthetic localhost reverse-proxy/edge case with strict CSP and backend forwarding.",
+        "This measures the recorded proxy/CSP shape only; it does not certify every reverse proxy, CDN, CSP policy, edge network or production topology."
+      ],
       "evidence": "reverse-proxy-csp-cert-v1"
     },
     {
@@ -796,7 +1170,8 @@
         "HTTP /up, /, and /dashboard independently returned 200 before WITNESS scanning.",
         "No production data, customer data, credentials, or destructive operations.",
         "This evidence certifies the recorded ASP.NET Core net9.0 target only; it is not universal ASP.NET/.NET compatibility."
-      ]
+      ],
+      "evidence": "aspnetcore-runtime-cert-v1"
     },
     {
       "id": "spring-boot-runtime",
@@ -836,7 +1211,8 @@
         "A license-boundary setup defect was discovered because the synthetic repository initially lacked git remote.origin.url; it was corrected by adding an explicit repository origin before certification.",
         "No production data, customer data, credentials, or destructive operations.",
         "This evidence certifies the recorded Spring Boot 4.1.1 / Java 21 synthetic target only; it is not universal Spring compatibility."
-      ]
+      ],
+      "evidence": "springboot-runtime-cert-v1"
     }
   ],
   "limitations": [
