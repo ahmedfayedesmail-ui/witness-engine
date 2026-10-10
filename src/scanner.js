@@ -6,7 +6,7 @@ import { buildBehaviorGraph } from './graph.js';
 import { detectPageIssues } from './detectors.js';
 import { choosePersonas, prioritizeActions } from './planner.js';
 import { inspectRepository, getChangedFiles } from './repository.js';
-import { collectActionInventory, selectSafeActions, settlePage } from './exploration.js';
+import { collectActionInventory, selectSafeActions, settlePage, withNavigationContextRetry } from './exploration.js';
 import { detectContradictions } from './contradictions.js';
 import { detectBehaviorInvariants } from './invariants.js';
 import { contractObservation } from './behavior.js';
@@ -257,19 +257,29 @@ export async function scanApplication({
       const record={url:current,title:'',browserRuntime,viewport:persona.viewport,persona:persona.id,locale:persona.locale,links:[],forms:[],buttons:[],actions:[],transitions:[],initialBusinessTruth:[],documentOverflow:{},state:'neutral',pageErrors,consoleErrors,failedRequests,artifacts:[],auth:{},websockets,serviceWorkers:{available:false,controller:null,registrations:[]},pageSettlement:null};
       try{
         await page.goto(current,{waitUntil:'domcontentloaded',timeout:45000});
-        const settlement=await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2});
+        const authorizedOrigin=new URL(url).origin;
+        const settlement=await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2,expectedOrigin:authorizedOrigin});
         record.pageSettlement=settlement.settlement;
-        record.serviceWorkers=await page.evaluate(async()=>{
-          try{const registrations=await navigator.serviceWorker.getRegistrations();return {available:true,controller:navigator.serviceWorker.controller?.scriptURL || null,registrations:registrations.map(reg=>({scope:reg.scope,scriptUrl:reg.active?.scriptURL || null,state:reg.active?.state || null,controlled:reg.active?.scriptURL===navigator.serviceWorker.controller?.scriptURL && Boolean(navigator.serviceWorker.controller)}))};}
-          catch(error){return {available:false,controller:null,registrations:[],error:String(error?.message||error).slice(0,400)};}
-        });
+        let initial=settlement.snapshot;
+        const pageInventory=await withNavigationContextRetry(page,async()=>{
+          const serviceWorkers=await page.evaluate(async()=>{
+            try{const registrations=await navigator.serviceWorker.getRegistrations();return {available:true,controller:navigator.serviceWorker.controller?.scriptURL || null,registrations:registrations.map(reg=>({scope:reg.scope,scriptUrl:reg.active?.scriptURL || null,state:reg.active?.state || null,controlled:reg.active?.scriptURL===navigator.serviceWorker.controller?.scriptURL && Boolean(navigator.serviceWorker.controller)}))};}
+            catch(error){return {available:false,controller:null,registrations:[],error:String(error?.message||error).slice(0,400)};}
+          });
+          const links=await page.locator('a[href]').evaluateAll(nodes=>nodes.map(n=>({text:(n.textContent||'').trim().replace(/\s+/g,' ').slice(0,120),href:n.getAttribute('href')||''})).filter(x=>x.href));
+          const forms=await page.locator('form').evaluateAll(forms=>forms.map((form,index)=>{const inputs=[...form.querySelectorAll('input,textarea,select')];const accessibleLabels=inputs.filter(el=>el.labels?.length||el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')).length;return {index,action:form.getAttribute('action')||'',method:(form.getAttribute('method')||'get').toLowerCase(),inputs:inputs.length,accessibleLabels};}));
+          const buttons=await page.locator('button,[role="button"]').evaluateAll(nodes=>nodes.map((b,index)=>({index,label:(b.getAttribute('aria-label')||b.innerText||'').trim().slice(0,160)})));
+          const actions=await collectActionInventory(page);
+          return {serviceWorkers,links,forms,buttons,actions};
+        },{expectedOrigin:authorizedOrigin,expectedUrl:initial.url});
+        if(pageInventory.snapshot){initial=pageInventory.snapshot;record.pageSettlement=pageInventory.settlement;}
+        record.serviceWorkers=pageInventory.value.serviceWorkers;
         if(record.serviceWorkers.available){record.serviceWorkers.controller=record.serviceWorkers.controller ? safeNetworkEndpoint(record.serviceWorkers.controller).endpoint : null;record.serviceWorkers.registrations=record.serviceWorkers.registrations.map(reg=>({...reg,scope:safeNetworkEndpoint(reg.scope).endpoint,scriptUrl:reg.scriptUrl?safeNetworkEndpoint(reg.scriptUrl).endpoint:null}));}
-        const initial=settlement.snapshot
         record.url=initial.url; record.title=initial.title; record.text=initial.text; record.textHash=initial.textHash; record.state=initial.state; record.viewport=initial.viewport; record.documentOverflow=initial.documentOverflow; record.documentLanguage=initial.documentLanguage; record.documentDirection=initial.documentDirection;
-        record.links=await page.locator('a[href]').evaluateAll(nodes=>nodes.map(n=>({text:(n.textContent||'').trim().replace(/\s+/g,' ').slice(0,120),href:n.getAttribute('href')||''})).filter(x=>x.href));
-        record.forms=await page.locator('form').evaluateAll(forms=>forms.map((form,index)=>{const inputs=[...form.querySelectorAll('input,textarea,select')];const accessibleLabels=inputs.filter(el=>el.labels?.length||el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')).length;return {index,action:form.getAttribute('action')||'',method:(form.getAttribute('method')||'get').toLowerCase(),inputs:inputs.length,accessibleLabels};}));
-        record.buttons=await page.locator('button,[role="button"]').evaluateAll(nodes=>nodes.map((b,index)=>({index,label:(b.getAttribute('aria-label')||b.innerText||'').trim().slice(0,160)})));
-        record.actions=await collectActionInventory(page);
+        record.links=pageInventory.value.links;
+        record.forms=pageInventory.value.forms;
+        record.buttons=pageInventory.value.buttons;
+        record.actions=pageInventory.value.actions;
         record.auth={required:initial.state==='auth-required',forbidden:initial.state==='forbidden',profileProvided:Boolean(contextOptions.storageState)};
         for(const link of record.links){const next=absUrl(current,link.href);if(next&&sameOrigin(url,next)&&!seen.has(next)&&focusMatch(next,focus))queue.push(next);}
         const pageFindings=detectPageIssues({...record,text:initial.text});

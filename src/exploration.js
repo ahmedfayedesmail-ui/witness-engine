@@ -118,20 +118,60 @@ function settlementKey(snapshot) {
   ].join('|');
 }
 
+function isTransientNavigationContextError(error) {
+  const message = String(error?.message || error || '');
+  return /execution context was destroyed.*navigation|most likely because of a navigation|cannot find context with specified id/i.test(message);
+}
+
+function snapshotOrigin(snapshot) {
+  try { return new URL(String(snapshot?.url || '')).origin; }
+  catch { return null; }
+}
+
+async function snapshotAfterNavigationSettles(page, { expectedOrigin = null, maxRetries = 3, retryDelayMs = 50 } = {}) {
+  let navigationRetries = 0;
+  while (true) {
+    try {
+      const snapshot = await snapshotPage(page);
+      // A retry is only accepted when the final document is still inside the
+      // origin authorized for this scan. A cross-origin destination remains a
+      // failure; transient context loss must not weaken the navigation boundary.
+      if (expectedOrigin && snapshotOrigin(snapshot) !== expectedOrigin) {
+        throw new Error('Page snapshot origin differs from the authorized scan origin after navigation');
+      }
+      return { snapshot, navigationRetries };
+    } catch (error) {
+      if (!isTransientNavigationContextError(error) || navigationRetries >= maxRetries) throw error;
+      navigationRetries += 1;
+      await page.waitForTimeout(Math.min(retryDelayMs * navigationRetries, 150)).catch(() => {});
+    }
+  }
+}
+
 /**
  * Wait for a bounded period until the observable page state is stable across
  * consecutive snapshots. This intentionally avoids fixed sleeps as the
  * decision mechanism and does not use MutationObserver.
+ *
+ * A bounded retry handles Playwright's transient "execution context destroyed"
+ * error when a same-origin client-side navigation replaces the document during
+ * a snapshot. The retry is not a finding waiver: failure to read a final snapshot
+ * or a snapshot outside expectedOrigin still throws.
  */
-export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, stableSamples = 2 } = {}) {
+export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, stableSamples = 2, expectedOrigin = null } = {}) {
   const startedAt = Date.now();
   let attempts = 0;
+  let navigationRetries = 0;
   let stableCount = 1;
-  let previous = await snapshotPage(page);
+  const first = await snapshotAfterNavigationSettles(page, { expectedOrigin });
+  let previous = first.snapshot;
+  navigationRetries += first.navigationRetries;
 
   while (Date.now() - startedAt < maxWaitMs) {
     await page.waitForTimeout(intervalMs);
-    const current = await snapshotPage(page);
+    const observed = await snapshotAfterNavigationSettles(page, { expectedOrigin });
+    const current = observed.snapshot;
+    navigationRetries += observed.navigationRetries;
     attempts += 1;
 
     if (settlementKey(current) === settlementKey(previous)) {
@@ -150,6 +190,7 @@ export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, sta
           attempts,
           stableSamples,
           intervalMs,
+          navigationRetries,
           elapsedMs: Date.now() - startedAt
         }
       };
@@ -166,7 +207,90 @@ export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, sta
       attempts,
       stableSamples,
       intervalMs,
+      navigationRetries,
       elapsedMs: Date.now() - startedAt
     }
   };
+}
+
+/**
+ * Run read-only DOM work across same-origin navigations without turning a
+ * transient execution-context loss into a confirmed navigation finding.
+ * Retrying is bounded and always preserves the authorized-origin boundary.
+ */
+export async function withNavigationContextRetry(page, operation, {
+  expectedOrigin = null,
+  expectedUrl = null,
+  maxRetries = 3,
+  retryDelayMs = 50
+} = {}) {
+  if (typeof operation !== 'function') throw new TypeError('Page read operation must be a function.');
+  let navigationRetries = 0;
+  let latestSettlement = null;
+  let lastExpectedUrl = expectedUrl;
+
+  while (true) {
+    const beforeUrl = String(page.url() || '');
+    const beforeOrigin = snapshotOrigin({url:beforeUrl});
+    if (expectedOrigin && beforeOrigin !== expectedOrigin) {
+      throw new Error('Page URL differs from the authorized scan origin before DOM read');
+    }
+
+    if (lastExpectedUrl && beforeUrl !== lastExpectedUrl) {
+      if (navigationRetries >= maxRetries) {
+        throw new Error('Page did not stabilize within the authorized navigation retry budget');
+      }
+      navigationRetries += 1;
+      latestSettlement = await settlePage(page, {
+        maxWaitMs:1200,
+        intervalMs:100,
+        stableSamples:2,
+        expectedOrigin
+      });
+      lastExpectedUrl = latestSettlement.snapshot.url;
+      continue;
+    }
+
+    try {
+      const value = await operation();
+      const afterUrl = String(page.url() || '');
+      const afterOrigin = snapshotOrigin({url:afterUrl});
+      if (expectedOrigin && afterOrigin !== expectedOrigin) {
+        throw new Error('Page snapshot origin differs from the authorized scan origin after navigation');
+      }
+
+      if (afterUrl !== beforeUrl) {
+        if (navigationRetries >= maxRetries) {
+          throw new Error('Page did not stabilize within the authorized navigation retry budget');
+        }
+        navigationRetries += 1;
+        latestSettlement = await settlePage(page, {
+          maxWaitMs:1200,
+          intervalMs:100,
+          stableSamples:2,
+          expectedOrigin
+        });
+        lastExpectedUrl = latestSettlement.snapshot.url;
+        continue;
+      }
+
+      return {
+        value,
+        snapshot:latestSettlement?.snapshot || null,
+        settlement:latestSettlement?.settlement || null,
+        navigationRetries
+      };
+    } catch (error) {
+      if (!isTransientNavigationContextError(error) || navigationRetries >= maxRetries) throw error;
+      navigationRetries += 1;
+      latestSettlement = await settlePage(page, {
+        maxWaitMs:1200,
+        intervalMs:100,
+        stableSamples:2,
+        expectedOrigin
+      });
+      lastExpectedUrl = latestSettlement.snapshot.url;
+      await page.waitForTimeout(Math.min(retryDelayMs * navigationRetries, 150)).catch(() => {});
+    }
+  }
 }

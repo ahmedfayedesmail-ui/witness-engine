@@ -18,4 +18,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS witness_billing_idempotency_event_hash_idx
 CREATE INDEX IF NOT EXISTS witness_billing_idempotency_updated_at_idx
   ON witness_billing_idempotency (updated_at DESC);
 
+-- Keep the newly created table private even before migration 005 is applied.
+ALTER TABLE public.witness_billing_idempotency ENABLE ROW LEVEL SECURITY;
+REVOKE ALL PRIVILEGES ON TABLE public.witness_billing_idempotency
+  FROM PUBLIC, anon, authenticated, service_role;
+
 COMMIT;
