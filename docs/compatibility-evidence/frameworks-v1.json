@@ -1167,33 +1167,147 @@
     },
     {
       "id": "reverse-proxy-csp",
-      "framework": "Synthetic reverse proxy with strict CSP and backend forwarding",
+      "framework": "Synthetic reverse proxy with strict CSP and backend forwarding (fresh CI measurement)",
       "status": "PASS",
       "repoOrigin": "https://github.com/atlas-labs/edge-proxy-csp",
-      "servedUrl": "http://127.0.0.1:5230/",
+      "servedUrl": "http://127.0.0.1:41613",
       "scan": "WITNESS witness-scan.v5",
-      "targetCommit": "079d1e47e1802cd657cd9c3bb60a7a9a728d5895",
-      "runId": "998d51c9-4e03-4e3c-8ea7-c0b35edb1bee",
-      "evidenceSha256": "36b46b7164dd732a7e21fe778bc6d446ecd7daaaaaa792ed2ceb9ddfc053c578",
-      "manifestSha256": "e4ae24038861b622493b5f3d961e8b946aed2904cd9df09f275e4a48290dc014",
-      "authorizationSha256": "71db4433bc0ff2ef9517283ac7729365fadaa1408ab3d6c2fbc8c712def30d79",
+      "targetCommit": "1f3560894b2af0c077acc1acc1723ffe6064818c",
+      "runId": "38029423881",
+      "evidenceSha256": "609b10620e91efac8861bd911dbcd22303c26ee72042a5377e515384bb9a500d",
+      "manifestSha256": "536705fb6f2fca44b41cb1a2f0dfcb03ef86d5c7640cca9d0ecb4f035ca38c20",
+      "authorizationSha256": "433c2d72c0f6818c07eb231c0d0d163e5f27d6543eb6d5d1dc1492914da9379e",
       "summary": {
-        "pagesVisited": 8,
+        "pagesVisited": 3,
         "routesDiscovered": 3,
-        "personasExecuted": 4,
-        "confirmedFindings": 0
+        "personasExecuted": 1,
+        "statesObserved": 2,
+        "actionsInventoried": 3,
+        "safeActionsExecuted": 0,
+        "contractsObserved": 0,
+        "businessTruthChecks": 0,
+        "businessTruthContradictions": 0,
+        "confirmedFindings": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "blocked": []
       },
       "checks": {
         "http200": true,
         "strictCsp": true,
         "nosniff": true,
-        "backendForwarding": true
+        "backendForwarding": true,
+        "browserScript": true,
+        "dashboardNavigation": true,
+        "scannerPassed": true,
+        "confirmedFindings": 0
       },
       "notes": [
-        "Synthetic localhost reverse-proxy/edge case with strict CSP and backend forwarding.",
-        "This measures the recorded proxy/CSP shape only; it does not certify every reverse proxy, CDN, CSP policy, edge network or production topology."
+        "Fresh bounded measurement from Run #933 compatibility-matrix; the case and the workflow job both reported PASS.",
+        "The uploaded compatibility artifact SHA-256 was independently recomputed and matches the GitHub artifact digest.",
+        "Only the synthetic in-repository loopback proxy, strict CSP/nosniff headers, same-origin backend forwarding, the observed /dashboard navigation, and the bounded read-only guest scan are covered.",
+        "The full Run #933 remained failed because test-and-package exposed a separate service-worker same-origin navigation-context race; that failure is not represented as a successful whole-workflow run."
       ],
-      "evidence": "reverse-proxy-csp-cert-v1"
+      "evidence": "reverse-proxy-csp-cert-v1",
+      "historicalMeasurement": {
+        "framework": "Synthetic reverse proxy with strict CSP and backend forwarding",
+        "status": "PASS",
+        "repoOrigin": "https://github.com/atlas-labs/edge-proxy-csp",
+        "servedUrl": "http://127.0.0.1:5230/",
+        "scan": "WITNESS witness-scan.v5",
+        "targetCommit": "079d1e47e1802cd657cd9c3bb60a7a9a728d5895",
+        "runId": "998d51c9-4e03-4e3c-8ea7-c0b35edb1bee",
+        "evidenceSha256": "36b46b7164dd732a7e21fe778bc6d446ecd7daaaaaa792ed2ceb9ddfc053c578",
+        "manifestSha256": "e4ae24038861b622493b5f3d961e8b946aed2904cd9df09f275e4a48290dc014",
+        "authorizationSha256": "71db4433bc0ff2ef9517283ac7729365fadaa1408ab3d6c2fbc8c712def30d79",
+        "summary": {
+          "pagesVisited": 8,
+          "routesDiscovered": 3,
+          "personasExecuted": 4,
+          "confirmedFindings": 0
+        },
+        "checks": {
+          "http200": true,
+          "strictCsp": true,
+          "nosniff": true,
+          "backendForwarding": true
+        },
+        "notes": [
+          "Synthetic localhost reverse-proxy/edge case with strict CSP and backend forwarding.",
+          "This measures the recorded proxy/CSP shape only; it does not certify every reverse proxy, CDN, CSP policy, edge network or production topology."
+        ],
+        "evidence": "reverse-proxy-csp-cert-v1"
+      },
+      "witnessCommit": "1f3560894b2af0c077acc1acc1723ffe6064818c",
+      "targetRuntime": "ephemeral in-repository loopback reverse proxy + strict CSP + same-origin backend",
+      "currentMeasurement": {
+        "id": "reverse-proxy-csp",
+        "status": "PASS",
+        "targetUrl": "http://127.0.0.1:41613",
+        "targetRepositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+        "targetCommit": "1f3560894b2af0c077acc1acc1723ffe6064818c",
+        "witnessCommit": "1f3560894b2af0c077acc1acc1723ffe6064818c",
+        "githubRunId": "38029423881",
+        "authorizationScope": "ephemeral local grant bound to this exact loopback origin and repository root; read-only guest scan",
+        "httpStatus": 200,
+        "strictCsp": true,
+        "contentTypeOptionsNosniff": true,
+        "backendForwarding": {
+          "status": 200,
+          "payload": {
+            "status": "ok"
+          },
+          "passed": true
+        },
+        "browserExecution": {
+          "selfHostedScriptLoaded": true,
+          "dashboardNavigation": true
+        },
+        "scanner": {
+          "exitCode": 0,
+          "summary": {
+            "pagesVisited": 3,
+            "routesDiscovered": 3,
+            "personasExecuted": 1,
+            "statesObserved": 2,
+            "actionsInventoried": 3,
+            "safeActionsExecuted": 0,
+            "contractsObserved": 0,
+            "businessTruthChecks": 0,
+            "businessTruthContradictions": 0,
+            "confirmedFindings": 0,
+            "high": 0,
+            "medium": 0,
+            "low": 0,
+            "blocked": []
+          },
+          "discoveredRoutes": [
+            "http://127.0.0.1:41613"
+          ]
+        },
+        "evidenceSha256": "609b10620e91efac8861bd911dbcd22303c26ee72042a5377e515384bb9a500d",
+        "manifestSha256": "536705fb6f2fca44b41cb1a2f0dfcb03ef86d5c7640cca9d0ecb4f035ca38c20",
+        "authorizationSha256": "433c2d72c0f6818c07eb231c0d0d163e5f27d6543eb6d5d1dc1492914da9379e"
+      },
+      "ciEvidence": [
+        {
+          "kind": "github-actions-artifact",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "38029423881",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/38029423881",
+          "sourceCommit": "1f3560894b2af0c077acc1acc1723ffe6064818c",
+          "jobId": "114147042878",
+          "jobName": "compatibility-matrix",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/38029423881/job/114147042878",
+          "artifactId": "11661881495",
+          "artifactName": "witness-compatibility-matrix",
+          "artifactUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/38029423881/artifacts/11661881495",
+          "artifactSha256": "2f9c04a8450b7b2961687653280d0d6c23dcda8193b5cf8f13c98d1ee85bc945",
+          "caseId": "reverse-proxy-csp",
+          "caseStatus": "PASS"
+        }
+      ]
     },
     {
       "id": "cross-origin-distributed",
