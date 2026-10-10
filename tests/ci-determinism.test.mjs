@@ -53,3 +53,13 @@ test('CI workflows keep supply-chain inputs immutable and runtime versions exact
 
   assert.deepEqual(violations, []);
 });
+
+test('onboarding preflight installs Chromium before asserting environment readiness', () => {
+  const ci = fs.readFileSync(path.join(WORKFLOWS, 'ci.yml'), 'utf8');
+  const install = ci.indexOf('      - name: Install Chromium for onboarding environment readiness');
+  const smoke = ci.indexOf('      - name: Run onboarding CLI smoke against a local fixture');
+  assert.ok(install >= 0, 'Onboarding job must install its browser runtime explicitly.');
+  assert.ok(smoke > install, 'Browser installation must precede the onboarding runtime readiness assertion.');
+  assert.ok(ci.slice(install, smoke).includes('run: npx playwright install chromium'));
+});
+
