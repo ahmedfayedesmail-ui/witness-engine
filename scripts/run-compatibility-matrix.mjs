@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -53,6 +54,8 @@ async function readJson(file) {
 await fs.mkdir(path.dirname(OUTPUT), {recursive:true});
 const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-compatibility-matrix-'));
 const fixturePath = path.join(ROOT, 'fixtures', 'compatibility-lab', 'server.mjs');
+let proxyFixture = null;
+
 const fixture = spawn(process.execPath, [fixturePath], {
   cwd: ROOT,
   env: {...process.env, PORT:String(PORT)},
@@ -216,6 +219,144 @@ try {
   const sensitiveEvidenceLeak = await containsAnySecret(path.join(temp, 'scan-0')) || await containsAnySecret(path.join(temp, 'scan-1'));
   browserEvidence.sensitiveEvidenceLeak = sensitiveEvidenceLeak;
 
+  // Separately measure WITNESS against an explicitly authorized synthetic reverse-proxy target.
+  // The fixture binds both edge and backend listeners to OS-assigned loopback ports.
+  const proxyFixturePath = path.join(ROOT, 'fixtures', 'edge-proxy-csp', 'server.mjs');
+  proxyFixture = spawn(process.execPath, [proxyFixturePath], {
+    cwd: ROOT,
+    env: {...process.env, PORT:'0', BACKEND_PORT:'0'},
+    stdio:['ignore','pipe','pipe']
+  });
+  let proxyPort = null;
+  let proxyOutput = '';
+  await new Promise((resolve,reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for reverse-proxy fixture startup')), 10000);
+    proxyFixture.stdout.on('data', chunk => {
+      proxyOutput += String(chunk);
+      const match = proxyOutput.match(/EDGE_READY\s+(\d+)/);
+      if (match && !proxyPort) {
+        proxyPort = Number(match[1]);
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    proxyFixture.stderr.on('data', chunk => {
+      const message = String(chunk);
+      if (message.includes('EADDRINUSE')) {
+        clearTimeout(timer);
+        reject(new Error('Reverse-proxy fixture port conflict: ' + message));
+      }
+    });
+    proxyFixture.once('error', error => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    proxyFixture.once('exit', code => {
+      if (code !== null && code !== 0) {
+        clearTimeout(timer);
+        reject(new Error('Reverse-proxy fixture exited before readiness: ' + code));
+      }
+    });
+  });
+
+  const proxyBase = 'http://127.0.0.1:' + proxyPort;
+  await waitFor(proxyBase + '/');
+  const proxyHome = await fetch(proxyBase + '/');
+  const proxyCsp = proxyHome.headers.get('content-security-policy') || '';
+  const proxyNosniff = proxyHome.headers.get('x-content-type-options') || '';
+  const proxyApi = await fetch(proxyBase + '/api/state');
+  let proxyApiPayload = null;
+  if (proxyApi.headers.get('content-type')?.includes('application/json')) {
+    proxyApiPayload = await proxyApi.json();
+  }
+  const proxyHttpOk = proxyHome.status === 200 &&
+    proxyCsp.includes("script-src 'self'") &&
+    proxyNosniff.toLowerCase() === 'nosniff' &&
+    proxyApi.status === 200 &&
+    proxyApiPayload?.status === 'ok';
+
+  // Check the CSP-protected self-hosted script and same-origin backend request in a real browser.
+  let proxyBrowserOk = false;
+  const {chromium: proxyChromium} = await import('playwright');
+  const proxyBrowser = await proxyChromium.launch({headless:true});
+  try {
+    const proxyPage = await proxyBrowser.newPage();
+    await proxyPage.goto(proxyBase + '/', {waitUntil:'domcontentloaded'});
+    await proxyPage.waitForFunction(
+      () => document.body.dataset.witness === 'csp-external-script' && document.body.dataset.state === 'ok',
+      null,
+      {timeout:5000}
+    );
+    proxyBrowserOk = true;
+  } finally {
+    await proxyBrowser.close();
+  }
+
+  const proxyGrantPath = path.join(temp, 'reverse-proxy-grant.json');
+  const proxyGrantRun = await runCommand(process.execPath, [
+    path.join(ROOT, 'bin', 'witness.js'), 'target', 'authorize-local',
+    '--url', proxyBase, '--repo', ROOT, '--output', proxyGrantPath
+  ], {cwd:ROOT});
+  if (proxyGrantRun.code !== 0) {
+    throw new Error('Could not create exact-origin reverse-proxy authorization: ' + proxyGrantRun.stderr);
+  }
+
+  const proxyScanOutput = path.join(temp, 'reverse-proxy-scan');
+  const proxyScan = await runCommand(process.execPath, [
+    path.join(ROOT, 'bin', 'witness.js'), 'scan',
+    '--url', proxyBase + '/',
+    '--grant', proxyGrantPath,
+    '--license', path.join(licenseDir, 'license.json'),
+    '--license-public-key', path.join(licenseDir, 'public.pem'),
+    '--allow-private-origin',
+    '--personas', 'guest',
+    '--max-pages', '4',
+    '--output', proxyScanOutput
+  ], {cwd:ROOT});
+  let proxyResult = null;
+  let proxyDiscovery = null;
+  let proxyRoutes = [];
+  if ([0,10].includes(proxyScan.code)) {
+    proxyResult = await readJson(path.join(proxyScanOutput, 'result.json'));
+    proxyDiscovery = await readJson(path.join(proxyScanOutput, 'web-discovery.json'));
+    proxyRoutes = (proxyDiscovery.routes || []).map(String).sort();
+  }
+  const proxyScanOk = [0,10].includes(proxyScan.code) &&
+    Number(proxyResult?.summary?.pagesVisited || 0) > 0 &&
+    Number(proxyResult?.summary?.confirmedFindings || 0) === 0 &&
+    proxyRoutes.some(route => route.includes('/dashboard'));
+  const reverseProxyCaseStatus = proxyHttpOk && proxyBrowserOk && proxyScanOk ? 'PASS' : 'FAIL';
+
+  async function sha256File(filePath) {
+    const content = await fs.readFile(filePath);
+    return crypto.createHash('sha256').update(content).digest('hex');
+  }
+  async function optionalSha256File(filePath) {
+    try { return await sha256File(filePath); } catch { return null; }
+  }
+  const reverseProxyResultSha256 = await optionalSha256File(path.join(proxyScanOutput, 'result.json'));
+  const reverseProxyManifestSha256 = await optionalSha256File(path.join(proxyScanOutput, 'manifest.json'));
+  const reverseProxyAuthorizationSha256 = await sha256File(proxyGrantPath);
+  const reverseProxyMeasurement = {
+    id:'reverse-proxy-csp',
+    status:reverseProxyCaseStatus,
+    targetUrl:proxyBase,
+    targetRepositoryFullName:process.env.GITHUB_REPOSITORY || null,
+    targetCommit:process.env.GITHUB_SHA || null,
+    witnessCommit:process.env.GITHUB_SHA || null,
+    githubRunId:process.env.GITHUB_RUN_ID || null,
+    authorizationScope:'ephemeral local grant bound to this exact loopback origin and repository root; read-only guest scan',
+    httpStatus:proxyHome.status,
+    strictCsp:proxyCsp.includes("script-src 'self'"),
+    contentTypeOptionsNosniff:proxyNosniff.toLowerCase() === 'nosniff',
+    backendForwarding:{status:proxyApi.status,payload:proxyApiPayload,passed:proxyApi.status === 200 && proxyApiPayload?.status === 'ok'},
+    browserExecution:{selfHostedScriptLoaded:proxyBrowserOk},
+    scanner:{exitCode:proxyScan.code,summary:proxyResult?.summary || null,discoveredRoutes:proxyRoutes},
+    evidenceSha256:reverseProxyResultSha256,
+    manifestSha256:reverseProxyManifestSha256,
+    authorizationSha256:reverseProxyAuthorizationSha256
+  };
+
   const cases = [
     {id:'static-html', status:(browserEvidence.static && first.discoveryRoutes.some(url => url.endsWith('/static'))) ? 'PASS' : 'FAIL', evidence:['/static']},
     {id:'spa-style-routing', status:browserEvidence.spa ? 'PASS' : 'FAIL', evidence:['/spa', '/spa/dashboard']},
@@ -227,7 +368,8 @@ try {
     {id:'rtl-locale', status:(browserEvidence.rtl?.lang === 'ar' && browserEvidence.rtl?.dir === 'rtl') ? 'PASS' : 'FAIL', evidence:['browser DOM lang=ar','browser DOM dir=rtl']},
     {id:'sensitive-payload-evidence-minimization', status:(browserEvidence.sensitiveFetch && !browserEvidence.sensitiveEvidenceLeak) ? 'PASS' : 'FAIL', evidence:['/sensitive fetches a secret-bearing response','secret markers absent from WITNESS scan output']},
     {id:'desktop-mobile-rtl-personas', status:new Set(first.pages.map(page => page.persona)).size >= 3 ? 'PASS' : 'FAIL', evidence:['guest','mobile/rtl/desktop execution']},
-    {id:'repeatability', status:JSON.stringify(first) === JSON.stringify(second) ? 'PASS' : 'FAIL', evidence:['two semantic-equivalent scans']}
+    {id:'repeatability', status:JSON.stringify(first) === JSON.stringify(second) ? 'PASS' : 'FAIL', evidence:['two semantic-equivalent scans']},
+    {id:'reverse-proxy-csp', status:reverseProxyCaseStatus, evidence:['strict CSP and nosniff headers','same-origin backend forwarding','browser script and API execution under CSP','WITNESS read-only guest scan on exact authorized loopback origin']}
   ];
 
   const failed = cases.filter(item => item.status !== 'PASS');
@@ -242,6 +384,7 @@ try {
     },
     cases,
     scans,
+    measurements:{reverseProxyCsp:reverseProxyMeasurement},
     limitation:'PASS means this declared behavior was measured in the Compatibility Lab. It does not prove universal compatibility with every website or system.'
   };
 
@@ -256,7 +399,13 @@ try {
 
   if (failed.length) process.exitCode = 1;
 } finally {
-  fixture.kill();
+  proxyFixture?.kill();
+  if (proxyFixture) {
+    try { proxyFixture.stdin?.destroy(); } catch {}
+    try { proxyFixture.stdout?.destroy(); } catch {}
+    try { proxyFixture.stderr?.destroy(); } catch {}
+  }
+    fixture.kill();
   try { fixture.stdin?.destroy(); } catch {}
   try { fixture.stdout?.destroy(); } catch {}
   try { fixture.stderr?.destroy(); } catch {}

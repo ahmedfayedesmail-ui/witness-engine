@@ -108,9 +108,11 @@ test('claimable compatibility categories require an evidence record and report p
   assert.ok(result.evidenceTargets >= 10);
   assert.equal(result.provenance.status, 'REVIEW_REQUIRED');
   assert.equal(result.provenance.claimableCategoryCount, 42);
-  assert.ok(result.provenance.untraceableCount > 0);
-  assert.ok(result.provenance.gaps.some(item => item.id === 'react-runtime'));
-  assert.ok(result.provenance.gaps.some(item => item.id === 'reverse-proxy-csp'));
+  assert.equal(result.provenance.traceableCount, 38);
+  assert.equal(result.provenance.untraceableCount, 4);
+  const gapIds = result.provenance.gaps.map(item => item.id);
+  for (const id of ['angular-runtime','vue-runtime','nest-runtime','reverse-proxy-csp']) assert.ok(gapIds.includes(id));
+  for (const id of ['react-runtime','nextjs-runtime','node-runtime','api-only-runtime']) assert.ok(!gapIds.includes(id));
   assert.equal(result.provenance.evidenceVerification.level, 'STRUCTURAL_REFERENCE_CHECK');
   assert.equal(result.provenance.evidenceVerification.remoteResolution, 'NOT_PERFORMED');
   assert.equal(result.provenance.evidenceVerification.digestContentVerification, 'NOT_PERFORMED');

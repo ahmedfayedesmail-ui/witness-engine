@@ -168,26 +168,38 @@
     },
     {
       "id": "react-runtime",
-      "framework": "React",
+      "framework": "React runtime — exact version cases only",
       "status": "PASS",
-      "repoOrigin": "https://github.com/atlas-labs/react-cert",
-      "servedUrl": "http://127.0.0.1:5173/",
-      "scan": "WITNESS witness-scan.v5",
-      "summary": {
-        "pagesVisited": 12,
-        "routesDiscovered": 3,
-        "personasExecuted": 4,
-        "statesObserved": 8,
-        "actionsInventoried": 24,
-        "confirmedFindings": 0,
-        "blocked": 0
+      "evidence": "framework-version-matrix-v1",
+      "historicalMeasurement": {
+        "repoOrigin": "https://github.com/atlas-labs/react-cert",
+        "servedUrl": "http://127.0.0.1:5173/",
+        "scan": "WITNESS witness-scan.v5",
+        "summary": {
+          "pagesVisited": 12,
+          "routesDiscovered": 3,
+          "personasExecuted": 4,
+          "statesObserved": 8,
+          "actionsInventoried": 24,
+          "confirmedFindings": 0,
+          "blocked": 0
+        },
+        "notes": [
+          "Local synthetic application",
+          "Explicit local authorization",
+          "No production data"
+        ],
+        "limitation": "The original generic summary-only record is retained for history and is not used as provenance-valid proof."
       },
-      "notes": [
-        "Local synthetic application",
-        "Explicit local authorization",
-        "No production data"
+      "cases": [
+        "react18-vite7-version-case",
+        "react19-vite8-version-case"
       ],
-      "evidence": "framework-cert-local-browser-scan-v1"
+      "notes": [
+        "Traceability is backed by the two recorded direct child certificates: React 18.3.1 + Vite 7.3.6 and React 19.3.0 + Vite 8.3.3.",
+        "This grouped claim is intentionally limited to those exact version pairs and does not certify every React/Vite configuration.",
+        "The previous generic summary-only measurement is preserved under historicalMeasurement, but is not used as machine-verifiable proof."
+      ]
     },
     {
       "id": "vue-runtime",
@@ -214,45 +226,81 @@
     },
     {
       "id": "nextjs-runtime",
-      "framework": "Next.js",
+      "framework": "Next.js runtime — exact version cases only",
       "status": "PASS",
-      "repoOrigin": "https://github.com/atlas-labs/next-cert",
-      "servedUrl": "http://127.0.0.1:5176/",
-      "scan": "WITNESS witness-scan.v5",
-      "summary": {
-        "pagesVisited": 12,
-        "routesDiscovered": 4,
-        "personasExecuted": 4,
-        "statesObserved": 8,
-        "actionsInventoried": 24,
-        "confirmedFindings": 0,
-        "blocked": 0
+      "evidence": "framework-version-matrix-v1",
+      "historicalMeasurement": {
+        "repoOrigin": "https://github.com/atlas-labs/next-cert",
+        "servedUrl": "http://127.0.0.1:5176/",
+        "scan": "WITNESS witness-scan.v5",
+        "summary": {
+          "pagesVisited": 12,
+          "routesDiscovered": 4,
+          "personasExecuted": 4,
+          "statesObserved": 8,
+          "actionsInventoried": 24,
+          "confirmedFindings": 0,
+          "blocked": 0
+        },
+        "notes": [
+          "Local synthetic Next.js App Router application",
+          "Explicit local authorization",
+          "No production data"
+        ],
+        "limitation": "The original generic summary-only record is retained for history and is not used as provenance-valid proof."
       },
-      "notes": [
-        "Local synthetic Next.js App Router application",
-        "Explicit local authorization",
-        "No production data"
+      "cases": [
+        "next15-react19-version-case",
+        "next16-react19-version-case"
       ],
-      "evidence": "framework-cert-local-browser-scan-v1"
+      "notes": [
+        "Traceability is backed by the two recorded direct child certificates: Next.js 15.5.27 + React 19.3.0 and Next.js 16.3.8 + React 19.3.0.",
+        "This grouped claim is intentionally limited to those exact version pairs and does not certify every Next.js configuration.",
+        "The previous generic summary-only measurement is preserved under historicalMeasurement, but is not used as machine-verifiable proof."
+      ]
     },
     {
       "id": "api-only-runtime",
-      "framework": "Node.js API-only target",
-      "status": "PASS",
-      "repoOrigin": "https://github.com/atlas-labs/api-only-cert",
-      "servedUrl": "http://127.0.0.1:5177",
-      "scan": "WITNESS witness-api-scan.v1",
-      "summary": {
-        "operationsExecuted": 2,
-        "blockedOperations": 1,
-        "confirmedFindings": 0
+      "framework": "API-only application shape (OpenAPI-backed CI proof)",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "api-only-cert-local-openapi-scan-v1",
+      "historicalMeasurement": {
+        "repoOrigin": "https://github.com/atlas-labs/api-only-cert",
+        "servedUrl": "http://127.0.0.1:5177",
+        "scan": "WITNESS witness-api-scan.v1",
+        "summary": {
+          "operationsExecuted": 2,
+          "blockedOperations": 1,
+          "confirmedFindings": 0
+        },
+        "notes": [
+          "OpenAPI 3.1 contract",
+          "unsafe POST never executed",
+          "synthetic secret payload not persisted in evidence"
+        ],
+        "limitation": "The previous summary-only record is preserved for history; current provenance relies on the exact successful CI API-scan test below."
       },
-      "notes": [
-        "OpenAPI 3.1 contract",
-        "unsafe POST never executed",
-        "synthetic secret payload not persisted in evidence"
+      "ciEvidence": [
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "38027426718",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/38027426718",
+          "sourceCommit": "091cee94d5fab5b769197ebd393f3e3fa53bca87",
+          "jobId": "114141141878",
+          "jobName": "test-and-package",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/38027426718/job/114141141878",
+          "stepName": "Unit tests",
+          "testSelector": "tests/api-scan.test.js — API scan proves OpenAPI contract execution and sensitive evidence minimization",
+          "proofStatus": "success"
+        }
       ],
-      "evidence": "api-only-cert-local-openapi-scan-v1"
+      "notes": [
+        "Current proof is the exact successful Run #931 test-and-package API scan test, bound to source commit 091cee94d5fab5b769197ebd393f3e3fa53bca87.",
+        "The test executes two safe GET operations, blocks the unsafe POST, checks OpenAPI response behavior, and verifies synthetic token/password/account markers are absent from persisted evidence.",
+        "This is limited to the OpenAPI-backed Node.js API-only boundary; it is not a claim about every Node.js service or API framework.",
+        "The previous summary-only measurement is preserved under historicalMeasurement and is not relied upon as direct-certificate provenance."
+      ]
     },
     {
       "id": "sso-oidc",
@@ -390,23 +438,47 @@
     },
     {
       "id": "node-runtime",
-      "framework": "Node.js",
-      "status": "PASS",
-      "repoOrigin": "https://github.com/atlas-labs/api-only-cert",
-      "servedUrl": "http://127.0.0.1:5177",
-      "scan": "WITNESS witness-api-scan.v1",
-      "summary": {
-        "operationsExecuted": 2,
-        "blockedOperations": 1,
-        "confirmedFindings": 0
+      "framework": "Node.js API runtime (OpenAPI-backed CI proof)",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "api-only-cert-local-openapi-scan-v1",
+      "historicalMeasurement": {
+        "repoOrigin": "https://github.com/atlas-labs/api-only-cert",
+        "servedUrl": "http://127.0.0.1:5177",
+        "scan": "WITNESS witness-api-scan.v1",
+        "summary": {
+          "operationsExecuted": 2,
+          "blockedOperations": 1,
+          "confirmedFindings": 0
+        },
+        "notes": [
+          "Node.js 24 API-only target",
+          "OpenAPI 3.1",
+          "safe methods only",
+          "synthetic secret minimization verified"
+        ],
+        "limitation": "The previous summary-only record is preserved for history; current provenance relies on the exact successful CI API-scan test below."
       },
-      "notes": [
-        "Node.js 24 API-only target",
-        "OpenAPI 3.1",
-        "safe methods only",
-        "synthetic secret minimization verified"
+      "ciEvidence": [
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "38027426718",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/38027426718",
+          "sourceCommit": "091cee94d5fab5b769197ebd393f3e3fa53bca87",
+          "jobId": "114141141878",
+          "jobName": "test-and-package",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/38027426718/job/114141141878",
+          "stepName": "Unit tests",
+          "testSelector": "tests/api-scan.test.js — API scan proves OpenAPI contract execution and sensitive evidence minimization",
+          "proofStatus": "success"
+        }
       ],
-      "evidence": "api-only-cert-local-openapi-scan-v1"
+      "notes": [
+        "Current proof is the exact successful Run #931 test-and-package API scan test, bound to source commit 091cee94d5fab5b769197ebd393f3e3fa53bca87.",
+        "The test executes two safe GET operations, blocks the unsafe POST, checks OpenAPI response behavior, and verifies synthetic token/password/account markers are absent from persisted evidence.",
+        "This is limited to the OpenAPI-backed Node.js API-only boundary; it is not a claim about every Node.js service or API framework.",
+        "The previous summary-only measurement is preserved under historicalMeasurement and is not relied upon as direct-certificate provenance."
+      ]
     },
     {
       "id": "static-html",

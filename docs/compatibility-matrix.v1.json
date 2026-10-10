@@ -187,7 +187,7 @@
       "id": "react-runtime",
       "class": "framework",
       "status": "measured",
-      "evidence": "framework-cert-local-browser-scan-v1"
+      "evidence": "framework-version-matrix-v1"
     },
     {
       "id": "angular-runtime",
@@ -205,7 +205,7 @@
       "id": "nextjs-runtime",
       "class": "framework",
       "status": "measured",
-      "evidence": "framework-cert-local-browser-scan-v1"
+      "evidence": "framework-version-matrix-v1"
     },
     {
       "id": "node-runtime",
