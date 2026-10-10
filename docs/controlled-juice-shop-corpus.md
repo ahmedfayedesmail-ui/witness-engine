@@ -41,3 +41,16 @@ The workflow uploads:
 - `witness-real-world-execution.v1.json`.
 
 A later second run can use its first run id as repeat linkage. Customer value remains unclaimed until actual customer-supplied evidence exists.
+
+## Docker preflight and recovery
+
+The controlled proof must not start the target until the runner has demonstrated that its actual Docker build path works. The preflight is intentionally bounded and fail-closed:
+
+1. Verify Docker client/server availability with `docker version`.
+2. Verify the Docker container-list API with `docker ps -a`.
+3. Build a disposable `FROM scratch` image using the same Docker CLI/build path as the proof executor.
+4. Remove the scratch image and temporary build context through an exit trap.
+
+Do not replace these checks with unbounded Docker diagnostics such as `docker info` or `docker system df`: on some Docker Desktop/WSL states, the daemon may respond to version/container-list/build requests while those diagnostics hang. Do not bypass a failed build preflight, start Juice Shop anyway, or interpret a preflight failure as evidence about WITNESS behavior. Restore and verify the local engine first, then retry the controlled proof on the updated workflow revision.
+
+The proof remains fail-closed: a health-check command that fails or exceeds its time limit blocks executor-image construction and target startup. Scratch-image cleanup is best effort with a strict timeout; the temporary context is always removed.
