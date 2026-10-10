@@ -76,6 +76,13 @@ function sensitivePathSegment(segment) {
   return false;
 }
 
+function sanitizeQueryKey(key) {
+  const decoded = decodeRepeated(key);
+  if (hasSensitiveShape(decoded)) return REDACTED;
+  const sanitized = sanitizeString(key, 'query-key', []);
+  return sanitized === key ? key : REDACTED;
+}
+
 function sanitizePath(pathname) {
   return pathname.split('/').map((segment) => sensitivePathSegment(segment) ? REDACTED : segment).join('/');
 }
@@ -107,7 +114,7 @@ function sanitizeAbsoluteUrl(value) {
   const queryEntries = [...parsed.searchParams.entries()];
   if (queryEntries.length) {
     const redactedQuery = new URLSearchParams();
-    for (const [key] of queryEntries) redactedQuery.append(key, REDACTED);
+    for (const [key] of queryEntries) redactedQuery.append(sanitizeQueryKey(key), REDACTED);
     parsed.search = redactedQuery.toString();
     changed = true;
   }
@@ -138,7 +145,7 @@ function sanitizeRelativeUrl(value) {
     const query = new URLSearchParams(rawQuery);
     if ([...query.keys()].length) {
       const redactedQuery = new URLSearchParams();
-      for (const [key] of query.entries()) redactedQuery.append(key, REDACTED);
+      for (const [key] of query.entries()) redactedQuery.append(sanitizeQueryKey(key), REDACTED);
       safeQuery = redactedQuery.toString();
       changed = true;
     }

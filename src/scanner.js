@@ -24,8 +24,6 @@ import { updateBehaviorMemory } from './memory.js';
 import { defaultContracts, evaluateContracts } from './contracts.js';
 import { loadBusinessTruthContractsObject, runBusinessTruthChecks } from './business-truth.js';
 import { serializeEvidenceArtifact } from './evidence-sanitizer.js';
-
-const safeJSONStringify = (value, _replacer = null, space = 2) => serializeEvidenceArtifact(value, space);
 import { ensurePlaywrightChromium } from './browser-setup.js';
 import { analyzePersonaCollisions } from './persona-collision.js';
 import { authorizeFeatures, requiredFeaturesForScan } from './entitlements.js';
@@ -33,6 +31,8 @@ import { printLicenseExpiryWarning } from './license-support.js';
 import { behaviorDigest, buildBehaviorTimelineFromScan, deriveSequenceEdges } from './deep-behavioral.js';
 import { planCounterfactualExploration } from './counterfactual-planner.js';
 import { loadEvidencePublisherSigner } from './evidence-signing.js';
+
+const safeJSONStringify = (value, _replacer = null, space = 2) => serializeEvidenceArtifact(value, space);
 
 function absUrl(base, href){try{return new URL(href,base).href.split('#')[0];}catch{return null;}}
 function sameOrigin(a,b){try{return new URL(a).origin===new URL(b).origin;}catch{return false;}}
