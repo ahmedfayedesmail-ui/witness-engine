@@ -73,7 +73,28 @@ try{
     noServiceWorkerSecret:!all.includes('SYNTHETIC-SERVICE-WORKER-SECRET-NOT-REAL'),
     noConfirmedFindings:result.summary.confirmedFindings===0
   };
-  if(!Object.values(checks).every(Boolean)) throw new Error('Web runtime certification failed: '+JSON.stringify(checks));
+  if(!Object.values(checks).every(Boolean)) {
+    const safePath=value=>{try{return new URL(String(value||'')).pathname;}catch{return String(value||'').slice(0,160);}};
+    const safeFindings=(result.findings||[]).map(f=>({
+      code:f.code||'unknown',
+      severity:f.severity||'unknown',
+      title:f.title||'',
+      path:safePath(f.page),
+      persona:f.persona||null,
+      confidence:f.confidence||null
+    }));
+    const pageDiagnostics=(result.pages||[]).map(p=>({
+      path:safePath(p.url),
+      state:p.state||'unknown',
+      pageErrorCount:(p.pageErrors||[]).length,
+      consoleErrorCount:(p.consoleErrors||[]).length,
+      failedRequestCount:(p.failedRequests||[]).length,
+      horizontalOverflow:p.documentOverflow?.overflowX||0
+    }));
+    const failure={checks,summary:result.summary,findings:safeFindings,pageDiagnostics};
+    await fs.writeFile(path.join(runDir,'failure-diagnostics.json'),JSON.stringify(failure,null,2)+'\\n');
+    throw new Error('Web runtime certification failed: '+JSON.stringify(failure));
+  }
   const report={schema:'witness-web-runtime-cert.v1',status:'PASS',checks,websockets:socketRecords,serviceWorkers:swRecords,summary:result.summary,scanRunId:result.runId,startUrl,fixturePort:port};
   await fs.writeFile(path.join(runDir,'result.json'),JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report,null,2));
