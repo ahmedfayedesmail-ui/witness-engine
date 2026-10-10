@@ -117,12 +117,19 @@ test('Authority API lockdown revokes existing and default grants while private D
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      await client.query(
+        'INSERT INTO public.witness_license_authority_records (license_id, record, lease_generation, created_at, updated_at) VALUES ($1, $2::jsonb, 0, now(), now())',
+        ['rls-negative-probe-seed', JSON.stringify({licenseId: 'rls-negative-probe-seed', leaseGeneration: 0})]
+      );
       await client.query('GRANT SELECT, INSERT ON TABLE public.witness_license_authority_records TO anon');
       await client.query('SET LOCAL ROLE anon');
-      const deniedRead = await client.query('SELECT license_id FROM public.witness_license_authority_records');
-      assert.deepEqual(deniedRead.rows, [], 'RLS without policies must hide all Authority rows');
+      const deniedRead = await client.query(
+        'SELECT license_id FROM public.witness_license_authority_records WHERE license_id = $1',
+        ['rls-negative-probe-seed']
+      );
+      assert.deepEqual(deniedRead.rows, [], 'RLS without policies must hide a seeded Authority row');
       await assert.rejects(
-        client.query('INSERT INTO public.witness_license_authority_records (license_id, record, lease_generation, created_at, updated_at) VALUES (\'rls-negative-probe\', \'{"licenseId":"rls-negative-probe","leaseGeneration":0}\'::jsonb, 0, now(), now())'),
+        client.query('INSERT INTO public.witness_license_authority_records (license_id, record, lease_generation, created_at, updated_at) VALUES (\\'rls-negative-probe\\', \\'{"licenseId":"rls-negative-probe","leaseGeneration":0}\\'::jsonb, 0, now(), now())'),
         error => error.code === '42501'
       );
       await client.query('ROLLBACK');
