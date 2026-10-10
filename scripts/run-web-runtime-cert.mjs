@@ -75,13 +75,23 @@ try{
   };
   if(!Object.values(checks).every(Boolean)) {
     const safePath=value=>{try{return new URL(String(value||'')).pathname;}catch{return String(value||'').slice(0,160);}};
+    const safeDiagnosticError=value=>String(value||'')
+      .replace(/https?:\/\/[^\s"'<>]+/gi,raw=>{
+        try{const u=new URL(raw);return u.origin+u.pathname;}catch{return '[URL]';}
+      })
+      .replace(/([?&][^=&#\s]+)=([^&#\s]*)/g,'$1=[REDACTED]')
+      .replace(/\bBearer\s+[^\s]+/gi,'Bearer [REDACTED]')
+      .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,})\b/gi,'[REDACTED]')
+      .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,'[REDACTED]')
+      .slice(0,500);
     const safeFindings=(result.findings||[]).map(f=>({
       code:f.code||'unknown',
       severity:f.severity||'unknown',
       title:f.title||'',
       path:safePath(f.page),
       persona:f.persona||null,
-      confidence:f.confidence||null
+      confidence:f.confidence||null,
+      error:safeDiagnosticError(f.evidence?.error||'')
     }));
     const pageDiagnostics=(result.pages||[]).map(p=>({
       path:safePath(p.url),
