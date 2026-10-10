@@ -16,6 +16,10 @@ BEGIN
         'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE ALL PRIVILEGES ON TABLES FROM PUBLIC, anon, authenticated, service_role',
         owner_name
       );
+      EXECUTE format(
+        'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE ALL PRIVILEGES ON SEQUENCES FROM PUBLIC, anon, authenticated, service_role',
+        owner_name
+      );
     END IF;
   END LOOP;
 END
@@ -36,6 +40,9 @@ REVOKE ALL PRIVILEGES ON TABLE public.witness_license_lease_orchestration
 REVOKE ALL PRIVILEGES ON TABLE public.witness_billing_idempotency
   FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL PRIVILEGES ON TABLE public.witness_license_fulfillment
+  FROM PUBLIC, anon, authenticated, service_role;
+
+REVOKE ALL PRIVILEGES ON SEQUENCE public.witness_license_authority_audit_audit_id_seq
   FROM PUBLIC, anon, authenticated, service_role;
 
 COMMIT;
