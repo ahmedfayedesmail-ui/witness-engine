@@ -9,6 +9,18 @@ import {recordBillingEvent} from '../services/billing/idempotency-store.js';
 
 const databaseUrl = process.env.WITNESS_AUTHORITY_DATABASE_URL;
 
+async function ensureSupabaseApiRoles(pool) {
+  const definitions = {
+    anon: 'NOLOGIN',
+    authenticated: 'NOLOGIN',
+    service_role: 'NOLOGIN BYPASSRLS'
+  };
+  for (const [role, attributes] of Object.entries(definitions)) {
+    const exists = await pool.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role]);
+    if (exists.rowCount === 0) await pool.query('CREATE ROLE ' + role + ' ' + attributes);
+  }
+}
+
 const event = {
   schema: 'witness-billing-event.v1',
   eventId: 'evt_pg_001',
@@ -25,9 +37,10 @@ const event = {
 
 test('PostgreSQL billing idempotency serializes duplicate delivery and preserves processing state', {skip: !databaseUrl}, async () => {
   const pool = new pg.Pool({connectionString: databaseUrl, max: 8});
-  const migration = await fs.readFile(path.resolve('services/billing/migrations/001_billing_idempotency.sql'), 'utf8');
+  const migration = await fs.readFile(path.resolve('services/license-authority/migrations/003_billing_idempotency.sql'), 'utf8');
 
   try {
+    await ensureSupabaseApiRoles(pool);
     await pool.query(migration);
     await pool.query('TRUNCATE witness_billing_idempotency');
 

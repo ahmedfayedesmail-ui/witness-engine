@@ -1,4 +1,4 @@
-import { semanticStatus } from './behavior.js';
+import { contentFingerprint, semanticStatus } from './behavior.js';
 
 function finding(code, severity, title, page, evidence, confidence = 'confirmed') {
   return { code, severity, title, page, evidence, confidence };
@@ -29,7 +29,7 @@ export function detectBehaviorInvariants({ page, before, after, action, network 
     }));
   }
 
-  if (!failed.length && !succeeded.length && action && before?.url === after?.url && before?.textHash === after?.textHash) {
+  if (!failed.length && !succeeded.length && action && before?.url === after?.url && contentFingerprint(before) === contentFingerprint(after)) {
     findings.push(finding('BEHAVIOR-001', 'low', 'A safe interactive action produced no observable browser or network change', page, {
       action,
       beforeUrl: before?.url,
