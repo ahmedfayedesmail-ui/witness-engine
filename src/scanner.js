@@ -37,6 +37,51 @@ function focusMatch(value,focus){if(!focus)return true; return String(value||'')
 function uniqueBy(items,keyFn){return [...new Map(items.map(v=>[keyFn(v),v])).values()];}
 function isHttp(value){try{return ['http:','https:'].includes(new URL(value).protocol);}catch{return false;}}
 function safeError(e){return String(e?.message||e||'unknown error').slice(0,1200);}
+
+function countAdaptiveCodes(values=[]){
+  const counts={};
+  for(const value of values){
+    const key=String(value || 'unknown');
+    counts[key]=(counts[key]||0)+1;
+  }
+  return Object.fromEntries(Object.entries(counts).sort(([a],[b])=>a.localeCompare(b)));
+}
+
+function summarizeAdaptivePage(decisions=[], outcomes=[]){
+  return {
+    schema:'witness-adaptive-page-summary.v1',
+    decisionRecords:decisions.length,
+    outcomeRecords:outcomes.length,
+    selectedDecisions:decisions.filter(item=>Boolean(item.selectedCandidateId)).length,
+    blockedCandidateDecisions:decisions.reduce((n,item)=>n+Number(item.budget?.blockedCandidates||0),0),
+    reviewRequiredCandidateDecisions:decisions.reduce((n,item)=>n+Number(item.budget?.reviewRequiredCandidates||0),0),
+    stopReasonCounts:countAdaptiveCodes(decisions.map(item=>item.stopReasonCode).filter(Boolean)),
+    outcomeStatusCounts:countAdaptiveCodes(outcomes.map(item=>item.outcomeStatus))
+  };
+}
+
+function summarizeAdaptiveRun(pages=[]){
+  const summaries=pages.map(page=>page.adaptiveControl).filter(item=>item?.schema==='witness-adaptive-page-summary.v1');
+  const aggregate=field=>summaries.reduce((n,item)=>n+Number(item[field]||0),0);
+  const stopReasonCounts={};
+  const outcomeStatusCounts={};
+  for(const summary of summaries){
+    for(const [key,value] of Object.entries(summary.stopReasonCounts||{})) stopReasonCounts[key]=(stopReasonCounts[key]||0)+value;
+    for(const [key,value] of Object.entries(summary.outcomeStatusCounts||{})) outcomeStatusCounts[key]=(outcomeStatusCounts[key]||0)+value;
+  }
+  return {
+    schema:'witness-adaptive-run-summary.v1',
+    pagesWithAdaptiveRecords:summaries.length,
+    decisionRecords:aggregate('decisionRecords'),
+    outcomeRecords:aggregate('outcomeRecords'),
+    selectedDecisions:aggregate('selectedDecisions'),
+    blockedCandidateDecisions:aggregate('blockedCandidateDecisions'),
+    reviewRequiredCandidateDecisions:aggregate('reviewRequiredCandidateDecisions'),
+    stopReasonCounts:Object.fromEntries(Object.entries(stopReasonCounts).sort(([a],[b])=>a.localeCompare(b))),
+    outcomeStatusCounts:Object.fromEntries(Object.entries(outcomeStatusCounts).sort(([a],[b])=>a.localeCompare(b)))
+  };
+}
+
 function safeNetworkEndpoint(value){try{const u=new URL(String(value));return {endpoint:(u.protocol+'//'+u.host+u.pathname).slice(0,1200),queryPresent:Boolean(u.search),fragmentPresent:Boolean(u.hash)};}catch{return {endpoint:String(value).split('?')[0].split('#')[0].slice(0,1200),queryPresent:String(value).includes('?'),fragmentPresent:String(value).includes('#')};}}
 
 export function buildDeepBehaviorScanSurface(result = {}){
@@ -178,7 +223,7 @@ export async function scanApplication({
   if(!playwright){
     const coverage=buildCoverage({repository,pages:[],personas:personaMatrix,mode,focus,changedFiles,startUrl:url});
     const stateModel=buildStateModel({pages:[],repository,changedFiles});
-    const result={schema:'witness-scan.v5',runId,browserRuntime,mode:'static-only-blocked',focus,personas:personaMatrix.map(p=>p.id),authorization:targetAuthorization,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,requiredFeatures:requiredCommercialFeatures},businessTruth:[],summary:{pagesVisited:0,routesDiscovered:repository?.routes.length||0,personasExecuted:0,statesObserved:0,actionsInventoried:0,safeActionsExecuted:0,businessTruthChecks:0,businessTruthContradictions:0,confirmedFindings:0,high:0,medium:0,low:0,blocked:['PLAYWRIGHT_NOT_INSTALLED']},repository,changedFiles,pages:[],findings:[],contracts:[],graph:{nodes:[],edges:[]},stateModel,stateDiff:null,coverage,policy:defaultSafetyPolicy()};
+    const result={schema:'witness-scan.v5',runId,browserRuntime,mode:'static-only-blocked',focus,personas:personaMatrix.map(p=>p.id),authorization:targetAuthorization,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,requiredFeatures:requiredCommercialFeatures},businessTruth:[],adaptiveControl:summarizeAdaptiveRun([]),summary:{pagesVisited:0,routesDiscovered:repository?.routes.length||0,personasExecuted:0,statesObserved:0,actionsInventoried:0,safeActionsExecuted:0,businessTruthChecks:0,businessTruthContradictions:0,confirmedFindings:0,high:0,medium:0,low:0,blocked:['PLAYWRIGHT_NOT_INSTALLED']},repository,changedFiles,pages:[],findings:[],contracts:[],graph:{nodes:[],edges:[]},stateModel,stateDiff:null,coverage,policy:defaultSafetyPolicy()};
     result.sentinel=buildApplicationSentinel({result,stateModel,previousStateModel:null});
     result.deepBehavioral=buildDeepBehaviorScanSurface(result);
     await fs.writeFile(path.join(output,'deep-behavior.json'),JSON.stringify(result.deepBehavioral,null,2));
@@ -329,6 +374,13 @@ export async function scanApplication({
             startUrl: current,
             persona: persona.id,
             maxTransitions: maxActionsPerPage,
+            runId,
+            authorizedOrigin:new URL(url).origin,
+            authorizationScopeRef:'scope-' + crypto.createHash('sha256').update(JSON.stringify({
+              origin:new URL(url).origin,
+              authorizationType:targetAuthorization.authorizationType || 'unknown',
+              scopes:Array.isArray(targetAuthorization.scopes) ? [...targetAuthorization.scopes].sort() : []
+            })).digest('hex').slice(0,16),
             evidenceAppend: (type,payload)=>evidence.append(type,payload),
             output,
             saveScreenshot,
@@ -372,6 +424,8 @@ export async function scanApplication({
               if(status==='observed' && sameOrigin(url,after.url) && after.url!==actionUrl && !seen.has(after.url) && focusMatch(after.url,focus)) queue.push(after.url);
             }
           });
+          record.adaptiveControl = summarizeAdaptivePage(journey.decisions, journey.outcomes);
+          await evidence.append('planner.summary', record.adaptiveControl);
           findings.push(...journey.findings);
           for(const transition of journey.journeys.filter(x=>x.type==='reentry-probe')) {
             record.transitions.push(transition);
@@ -422,7 +476,7 @@ export async function scanApplication({
     catch {}
   }
   const businessTruthObservations=pages.flatMap(p=>[...(p.initialBusinessTruth||[]),...(p.transitions||[]).flatMap(t=>t.businessTruth||[])]);
-  const result={schema:'witness-scan.v5',runId,browserRuntime,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,requiredFeatures:requiredCommercialFeatures},businessTruth:businessTruthObservations,personaCollisions,
+  const result={schema:'witness-scan.v5',runId,browserRuntime,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,requiredFeatures:requiredCommercialFeatures},businessTruth:businessTruthObservations,personaCollisions,adaptiveControl:summarizeAdaptiveRun(pages),
     summary:{pagesVisited:pages.length,routesDiscovered:routeNodes.length,personasExecuted:personaMatrix.length,statesObserved:observedStateCount,actionsInventoried:pages.reduce((n,p)=>n+p.actions.length,0),safeActionsExecuted:pages.reduce((n,p)=>n+p.transitions.length,0),contractsObserved:observations.length,businessTruthChecks:pages.reduce((n,p)=>n+(p.initialBusinessTruth?.length||0)+p.transitions.reduce((m,t)=>m+(t.businessTruth?.length||0),0),0),businessTruthContradictions:uniqueFindings.filter(f=>f.code==='BUSINESS-TRUTH-001').length,confirmedFindings:uniqueFindings.length,high:uniqueFindings.filter(f=>f.severity==='high').length,medium:uniqueFindings.filter(f=>f.severity==='medium').length,low:uniqueFindings.filter(f=>f.severity==='low').length,blocked:[...blocked]},
     pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,workflowConfigApplied:Boolean(workflowConfig),safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
   };
