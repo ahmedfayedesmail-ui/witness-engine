@@ -25,3 +25,10 @@ test('public legal surface uses current Lemon Squeezy provider truth', async () 
     }
   }
 });
+
+test('homepage does not claim public source access when repository access is restricted', async () => {
+  const content = await fs.readFile(new URL('../site/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(content, /Public repository/i);
+  assert.doesNotMatch(content, /Public product code/i);
+  assert.match(content, /Source and history are available to visitors with repository permission/i);
+});
