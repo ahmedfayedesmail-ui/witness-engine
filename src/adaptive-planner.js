@@ -11,6 +11,26 @@ const BLOCK = 'BLOCK';
 const REVIEW_REQUIRED = 'REVIEW_REQUIRED';
 const SUCCESS_OUTCOMES = new Set(['route-change-observed', 'state-change-observed']);
 const NO_PROGRESS_OUTCOMES = new Set(['no-visible-change', 'execution-failed', 'unstable-ambiguous']);
+const KNOWN_CREDENTIAL_PATTERN = /(?:github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|(?:sk|pk)_(?:live|test)_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})/i;
+const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
+
+function redactKnownCredentials(value) {
+  return String(value || '').replace(new RegExp(KNOWN_CREDENTIAL_PATTERN.source, 'ig'), '[REDACTED]');
+}
+
+function isSensitivePathSegment(value) {
+  let decoded = String(value || '');
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    // Preserve the raw segment for conservative classification on malformed escapes.
+  }
+  return /(?:token|secret|password|session|credential|reset)/i.test(decoded) ||
+    /^(?:[a-f0-9-]{24,}|[a-z0-9_-]{32,}|\d{7,})$/i.test(decoded) ||
+    KNOWN_CREDENTIAL_PATTERN.test(decoded) ||
+    EMAIL_PATTERN.test(decoded);
+}
+
 
 function sha256(value) {
   return crypto.createHash('sha256').update(String(value)).digest('hex');
@@ -23,8 +43,9 @@ function hashId(prefix, value) {
 function safeLabel(item = {}) {
   let value = [item.aria, item.text].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 160);
   value = value.replace(/\b(bearer)\s+[a-z0-9._~+/-]+=*/ig, '$1 [REDACTED]');
+  value = redactKnownCredentials(value);
   value = value.replace(/\b(password|passcode|token|secret|api[-_ ]?key|authorization|cookie|session|access[_ -]?token|refresh[_ -]?token)\b\s*[:=]\s*["']?[^ \t,;"']+/ig, '$1=[REDACTED]');
-  value = value.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/ig, '[EMAIL]');
+  value = value.replace(new RegExp(EMAIL_PATTERN.source, 'ig'), '[EMAIL]');
   return value.slice(0, 120);
 }
 
@@ -34,8 +55,7 @@ function urlParts(value, base = null) {
     const rawRoute = parsed.pathname || '/';
     const route = rawRoute.split('/').map(segment => {
       if (!segment) return segment;
-      if (/(?:token|secret|password|session|credential|reset)/i.test(segment) ||
-          /^(?:[a-f0-9-]{24,}|[a-z0-9_-]{32,}|\d{7,})$/i.test(segment)) return '[REDACTED]';
+      if (isSensitivePathSegment(segment)) return '[REDACTED]';
       return segment.slice(0, 80);
     }).join('/').slice(0, 220);
     return {

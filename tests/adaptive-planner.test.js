@@ -163,3 +163,19 @@ test('planner refuses actions if the live page is outside the originally authori
   assert.equal(plan.decision.stopReasonCode, 'authorized-origin-mismatch');
   assert.equal(plan.decision.candidates[0].policyDecision.reasonCode, 'current-origin-outside-authorized-scope');
 });
+test('credential-shaped provider tokens and JWTs are redacted from adaptive records', () => {
+  const githubToken = 'ghp_abcdefghijklmnopqrstuvwxyz1234567890AB';
+  const stripeKey = 'sk_live_1234567890abcdef1234567890abcdef';
+  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.Abcdefghijklmnopqrstuvwxyz1234567890';
+  const inventory = [
+    { index: 0, locatorIndex: 0, tag: 'button', text: \`Continue with \${githubToken} and \${stripeKey}\`, visible: true, disabled: false },
+    { index: 1, locatorIndex: 1, tag: 'a', text: 'Open callback', href: \`/callback/\${jwt}\`, visible: true, disabled: false }
+  ];
+  const plan = createPlan({ inventory });
+  const serialized = JSON.stringify(plan.decision);
+
+  assert.equal(serialized.includes(githubToken), false);
+  assert.equal(serialized.includes(stripeKey), false);
+  assert.equal(serialized.includes(jwt), false);
+  assert.ok(plan.decision.candidates.some(candidate => candidate.targetRoute === '/callback/[REDACTED]'));
+});
