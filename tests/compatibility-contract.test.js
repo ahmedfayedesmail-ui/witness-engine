@@ -110,7 +110,7 @@ test('claimable compatibility categories require an evidence record and report p
   assert.equal(result.provenance.claimableCategoryCount, 42);
   assert.ok(result.provenance.untraceableCount > 0);
   assert.ok(result.provenance.gaps.some(item => item.id === 'react-runtime'));
-  assert.ok(result.provenance.gaps.some(item => item.id === 'single-repository'));
+  assert.ok(result.provenance.gaps.some(item => item.id === 'reverse-proxy-csp'));
   assert.equal(result.provenance.evidenceVerification.level, 'STRUCTURAL_REFERENCE_CHECK');
   assert.equal(result.provenance.evidenceVerification.remoteResolution, 'NOT_PERFORMED');
   assert.equal(result.provenance.evidenceVerification.digestContentVerification, 'NOT_PERFORMED');

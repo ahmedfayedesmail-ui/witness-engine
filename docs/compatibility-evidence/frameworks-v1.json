@@ -859,8 +859,24 @@
       "status": "EVIDENCE-REGISTERED",
       "evidence": "compatibility-lab",
       "notes": [
-        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
-        "Not a new re-measurement."
+        "Supplemental CI evidence is attached to Run #930, test-and-package / Unit tests.",
+        "The exact passing test runs inspectRepository() on the WITNESS repository and checks the repository-inspection schema, roles, states, and candidate actions.",
+        "Scope is limited to self-repository inspection; this does not claim that every repository layout or external application was measured, and it does not replace the separate browser Compatibility Lab measurements."
+      ],
+      "ciEvidence": [
+        {
+          "kind": "github-actions-job",
+          "repositoryFullName": "ahmedfayedesmail-ui/witness-engine",
+          "runId": "38026409153",
+          "runUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/38026409153",
+          "sourceCommit": "3678bcc02d1d9a85b7cb3ac70c7d8ee15554386c",
+          "jobId": "114138071409",
+          "jobName": "test-and-package",
+          "jobUrl": "https://github.com/ahmedfayedesmail-ui/witness-engine/actions/runs/38026409153/job/114138071409",
+          "stepName": "Unit tests",
+          "testSelector": "tests/repository.test.js — repository inspector recognizes role and backend surfaces",
+          "proofStatus": "success"
+        }
       ]
     },
     {
