@@ -82,6 +82,12 @@ test('typed sanitization is deterministic and redacts nested journey, URL, and f
   assert.match(sanitized.from, /view=/);
   assert.doesNotMatch(sanitized.from, /dashboard/);
 
+  const compositeIndex = sanitizeEvidencePayload('memory.snapshot', {
+    key: 'guest|/account?session=' + probes.query + '|safe-action'
+  });
+  assert.doesNotMatch(compositeIndex.key, new RegExp(probes.query));
+  assert.match(compositeIndex.key, /\|safe-action$/);
+
   const serialized = serializeEvidenceArtifact({ schema: 'scan-result.v1', journey: payload });
   for (const probe of [probes.github, probes.provider, probes.jwt, probes.email, probes.query, probes.password, probes.focusedValue]) {
     assert.equal(serialized.includes(probe), false, 'raw synthetic probe unexpectedly persisted');

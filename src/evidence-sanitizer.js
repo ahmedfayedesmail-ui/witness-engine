@@ -25,7 +25,7 @@ const PRIVATE_KEY_PATTERN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----E
 const PRIVATE_KEY_TEST = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/i;
 const ENCODED_RUN_PATTERN = /(?:%[0-9a-f]{2}){4,}/gi;
 const EMBEDDED_ABSOLUTE_URL_PATTERN = /https?:\/\/[^\s<>"']+/gi;
-const EMBEDDED_RELATIVE_URL_PATTERN = /(^|[\s("'=])((?:\/|\.\.?\/)[^\s"'<>]+)/g;
+const EMBEDDED_RELATIVE_URL_PATTERN = /(^|[\s("'=|])((?:\/|\.\.\/)[^\s"'<>|]+)/g;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function normalizedKey(value) {
