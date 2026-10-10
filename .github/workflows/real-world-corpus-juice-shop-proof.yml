@@ -44,7 +44,7 @@ jobs:
           test "$actual" = "$WITNESS_REF"
           echo "Proof source SHA: $actual"
 
-      - name: Verify Docker engine and storage health
+      - name: Verify Docker engine and build storage health
         run: |
           set -euo pipefail
           run_bounded() {
@@ -62,8 +62,16 @@ jobs:
             fi
           }
           run_bounded "Docker client/server version" 20 docker version
-          run_bounded "Docker storage root" 20 docker info --format 'DockerRootDir={{.DockerRootDir}}'
-          run_bounded "Docker storage usage" 20 docker system df
+          run_bounded "Docker container-list API" 20 docker ps -a --format '{{.ID}}'
+          probe_dir="$(mktemp -d /tmp/witness-docker-healthcheck.XXXXXX)"
+          probe_image="witness-buildkit-healthcheck:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cleanup_build_probe() {
+            timeout --signal=TERM --kill-after=2s 10s docker image rm -f "$probe_image" >/dev/null 2>&1 || true
+            rm -rf "$probe_dir"
+          }
+          trap cleanup_build_probe EXIT
+          printf 'FROM scratch\nLABEL org.witness.healthcheck="disposable-buildkit-probe"\n' > "$probe_dir/Dockerfile"
+          run_bounded "Docker BuildKit smoke build" 60 docker build --no-cache --progress=plain -t "$probe_image" "$probe_dir"
 
       - name: Build disposable WITNESS proof executor
         run: |
