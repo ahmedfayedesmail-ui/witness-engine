@@ -8,6 +8,18 @@ import {createPostgresLicenseFulfillmentStore} from '../services/billing/postgre
 
 const databaseUrl = process.env.WITNESS_AUTHORITY_DATABASE_URL;
 
+async function ensureSupabaseApiRoles(pool) {
+  const definitions = {
+    anon: 'NOLOGIN',
+    authenticated: 'NOLOGIN',
+    service_role: 'NOLOGIN BYPASSRLS'
+  };
+  for (const [role, attributes] of Object.entries(definitions)) {
+    const exists = await pool.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role]);
+    if (exists.rowCount === 0) await pool.query('CREATE ROLE ' + role + ' ' + attributes);
+  }
+}
+
 const baseRecord = {
   schema: 'witness-billing-fulfillment.v1',
   recordSchema: 'witness-license-fulfillment-record.v1',
@@ -43,6 +55,7 @@ const baseRecord = {
 
 test('PostgreSQL fulfillment state survives a fresh store instance and serializes activation updates', {skip: !databaseUrl}, async () => {
   const pool = new pg.Pool({connectionString: databaseUrl, max: 12});
+  await ensureSupabaseApiRoles(pool);
   const migration = await fs.readFile(
     path.resolve('services/license-authority/migrations/004_license_fulfillment.sql'),
     'utf8'
