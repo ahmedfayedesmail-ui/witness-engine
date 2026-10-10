@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { verifyEvidenceBundle } from './evidence.js';
 import { loadEvidencePublisherSigner, loadEvidencePublisherPublicKeys } from './evidence-signing.js';
+import { sanitizeEvidencePayload } from './evidence-sanitizer.js';
 import {
   buildRegressionSnapshot,
   evaluateCriticalWorkflowRun,
@@ -44,10 +45,12 @@ export function buildCriticalWorkflowProof({
   generatedAt = new Date().toISOString()
 } = {}) {
   if (!result || typeof result !== 'object') throw new Error('Critical workflow proof requires a scan result.');
-  const workflows = normalizeCriticalWorkflows(workflowConfig);
+  const safeResult = sanitizeEvidencePayload('critical-workflow-proof.source-result', result);
+  const safeWorkflowConfig = sanitizeEvidencePayload('critical-workflow-proof.workflow-config', workflowConfig);
+  const workflows = normalizeCriticalWorkflows(safeWorkflowConfig);
   if (!workflows.length) throw new Error('Critical workflow proof requires at least one configured workflow.');
 
-  const snapshot = buildRegressionSnapshot(result);
+  const snapshot = buildRegressionSnapshot(safeResult);
   const observation = evaluateCriticalWorkflowRun(snapshot, workflows);
 
   const policySha256 = sha256(canonicalize(workflows));
@@ -135,6 +138,10 @@ export function verifyCriticalWorkflowProof(proof, { publicKeys = null } = {}) {
 }
 
 export async function writeCriticalWorkflowProof(filePath, proof) {
+  const safeProof = sanitizeEvidencePayload('critical-workflow-proof.write', proof);
+  if (JSON.stringify(safeProof) !== JSON.stringify(proof)) {
+    throw new Error('Critical workflow proof contains unsanitized payload data; rebuild and sign the sanitized proof before persistence.');
+  }
   const resolved = path.resolve(filePath);
   await fs.mkdir(path.dirname(resolved), {recursive:true});
   await fs.writeFile(resolved, JSON.stringify(proof, null, 2) + '\n');

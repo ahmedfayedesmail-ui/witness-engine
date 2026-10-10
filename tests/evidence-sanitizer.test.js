@@ -9,6 +9,13 @@ import { createEvidenceStore, verifyEvidenceBundle } from '../src/evidence.js';
 import { sanitizeEvidencePayload, serializeEvidenceArtifact } from '../src/evidence-sanitizer.js';
 import { saveScreenshot, writeReplayScript } from '../src/reproduction.js';
 import { updateBehaviorMemory } from '../src/memory.js';
+import { writeReplayScript as writeLegacyReplayScript } from '../src/replay.js';
+import {
+  buildCriticalWorkflowProof,
+  signCriticalWorkflowProof,
+  verifyCriticalWorkflowProof,
+  writeCriticalWorkflowProof
+} from '../src/critical-workflow-proof.js';
 
 function temporaryDirectory(prefix = 'witness-evidence-sanitize-') {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -172,6 +179,25 @@ test('replay source is sanitized, and screenshots fail closed when page surfaces
   }
   assert.match(replayRaw, /REDACTED/);
 
+  const legacyReplay = await writeLegacyReplayScript(dir, {
+    code: 'JOURNEY-002',
+    persona: 'guest',
+    page: 'https://app.test/session/' + probes.encodedGithub + '?token=' + probes.query,
+    evidence: {
+      reproduction: {
+        startUrl: 'https://app.test/session/' + probes.encodedGithub + '?token=' + probes.query,
+        selector: '[data-test="' + probes.jwt + '"]',
+        action: 'Continue as ' + probes.email + ' using ' + probes.provider
+      },
+      action: { kind: 'safe-candidate', text: 'Continue as ' + probes.email }
+    }
+  });
+  const legacyReplayRaw = await fs.readFile(path.join(dir, legacyReplay), 'utf8');
+  for (const probe of [probes.github, probes.provider, probes.jwt, probes.email, probes.query]) {
+    assert.equal(legacyReplayRaw.includes(probe), false, 'raw probe found in alternate replay source');
+  }
+  assert.match(legacyReplayRaw, /REDACTED/);
+
   let screenshotCalled = false;
   const fakePage = {
     evaluate: async () => ({
@@ -225,4 +251,65 @@ test('regression memory persistence also omits synthetic route and action probes
     assert.equal(memoryRaw.includes(probe), false, 'raw probe found in regression memory');
   }
   assert.equal(JSON.parse(memoryRaw).schema, 'witness-memory.v1');
+});
+
+
+test('critical-workflow proof sanitizes source and route/action metadata before signing and persistence', async () => {
+  const probes = makeProbeSet();
+  const dir = await temporaryDirectory('witness-proof-sanitize-');
+  const result = {
+    runId: 'synthetic-critical-proof',
+    repository: { git: { head: 'b'.repeat(40) } },
+    authorization: { origin: 'https://app.test' },
+    pages: [{
+      persona: 'guest',
+      url: 'https://app.test/catalog?session=' + probes.query,
+      state: 'neutral',
+      transitions: [{
+        from: 'https://app.test/catalog?session=' + probes.query,
+        action: {
+          kind: 'link-navigation',
+          text: 'Continue as ' + probes.email,
+          href: 'https://app.test/orders/' + probes.encodedGithub + '?token=' + probes.provider
+        },
+        status: 'observed',
+        after: { url: 'https://app.test/orders?next=' + probes.query, state: 'neutral' }
+      }]
+    }],
+    findings: []
+  };
+  const workflowConfig = {
+    workflows: [{
+      id: 'guest-catalog',
+      label: 'Guest catalog',
+      steps: [{
+        id: 'catalog-step',
+        label: 'Continue as ' + probes.email,
+        persona: 'guest',
+        route: '/catalog?session=' + probes.query,
+        expectedStates: ['neutral'],
+        action: { text: 'Continue as ' + probes.email }
+      }]
+    }]
+  };
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+  const proof = buildCriticalWorkflowProof({ result, workflowConfig, generatedAt: '2026-10-10T00:00:00.000Z' });
+  const signed = signCriticalWorkflowProof(proof, { privateKey, kid: 'sanitizer-proof-key' });
+  const saved = await writeCriticalWorkflowProof(path.join(dir, 'critical-workflow-proof.json'), signed);
+  const raw = await fs.readFile(saved, 'utf8');
+
+  for (const probe of [probes.github, probes.provider, probes.jwt, probes.email, probes.query, probes.encodedGithub]) {
+    assert.equal(raw.includes(probe), false, 'raw probe found in critical-workflow proof');
+  }
+  const checked = verifyCriticalWorkflowProof(signed, { publicKeys: { 'sanitizer-proof-key': publicKey } });
+  assert.equal(checked.valid, true);
+  assert.equal(checked.authenticated, true);
+
+  await assert.rejects(
+    writeCriticalWorkflowProof(path.join(dir, 'unsafe-proof.json'), {
+      ...signed,
+      workflow: [{ id: 'unsafe', label: probes.email }]
+    }),
+    /unsanitized payload data/
+  );
 });

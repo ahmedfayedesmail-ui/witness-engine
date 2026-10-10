@@ -4,7 +4,7 @@
 
 WITNESS applies a deterministic, non-mutating sanitizer before evidence payloads are hashed or appended to evidence.jsonl. The same sanitization primitive is used for scan sidecar JSON artifacts, regression-memory persistence, and generated replay source.
 
-The public evidence envelope and schema identifiers remain unchanged. Redaction changes sensitive string values to the stable marker [REDACTED]; the hash chain, evidence digest, and publisher signature are then computed over the sanitized bytes and manifest.
+Critical Workflow Proof generation sanitizes the source result and workflow route/action metadata before evaluation and signing; the proof writer rejects content that would require a post-signature rewrite. The legacy replay writer is guarded by the same sanitizer. The public evidence envelope and schema identifiers remain unchanged. Redaction changes sensitive string values to the stable marker [REDACTED]; the hash chain, evidence digest, and publisher signature are then computed over the sanitized bytes and manifest.
 
 ## Covered patterns
 
