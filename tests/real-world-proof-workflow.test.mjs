@@ -67,3 +67,18 @@ test('Juice Shop critical workflow expands to a fingerprint-verified three-step 
     await fs.rm(tempDir, {recursive: true, force: true});
   }
 });
+
+test('Juice Shop proof Docker health checks are bounded and fail closed', async () => {
+  const workflowPath = path.join(root, '.github', 'workflows', 'real-world-corpus-juice-shop-proof.yml');
+  const workflow = await fs.readFile(workflowPath, 'utf8');
+  const start = workflow.indexOf('      - name: Verify Docker engine and storage health');
+  const end = workflow.indexOf('      - name: Build disposable WITNESS proof executor', start);
+  assert.ok(start >= 0 && end > start, 'Docker health-check step must precede image build.');
+  const health = workflow.slice(start, end);
+  assert.ok(health.includes('timeout --signal=TERM --kill-after=3s "${limit_seconds}s" "$@"'));
+  assert.ok(health.includes('run_bounded "Docker client/server version" 20 docker version'));
+  assert.ok(health.includes('run_bounded "Docker storage root" 20 docker info --format'));
+  assert.ok(health.includes('run_bounded "Docker storage usage" 20 docker system df'));
+  assert.ok(health.includes('failed or timed out after'));
+  assert.ok(health.includes('exit "$status"'), 'A failed/timed-out probe must fail the job.');
+});

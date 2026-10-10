@@ -47,9 +47,23 @@ jobs:
       - name: Verify Docker engine and storage health
         run: |
           set -euo pipefail
-          docker version
-          docker info --format 'DockerRootDir={{.DockerRootDir}}'
-          docker system df
+          run_bounded() {
+            local label="$1"
+            local limit_seconds="$2"
+            shift 2
+            echo "Checking ${label} (timeout ${limit_seconds}s)"
+            set +e
+            timeout --signal=TERM --kill-after=3s "${limit_seconds}s" "$@"
+            local status=$?
+            set -e
+            if [[ "$status" -ne 0 ]]; then
+              echo "::error::${label} failed or timed out after ${limit_seconds}s (exit ${status})" >&2
+              exit "$status"
+            fi
+          }
+          run_bounded "Docker client/server version" 20 docker version
+          run_bounded "Docker storage root" 20 docker info --format 'DockerRootDir={{.DockerRootDir}}'
+          run_bounded "Docker storage usage" 20 docker system df
 
       - name: Build disposable WITNESS proof executor
         run: |
