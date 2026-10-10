@@ -10,7 +10,7 @@ Apply migrations in lexical order:
 4. `004_license_fulfillment.sql`
 5. `005_private_authority_access.sql`
 
-The live billing runtime uses the same PostgreSQL connection pool as the Authority runtime, so all four persistence migrations belong to the same Authority database.
+The live billing runtime uses the same PostgreSQL connection pool as the Authority runtime, so all four persistence migrations and the fifth access-control migration belong to the same Authority database.
 
 Do not maintain duplicate production schema definitions in another migration directory.
 
