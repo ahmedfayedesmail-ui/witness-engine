@@ -14,6 +14,7 @@ const privateTables = [
 ];
 const apiRoles = ['anon', 'authenticated', 'service_role'];
 const tablePrivileges = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
+const sequencePrivileges = ['USAGE', 'SELECT', 'UPDATE'];
 
 function assertLoopbackDatabaseUrl(value) {
   const url = new URL(value);
@@ -69,8 +70,9 @@ test('Authority API lockdown revokes existing and default grants while private D
     // Recreate the observed Supabase ACL problem in the disposable database.
     // This proves the security migration removes existing broad grants as well.
     await pool.query('GRANT ALL PRIVILEGES ON TABLE public.witness_license_authority_records, public.witness_license_authority_audit, public.witness_license_lease_orchestration TO anon, authenticated, service_role');
+    await pool.query('GRANT ALL PRIVILEGES ON SEQUENCE public.witness_license_authority_audit_audit_id_seq TO anon, authenticated, service_role');
     await pool.query(
-      'DO $probe$ BEGIN EXECUTE format(\'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT ALL PRIVILEGES ON TABLES TO anon, authenticated, service_role\', current_user); END $probe$'
+      'DO $probe$ BEGIN EXECUTE format(\'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT ALL PRIVILEGES ON TABLES TO anon, authenticated, service_role\', current_user); EXECUTE format(\'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT ALL PRIVILEGES ON SEQUENCES TO anon, authenticated, service_role\', current_user); END $probe$'
     );
 
     await applyMigration(pool, '003_billing_idempotency.sql');
@@ -99,6 +101,16 @@ test('Authority API lockdown revokes existing and default grants while private D
       }
     }
 
+    for (const role of apiRoles) {
+      for (const privilege of sequencePrivileges) {
+        const result = await pool.query(
+          'SELECT has_sequence_privilege($1, $2, $3) AS allowed',
+          [role, 'public.witness_license_authority_audit_audit_id_seq', privilege]
+        );
+        assert.equal(result.rows[0].allowed, false, role + ' must not have ' + privilege + ' on the Authority audit sequence');
+      }
+    }
+
     // No policy is intentionally created for these internal-only tables. Verify
     // that RLS still prevents reads/writes if a table-level grant is accidentally
     // reintroduced later.
@@ -124,6 +136,7 @@ test('Authority API lockdown revokes existing and default grants while private D
     // Supabase defaults previously gave future tables to API roles. Verify the
     // migration revokes those defaults for tables subsequently created by this owner.
     await pool.query('CREATE TABLE public.witness_authority_acl_probe (id integer)');
+    await pool.query('CREATE SEQUENCE public.witness_authority_acl_probe_seq');
     try {
       for (const role of apiRoles) {
         for (const privilege of tablePrivileges) {
@@ -134,8 +147,18 @@ test('Authority API lockdown revokes existing and default grants while private D
           );
         }
       }
+      for (const role of apiRoles) {
+        for (const privilege of sequencePrivileges) {
+          const result = await pool.query(
+            'SELECT has_sequence_privilege($1, $2, $3) AS allowed',
+            [role, 'public.witness_authority_acl_probe_seq', privilege]
+          );
+          assert.equal(result.rows[0].allowed, false, role + ' must not receive default ' + privilege + ' on future public sequences');
+        }
+      }
     } finally {
       await pool.query('DROP TABLE IF EXISTS public.witness_authority_acl_probe');
+      await pool.query('DROP SEQUENCE IF EXISTS public.witness_authority_acl_probe_seq');
     }
 
     // The direct PostgreSQL migration/runtime identity is the owner in this
