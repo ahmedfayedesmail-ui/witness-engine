@@ -129,7 +129,10 @@ test('Authority API lockdown revokes existing and default grants while private D
       );
       assert.deepEqual(deniedRead.rows, [], 'RLS without policies must hide a seeded Authority row');
       await assert.rejects(
-        client.query('INSERT INTO public.witness_license_authority_records (license_id, record, lease_generation, created_at, updated_at) VALUES (\\'rls-negative-probe\\', \\'{"licenseId":"rls-negative-probe","leaseGeneration":0}\\'::jsonb, 0, now(), now())'),
+        client.query(
+          'INSERT INTO public.witness_license_authority_records (license_id, record, lease_generation, created_at, updated_at) VALUES ($1, $2::jsonb, 0, now(), now())',
+          ['rls-negative-probe', JSON.stringify({licenseId: 'rls-negative-probe', leaseGeneration: 0})]
+        ),
         error => error.code === '42501'
       );
       await client.query('ROLLBACK');
