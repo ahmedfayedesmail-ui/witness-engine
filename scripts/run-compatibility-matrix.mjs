@@ -277,6 +277,7 @@ try {
 
   // Check the CSP-protected self-hosted script and same-origin backend request in a real browser.
   let proxyBrowserOk = false;
+  let proxyDashboardOk = false;
   const {chromium: proxyChromium} = await import('playwright');
   const proxyBrowser = await proxyChromium.launch({headless:true});
   try {
@@ -288,6 +289,22 @@ try {
       {timeout:5000}
     );
     proxyBrowserOk = true;
+
+    const dashboardNavigationPromise = proxyPage.waitForNavigation({waitUntil:'domcontentloaded'});
+    await proxyPage.locator('a[href="/dashboard"]').click();
+    const dashboardNavigation = await dashboardNavigationPromise;
+    await proxyPage.waitForFunction(
+      () => location.pathname === '/dashboard' &&
+        document.body.dataset.witness === 'csp-external-script' &&
+        document.body.dataset.state === 'ok',
+      null,
+      {timeout:5000}
+    );
+    proxyDashboardOk = Boolean(
+      dashboardNavigation &&
+      dashboardNavigation.status() === 200 &&
+      new URL(proxyPage.url()).pathname === '/dashboard'
+    );
   } finally {
     await proxyBrowser.close();
   }
@@ -323,9 +340,10 @@ try {
   }
   const proxyScanOk = [0,10].includes(proxyScan.code) &&
     Number(proxyResult?.summary?.pagesVisited || 0) > 0 &&
+    Number(proxyResult?.summary?.routesDiscovered || 0) > 0 &&
     Number(proxyResult?.summary?.confirmedFindings || 0) === 0 &&
-    proxyRoutes.some(route => route.includes('/dashboard'));
-  const reverseProxyCaseStatus = proxyHttpOk && proxyBrowserOk && proxyScanOk ? 'PASS' : 'FAIL';
+    proxyRoutes.some(route => route === proxyBase || route === proxyBase + '/');
+  const reverseProxyCaseStatus = proxyHttpOk && proxyBrowserOk && proxyDashboardOk && proxyScanOk ? 'PASS' : 'FAIL';
 
   async function sha256File(filePath) {
     const content = await fs.readFile(filePath);
@@ -350,7 +368,7 @@ try {
     strictCsp:proxyCsp.includes("script-src 'self'"),
     contentTypeOptionsNosniff:proxyNosniff.toLowerCase() === 'nosniff',
     backendForwarding:{status:proxyApi.status,payload:proxyApiPayload,passed:proxyApi.status === 200 && proxyApiPayload?.status === 'ok'},
-    browserExecution:{selfHostedScriptLoaded:proxyBrowserOk},
+    browserExecution:{selfHostedScriptLoaded:proxyBrowserOk,dashboardNavigation:proxyDashboardOk},
     scanner:{exitCode:proxyScan.code,summary:proxyResult?.summary || null,discoveredRoutes:proxyRoutes},
     evidenceSha256:reverseProxyResultSha256,
     manifestSha256:reverseProxyManifestSha256,
@@ -369,7 +387,7 @@ try {
     {id:'sensitive-payload-evidence-minimization', status:(browserEvidence.sensitiveFetch && !browserEvidence.sensitiveEvidenceLeak) ? 'PASS' : 'FAIL', evidence:['/sensitive fetches a secret-bearing response','secret markers absent from WITNESS scan output']},
     {id:'desktop-mobile-rtl-personas', status:new Set(first.pages.map(page => page.persona)).size >= 3 ? 'PASS' : 'FAIL', evidence:['guest','mobile/rtl/desktop execution']},
     {id:'repeatability', status:JSON.stringify(first) === JSON.stringify(second) ? 'PASS' : 'FAIL', evidence:['two semantic-equivalent scans']},
-    {id:'reverse-proxy-csp', status:reverseProxyCaseStatus, evidence:['strict CSP and nosniff headers','same-origin backend forwarding','browser script and API execution under CSP','WITNESS read-only guest scan on exact authorized loopback origin']}
+    {id:'reverse-proxy-csp', status:reverseProxyCaseStatus, evidence:['strict CSP and nosniff headers','same-origin backend forwarding','browser script/API execution under CSP','browser navigation to /dashboard with the CSP-protected script and API re-executed','WITNESS read-only guest scan with discovered root route and positive route count on exact authorized loopback origin']}
   ];
 
   const failed = cases.filter(item => item.status !== 'PASS');
@@ -405,7 +423,7 @@ try {
     try { proxyFixture.stdout?.destroy(); } catch {}
     try { proxyFixture.stderr?.destroy(); } catch {}
   }
-    fixture.kill();
+  fixture.kill();
   try { fixture.stdin?.destroy(); } catch {}
   try { fixture.stdout?.destroy(); } catch {}
   try { fixture.stderr?.destroy(); } catch {}

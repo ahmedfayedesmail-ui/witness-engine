@@ -103,7 +103,7 @@ test('validator rejects measured support without evidence', () => {
 test('claimable compatibility categories require an evidence record and report provenance gaps separately', async () => {
   const matrix = await loadMatrix();
   const evidence = await loadEvidence();
-  const result = validateCompatibilityEvidence(matrix, evidence);
+  const result = validateCompatibilityEvidence(matrix, evidence, {expectedRepositoryFullName:'ahmedfayedesmail-ui/witness-engine'});
   assert.equal(result.valid, true);
   assert.ok(result.evidenceTargets >= 10);
   assert.equal(result.provenance.status, 'REVIEW_REQUIRED');
