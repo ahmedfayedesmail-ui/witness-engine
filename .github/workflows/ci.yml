@@ -12,16 +12,16 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version: 24.21.0
           package-manager-cache: false
 
       - name: Install dependencies
-        run: npm install --ignore-scripts
+        run: npm ci --ignore-scripts
 
       - name: Unit tests
         run: npm test
@@ -39,7 +39,7 @@ jobs:
       contents: read
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
         env:
           POSTGRES_DB: witness_authority_test
           POSTGRES_USER: witness
@@ -53,21 +53,26 @@ jobs:
           --health-retries 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version: 24.21.0
           package-manager-cache: false
 
       - name: Install dependencies
-        run: npm install --ignore-scripts
+        run: npm ci --ignore-scripts
 
       - name: Run PostgreSQL authority adapter integration
         env:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
         run: node ./tests/postgres-authority-adapter.integration.mjs
+
+      - name: Verify private Authority Data API access controls
+        env:
+          WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
+        run: node ./tests/postgres-authority-access-control.integration.mjs
 
 
   billing-postgres-integration:
@@ -76,7 +81,7 @@ jobs:
       contents: read
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
         env:
           POSTGRES_DB: witness_billing_test
           POSTGRES_USER: witness
@@ -90,16 +95,16 @@ jobs:
           --health-retries 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version: 24.21.0
           package-manager-cache: false
 
       - name: Install dependencies
-        run: npm install --ignore-scripts
+        run: npm ci --ignore-scripts
 
       - name: Run PostgreSQL billing idempotency integration
         env:
@@ -118,22 +123,91 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version: 24.21.0
           package-manager-cache: false
 
       - name: Install dependencies
-        run: npm install --ignore-scripts
+        run: npm ci --ignore-scripts
+
+      - name: Install Chromium for onboarding environment readiness
+        run: npx playwright install chromium
 
       - name: Run onboarding unit tests
         run: npm run test:onboarding
 
-      - name: Run onboarding CLI smoke
-        run: node ./bin/witness.js onboarding --url https://example.com --repo . > /tmp/witness-onboarding.json && node -e "const r=require('fs').readFileSync('/tmp/witness-onboarding.json','utf8'); const x=JSON.parse(r); if(x.schema!=='witness-first-run-onboarding.v1'||x.authorization.required!==true) process.exit(1); console.log(JSON.stringify({schema:x.schema,readyForAuthorization:x.readyForAuthorization,readyToScan:x.readyToScan},null,2))"
+      - name: Run onboarding CLI smoke against a local fixture
+        env:
+          ONBOARDING_FIXTURE_PORT: 18787
+        run: |
+          set -euo pipefail
+          fixture_url="http://127.0.0.1:${ONBOARDING_FIXTURE_PORT}"
+          fixture_log="/tmp/witness-onboarding-fixture-${GITHUB_RUN_ID}.log"
+          result_file="/tmp/witness-onboarding-${GITHUB_RUN_ID}.json"
+
+          PORT="${ONBOARDING_FIXTURE_PORT}" node ./fixtures/reentry-app/server.mjs > "${fixture_log}" 2>&1 &
+          fixture_pid=$!
+          cleanup() {
+            kill "${fixture_pid}" 2>/dev/null || true
+            wait "${fixture_pid}" 2>/dev/null || true
+            rm -f "${fixture_log}" "${result_file}"
+          }
+          trap cleanup EXIT
+
+          ready=false
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent --show-error "${fixture_url}/" >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            if ! kill -0 "${fixture_pid}" 2>/dev/null; then
+              cat "${fixture_log}"
+              echo "Onboarding fixture exited before readiness." >&2
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "${ready}" != "true" ]; then
+            cat "${fixture_log}"
+            echo "Onboarding fixture did not become ready within 20 seconds." >&2
+            exit 1
+          fi
+
+          node ./bin/witness.js onboarding --url "${fixture_url}" --repo . --local > "${result_file}"
+          node --input-type=module - "${result_file}" <<'NODE'
+          import fs from 'node:fs';
+          const x = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const targetStep = x.steps?.find((step) => step.id === 'target');
+          if (
+            x.schema !== 'witness-first-run-onboarding.v1' ||
+            x.authorization?.required !== true ||
+            x.authorization?.method !== 'local-repository' ||
+            targetStep?.status !== 'ready' ||
+            x.readyForAuthorization !== true ||
+            x.readyToScan !== false
+          ) {
+            console.error(JSON.stringify({
+              schema: x.schema,
+              targetStep,
+              authorization: x.authorization,
+              readyForAuthorization: x.readyForAuthorization,
+              readyToScan: x.readyToScan
+            }, null, 2));
+            process.exit(1);
+          }
+          console.log(JSON.stringify({
+            schema: x.schema,
+            targetReachable: targetStep.status === 'ready',
+            explicitAuthorizationRequired: x.authorization.required,
+            authorizationMethod: x.authorization.method,
+            readyForAuthorization: x.readyForAuthorization,
+            readyToScan: x.readyToScan
+          }, null, 2));
+          NODE
 
 
   commercial-e2e-gate:
@@ -142,16 +216,16 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version: 24.21.0
           package-manager-cache: false
 
       - name: Install dependencies
-        run: npm install --ignore-scripts
+        run: npm ci --ignore-scripts
 
       - name: Run commercial end-to-end gate
         env:
@@ -164,7 +238,7 @@ jobs:
 
       - name: Upload commercial gate evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: witness-commercial-e2e-gate
           path: runs/commercial-e2e-gate.json
@@ -176,16 +250,16 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version: 24.21.0
           package-manager-cache: false
 
       - name: Install dependencies
-        run: npm install --ignore-scripts
+        run: npm ci --ignore-scripts
 
       - name: Create ephemeral Enterprise license
         run: node ./tests/create-ci-license.mjs /tmp/witness-license
@@ -233,7 +307,7 @@ jobs:
       contents: read
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
         env:
           POSTGRES_DB: witness_authority_test
           POSTGRES_USER: witness
@@ -247,16 +321,16 @@ jobs:
           --health-retries 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version: 24.21.0
           package-manager-cache: false
 
       - name: Install dependencies
-        run: npm install --ignore-scripts
+        run: npm ci --ignore-scripts
 
       - name: Run PostgreSQL lease orchestration integration
         env:
@@ -269,16 +343,16 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version: 24.21.0
           package-manager-cache: false
 
       - name: Install dependencies
-        run: npm install --ignore-scripts
+        run: npm ci --ignore-scripts
 
       - name: Install Chromium
         run: npx playwright install chromium
@@ -294,7 +368,7 @@ jobs:
 
       - name: Upload compatibility evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: witness-compatibility-matrix
           path: runs/compatibility-matrix.json

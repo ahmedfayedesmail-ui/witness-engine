@@ -119,12 +119,15 @@ Scan options:
   --local                      Explicitly allow local/private dev targets; alias for --allow-private-origin; still requires a local grant
   --strict                     Enterprise Shield enforcement mode; requires a signed strict-release-gate entitlement
   --allow-private-origin       Explicitly allow local/private dev targets; still requires a local grant
+  --allow-navigation-origin <origin>  Explicitly allow a cross-origin document/navigation origin
+  --allow-network-origin <origin>     Explicitly allow a cross-origin fetch/XHR/WebSocket origin
 
 Security:
   URLs are not treated as permission. Deep scans require an origin-scoped, time-limited authorization grant.
   WITNESS never fabricates authentication and never asks for passwords. Destructive actions remain denied by default.
 `);}
 function arg(name,fallback=undefined){const i=process.argv.indexOf(name);return i>=0?process.argv[i+1]:fallback;}
+function args(name){const values=[];for(let i=0;i<process.argv.length-1;i+=1){if(process.argv[i]===name && process.argv[i+1]) values.push(process.argv[i+1]);}return values;}
 async function main(){
   const command=process.argv[2];
   if(!command||command==='--help'||command==='-h'){help();return 0;}
@@ -223,6 +226,8 @@ async function main(){
     const licenseFile=arg('--license',null); const licensePublicKeyFile=arg('--license-public-key',null);
     const profileFile=arg('--profiles',null); const personaArg=arg('--personas','auto'); const personas=personaArg.split(',').map(v=>v.trim()).filter(Boolean);
     const headed=process.argv.includes('--headed'); const allowSafeActions=process.argv.includes('--explore'); const strict=process.argv.includes('--strict');
+    const allowedNavigationOrigins=args('--allow-navigation-origin');
+    const allowedNetworkOrigins=args('--allow-network-origin');
     let personaProfiles={}; if(profileFile) personaProfiles=JSON.parse(await fs.readFile(profileFile,'utf8'));
     const grant=grantFile?await readAuthorization(grantFile):null;
     const contractsFile=arg('--contracts',null); const activeContracts=contractsFile?await loadContracts(contractsFile):null;
@@ -232,7 +237,7 @@ async function main(){
     const workflowConfig=workflowFile ? JSON.parse(await fs.readFile(workflowFile,'utf8')) : null;
     const evidenceSigningKeyFile=arg('--evidence-signing-key',null);
     const evidenceSigningKeyId=arg('--evidence-signing-key-id',null);
-    const result=await scanApplication({url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,workflowConfig,evidenceSigningKeyFile,evidenceSigningKeyId,licenseFile,licensePublicKeyFile});
+    const result=await scanApplication({url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,workflowConfig,evidenceSigningKeyFile,evidenceSigningKeyId,licenseFile,licensePublicKeyFile,allowedNavigationOrigins,allowedNetworkOrigins});
     await buildReport(result,output);
     const sarifTarget=arg('--sarif',null); if(sarifTarget)await fs.copyFile(`${output}/results.sarif`,sarifTarget);
     console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));
