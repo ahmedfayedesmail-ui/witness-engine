@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settlePage, classifyAction, selectSafeActions, collectActionInventory } from '../src/exploration.js';
+import { settlePage, classifyAction, selectSafeActions, collectActionInventory, withNavigationContextRetry } from '../src/exploration.js';
 
 function fakePage(snapshots) {
   let index = 0;
@@ -143,4 +143,65 @@ test('settlePage waits for opacity-transition signatures to stabilize before con
   assert.equal(out.snapshot.interactiveCount,11);
   assert.equal(out.snapshot.interactiveHash,'cookie-dismissed');
   assert.equal(out.settlement.attempts,4);
+});
+
+
+test('withNavigationContextRetry recovers from same-origin execution-context loss', async () => {
+  let currentUrl = 'http://app.test/';
+  let operationCalls = 0;
+  const controlledSnapshot = {
+    url:'http://app.test/controlled',
+    title:'Controlled',
+    text:'',
+    textHash:'controlled',
+    state:'neutral',
+    interactiveCount:0,
+    formCount:0,
+    documentLanguage:'en',
+    documentDirection:'ltr',
+    documentOverflow:{scrollWidth:100,clientWidth:100}
+  };
+  const page = {
+    url:() => currentUrl,
+    evaluate:async () => controlledSnapshot,
+    waitForTimeout:async () => {}
+  };
+
+  const result = await withNavigationContextRetry(page, async () => {
+    operationCalls += 1;
+    if (operationCalls === 1) {
+      currentUrl = 'http://app.test/controlled';
+      throw new Error('Execution context was destroyed, most likely because of a navigation');
+    }
+    return 'read-complete';
+  }, {
+    expectedOrigin:'http://app.test',
+    expectedUrl:'http://app.test/',
+    retryDelayMs:0
+  });
+
+  assert.equal(result.value,'read-complete');
+  assert.equal(operationCalls,2);
+  assert.equal(result.navigationRetries,1);
+  assert.equal(result.snapshot.url,'http://app.test/controlled');
+});
+
+test('withNavigationContextRetry rejects a cross-origin destination before reading the DOM', async () => {
+  let operationCalled = false;
+  const page = {
+    url:() => 'https://outside.test/private',
+    waitForTimeout:async () => {}
+  };
+
+  await assert.rejects(
+    withNavigationContextRetry(page, async () => {
+      operationCalled = true;
+      return 'must-not-run';
+    }, {
+      expectedOrigin:'http://app.test',
+      expectedUrl:'http://app.test/'
+    }),
+    /Page URL differs from the authorized scan origin/
+  );
+  assert.equal(operationCalled,false);
 });

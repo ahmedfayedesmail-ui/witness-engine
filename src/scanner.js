@@ -308,10 +308,11 @@ export async function scanApplication({
       const record={url:current,title:'',browserRuntime,viewport:persona.viewport,persona:persona.id,locale:persona.locale,links:[],forms:[],buttons:[],actions:[],transitions:[],initialBusinessTruth:[],documentOverflow:{},state:'neutral',pageErrors,consoleErrors,failedRequests,artifacts:[],auth:{},websockets,serviceWorkers:{available:false,controller:null,registrations:[]},pageSettlement:null,navigationBlocks:blockedNavigations,networkBlocks:blockedNetworks};
       try{
         await page.goto(current,{waitUntil:'domcontentloaded',timeout:45000});
-        let settlement=await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2});
+        const authorizedOrigin=new URL(url).origin;
+        let settlement=await settlePage(page,{maxWaitMs:1500,intervalMs:150,stableSamples:2,expectedOrigin:authorizedOrigin});
         let recovered=false;
         const observe=async operation=>{
-          const result=await withNavigationRecovery(page,operation,{maxWaitMs:1800,intervalMs:100,stableSamples:2});
+          const result=await withNavigationRecovery(page,operation,{maxWaitMs:1800,intervalMs:100,stableSamples:2,expectedOrigin:authorizedOrigin,expectedUrl:settlement.snapshot.url});
           if(result.recovered){
             recovered=true;
             settlement={
@@ -327,17 +328,16 @@ export async function scanApplication({
           catch(error){return {available:false,controller:null,registrations:[],error:String(error?.message||error).slice(0,400)};}
         }));
         if(record.serviceWorkers.available){record.serviceWorkers.controller=record.serviceWorkers.controller ? safeNetworkEndpoint(record.serviceWorkers.controller).endpoint : null;record.serviceWorkers.registrations=record.serviceWorkers.registrations.map(reg=>({...reg,scope:safeNetworkEndpoint(reg.scope).endpoint,scriptUrl:reg.scriptUrl?safeNetworkEndpoint(reg.scriptUrl).endpoint:null}));}
-        const initial=settlement.snapshot
-        extendBoundaryForBusinessTruth(navigationBoundary,{checks:activeBusinessTruth,browserSnapshot:initial,persona:persona.id});
-        record.pageSettlement=settlement.settlement;
-        record.url=initial.url; record.title=initial.title; record.text=initial.text; record.textHash=initial.textHash; record.state=initial.state; record.viewport=initial.viewport; record.documentOverflow=initial.documentOverflow; record.documentLanguage=initial.documentLanguage; record.documentDirection=initial.documentDirection;
         record.links=await observe(()=>page.locator('a[href]').evaluateAll(nodes=>nodes.map(n=>({text:(n.textContent||'').trim().replace(/\s+/g,' ').slice(0,120),href:n.getAttribute('href')||''})).filter(x=>x.href)));
         record.forms=await observe(()=>page.locator('form').evaluateAll(forms=>forms.map((form,index)=>{const inputs=[...form.querySelectorAll('input,textarea,select')];const accessibleLabels=inputs.filter(el=>el.labels?.length||el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')).length;return {index,action:form.getAttribute('action')||'',method:(form.getAttribute('method')||'get').toLowerCase(),inputs:inputs.length,accessibleLabels};})));
         record.actions=await observe(()=>collectActionInventory(page));
         record.buttons=record.actions
           .filter(action=>action.tag==='button'||action.role==='button')
           .map((action,index)=>({index,label:action.accessibleLabel,visible:action.visible}));
-        if(recovered) record.pageSettlement=settlement.settlement;
+        const initial=settlement.snapshot;
+        extendBoundaryForBusinessTruth(navigationBoundary,{checks:activeBusinessTruth,browserSnapshot:initial,persona:persona.id});
+        record.pageSettlement=settlement.settlement;
+        record.url=initial.url; record.title=initial.title; record.text=initial.text; record.textHash=initial.textHash; record.state=initial.state; record.viewport=initial.viewport; record.documentOverflow=initial.documentOverflow; record.documentLanguage=initial.documentLanguage; record.documentDirection=initial.documentDirection;
         record.auth={required:initial.state==='auth-required',forbidden:initial.state==='forbidden',profileProvided:Boolean(contextOptions.storageState)};
         for(const link of record.links){const next=absUrl(current,link.href);if(next&&sameOrigin(url,next)&&!seen.has(next)&&focusMatch(next,focus))queue.push(next);}
         const pageFindings=detectPageIssues({...record,text:initial.text});

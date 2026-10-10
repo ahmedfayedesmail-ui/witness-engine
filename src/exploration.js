@@ -200,61 +200,60 @@ function settlementKey(snapshot) {
  * consecutive snapshots. This intentionally avoids fixed sleeps as the
  * decision mechanism and does not use MutationObserver.
  */
-export function isTransientNavigationError(error) {
-  return /Execution context was destroyed|frame was detached|Navigating frame was detached/i.test(
-    String(error?.message || error || '')
-  );
+
+function isTransientNavigationContextError(error) {
+  const message = String(error?.message || error || '');
+  return /execution context was destroyed.*navigation|most likely because of a navigation|cannot find context with specified id|execution context was destroyed|frame was detached|navigating frame was detached/i.test(message);
 }
 
-export async function withNavigationRecovery(page, operation, {
-  maxWaitMs = 1500,
-  intervalMs = 100,
-  stableSamples = 2
-} = {}) {
-  try {
-    return {value: await operation(), recovered: false, settlement: null};
-  } catch (error) {
-    if (!isTransientNavigationError(error)) throw error;
+function snapshotOrigin(snapshot) {
+  try { return new URL(String(snapshot?.url || '')).origin; }
+  catch { return null; }
+}
 
-    const settlement = await settlePage(page, {
-      maxWaitMs,
-      intervalMs,
-      stableSamples
-    });
-
-    if (!settlement.settlement.stable) {
-      throw error;
+async function snapshotAfterNavigationSettles(page, { expectedOrigin = null, maxRetries = 3, retryDelayMs = 50 } = {}) {
+  let navigationRetries = 0;
+  while (true) {
+    try {
+      const snapshot = await snapshotPage(page);
+      if (expectedOrigin && snapshotOrigin(snapshot) !== expectedOrigin) {
+        throw new Error('Page snapshot origin differs from the authorized scan origin after navigation');
+      }
+      return { snapshot, navigationRetries };
+    } catch (error) {
+      if (!isTransientNavigationContextError(error) || navigationRetries >= maxRetries) throw error;
+      navigationRetries += 1;
+      await page.waitForTimeout(Math.min(retryDelayMs * navigationRetries, 150)).catch(() => {});
     }
-
-    return {
-      value: await operation(),
-      recovered: true,
-      snapshot: settlement.snapshot,
-      settlement: settlement.settlement
-    };
   }
 }
 
-export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, stableSamples = 2 } = {}) {
+export function isTransientNavigationError(error) {
+  return isTransientNavigationContextError(error);
+}
+
+export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, stableSamples = 2, expectedOrigin = null } = {}) {
   const startedAt = Date.now();
   let attempts = 0;
+  let navigationRetries = 0;
   let stableCount = 0;
   let previous = null;
 
   while (Date.now() - startedAt < maxWaitMs) {
-    if (previous) {
-      await page.waitForTimeout(intervalMs);
-    }
+    if (previous) await page.waitForTimeout(intervalMs);
 
-    let current;
+    let observed;
     try {
-      current = await snapshotPage(page);
-      if (previous) attempts += 1;
+      observed = await snapshotAfterNavigationSettles(page, { expectedOrigin });
     } catch (error) {
-      if (!isTransientNavigationError(error)) throw error;
+      if (!isTransientNavigationContextError(error)) throw error;
       attempts += 1;
       continue;
     }
+
+    navigationRetries += observed.navigationRetries;
+    attempts += observed.navigationRetries + (previous ? 1 : 0);
+    const current = observed.snapshot;
 
     if (!previous || settlementKey(current) !== settlementKey(previous)) {
       stableCount = 1;
@@ -272,15 +271,14 @@ export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, sta
           attempts,
           stableSamples,
           intervalMs,
+          navigationRetries,
           elapsedMs: Date.now() - startedAt
         }
       };
     }
   }
 
-  if (!previous) {
-    throw new Error('PAGE_SETTLEMENT_UNOBSERVABLE: page never produced a readable snapshot.');
-  }
+  if (!previous) throw new Error('PAGE_SETTLEMENT_UNOBSERVABLE: page never produced a readable snapshot.');
 
   return {
     snapshot: previous,
@@ -290,7 +288,101 @@ export async function settlePage(page, { maxWaitMs = 1200, intervalMs = 150, sta
       attempts,
       stableSamples,
       intervalMs,
+      navigationRetries,
       elapsedMs: Date.now() - startedAt
     }
+  };
+}
+
+export async function withNavigationContextRetry(page, operation, {
+  expectedOrigin = null,
+  expectedUrl = null,
+  maxRetries = 3,
+  retryDelayMs = 50,
+  maxWaitMs = 1200,
+  intervalMs = 100,
+  stableSamples = 2
+} = {}) {
+  if (typeof operation !== 'function') throw new TypeError('Page read operation must be a function.');
+  let navigationRetries = 0;
+  let latestSettlement = null;
+  let lastExpectedUrl = expectedUrl;
+
+  while (true) {
+    const beforeUrl = String(page.url() || '');
+    const beforeOrigin = snapshotOrigin({url:beforeUrl});
+    if (expectedOrigin && beforeOrigin !== expectedOrigin) {
+      throw new Error('Page URL differs from the authorized scan origin before DOM read');
+    }
+
+    if (lastExpectedUrl && beforeUrl !== lastExpectedUrl) {
+      if (navigationRetries >= maxRetries) {
+        throw new Error('Page did not stabilize within the authorized navigation retry budget');
+      }
+      navigationRetries += 1;
+      latestSettlement = await settlePage(page, { maxWaitMs, intervalMs, stableSamples, expectedOrigin });
+      navigationRetries += latestSettlement.settlement.navigationRetries;
+      lastExpectedUrl = latestSettlement.snapshot.url;
+      continue;
+    }
+
+    try {
+      const value = await operation();
+      const afterUrl = String(page.url() || '');
+      const afterOrigin = snapshotOrigin({url:afterUrl});
+      if (expectedOrigin && afterOrigin !== expectedOrigin) {
+        throw new Error('Page snapshot origin differs from the authorized scan origin after navigation');
+      }
+
+      if (afterUrl !== beforeUrl) {
+        if (navigationRetries >= maxRetries) {
+          throw new Error('Page did not stabilize within the authorized navigation retry budget');
+        }
+        navigationRetries += 1;
+        latestSettlement = await settlePage(page, { maxWaitMs, intervalMs, stableSamples, expectedOrigin });
+        navigationRetries += latestSettlement.settlement.navigationRetries;
+        lastExpectedUrl = latestSettlement.snapshot.url;
+        continue;
+      }
+
+      return {
+        value,
+        snapshot:latestSettlement?.snapshot || null,
+        settlement:latestSettlement?.settlement || null,
+        navigationRetries
+      };
+    } catch (error) {
+      if (!isTransientNavigationContextError(error) || navigationRetries >= maxRetries) throw error;
+      navigationRetries += 1;
+      latestSettlement = await settlePage(page, { maxWaitMs, intervalMs, stableSamples, expectedOrigin });
+      navigationRetries += latestSettlement.settlement.navigationRetries;
+      lastExpectedUrl = latestSettlement.snapshot.url;
+      await page.waitForTimeout(Math.min(retryDelayMs * navigationRetries, 150)).catch(() => {});
+    }
+  }
+}
+
+export async function withNavigationRecovery(page, operation, {
+  maxWaitMs = 1500,
+  intervalMs = 100,
+  stableSamples = 2,
+  expectedOrigin = null,
+  expectedUrl = null
+} = {}) {
+  const startUrl = String(page.url() || '');
+  const origin = expectedOrigin || snapshotOrigin({url:startUrl});
+  const result = await withNavigationContextRetry(page, operation, {
+    expectedOrigin: origin,
+    expectedUrl: expectedUrl || startUrl || null,
+    maxWaitMs,
+    intervalMs,
+    stableSamples,
+    retryDelayMs: Math.max(0, Math.floor(intervalMs / 2))
+  });
+  return {
+    value: result.value,
+    recovered: result.navigationRetries > 0,
+    snapshot: result.snapshot,
+    settlement: result.settlement
   };
 }
