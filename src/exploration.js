@@ -185,6 +185,22 @@ export async function snapshotPage(page) {
       interactiveHash = ((interactiveHash << 5) - interactiveHash + interactiveSignature.charCodeAt(i)) | 0;
     }
     const formCount=document.querySelectorAll('form').length;
+    const dialogs=[...document.querySelectorAll('[role="dialog"],dialog[open],[aria-modal="true"]')]
+      .filter(isRendered)
+      .map(node=>{
+        const labelledBy=String(node.getAttribute('aria-labelledby')||'')
+          .split(/\\s+/)
+          .map(id=>document.getElementById(id)?.innerText||document.getElementById(id)?.textContent||'')
+          .join(' ')
+          .trim()
+          .replace(/\\s+/g,' ')
+          .slice(0,160);
+        return {
+          role:node.getAttribute('role')||(node.tagName.toLowerCase()==='dialog'?'dialog':''),
+          label:(node.getAttribute('aria-label')||labelledBy||node.getAttribute('title')||'').trim().replace(/\\s+/g,' ').slice(0,160),
+          text:(node.innerText||node.textContent||'').trim().replace(/\\s+/g,' ').slice(0,1200)
+        };
+      });
     const active=document.activeElement;
     const storageKeys=[]; try{storageKeys.push(...Object.keys(localStorage||{}).slice(0,60));}catch{}
     let state='neutral';
@@ -203,6 +219,7 @@ export async function snapshotPage(page) {
       interactiveCount:visibleButtons.length,
       interactiveHash:String(interactiveHash >>> 0),
       formCount,
+      dialogs,
       focusedElement:active?.tagName ? { tag:active.tagName.toLowerCase(), id:active.id || '', aria:active.getAttribute?.('aria-label') || '' } : null,
       localStorageKeys:[...new Set(storageKeys)].sort(),
       documentLanguage:String(document.documentElement?.getAttribute('lang') || document.documentElement?.lang || ''),
@@ -221,6 +238,7 @@ function settlementKey(snapshot) {
     snapshot?.interactiveCount || 0,
     snapshot?.interactiveHash || '',
     snapshot?.formCount || 0,
+    JSON.stringify(snapshot?.dialogs || []),
     snapshot?.documentLanguage || '',
     snapshot?.documentDirection || '',
     snapshot?.documentOverflow?.scrollWidth || 0,
