@@ -60,8 +60,20 @@ export function buildRegressionSnapshot(result = {}) {
     const persona = page.persona || 'unknown';
     const route = pathOf(page.url);
     const rKey = routeKey(persona, route);
-    const row = routeMap.get(rKey) || { key: rKey, persona, route, states: [] };
+    const row = routeMap.get(rKey) || { key: rKey, persona, route, states: [], actions: [] };
     row.states.push(stateOf(page));
+    for (const action of page.actions || []) {
+      row.actions.push({
+        tag: String(action.tag || '').slice(0, 24),
+        role: String(action.role || '').slice(0, 48),
+        text: String(action.text || '').trim().replace(/\s+/g, ' ').slice(0, 160),
+        accessibleLabel: String(action.accessibleLabel || '').trim().replace(/\s+/g, ' ').slice(0, 160),
+        aria: String(action.aria || '').trim().replace(/\s+/g, ' ').slice(0, 160),
+        href: String(action.href || '').slice(0, 500),
+        visible: action.visible !== false,
+        disabled: Boolean(action.disabled)
+      });
+    }
     routeMap.set(rKey, row);
 
     for (const transition of page.transitions || []) {
@@ -79,14 +91,24 @@ export function buildRegressionSnapshot(result = {}) {
         state: afterState,
         destination: pathOf(transition.after?.url || ''),
         status: String(transition.status || 'unknown'),
-        type: String(transition.type || 'interaction')
+        type: String(transition.type || 'interaction'),
+        dialogs: Array.isArray(transition.after?.dialogs)
+          ? transition.after.dialogs.map(dialog => ({
+              label: String(dialog?.label || '').trim().replace(/\s+/g, ' ').slice(0, 160),
+              text: String(dialog?.text || '').trim().replace(/\s+/g, ' ').slice(0, 1200)
+            }))
+          : []
       });
       transitionMap.set(key, t);
     }
   }
 
   const routes = [...routeMap.values()]
-    .map(row => ({ ...row, states: sortedUnique(row.states) }))
+    .map(row => ({
+      ...row,
+      states: sortedUnique(row.states),
+      actions: sortedUnique(row.actions.map(action => JSON.stringify(action))).map(raw => JSON.parse(raw))
+    }))
     .sort((a, b) => a.key.localeCompare(b.key));
 
   const transitions = [...transitionMap.values()]
@@ -98,7 +120,8 @@ export function buildRegressionSnapshot(result = {}) {
             state: outcome.state,
             destination: outcome.destination,
             status: outcome.status,
-            type: outcome.type
+            type: outcome.type,
+            dialogs: outcome.dialogs
           })
         )
       ).map(raw => JSON.parse(raw))
@@ -158,6 +181,17 @@ export function normalizeCriticalWorkflows(value) {
       if (normalizedAction && !normalizedAction.text) {
         throw new Error(`Critical workflow ${workflow.id} step ${stepIndex + 1} action requires text.`);
       }
+      const normalizedExpectedOutcome = step.expectedOutcome == null ? null : {
+        type: String(step.expectedOutcome.type || ''),
+        text: String(step.expectedOutcome.text || '').trim(),
+        match: step.expectedOutcome.match === 'exact' ? 'exact' : 'contains'
+      };
+      if (normalizedExpectedOutcome && normalizedExpectedOutcome.type !== 'dialog') {
+        throw new Error(`Critical workflow ${workflow.id} step ${stepIndex + 1} expectedOutcome type must be dialog.`);
+      }
+      if (normalizedExpectedOutcome && !normalizedExpectedOutcome.text) {
+        throw new Error(`Critical workflow ${workflow.id} step ${stepIndex + 1} dialog expectedOutcome requires text.`);
+      }
       return {
         id: String(step.id || `${workflow.id}-step-${stepIndex + 1}`),
         label: String(step.label || ''),
@@ -167,7 +201,8 @@ export function normalizeCriticalWorkflows(value) {
         expectedStates: expectedStatesForStep(step),
         action: normalizedAction,
         expectedDestination: step.expectedDestination == null ? null : String(step.expectedDestination),
-        expectedDestinationMode: step.expectedDestinationMode === 'pattern' ? 'pattern' : 'exact'
+        expectedDestinationMode: step.expectedDestinationMode === 'pattern' ? 'pattern' : 'exact',
+        expectedOutcome: normalizedExpectedOutcome
       };
     });
     return {
@@ -384,6 +419,21 @@ export function evaluateCriticalWorkflowRun(current, workflows) {
         row.persona === step.persona && routeMatches(row.route, step.route, step.routeMode)
       );
       const observedStates = sortedUnique(matches.flatMap(row => row.states));
+      const observedInventory = matches.flatMap(row => row.actions || []);
+      const inventoryMatches = step.action
+        ? observedInventory.filter(action => {
+            if (action.visible === false || action.disabled) return false;
+            const labels = [action.text, action.accessibleLabel, action.aria, action.href]
+              .map(value => String(value || '').trim().toLowerCase())
+              .filter(Boolean);
+            const expected = step.action.text.toLowerCase();
+            return labels.some(label => step.action.match === 'exact' ? label === expected : label.includes(expected));
+          })
+        : [];
+      const actionAvailability = !step.action
+        ? 'NOT_REQUIRED'
+        : inventoryMatches.length ? 'PRESENT' : 'NOT_INVENTORIED';
+
       const transitionMatches = (current?.transitions || []).filter(row =>
         row.persona === step.persona && routeMatches(row.route, step.route, step.routeMode)
       );
@@ -398,14 +448,23 @@ export function evaluateCriticalWorkflowRun(current, workflows) {
         : transitionMatches;
       const observedDestinations = sortedUnique(actionMatches.flatMap(row => (row.outcomes || []).map(outcome => outcome.destination || '')) .filter(Boolean));
       const observedActionStates = sortedUnique(actionMatches.flatMap(row => (row.outcomes || []).map(outcome => outcome.state || '')) .filter(Boolean));
+      const observedDialogs = actionMatches.flatMap(row => (row.outcomes || []).flatMap(outcome => outcome.dialogs || []));
       const expectedStatePool = actionMatches.length && step.action ? observedActionStates : observedStates;
       const expectedStateObserved = step.expectedStates.length === 0 || step.expectedStates.some(state => expectedStatePool.includes(state));
       const destinationObserved = !step.expectedDestination || observedDestinations.some(destination => routeMatches(destination, step.expectedDestination, step.expectedDestinationMode));
+      const matchedDialogs = step.expectedOutcome?.type === 'dialog'
+        ? observedDialogs.filter(dialog => {
+            const observed = [dialog.label, dialog.text].map(value => String(value || '').trim().toLowerCase()).filter(Boolean);
+            const expected = step.expectedOutcome.text.toLowerCase();
+            return observed.some(value => step.expectedOutcome.match === 'exact' ? value === expected : value.includes(expected));
+          })
+        : [];
+      const expectedOutcomeObserved = !step.expectedOutcome || (step.expectedOutcome.type === 'dialog' && matchedDialogs.length > 0);
       const routeObserved = matches.length > 0;
       const actionObserved = !step.action || actionMatches.length > 0;
       const status = !routeObserved
         ? 'NOT_OBSERVED'
-        : (!actionObserved || !expectedStateObserved || !destinationObserved)
+        : (!actionObserved || !expectedStateObserved || !destinationObserved || !expectedOutcomeObserved)
           ? 'DEVIATION'
           : 'EXPECTED';
       results.push({
@@ -417,10 +476,22 @@ export function evaluateCriticalWorkflowRun(current, workflows) {
         routePattern: step.route,
         expectedStates: step.expectedStates,
         expectedAction: step.action,
+        actionAvailability: {
+          status: actionAvailability,
+          matchingInventoryCount: inventoryMatches.length,
+          observedInteractiveCount: observedInventory.length
+        },
         expectedDestination: step.expectedDestination,
+        expectedOutcome: step.expectedOutcome,
         observedStates,
         observedActions: sortedUnique(actionMatches.map(row => row.action)),
         observedDestinations,
+        observedOutcome: step.expectedOutcome ? {
+          type: step.expectedOutcome.type,
+          observed: expectedOutcomeObserved,
+          observedDialogCount: observedDialogs.length,
+          matchingDialogLabels: sortedUnique(matchedDialogs.map(dialog => String(dialog.label || '').trim()).filter(Boolean))
+        } : null,
         status
       });
     }

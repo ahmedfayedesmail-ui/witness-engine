@@ -44,7 +44,7 @@ const configured = {
     },
     {
       id: 'open-apple-juice',
-      label: 'Open Apple Juice product detail',
+      label: 'Open Apple Juice product details',
       persona: 'guest',
       route: '/#/',
       routeMode: 'exact',
@@ -55,7 +55,7 @@ const configured = {
     },
     {
       id: 'observe-apple-juice',
-      label: 'Observe Apple Juice product detail',
+      label: 'Observe the Apple Juice product page',
       persona: 'guest',
       route: '/#/product/1',
       routeMode: 'exact',

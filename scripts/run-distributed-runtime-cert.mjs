@@ -1,16 +1,34 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import net from 'node:net';
 import {spawn} from 'node:child_process';
 import crypto from 'node:crypto';
 import {normalizeDistributedTrace,correlateTrace} from '../src/distributed-observation.js';
 
 const ROOT=process.cwd();
 const fixture=path.join(ROOT,'fixtures','compatibility-microservices','server.mjs');
-const runDir=path.join(ROOT,'runs','distributed-runtime-cert');
-const traceFile=path.join(runDir,'runtime-trace.json');
-await fs.rm(runDir,{recursive:true,force:true});
-await fs.mkdir(runDir,{recursive:true});
+const outputDir=path.join(ROOT,'runs','distributed-runtime-cert');
+const workDir=path.join(ROOT,'runs',`.distributed-runtime-cert-${process.pid}-${crypto.randomUUID()}`);
+const traceFile=path.join(workDir,'runtime-trace.json');
+await fs.mkdir(workDir,{recursive:true});
 const procs=[];
+
+async function allocatePorts(count){
+  const probes=Array.from({length:count},()=>net.createServer());
+  try{
+    await Promise.all(probes.map(server=>new Promise((resolve,reject)=>{
+      server.once('error',reject);
+      server.listen(0,'127.0.0.1',resolve);
+    })));
+    return probes.map(server=>server.address().port);
+  }finally{
+    await Promise.all(probes.map(server=>new Promise(resolve=>{
+      if(!server.listening)return resolve();
+      server.close(()=>resolve());
+    })));
+  }
+}
+
 function start(service,port,extra={}){
   const p=spawn(process.execPath,[fixture],{
     cwd:ROOT,
@@ -19,25 +37,56 @@ function start(service,port,extra={}){
   });
   p.stdout.on('data',d=>process.stdout.write(d));
   p.stderr.on('data',d=>process.stderr.write(d));
-  procs.push(p); return p;
+  p.on('error',error=>process.stderr.write(`[${service}] failed to start: ${error.message}\n`));
+  procs.push(p);
+  return p;
 }
+
 async function wait(url,timeout=10000){
   const started=Date.now();
   while(Date.now()-started<timeout){
+    if(procs.some(p=>p.exitCode!==null)){
+      throw new Error('A distributed-runtime fixture exited before becoming ready: '+url);
+    }
     try{const r=await fetch(url);if(r.ok)return;}catch{}
     await new Promise(r=>setTimeout(r,100));
   }
   throw new Error('Timed out waiting for '+url);
 }
-try{
-  start('risk-service',5191);
-  await wait('http://127.0.0.1:5191/health');
-  start('ledger-service',5192);
-  await wait('http://127.0.0.1:5192/health');
-  start('gateway',5190,{UPSTREAM:'http://127.0.0.1:5191',LEDGER:'http://127.0.0.1:5192'});
-  await wait('http://127.0.0.1:5190/health');
 
-  const response=await fetch('http://127.0.0.1:5190/transfer',{
+async function stopChild(p){
+  if(p.exitCode!==null||p.signalCode!==null)return;
+  p.kill('SIGTERM');
+  await Promise.race([
+    new Promise(resolve=>p.once('exit',resolve)),
+    new Promise(resolve=>setTimeout(resolve,1500))
+  ]);
+  if(p.exitCode===null&&p.signalCode===null){
+    p.kill('SIGKILL');
+    await Promise.race([
+      new Promise(resolve=>p.once('exit',resolve)),
+      new Promise(resolve=>setTimeout(resolve,1000))
+    ]);
+  }
+}
+
+try{
+  // Every certification process gets independent ephemeral ports and trace files.
+  // This prevents stale children or concurrent test files from colliding with
+  // fixed localhost ports on a persistent self-hosted runner.
+  const [riskPort,ledgerPort,gatewayPort]=await allocatePorts(3);
+  const riskUrl=`http://127.0.0.1:${riskPort}`;
+  const ledgerUrl=`http://127.0.0.1:${ledgerPort}`;
+  const gatewayUrl=`http://127.0.0.1:${gatewayPort}`;
+
+  start('risk-service',riskPort);
+  await wait(riskUrl+'/health');
+  start('ledger-service',ledgerPort);
+  await wait(ledgerUrl+'/health');
+  start('gateway',gatewayPort,{UPSTREAM:riskUrl,LEDGER:ledgerUrl});
+  await wait(gatewayUrl+'/health');
+
+  const response=await fetch(gatewayUrl+'/transfer',{
     method:'POST',
     headers:{'content-type':'application/json'},
     body:JSON.stringify({amount:12500})
@@ -67,8 +116,12 @@ try{
     rawTraceSha256,
     observation
   };
-  await fs.writeFile(path.join(runDir,'result.json'),JSON.stringify(report,null,2)+'\n');
-  console.log(JSON.stringify({status:report.status,traceId:report.traceId,spanCount:report.spanCount,services:report.services,connected:report.correlation.connected,noRawSecret:checks.noRawSecret,output:path.join(runDir,'result.json')},null,2));
+  await fs.mkdir(outputDir,{recursive:true});
+  const reportTemp=path.join(outputDir,`.result-${process.pid}-${crypto.randomUUID()}.json`);
+  await fs.writeFile(reportTemp,JSON.stringify(report,null,2)+'\n');
+  await fs.rename(reportTemp,path.join(outputDir,'result.json'));
+  console.log(JSON.stringify({status:report.status,traceId:report.traceId,spanCount:report.spanCount,services:report.services,connected:report.correlation.connected,noRawSecret:checks.noRawSecret,output:path.join(outputDir,'result.json')},null,2));
 }finally{
-  for(const p of procs){try{p.kill();}catch{}}
+  await Promise.all([...procs].reverse().map(stopChild));
+  await fs.rm(workDir,{recursive:true,force:true});
 }

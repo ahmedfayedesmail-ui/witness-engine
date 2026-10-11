@@ -352,16 +352,24 @@ test('browser network boundary blocks cross-origin WebSocket connections before 
 });
 
 
-test('browser network boundary preserves a same-origin WebSocket endpoint', async () => {
+test('browser network boundary preserves a same-origin WebSocket endpoint', {timeout: 20000}, async () => {
   const connections = [];
+  const sockets = new Set();
+  let resolveConnection;
+  const connectionSeen = new Promise(resolve => { resolveConnection = resolve; });
   const server = http.createServer((req, res) => {
     res.writeHead(200, {'content-type':'text/html'});
     res.end('<!doctype html><title>ws</title>');
+  });
+  server.on('connection', socket => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
   });
   server.on('upgrade', (req, socket) => {
     const key = req.headers['sec-websocket-key'];
     if (!key) { socket.destroy(); return; }
     connections.push(req.url);
+    resolveConnection(req.url);
     const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
     socket.end();
@@ -370,29 +378,58 @@ test('browser network boundary preserves a same-origin WebSocket endpoint', asyn
   await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).once('error', reject));
   const targetUrl = 'http://127.0.0.1:' + server.address().port + '/';
   const wsUrl = 'ws://127.0.0.1:' + server.address().port + '/socket';
+  let browser;
+  let context;
 
   try {
     const { chromium } = await import('playwright');
-    const browser = await chromium.launch({headless:true});
-    const context = await browser.newContext({serviceWorkers:'block'});
+    browser = await chromium.launch({headless:true, timeout:10000});
+    context = await browser.newContext({serviceWorkers:'block'});
     const page = await context.newPage();
     let blocked = null;
     await installNavigationBoundary({page, context, targetUrl, onBlocked: async block => { blocked = block; }});
 
-    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
-    await page.evaluate(url => {
-      const ws = new WebSocket(url);
-      ws.addEventListener('error', () => {});
-    }, wsUrl);
-    await page.waitForTimeout(300);
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:5000});
+    await Promise.race([
+      page.evaluate(url => {
+        const ws = new WebSocket(url);
+        ws.addEventListener('error', () => {});
+      }, wsUrl),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out creating same-origin WebSocket request.')), 5000))
+    ]);
 
+    let waitTimer;
+    const connectedPath = await Promise.race([
+      connectionSeen,
+      new Promise(resolve => { waitTimer = setTimeout(() => resolve(null), 5000); })
+    ]).finally(() => clearTimeout(waitTimer));
+
+    assert.equal(
+      connectedPath,
+      '/socket',
+      'Expected a same-origin WebSocket upgrade; observed connections=' + JSON.stringify(connections) + ', blocked=' + JSON.stringify(blocked)
+    );
     assert.deepEqual(connections, ['/socket']);
-    assert.equal(blocked?.reason, undefined);
-
-    await context.close();
-    await browser.close();
+    assert.equal(
+      blocked?.reason,
+      undefined,
+      'Expected same-origin WebSocket traffic to be allowed; observed blocked event=' + JSON.stringify(blocked)
+    );
   } finally {
-    server.close();
+    // Destroy every fixture socket first, including upgraded WebSocket connections.
+    // This prevents server.close() from waiting indefinitely on a half-open socket.
+    for (const socket of sockets) socket.destroy();
+    server.closeAllConnections?.();
+
+    await Promise.allSettled([
+      context?.close(),
+      browser?.close()
+    ].filter(Boolean));
+
+    await new Promise(resolve => {
+      if (!server.listening) return resolve();
+      server.close(() => resolve());
+    });
   }
 });
 

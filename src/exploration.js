@@ -3,15 +3,35 @@ import { BLOCKED_ACTION_TERMS, HUMAN_GATE_ACTION_TERMS, SAFE_ACTION_TERMS } from
 function normalize(value='') { return String(value).trim().replace(/\s+/g,' ').slice(0,160); }
 function escCss(value='') { return String(value).replaceAll('\\','\\\\').replaceAll('"','\\"'); }
 
+function isSafeUiControlLabel(value='', tag='button') {
+  const label=normalize(value);
+  if(!label) return false;
+  if(SAFE_ACTION_TERMS.test(label)) return true;
+
+  // Accessible names often describe the control ("Open search", "Open Sidenav")
+  // while visible text contains only an icon name ("search", "menu"). Recognize
+  // common, read-only UI-control verbs without treating arbitrary buttons as safe.
+  const safeControlVerb=/^(?:open|show|hide|toggle|expand|collapse)\b/i.test(label);
+  const safeControlObject=/\b(?:menu|search|navigation|side\s?nav|sidenav|sidebar|filter|sort|dialog|modal|panel|drawer|accordion|details|help|information|product)\b/i.test(label);
+  if(safeControlVerb && safeControlObject) return true;
+
+  // Read-only details controls frequently use a longer accessible name.
+  // A navigation link labelled "Product details" remains navigation; only a
+  // non-link control with that label is classified as a safe in-place action.
+  return tag !== 'a' && /\b(?:more information|view details|product details|learn more|show details)\b/i.test(label);
+}
+
 export function classifyAction(label, tag='button', href='') {
   const value=normalize(label);
   if(!value) return 'unknown';
+  // Deny rules always win over positive read-only hints, including when the
+  // accessible name combines a safe verb with a destructive destination.
   if(BLOCKED_ACTION_TERMS.test(value)) return 'blocked-destructive';
   if(HUMAN_GATE_ACTION_TERMS.test(value)) return 'blocked-human-gate';
   if(tag==='a' && /^(?:javascript|data|blob|file|mailto|tel):/i.test(String(href || ''))) return 'blocked-unsafe-navigation';
   if(/\bclose\b.*\b(?:banner|dialog|modal|overlay|notice|welcome)\b/i.test(value)) return 'safe-candidate';
   if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(value)) return 'safe-candidate';
-  if(SAFE_ACTION_TERMS.test(value)) return 'safe-candidate';
+  if(isSafeUiControlLabel(value,tag)) return 'safe-candidate';
   if(tag==='a') return 'link-navigation';
   return 'review-required';
 }
@@ -73,7 +93,23 @@ export async function collectActionInventory(page) {
 }
 
 function actionLabel(item) {
-  return normalize([item?.aria, item?.text].filter(Boolean).join(' '));
+  // Keep the primary accessible name intact for prioritization. The classifier
+  // separately considers accessible name and visible text as independent aliases.
+  return normalize(item?.aria || item?.accessibleLabel || item?.text || item?.href || '');
+}
+
+function classifyInventoryAction(item) {
+  const labels=[item?.aria,item?.accessibleLabel,item?.text].map(normalize).filter(Boolean);
+  const combined=normalize(labels.join(' '));
+  const classifications=[classifyAction(combined,item?.tag,item?.href),...labels.map(label=>classifyAction(label,item?.tag,item?.href))];
+
+  // A single deny signal across any alias must veto otherwise-safe aliases.
+  for(const denied of ['blocked-destructive','blocked-human-gate','blocked-unsafe-navigation']){
+    if(classifications.includes(denied)) return denied;
+  }
+  if(classifications.includes('safe-candidate')) return 'safe-candidate';
+  if(item?.tag==='a') return 'link-navigation';
+  return labels.length ? 'review-required' : 'unknown';
 }
 
 function safeActionPriority(item) {
@@ -88,8 +124,7 @@ export function selectSafeActions(inventory, limit=12) {
   const scored=[];
   for(const [sourceIndex,item] of inventory.entries()){
     if(item.disabled || item.visible === false) continue;
-    const label=actionLabel(item);
-    const kind=classifyAction(label,item.tag,item.href);
+    const kind=classifyInventoryAction(item);
     if(kind==='safe-candidate' || kind==='link-navigation'){
       scored.push({ ...item, kind, selector:selectorForAction(item), _sourceIndex:sourceIndex });
     }
@@ -152,6 +187,22 @@ export async function snapshotPage(page) {
       interactiveHash = ((interactiveHash << 5) - interactiveHash + interactiveSignature.charCodeAt(i)) | 0;
     }
     const formCount=document.querySelectorAll('form').length;
+    const dialogs=[...document.querySelectorAll('[role="dialog"],dialog[open],[aria-modal="true"]')]
+      .filter(isRendered)
+      .map(node=>{
+        const labelledBy=String(node.getAttribute('aria-labelledby')||'')
+          .split(/\s+/)
+          .map(id=>document.getElementById(id)?.innerText||document.getElementById(id)?.textContent||'')
+          .join(' ')
+          .trim()
+          .replace(/\s+/g,' ')
+          .slice(0,160);
+        return {
+          role:node.getAttribute('role')||(node.tagName.toLowerCase()==='dialog'?'dialog':''),
+          label:(node.getAttribute('aria-label')||labelledBy||node.getAttribute('title')||'').trim().replace(/\s+/g,' ').slice(0,160),
+          text:(node.innerText||node.textContent||'').trim().replace(/\s+/g,' ').slice(0,1200)
+        };
+      });
     const active=document.activeElement;
     const storageKeys=[]; try{storageKeys.push(...Object.keys(localStorage||{}).slice(0,60));}catch{}
     let state='neutral';
@@ -170,6 +221,7 @@ export async function snapshotPage(page) {
       interactiveCount:visibleButtons.length,
       interactiveHash:String(interactiveHash >>> 0),
       formCount,
+      dialogs,
       focusedElement:active?.tagName ? { tag:active.tagName.toLowerCase(), id:active.id || '', aria:active.getAttribute?.('aria-label') || '' } : null,
       localStorageKeys:[...new Set(storageKeys)].sort(),
       documentLanguage:String(document.documentElement?.getAttribute('lang') || document.documentElement?.lang || ''),
@@ -188,6 +240,7 @@ function settlementKey(snapshot) {
     snapshot?.interactiveCount || 0,
     snapshot?.interactiveHash || '',
     snapshot?.formCount || 0,
+    JSON.stringify(snapshot?.dialogs || []),
     snapshot?.documentLanguage || '',
     snapshot?.documentDirection || '',
     snapshot?.documentOverflow?.scrollWidth || 0,

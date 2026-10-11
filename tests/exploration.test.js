@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settlePage, classifyAction, selectSafeActions, collectActionInventory, withNavigationContextRetry } from '../src/exploration.js';
+import { settlePage, classifyAction, selectSafeActions, collectActionInventory, withNavigationContextRetry, snapshotPage } from '../src/exploration.js';
 
 function fakePage(snapshots) {
   let index = 0;
@@ -75,6 +75,34 @@ test('safe exploration refuses executable and non-web URI links', () => {
   assert.equal(actions[0].href, '/safe');
 });
 
+
+test('safe exploration recognizes generic accessible UI-control names and read-only detail controls', () => {
+  assert.equal(classifyAction('Open Sidenav', 'button'), 'safe-candidate');
+  assert.equal(classifyAction('Open search', 'button'), 'safe-candidate');
+  assert.equal(classifyAction('Show/hide account menu', 'button'), 'safe-candidate');
+  assert.equal(classifyAction('Click for more information about the product', 'button'), 'safe-candidate');
+
+  // Negative signals continue to veto a safe-looking accessible name.
+  assert.equal(classifyAction('Continue to checkout', 'button'), 'blocked-destructive');
+  assert.equal(classifyAction('Open search and purchase now', 'button'), 'blocked-destructive');
+  assert.equal(classifyAction('Open verification code menu', 'button'), 'blocked-human-gate');
+});
+
+test('safe-action selection evaluates accessible names and visible labels as separate aliases', () => {
+  const actions = selectSafeActions([
+    {tag:'button',aria:'Open Sidenav',text:'menu',visible:true,disabled:false,locatorIndex:0},
+    {tag:'button',aria:'Open search',text:'search',visible:true,disabled:false,locatorIndex:1},
+    {tag:'button',aria:'Show/hide account menu',text:'menu',visible:true,disabled:false,locatorIndex:2},
+    {tag:'button',role:'button',aria:'Click for more information about the product',text:'Apple Juice',visible:true,disabled:false,locatorIndex:3},
+    {tag:'button',aria:'ADD_BASKET',text:'Add to Basket',visible:true,disabled:false,locatorIndex:4},
+    {tag:'button',aria:'Continue',text:'Checkout',visible:true,disabled:false,locatorIndex:5}
+  ], 10);
+
+  assert.deepEqual(actions.map(action=>action.locatorIndex),[0,1,2,3]);
+  assert.equal(actions.some(action=>action.locatorIndex===4),false);
+  assert.equal(actions.some(action=>action.locatorIndex===5),false);
+  assert.deepEqual(actions.map(action=>action.kind),['safe-candidate','safe-candidate','safe-candidate','safe-candidate']);
+});
 
 test('action inventory excludes controls hidden by a transparent ancestor', async () => {
   const originalGetComputedStyle = globalThis.getComputedStyle;
@@ -204,4 +232,70 @@ test('withNavigationContextRetry rejects a cross-origin destination before readi
     /Page URL differs from the authorized scan origin/
   );
   assert.equal(operationCalled,false);
+});
+
+
+async function snapshotWithDialogFixture() {
+  const descriptors = new Map();
+  const setGlobal = (name, value) => {
+    descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, {configurable:true, enumerable:true, writable:true, value});
+  };
+  const restore = () => {
+    for (const [name, descriptor] of descriptors) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  };
+
+  const title = {innerText:'Apple Juice', textContent:'Apple Juice'};
+  const subtitle = {innerText:'Product details', textContent:'Product details'};
+  const root = {
+    nodeType:1, tagName:'HTML', parentElement:null, scrollWidth:1280, clientWidth:1280, lang:'en', dir:'ltr',
+    getAttribute(name) { return ({lang:'en',dir:'ltr'})[name] ?? null; },
+    hasAttribute() { return false; }
+  };
+  const dialog = {
+    nodeType:1, tagName:'DIV', parentElement:root,
+    innerText:'Apple Juice\n  Product details', textContent:'Apple Juice\n  Product details',
+    getAttribute(name) {
+      return ({
+        role:'dialog',
+        'aria-labelledby':'dialog-title dialog-subtitle',
+        'aria-modal':'true'
+      })[name] ?? null;
+    },
+    hasAttribute() { return false; },
+    getBoundingClientRect() { return {width:640,height:480}; }
+  };
+  setGlobal('document', {
+    body:{innerText:'Storefront'},
+    documentElement:root,
+    activeElement:null,
+    querySelectorAll(selector) {
+      return selector.includes('[role="dialog"]') ? [dialog] : [];
+    },
+    getElementById(id) {
+      return ({'dialog-title':title,'dialog-subtitle':subtitle})[id] || null;
+    }
+  });
+  setGlobal('getComputedStyle', () => ({
+    display:'block', visibility:'visible', contentVisibility:'visible', opacity:'1',
+    pointerEvents:'auto', direction:'ltr'
+  }));
+  setGlobal('location', {href:'https://app.test/'});
+  setGlobal('innerWidth',1280);
+  setGlobal('innerHeight',720);
+  try {
+    return await snapshotPage({evaluate: callback => callback()});
+  } finally {
+    restore();
+  }
+}
+
+test('snapshotPage resolves whitespace-separated dialog labels and normalizes dialog text', async () => {
+  const snapshot = await snapshotWithDialogFixture();
+  assert.equal(snapshot.dialogs.length, 1);
+  assert.equal(snapshot.dialogs[0].label, 'Apple Juice Product details');
+  assert.equal(snapshot.dialogs[0].text, 'Apple Juice Product details');
 });
