@@ -352,13 +352,18 @@ test('browser network boundary blocks cross-origin WebSocket connections before 
 });
 
 
-test('browser network boundary preserves a same-origin WebSocket endpoint', async () => {
+test('browser network boundary preserves a same-origin WebSocket endpoint', {timeout: 20000}, async () => {
   const connections = [];
+  const sockets = new Set();
   let resolveConnection;
   const connectionSeen = new Promise(resolve => { resolveConnection = resolve; });
   const server = http.createServer((req, res) => {
     res.writeHead(200, {'content-type':'text/html'});
     res.end('<!doctype html><title>ws</title>');
+  });
+  server.on('connection', socket => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
   });
   server.on('upgrade', (req, socket) => {
     const key = req.headers['sec-websocket-key'];
@@ -378,17 +383,21 @@ test('browser network boundary preserves a same-origin WebSocket endpoint', asyn
 
   try {
     const { chromium } = await import('playwright');
-    browser = await chromium.launch({headless:true});
+    browser = await chromium.launch({headless:true, timeout:10000});
     context = await browser.newContext({serviceWorkers:'block'});
     const page = await context.newPage();
     let blocked = null;
     await installNavigationBoundary({page, context, targetUrl, onBlocked: async block => { blocked = block; }});
 
-    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:10000});
-    await page.evaluate(url => {
-      const ws = new WebSocket(url);
-      ws.addEventListener('error', () => {});
-    }, wsUrl);
+    await page.goto(targetUrl, {waitUntil:'domcontentloaded',timeout:5000});
+    await Promise.race([
+      page.evaluate(url => {
+        const ws = new WebSocket(url);
+        ws.addEventListener('error', () => {});
+      }, wsUrl),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out creating same-origin WebSocket request.')), 5000))
+    ]);
+
     let waitTimer;
     const connectedPath = await Promise.race([
       connectionSeen,
@@ -407,12 +416,16 @@ test('browser network boundary preserves a same-origin WebSocket endpoint', asyn
       'Expected same-origin WebSocket traffic to be allowed; observed blocked event=' + JSON.stringify(blocked)
     );
   } finally {
-    // Always close Chromium, even when an assertion fails, so a failed test cannot
-    // leave a browser process alive and hang the node --test worker indefinitely.
+    // Destroy every fixture socket first, including upgraded WebSocket connections.
+    // This prevents server.close() from waiting indefinitely on a half-open socket.
+    for (const socket of sockets) socket.destroy();
+    server.closeAllConnections?.();
+
     await Promise.allSettled([
       context?.close(),
       browser?.close()
     ].filter(Boolean));
+
     await new Promise(resolve => {
       if (!server.listening) return resolve();
       server.close(() => resolve());
