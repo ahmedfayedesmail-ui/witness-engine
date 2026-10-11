@@ -3,15 +3,33 @@ import { BLOCKED_ACTION_TERMS, HUMAN_GATE_ACTION_TERMS, SAFE_ACTION_TERMS } from
 function normalize(value='') { return String(value).trim().replace(/\s+/g,' ').slice(0,160); }
 function escCss(value='') { return String(value).replaceAll('\\','\\\\').replaceAll('"','\\"'); }
 
+function isSafeUiControlLabel(value='') {
+  const label=normalize(value);
+  if(!label) return false;
+  if(SAFE_ACTION_TERMS.test(label)) return true;
+
+  // Accessible names often describe the control ("Open search", "Open Sidenav")
+  // while visible text contains only an icon name ("search", "menu"). Recognize
+  // common, read-only UI-control verbs without treating arbitrary buttons as safe.
+  const safeControlVerb=/^(?:open|show|hide|toggle|expand|collapse)\b/i.test(label);
+  const safeControlObject=/\b(?:menu|search|navigation|side\s?nav|sidenav|sidebar|filter|sort|dialog|modal|panel|drawer|accordion|details|help|information|product)\b/i.test(label);
+  if(safeControlVerb && safeControlObject) return true;
+
+  // Read-only details controls frequently use a longer accessible name.
+  return /\b(?:more information|view details|product details|learn more|show details)\b/i.test(label);
+}
+
 export function classifyAction(label, tag='button', href='') {
   const value=normalize(label);
   if(!value) return 'unknown';
+  // Deny rules always win over positive read-only hints, including when the
+  // accessible name combines a safe verb with a destructive destination.
   if(BLOCKED_ACTION_TERMS.test(value)) return 'blocked-destructive';
   if(HUMAN_GATE_ACTION_TERMS.test(value)) return 'blocked-human-gate';
   if(tag==='a' && /^(?:javascript|data|blob|file|mailto|tel):/i.test(String(href || ''))) return 'blocked-unsafe-navigation';
   if(/\bclose\b.*\b(?:banner|dialog|modal|overlay|notice|welcome)\b/i.test(value)) return 'safe-candidate';
   if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(value)) return 'safe-candidate';
-  if(SAFE_ACTION_TERMS.test(value)) return 'safe-candidate';
+  if(isSafeUiControlLabel(value)) return 'safe-candidate';
   if(tag==='a') return 'link-navigation';
   return 'review-required';
 }
@@ -73,7 +91,23 @@ export async function collectActionInventory(page) {
 }
 
 function actionLabel(item) {
-  return normalize([item?.aria, item?.text].filter(Boolean).join(' '));
+  // Keep the primary accessible name intact for prioritization. The classifier
+  // separately considers accessible name and visible text as independent aliases.
+  return normalize(item?.aria || item?.accessibleLabel || item?.text || item?.href || '');
+}
+
+function classifyInventoryAction(item) {
+  const labels=[item?.aria,item?.accessibleLabel,item?.text].map(normalize).filter(Boolean);
+  const combined=normalize(labels.join(' '));
+  const classifications=[classifyAction(combined,item?.tag,item?.href),...labels.map(label=>classifyAction(label,item?.tag,item?.href))];
+
+  // A single deny signal across any alias must veto otherwise-safe aliases.
+  for(const denied of ['blocked-destructive','blocked-human-gate','blocked-unsafe-navigation']){
+    if(classifications.includes(denied)) return denied;
+  }
+  if(classifications.includes('safe-candidate')) return 'safe-candidate';
+  if(item?.tag==='a') return 'link-navigation';
+  return labels.length ? 'review-required' : 'unknown';
 }
 
 function safeActionPriority(item) {
@@ -88,8 +122,7 @@ export function selectSafeActions(inventory, limit=12) {
   const scored=[];
   for(const [sourceIndex,item] of inventory.entries()){
     if(item.disabled || item.visible === false) continue;
-    const label=actionLabel(item);
-    const kind=classifyAction(label,item.tag,item.href);
+    const kind=classifyInventoryAction(item);
     if(kind==='safe-candidate' || kind==='link-navigation'){
       scored.push({ ...item, kind, selector:selectorForAction(item), _sourceIndex:sourceIndex });
     }
