@@ -76,6 +76,34 @@ test('safe exploration refuses executable and non-web URI links', () => {
 });
 
 
+test('safe exploration recognizes generic accessible UI-control names and read-only detail controls', () => {
+  assert.equal(classifyAction('Open Sidenav', 'button'), 'safe-candidate');
+  assert.equal(classifyAction('Open search', 'button'), 'safe-candidate');
+  assert.equal(classifyAction('Show/hide account menu', 'button'), 'safe-candidate');
+  assert.equal(classifyAction('Click for more information about the product', 'button'), 'safe-candidate');
+
+  // Negative signals continue to veto a safe-looking accessible name.
+  assert.equal(classifyAction('Continue to checkout', 'button'), 'blocked-destructive');
+  assert.equal(classifyAction('Open search and purchase now', 'button'), 'blocked-destructive');
+  assert.equal(classifyAction('Open verification code menu', 'button'), 'blocked-human-gate');
+});
+
+test('safe-action selection evaluates accessible names and visible labels as separate aliases', () => {
+  const actions = selectSafeActions([
+    {tag:'button',aria:'Open Sidenav',text:'menu',visible:true,disabled:false,locatorIndex:0},
+    {tag:'button',aria:'Open search',text:'search',visible:true,disabled:false,locatorIndex:1},
+    {tag:'button',aria:'Show/hide account menu',text:'menu',visible:true,disabled:false,locatorIndex:2},
+    {tag:'button',role:'button',aria:'Click for more information about the product',text:'Apple Juice',visible:true,disabled:false,locatorIndex:3},
+    {tag:'button',aria:'ADD_BASKET',text:'Add to Basket',visible:true,disabled:false,locatorIndex:4},
+    {tag:'button',aria:'Continue',text:'Checkout',visible:true,disabled:false,locatorIndex:5}
+  ], 10);
+
+  assert.deepEqual(actions.map(action=>action.locatorIndex),[0,1,2,3]);
+  assert.equal(actions.some(action=>action.locatorIndex===4),false);
+  assert.equal(actions.some(action=>action.locatorIndex===5),false);
+  assert.deepEqual(actions.map(action=>action.kind),['safe-candidate','safe-candidate','safe-candidate','safe-candidate']);
+});
+
 test('action inventory excludes controls hidden by a transparent ancestor', async () => {
   const originalGetComputedStyle = globalThis.getComputedStyle;
   globalThis.getComputedStyle = node => node.computedStyle;
