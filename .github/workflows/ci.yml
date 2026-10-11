@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# This repository's CI shares one persistent self-hosted runner with controlled proof.
+concurrency:
+  group: witness-single-self-hosted-runner-${{ github.repository }}
+  cancel-in-progress: false
+
 jobs:
   test-and-package:
     runs-on: [self-hosted, linux, x64]
@@ -34,6 +39,8 @@ jobs:
 
 
   authority-postgres-integration:
+    needs: test-and-package
+    if: always()
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
@@ -76,6 +83,8 @@ jobs:
 
 
   billing-postgres-integration:
+    needs: authority-postgres-integration
+    if: always()
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
@@ -118,6 +127,8 @@ jobs:
 
 
   onboarding-preflight:
+    needs: billing-postgres-integration
+    if: always()
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
@@ -211,6 +222,8 @@ jobs:
 
 
   commercial-e2e-gate:
+    needs: onboarding-preflight
+    if: always()
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
@@ -245,6 +258,8 @@ jobs:
           if-no-files-found: error
 
   browser-smoke:
+    needs: commercial-e2e-gate
+    if: always()
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
@@ -302,6 +317,8 @@ jobs:
 
 
   lease-orchestration-postgres-integration:
+    needs: browser-smoke
+    if: always()
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
@@ -338,6 +355,8 @@ jobs:
         run: node ./tests/postgres-lease-orchestration.integration.mjs
 
   compatibility-matrix:
+    needs: lease-orchestration-postgres-integration
+    if: always()
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read

@@ -257,7 +257,7 @@ async function snapshotWithDialogFixture() {
   };
   const dialog = {
     nodeType:1, tagName:'DIV', parentElement:root,
-    innerText:'Apple Juice\\n  Product details', textContent:'Apple Juice\\n  Product details',
+    innerText:'Apple Juice\n  Product details', textContent:'Apple Juice\n  Product details',
     getAttribute(name) {
       return ({
         role:'dialog',

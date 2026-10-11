@@ -189,16 +189,16 @@ export async function snapshotPage(page) {
       .filter(isRendered)
       .map(node=>{
         const labelledBy=String(node.getAttribute('aria-labelledby')||'')
-          .split(/\\s+/)
+          .split(/\s+/)
           .map(id=>document.getElementById(id)?.innerText||document.getElementById(id)?.textContent||'')
           .join(' ')
           .trim()
-          .replace(/\\s+/g,' ')
+          .replace(/\s+/g,' ')
           .slice(0,160);
         return {
           role:node.getAttribute('role')||(node.tagName.toLowerCase()==='dialog'?'dialog':''),
-          label:(node.getAttribute('aria-label')||labelledBy||node.getAttribute('title')||'').trim().replace(/\\s+/g,' ').slice(0,160),
-          text:(node.innerText||node.textContent||'').trim().replace(/\\s+/g,' ').slice(0,1200)
+          label:(node.getAttribute('aria-label')||labelledBy||node.getAttribute('title')||'').trim().replace(/\s+/g,' ').slice(0,160),
+          text:(node.innerText||node.textContent||'').trim().replace(/\s+/g,' ').slice(0,1200)
         };
       });
     const active=document.activeElement;

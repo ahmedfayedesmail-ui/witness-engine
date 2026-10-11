@@ -66,9 +66,9 @@ export function buildRegressionSnapshot(result = {}) {
       row.actions.push({
         tag: String(action.tag || '').slice(0, 24),
         role: String(action.role || '').slice(0, 48),
-        text: String(action.text || '').trim().replace(/\\s+/g, ' ').slice(0, 160),
-        accessibleLabel: String(action.accessibleLabel || '').trim().replace(/\\s+/g, ' ').slice(0, 160),
-        aria: String(action.aria || '').trim().replace(/\\s+/g, ' ').slice(0, 160),
+        text: String(action.text || '').trim().replace(/\s+/g, ' ').slice(0, 160),
+        accessibleLabel: String(action.accessibleLabel || '').trim().replace(/\s+/g, ' ').slice(0, 160),
+        aria: String(action.aria || '').trim().replace(/\s+/g, ' ').slice(0, 160),
         href: String(action.href || '').slice(0, 500),
         visible: action.visible !== false,
         disabled: Boolean(action.disabled)
@@ -94,8 +94,8 @@ export function buildRegressionSnapshot(result = {}) {
         type: String(transition.type || 'interaction'),
         dialogs: Array.isArray(transition.after?.dialogs)
           ? transition.after.dialogs.map(dialog => ({
-              label: String(dialog?.label || '').trim().replace(/\\s+/g, ' ').slice(0, 160),
-              text: String(dialog?.text || '').trim().replace(/\\s+/g, ' ').slice(0, 1200)
+              label: String(dialog?.label || '').trim().replace(/\s+/g, ' ').slice(0, 160),
+              text: String(dialog?.text || '').trim().replace(/\s+/g, ' ').slice(0, 1200)
             }))
           : []
       });

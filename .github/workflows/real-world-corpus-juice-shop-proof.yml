@@ -8,6 +8,11 @@ on:
         required: true
         type: string
 
+# Share the same non-cancelling mutex as CI because both use the same persistent host.
+concurrency:
+  group: witness-single-self-hosted-runner-${{ github.repository }}
+  cancel-in-progress: false
+
 jobs:
   juice-shop-controlled-proof:
     runs-on: [self-hosted, linux, x64]
