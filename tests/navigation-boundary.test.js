@@ -354,6 +354,8 @@ test('browser network boundary blocks cross-origin WebSocket connections before 
 
 test('browser network boundary preserves a same-origin WebSocket endpoint', async () => {
   const connections = [];
+  let resolveConnection;
+  const connectionSeen = new Promise(resolve => { resolveConnection = resolve; });
   const server = http.createServer((req, res) => {
     res.writeHead(200, {'content-type':'text/html'});
     res.end('<!doctype html><title>ws</title>');
@@ -362,6 +364,7 @@ test('browser network boundary preserves a same-origin WebSocket endpoint', asyn
     const key = req.headers['sec-websocket-key'];
     if (!key) { socket.destroy(); return; }
     connections.push(req.url);
+    resolveConnection(req.url);
     const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
     socket.end();
@@ -370,11 +373,13 @@ test('browser network boundary preserves a same-origin WebSocket endpoint', asyn
   await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).once('error', reject));
   const targetUrl = 'http://127.0.0.1:' + server.address().port + '/';
   const wsUrl = 'ws://127.0.0.1:' + server.address().port + '/socket';
+  let browser;
+  let context;
 
   try {
     const { chromium } = await import('playwright');
-    const browser = await chromium.launch({headless:true});
-    const context = await browser.newContext({serviceWorkers:'block'});
+    browser = await chromium.launch({headless:true});
+    context = await browser.newContext({serviceWorkers:'block'});
     const page = await context.newPage();
     let blocked = null;
     await installNavigationBoundary({page, context, targetUrl, onBlocked: async block => { blocked = block; }});
@@ -384,15 +389,34 @@ test('browser network boundary preserves a same-origin WebSocket endpoint', asyn
       const ws = new WebSocket(url);
       ws.addEventListener('error', () => {});
     }, wsUrl);
-    await page.waitForTimeout(300);
+    let waitTimer;
+    const connectedPath = await Promise.race([
+      connectionSeen,
+      new Promise(resolve => { waitTimer = setTimeout(() => resolve(null), 5000); })
+    ]).finally(() => clearTimeout(waitTimer));
 
+    assert.equal(
+      connectedPath,
+      '/socket',
+      \`Expected a same-origin WebSocket upgrade; observed connections=\${JSON.stringify(connections)}, blocked=\${JSON.stringify(blocked)}\`
+    );
     assert.deepEqual(connections, ['/socket']);
-    assert.equal(blocked?.reason, undefined);
-
-    await context.close();
-    await browser.close();
+    assert.equal(
+      blocked?.reason,
+      undefined,
+      \`Expected same-origin WebSocket traffic to be allowed; observed blocked event=\${JSON.stringify(blocked)}\`
+    );
   } finally {
-    server.close();
+    // Always close Chromium, even when an assertion fails, so a failed test cannot
+    // leave a browser process alive and hang the node --test worker indefinitely.
+    await Promise.allSettled([
+      context?.close(),
+      browser?.close()
+    ].filter(Boolean));
+    await new Promise(resolve => {
+      if (!server.listening) return resolve();
+      server.close(() => resolve());
+    });
   }
 });
 
