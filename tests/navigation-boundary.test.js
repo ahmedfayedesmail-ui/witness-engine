@@ -398,13 +398,13 @@ test('browser network boundary preserves a same-origin WebSocket endpoint', asyn
     assert.equal(
       connectedPath,
       '/socket',
-      \`Expected a same-origin WebSocket upgrade; observed connections=\${JSON.stringify(connections)}, blocked=\${JSON.stringify(blocked)}\`
+      'Expected a same-origin WebSocket upgrade; observed connections=' + JSON.stringify(connections) + ', blocked=' + JSON.stringify(blocked)
     );
     assert.deepEqual(connections, ['/socket']);
     assert.equal(
       blocked?.reason,
       undefined,
-      \`Expected same-origin WebSocket traffic to be allowed; observed blocked event=\${JSON.stringify(blocked)}\`
+      'Expected same-origin WebSocket traffic to be allowed; observed blocked event=' + JSON.stringify(blocked)
     );
   } finally {
     // Always close Chromium, even when an assertion fails, so a failed test cannot
