@@ -3,7 +3,7 @@ import { BLOCKED_ACTION_TERMS, HUMAN_GATE_ACTION_TERMS, SAFE_ACTION_TERMS } from
 function normalize(value='') { return String(value).trim().replace(/\s+/g,' ').slice(0,160); }
 function escCss(value='') { return String(value).replaceAll('\\','\\\\').replaceAll('"','\\"'); }
 
-function isSafeUiControlLabel(value='') {
+function isSafeUiControlLabel(value='', tag='button') {
   const label=normalize(value);
   if(!label) return false;
   if(SAFE_ACTION_TERMS.test(label)) return true;
@@ -16,7 +16,9 @@ function isSafeUiControlLabel(value='') {
   if(safeControlVerb && safeControlObject) return true;
 
   // Read-only details controls frequently use a longer accessible name.
-  return /\b(?:more information|view details|product details|learn more|show details)\b/i.test(label);
+  // A navigation link labelled "Product details" remains navigation; only a
+  // non-link control with that label is classified as a safe in-place action.
+  return tag !== 'a' && /\b(?:more information|view details|product details|learn more|show details)\b/i.test(label);
 }
 
 export function classifyAction(label, tag='button', href='') {
@@ -29,7 +31,7 @@ export function classifyAction(label, tag='button', href='') {
   if(tag==='a' && /^(?:javascript|data|blob|file|mailto|tel):/i.test(String(href || ''))) return 'blocked-unsafe-navigation';
   if(/\bclose\b.*\b(?:banner|dialog|modal|overlay|notice|welcome)\b/i.test(value)) return 'safe-candidate';
   if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(value)) return 'safe-candidate';
-  if(isSafeUiControlLabel(value)) return 'safe-candidate';
+  if(isSafeUiControlLabel(value,tag)) return 'safe-candidate';
   if(tag==='a') return 'link-navigation';
   return 'review-required';
 }

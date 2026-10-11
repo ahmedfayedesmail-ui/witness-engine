@@ -50,9 +50,16 @@ const configured = {
       routeMode: 'exact',
       expectedStates: [],
       action: {text: 'Apple Juice', match: 'contains'},
-      // Juice Shop opens product details in an in-place dialog in this pinned version.
-      // The engine's dialog postcondition is generic and also covered by cross-app fixtures.
-      expectedOutcome: {type: 'dialog', text: 'Apple Juice', match: 'contains'}
+      expectedDestination: '/#/product/1',
+      expectedDestinationMode: 'exact'
+    },
+    {
+      id: 'observe-apple-juice',
+      label: 'Observe the Apple Juice product page',
+      persona: 'guest',
+      route: '/#/product/1',
+      routeMode: 'exact',
+      expectedStates: []
     }
   ]
 };
