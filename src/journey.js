@@ -23,7 +23,10 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
     visitedStates.add(beforeKey);
     const inventory = await collectActionInventory(page);
     const preferredActions = preferredActionsForRoute(workflowConfig, persona, page.url());
-    const actions = prioritizeActions(selectSafeActions(inventory, 12), {preferredActions});
+    // Prioritize against the complete safe inventory before applying the attempt
+    // limit, otherwise a configured workflow action can be truncated unseen.
+    const safeActions = selectSafeActions(inventory, inventory.length);
+    const actions = prioritizeActions(safeActions, {preferredActions}).slice(0, 12);
     if(!actions.length) break;
 
     let progressed = false;
