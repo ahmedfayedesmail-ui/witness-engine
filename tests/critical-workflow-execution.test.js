@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {normalizeCriticalWorkflows,evaluateCriticalWorkflowRun} from '../src/regression-memory.js';
+import {buildRegressionSnapshot,normalizeCriticalWorkflows,evaluateCriticalWorkflowRun} from '../src/regression-memory.js';
 import {preferredActionsForRoute} from '../src/journey.js';
 import {prioritizeActions} from '../src/planner.js';
 import {buildCriticalWorkflowProof} from '../src/critical-workflow-proof.js';
@@ -101,6 +101,80 @@ test('critical workflow observation requires the configured action and destinati
   );
   assert.equal(missingAction.status,'REVIEW');
   assert.equal(missingAction.steps[0].status,'DEVIATION');
+});
+
+function dialogWorkflow(){
+  return {
+    schema:'witness-critical-workflows.v1',
+    workflows:[{
+      id:'product-details-dialog',
+      label:'Open a product details dialog',
+      steps:[{
+        id:'open-product-details',
+        label:'Open product details',
+        persona:'guest',
+        route:'/',
+        expectedStates:['neutral'],
+        action:{text:'Apple Juice',match:'contains'},
+        expectedOutcome:{type:'dialog',text:'Apple Juice',match:'contains'}
+      }]
+    }]
+  };
+}
+
+function resultWithDialog({dialogs=[{role:'dialog',label:'Product details',text:'Apple Juice — product information'}],actions=[
+  {tag:'button',role:'button',text:'Apple Juice',accessibleLabel:'Click for more information about the product',aria:'Click for more information about the product',visible:true,disabled:false}
+]}={}){
+  return {
+    runId:'run-dialog-outcome',
+    repository:{git:{head:'abc123'}},
+    authorization:{origin:'https://app.test'},
+    pages:[{
+      persona:'guest',
+      url:'https://app.test/',
+      state:'neutral',
+      text:'Storefront',
+      actions,
+      transitions:[{
+        action:{kind:'safe-candidate',text:'Apple Juice'},
+        from:'https://app.test/',
+        status:'observed',
+        after:{url:'https://app.test/',state:'neutral',text:'Storefront with product details',dialogs}
+      }]
+    }]
+  };
+}
+
+test('critical workflows can verify in-place dialog outcomes without requiring a route change',()=>{
+  const result=buildRegressionSnapshot(resultWithDialog());
+  const observation=evaluateCriticalWorkflowRun(result,dialogWorkflow());
+  assert.equal(observation.status,'PASS');
+  assert.equal(observation.steps[0].status,'EXPECTED');
+  assert.equal(observation.steps[0].actionAvailability.status,'PRESENT');
+  assert.equal(observation.steps[0].expectedOutcome.type,'dialog');
+  assert.equal(observation.steps[0].observedOutcome.observed,true);
+  assert.deepEqual(observation.steps[0].observedOutcome.matchingDialogLabels,['Product details']);
+});
+
+test('critical workflow reports missing configured controls and absent dialog postconditions explicitly',()=>{
+  const result=buildRegressionSnapshot(resultWithDialog({actions:[],dialogs:[]}));
+  const observation=evaluateCriticalWorkflowRun(result,dialogWorkflow());
+  assert.equal(observation.status,'REVIEW');
+  assert.equal(observation.steps[0].status,'DEVIATION');
+  assert.equal(observation.steps[0].actionAvailability.status,'NOT_INVENTORIED');
+  assert.equal(observation.steps[0].actionAvailability.matchingInventoryCount,0);
+  assert.equal(observation.steps[0].observedOutcome.observed,false);
+  assert.equal(observation.steps[0].observedOutcome.observedDialogCount,0);
+});
+
+test('critical workflow rejects unknown expected-outcome types rather than silently ignoring them',()=>{
+  assert.throws(()=>normalizeCriticalWorkflows({
+    ...dialogWorkflow(),
+    workflows:[{
+      ...dialogWorkflow().workflows[0],
+      steps:[{...dialogWorkflow().workflows[0].steps[0],expectedOutcome:{type:'arbitrary-dom-script',text:'x'}}]
+    }]
+  }),/expectedOutcome type must be dialog/);
 });
 
 test('signed proof carries execution-aware workflow hints',()=>{
