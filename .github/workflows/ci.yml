@@ -13,35 +13,7 @@ concurrency:
 jobs:
   test-and-package:
     runs-on: [self-hosted, linux, x64]
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24.21.0
-          package-manager-cache: false
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Unit tests
-        run: npm test
-
-      - name: Package safety check
-        run: npm run pack:check
-
-      - name: Runtime doctor
-        run: node ./bin/witness.js doctor
-
-
-  authority-postgres-integration:
-    needs: test-and-package
-    if: always()
-    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 60
     permissions:
       contents: read
     services:
@@ -59,6 +31,8 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     steps:
+      # Stage: test-and-package
+
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
@@ -71,87 +45,92 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      - name: Unit tests
+        if: always()
+        run: npm test
+
+      - name: Package safety check
+        if: always()
+        run: npm run pack:check
+
+      - name: Runtime doctor
+        if: always()
+        run: node ./bin/witness.js doctor
+
+      # Stage: authority-postgres-integration
+
+      - name: Reset clean workspace and install dependencies (authority-postgres-integration)
+        if: always()
+        run: |
+          set -euo pipefail
+          git clean -ffdx
+          npm ci --ignore-scripts
+
+      - name: Initialize isolated PostgreSQL databases for all integration suites
+        if: always()
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          for database in witness_billing_test witness_lease_test; do
+            exists="$(docker exec "$POSTGRES_CONTAINER_ID" psql -U witness -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$database'")"
+            if [[ "$exists" != "1" ]]; then
+              docker exec "$POSTGRES_CONTAINER_ID" psql -U witness -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$database\""
+            fi
+          done
+
       - name: Run PostgreSQL authority adapter integration
+        if: always()
         env:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
         run: node ./tests/postgres-authority-adapter.integration.mjs
 
       - name: Verify private Authority Data API access controls
+        if: always()
         env:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
         run: node ./tests/postgres-authority-access-control.integration.mjs
 
+      # Stage: billing-postgres-integration
 
-  billing-postgres-integration:
-    needs: authority-postgres-integration
-    if: always()
-    runs-on: [self-hosted, linux, x64]
-    permissions:
-      contents: read
-    services:
-      postgres:
-        image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
-        env:
-          POSTGRES_DB: witness_billing_test
-          POSTGRES_USER: witness
-          POSTGRES_PASSWORD: witness-test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U witness -d witness_billing_test"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24.21.0
-          package-manager-cache: false
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
+      - name: Reset clean workspace and install dependencies (billing-postgres-integration)
+        if: always()
+        run: |
+          set -euo pipefail
+          git clean -ffdx
+          npm ci --ignore-scripts
 
       - name: Run PostgreSQL billing idempotency integration
+        if: always()
         env:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_billing_test
         run: node ./tests/postgres-billing-idempotency.integration.mjs
 
       - name: Run PostgreSQL fulfillment persistence integration
+        if: always()
         env:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_billing_test
         run: node ./tests/postgres-fulfillment.integration.mjs
 
+      # Stage: onboarding-preflight
 
-  onboarding-preflight:
-    needs: billing-postgres-integration
-    if: always()
-    runs-on: [self-hosted, linux, x64]
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24.21.0
-          package-manager-cache: false
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
+      - name: Reset clean workspace and install dependencies (onboarding-preflight)
+        if: always()
+        run: |
+          set -euo pipefail
+          git clean -ffdx
+          npm ci --ignore-scripts
 
       - name: Install Chromium for onboarding environment readiness
+        if: always()
         run: npx playwright install chromium
 
       - name: Run onboarding unit tests
+        if: always()
         run: npm run test:onboarding
 
       - name: Run onboarding CLI smoke against a local fixture
+        if: always()
         env:
           ONBOARDING_FIXTURE_PORT: 18787
         run: |
@@ -220,27 +199,17 @@ jobs:
           }, null, 2));
           NODE
 
+      # Stage: commercial-e2e-gate
 
-  commercial-e2e-gate:
-    needs: onboarding-preflight
-    if: always()
-    runs-on: [self-hosted, linux, x64]
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24.21.0
-          package-manager-cache: false
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
+      - name: Reset clean workspace and install dependencies (commercial-e2e-gate)
+        if: always()
+        run: |
+          set -euo pipefail
+          git clean -ffdx
+          npm ci --ignore-scripts
 
       - name: Run commercial end-to-end gate
+        if: always()
         env:
           WITNESS_COMMERCIAL_GATE_OUTPUT: runs/commercial-e2e-gate.json
         run: npm run test:commercial-e2e-gate
@@ -257,41 +226,36 @@ jobs:
           path: runs/commercial-e2e-gate.json
           if-no-files-found: error
 
-  browser-smoke:
-    needs: commercial-e2e-gate
-    if: always()
-    runs-on: [self-hosted, linux, x64]
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      # Stage: browser-smoke
 
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24.21.0
-          package-manager-cache: false
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
+      - name: Reset clean workspace and install dependencies (browser-smoke)
+        if: always()
+        run: |
+          set -euo pipefail
+          git clean -ffdx
+          npm ci --ignore-scripts
 
       - name: Create ephemeral Enterprise license
+        if: always()
         run: node ./tests/create-ci-license.mjs /tmp/witness-license
 
       - name: Install Chromium
+        if: always()
         run: npx playwright install chromium
 
       - name: Run public landing page browser smoke
+        if: always()
         run: node ./tests/e2e-public-landing-smoke.mjs
 
       - name: Start fixture
+        if: always()
         run: |
           node ./fixtures/reentry-app/server.mjs > /tmp/witness-fixture.log 2>&1 &
           echo $! > /tmp/witness-fixture.pid
           for i in {1..30}; do curl -fsS http://127.0.0.1:8787/ >/dev/null && break; sleep 1; done
 
       - name: Run authorized browser smoke
+        if: always()
         shell: bash
         run: |
           set +e
@@ -304,9 +268,11 @@ jobs:
           node -e "const r=require('fs').readFileSync('./runs/ci-smoke/result.json','utf8'); const x=JSON.parse(r); if(!x.findings.some(f=>f.code==='JOURNEY-001')) process.exit(1); console.log(JSON.stringify({smoke:'PASS',findings:x.findings.filter(f=>f.code==='JOURNEY-001').length,summary:x.summary},null,2))"
 
       - name: Run Evidence Dashboard browser smoke
+        if: always()
         run: node ./tests/e2e-evidence-dashboard-smoke.mjs
 
       - name: Run Owner Control browser smoke
+        if: always()
         run: node ./tests/e2e-owner-control-smoke.mjs
 
       - name: Stop fixture
@@ -315,68 +281,36 @@ jobs:
           if [ -f /tmp/witness-fixture.pid ]; then kill "$(cat /tmp/witness-fixture.pid)" || true; fi
           cat /tmp/witness-fixture.log || true
 
+      # Stage: lease-orchestration-postgres-integration
 
-  lease-orchestration-postgres-integration:
-    needs: browser-smoke
-    if: always()
-    runs-on: [self-hosted, linux, x64]
-    permissions:
-      contents: read
-    services:
-      postgres:
-        image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
-        env:
-          POSTGRES_DB: witness_authority_test
-          POSTGRES_USER: witness
-          POSTGRES_PASSWORD: witness-test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U witness -d witness_authority_test"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24.21.0
-          package-manager-cache: false
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
+      - name: Reset clean workspace and install dependencies (lease-orchestration-postgres-integration)
+        if: always()
+        run: |
+          set -euo pipefail
+          git clean -ffdx
+          npm ci --ignore-scripts
 
       - name: Run PostgreSQL lease orchestration integration
+        if: always()
         env:
-          WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
+          WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_lease_test
         run: node ./tests/postgres-lease-orchestration.integration.mjs
 
-  compatibility-matrix:
-    needs: lease-orchestration-postgres-integration
-    if: always()
-    runs-on: [self-hosted, linux, x64]
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      # Stage: compatibility-matrix
 
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24.21.0
-          package-manager-cache: false
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
+      - name: Reset clean workspace and install dependencies (compatibility-matrix)
+        if: always()
+        run: |
+          set -euo pipefail
+          git clean -ffdx
+          npm ci --ignore-scripts
 
       - name: Install Chromium
+        if: always()
         run: npx playwright install chromium
 
       - name: Run measured compatibility matrix
+        if: always()
         env:
           WITNESS_COMPATIBILITY_OUTPUT: runs/compatibility-matrix.json
         run: npm run test:compatibility
