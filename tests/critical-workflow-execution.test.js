@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {buildRegressionSnapshot,normalizeCriticalWorkflows,evaluateCriticalWorkflowRun} from '../src/regression-memory.js';
 import {preferredActionsForRoute} from '../src/journey.js';
+import {selectSafeActions} from '../src/exploration.js';
 import {prioritizeActions} from '../src/planner.js';
 import {buildCriticalWorkflowProof} from '../src/critical-workflow-proof.js';
 
@@ -64,6 +65,29 @@ test('workflow-aware prioritization selects only the configured safe action on t
 
   const otherRoute=preferredActionsForRoute(workflow(),'guest','https://app.test/#shop');
   assert.equal(otherRoute.length,0);
+});
+
+test('workflow-preferred safe actions beyond the initial inventory window are not silently dropped',()=>{
+  const inventory=Array.from({length:14},(_,index)=>({
+    tag:'a',
+    href:`/ordinary-${index}`,
+    text:`Ordinary route ${index}`,
+    visible:true,
+    disabled:false,
+    locatorIndex:index
+  }));
+  inventory.push({
+    tag:'a',
+    href:'/critical',
+    text:'Critical action',
+    visible:true,
+    disabled:false,
+    locatorIndex:14
+  });
+  const safeActions=selectSafeActions(inventory,inventory.length);
+  const ordered=prioritizeActions(safeActions,{preferredActions:[{text:'Critical action',match:'contains'}]});
+  assert.equal(ordered[0].text,'Critical action');
+  assert.equal(ordered.some(action=>action.locatorIndex===14),true);
 });
 
 test('critical workflow observation requires the configured action and destination when supplied',()=>{
