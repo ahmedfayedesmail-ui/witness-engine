@@ -514,7 +514,10 @@ export async function scanApplication({
   await evidence.append('state.modelled',stateModel.summary);
   await evidence.append('sentinel.evaluated',{status:result.sentinel.gate.status,riskBand:result.sentinel.risk.riskBand,stateCount:stateModel.summary.states,divergentActions:stateModel.summary.divergentActions});
   await evidence.append('run.completed',{summary:result.summary,findingCount:uniqueFindings.length,baseline:result.baseline?.summary||null,gate:result.sentinel.gate.status});
-  await evidence.finalize({status:'complete',summary:result.summary});
-  await fs.writeFile(path.join(output,'result.json'),JSON.stringify(result,null,2));
+  const resultJson=JSON.stringify(result,null,2);
+  await fs.writeFile(path.join(output,'result.json'),resultJson);
+  const resultSha256=crypto.createHash('sha256').update(resultJson).digest('hex');
+  await evidence.append('result.persisted',{resultSha256});
+  await evidence.finalize({status:'complete',summary:result.summary,resultSha256});
   return result;
 }

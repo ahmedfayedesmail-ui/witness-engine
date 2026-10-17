@@ -49,6 +49,10 @@ function signedLicense(privateKey, {addOns = []} = {}) {
   return envelope;
 }
 
+function resultDigest(result) {
+  return crypto.createHash('sha256').update(JSON.stringify(result,null,2)).digest('hex');
+}
+
 test('Protection Engine add-on contract is one-time and Enterprise-only', () => {
   assert.equal(COMMERCIAL_ADDONS[PROTECTION_ENGINE_ADDON_ID].priceUsd, 999);
   assert.equal(COMMERCIAL_ADDONS[PROTECTION_ENGINE_ADDON_ID].billingType, 'one-time');
@@ -108,12 +112,14 @@ test('Protection Engine produces a signed composite defense proof', () => {
       behaviorDrifts:[]
     }
   };
+  const resultSha256=resultDigest(result);
   const releaseEnforcement={
+    source:{runId:'run-protection-001',repositoryHead:'abc123protection',resultSha256},
     status:'PASS',
     enforcement:{decision:'ALLOW',blocked:false}
   };
   const criticalWorkflowProof={
-    source:{runId:'run-protection-001',repositoryHead:'abc123protection'},
+    source:{runId:'run-protection-001',repositoryHead:'abc123protection',resultSha256},
     policy:{workflowCount:1,stepCount:2},
     observation:{status:'PASS'}
   };
@@ -127,7 +133,7 @@ test('Protection Engine produces a signed composite defense proof', () => {
 
   const proof=buildProtectionEngineProof({
     result,
-    evidenceVerification:{authenticated:true},
+    evidenceVerification:{authenticated:true,resultDigestValid:true,resultSha256},
     releaseEnforcement,
     criticalWorkflowProof,
     entitlement
@@ -135,6 +141,7 @@ test('Protection Engine produces a signed composite defense proof', () => {
 
   assert.equal(proof.schema,'witness-protection-engine-proof.v1');
   assert.equal(proof.decision,'ALLOW_RELEASE');
+  assert.equal(proof.source.resultSha256,resultSha256);
   assert.deepEqual(proof.protection.controls,[
     'critical-workflow-protection',
     'strict-release-gate',
@@ -167,15 +174,17 @@ test('Protection Engine blocks when release or workflow evidence is not PASS', (
     repository:{git:{head:'abc456protection'}},
     summary:{blocked:[]}
   };
+  const resultSha256=resultDigest(result);
   const proof=buildProtectionEngineProof({
     result,
-    evidenceVerification:{authenticated:true},
+    evidenceVerification:{authenticated:true,resultDigestValid:true,resultSha256},
     releaseEnforcement:{
+      source:{runId:'run-protection-002',repositoryHead:'abc456protection',resultSha256},
       status:'FAIL',
       enforcement:{decision:'BLOCK',blocked:true}
     },
     criticalWorkflowProof:{
-      source:{runId:'run-protection-002',repositoryHead:'abc456protection'},
+      source:{runId:'run-protection-002',repositoryHead:'abc456protection',resultSha256},
       policy:{workflowCount:1,stepCount:1},
       observation:{status:'PASS'}
     },
@@ -188,4 +197,16 @@ test('Protection Engine blocks when release or workflow evidence is not PASS', (
     }
   });
   assert.equal(proof.decision,'BLOCK_RELEASE');
+});
+
+test('Protection Engine rejects a critical workflow proof from another run', () => {
+  const result={runId:'run-protection-003',repository:{git:{head:'abc789protection'}}};
+  const resultSha256=resultDigest(result);
+  assert.throws(()=>buildProtectionEngineProof({
+    result,
+    evidenceVerification:{authenticated:true,resultDigestValid:true,resultSha256},
+    releaseEnforcement:{source:{runId:result.runId,repositoryHead:'abc789protection',resultSha256},status:'PASS'},
+    criticalWorkflowProof:{source:{runId:'other-run',repositoryHead:'abc789protection',resultSha256},observation:{status:'PASS'}},
+    entitlement:{addOnId:PROTECTION_ENGINE_ADDON_ID,plan:'enterprise-shield',licenseId:'lic_test',addOn:COMMERCIAL_ADDONS[PROTECTION_ENGINE_ADDON_ID]}
+  }),/critical workflow proof source does not match/);
 });

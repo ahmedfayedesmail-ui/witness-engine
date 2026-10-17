@@ -24,7 +24,7 @@ The action hint is advisory for bounded safe-action prioritization. It does not 
 
 The resulting critical-workflow proof is only PASS when the configured route, configured safe action, expected destination (when supplied), configured postcondition (when supplied), and expected state evidence are observed.
 
-For dialog postconditions, browser snapshots record visible semantic dialogs (`role="dialog"`, open native dialogs, and `aria-modal="true"`) with bounded accessible labels and text. Evaluation checks the configured text against those observations; it does not assume that every successful interaction changes the route. If a configured action was not present in the observed action inventory, the proof reports `actionAvailability.status = NOT_INVENTORIED` so missing target prerequisites can be distinguished from a transition that was actually observed. This diagnostic is evidence, not permission to skip the fail-closed workflow assertion.
+For dialog postconditions, browser snapshots record visible semantic dialogs (`role="dialog"`, `role="alertdialog"`, open native dialogs, and `aria-modal="true"`) with bounded accessible labels and text. Evaluation checks the configured text against those observations; it does not assume that every successful interaction changes the route. If a configured action was not present in the observed action inventory, the proof reports `actionAvailability.status = NOT_INVENTORIED` so missing target prerequisites can be distinguished from a transition that was actually observed. This diagnostic is evidence, not permission to skip the fail-closed workflow assertion.
 
 ## Publisher authentication
 

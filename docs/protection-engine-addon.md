@@ -64,6 +64,7 @@ The command requires both:
 2. the signed `protection-engine` add-on entitlement.
 
 It also requires the source evidence bundle to be publisher-authenticated.
+The signed manifest must bind the exact `result.json` bytes with `resultSha256`. The run id and repository head in the result, strict release enforcement, and critical-workflow proof must all match that authenticated source before the Protection Engine can emit a defense decision.
 
 ## License representation
 

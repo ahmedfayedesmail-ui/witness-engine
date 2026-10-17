@@ -49,6 +49,18 @@ export function buildProtectionEngineProof({
   const runId = String(result.runId || result.repository?.runId || '').trim();
   const repositoryHead = String(result.repository?.git?.head || result.repositoryHead || '').trim();
   if (!runId || !repositoryHead) throw new Error('Protection Engine source runId and repositoryHead are required.');
+  const resultSha256 = crypto.createHash('sha256').update(JSON.stringify(result,null,2)).digest('hex');
+  if (evidenceVerification.resultDigestValid !== true || evidenceVerification.resultSha256 !== resultSha256) {
+    throw new Error('Protection Engine evidence result digest does not match the scan result.');
+  }
+  for (const [label, source] of [
+    ['release enforcement', releaseEnforcement.source],
+    ['critical workflow proof', criticalWorkflowProof.source]
+  ]) {
+    if (source?.runId !== runId || source?.repositoryHead !== repositoryHead || source?.resultSha256 !== resultSha256) {
+      throw new Error(`Protection Engine ${label} source does not match the authenticated scan result.`);
+    }
+  }
 
   const releaseStatus = String(releaseEnforcement.status || 'UNKNOWN');
   const workflowStatus = String(criticalWorkflowProof.observation?.status || 'UNKNOWN');
@@ -62,6 +74,7 @@ export function buildProtectionEngineProof({
     source: {
       runId,
       repositoryHead,
+      resultSha256,
       evidenceAuthenticated: true
     },
     entitlement: {

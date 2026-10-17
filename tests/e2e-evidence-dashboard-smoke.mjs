@@ -13,8 +13,7 @@ const runDir=path.join(workspace,'runs','browser-smoke-run');
 const store=await createEvidenceStore(runDir,{runId:'run-browser-smoke',startUrl:'http://fixture.test'});
 await store.append('scan.started',{mode:'full'});
 await store.append('finding.confirmed',{code:'JOURNEY-001'});
-await store.finalize({status:'complete'});
-await fs.writeFile(path.join(runDir,'result.json'),JSON.stringify({
+const resultJson=JSON.stringify({
   schema:'witness-scan.v5',
   runId:'run-browser-smoke',
   mode:'full',
@@ -30,7 +29,9 @@ await fs.writeFile(path.join(runDir,'result.json'),JSON.stringify({
     title:'Safe navigation does not cleanly support user re-entry',
     page:'/dashboard',persona:'guest',evidence:{browserSmoke:true}
   }]
-},null,2));
+},null,2);
+await fs.writeFile(path.join(runDir,'result.json'),resultJson);
+await store.finalize({status:'complete',resultSha256:crypto.createHash('sha256').update(resultJson).digest('hex')});
 
 const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
 const license={schema:'witness-license.v1',kid:'dashboard-ephemeral',payload:{licenseId:'lic_dashboard_ephemeral',customerId:'customer_dashboard',plan:'enterprise-shield',repoUrl:'https://github.com/example/witness-dashboard-fixture',issuedAt:new Date(Date.now()-60_000).toISOString(),notBefore:new Date(Date.now()-60_000).toISOString(),expiresAt:new Date(Date.now()+86_400_000).toISOString(),features:[...PLAN_FEATURES['enterprise-shield']],status:'active'},signature:''};

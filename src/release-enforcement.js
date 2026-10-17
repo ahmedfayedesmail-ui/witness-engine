@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { evaluateReleaseGate } from './release-gate.js';
 import { authorizeFeatures } from './entitlements.js';
 import { buildReleaseDecisionProof, signReleaseDecisionProof, writeReleaseDecisionProof } from './release-decision-proof.js';
@@ -16,6 +17,11 @@ export async function evaluateReleaseEnforcement(result, {
   decisionProofFile = null,
   decisionSigner = null
 } = {}) {
+  const source = {
+    runId: String(result?.runId || result?.repository?.runId || '').trim() || null,
+    repositoryHead: String(result?.repository?.git?.head || result?.repositoryHead || '').trim() || null,
+    resultSha256: crypto.createHash('sha256').update(JSON.stringify(result,null,2)).digest('hex')
+  };
   const gate = evaluateReleaseGate(result, {
     mode: strict ? 'strict' : 'reporting',
     failOnMedium,
@@ -25,6 +31,7 @@ export async function evaluateReleaseEnforcement(result, {
   if (!strict) {
     return {
       schema: RELEASE_ENFORCEMENT_SCHEMA,
+      source,
       ...gate,
       enforcement: {
         mode: 'reporting-only',
@@ -85,6 +92,7 @@ export async function evaluateReleaseEnforcement(result, {
 
   return {
     schema: RELEASE_ENFORCEMENT_SCHEMA,
+    source,
     ...gate,
     enforcement,
     decision: shouldBlock ? 'BLOCK' : 'PASS',

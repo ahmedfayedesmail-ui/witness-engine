@@ -1175,6 +1175,7 @@ export function createLicenseFulfillmentService({
     fulfillAndDeliverPayment,
     deliverLicense,
     cancelActivation,
-    revokeActivation
+    revokeActivation,
+    deliveryProvider
   });
 }

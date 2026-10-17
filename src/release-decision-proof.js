@@ -67,7 +67,8 @@ function normalizeSource(result) {
   const repositoryHead = String(result?.repository?.git?.head || result?.repositoryHead || '').trim();
   if (!runId) throw new Error('Release decision source runId is required.');
   if (!repositoryHead) throw new Error('Release decision source repositoryHead is required.');
-  return {runId, repositoryHead};
+  const resultSha256 = crypto.createHash('sha256').update(JSON.stringify(result,null,2)).digest('hex');
+  return {runId, repositoryHead, resultSha256};
 }
 
 export function buildReleaseDecisionProof({
@@ -158,7 +159,8 @@ export function validateReleaseDecisionProof(proof) {
   }
   if (!isPlainObject(proof.source) ||
       typeof proof.source.runId !== 'string' || !proof.source.runId.trim() ||
-      typeof proof.source.repositoryHead !== 'string' || !proof.source.repositoryHead.trim()) {
+      typeof proof.source.repositoryHead !== 'string' || !proof.source.repositoryHead.trim() ||
+      !/^[a-f0-9]{64}$/.test(String(proof.source.resultSha256 || ''))) {
     return {valid:false, reason:'schema-invalid'};
   }
   if (!isPlainObject(proof.policy) ||

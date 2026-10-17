@@ -187,7 +187,7 @@ export async function snapshotPage(page) {
       interactiveHash = ((interactiveHash << 5) - interactiveHash + interactiveSignature.charCodeAt(i)) | 0;
     }
     const formCount=document.querySelectorAll('form').length;
-    const dialogs=[...document.querySelectorAll('[role="dialog"],dialog[open],[aria-modal="true"]')]
+    const dialogs=[...document.querySelectorAll('[role="dialog"],[role="alertdialog"],dialog[open],[aria-modal="true"]')]
       .filter(isRendered)
       .map(node=>{
         const labelledBy=String(node.getAttribute('aria-labelledby')||'')

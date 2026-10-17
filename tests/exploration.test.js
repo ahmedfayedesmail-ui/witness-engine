@@ -235,7 +235,7 @@ test('withNavigationContextRetry rejects a cross-origin destination before readi
 });
 
 
-async function snapshotWithDialogFixture() {
+async function snapshotWithDialogFixture({role='dialog', modal=true}={}) {
   const descriptors = new Map();
   const setGlobal = (name, value) => {
     descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
@@ -260,9 +260,9 @@ async function snapshotWithDialogFixture() {
     innerText:'Apple Juice\n  Product details', textContent:'Apple Juice\n  Product details',
     getAttribute(name) {
       return ({
-        role:'dialog',
+        role,
         'aria-labelledby':'dialog-title dialog-subtitle',
-        'aria-modal':'true'
+        'aria-modal':modal?'true':null
       })[name] ?? null;
     },
     hasAttribute() { return false; },
@@ -273,7 +273,7 @@ async function snapshotWithDialogFixture() {
     documentElement:root,
     activeElement:null,
     querySelectorAll(selector) {
-      return selector.includes('[role="dialog"]') ? [dialog] : [];
+      return selector.includes(`[role="${role}"]`) || (modal && selector.includes('[aria-modal="true"]')) ? [dialog] : [];
     },
     getElementById(id) {
       return ({'dialog-title':title,'dialog-subtitle':subtitle})[id] || null;
@@ -298,4 +298,10 @@ test('snapshotPage resolves whitespace-separated dialog labels and normalizes di
   assert.equal(snapshot.dialogs.length, 1);
   assert.equal(snapshot.dialogs[0].label, 'Apple Juice Product details');
   assert.equal(snapshot.dialogs[0].text, 'Apple Juice Product details');
+});
+
+test('snapshotPage observes semantic alert dialogs without aria-modal', async () => {
+  const snapshot = await snapshotWithDialogFixture({role:'alertdialog',modal:false});
+  assert.equal(snapshot.dialogs.length, 1);
+  assert.equal(snapshot.dialogs[0].role, 'alertdialog');
 });

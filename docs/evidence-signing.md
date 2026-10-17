@@ -9,11 +9,17 @@ The final `manifest.json` contains:
 - `headHash` — the final hash in the evidence chain;
 - `entries` — the number of evidence entries;
 - `evidenceSha256` — SHA-256 of the complete `evidence.jsonl` byte stream;
+- `resultSha256` — SHA-256 of the exact `result.json` bytes emitted by the scanner;
 - `publisherSignature` — an Ed25519 signature over the complete manifest excluding `publisherSignature` itself.
 
 The resulting verification path is:
 
-`evidence.jsonl → hash chain → evidenceSha256 → signed manifest → publisher public key`
+`evidence.jsonl → hash chain → evidenceSha256 ┐`
+`result.json → resultSha256 ───────────────────┴→ signed manifest → publisher public key`
+
+Claim-producing consumers require both `valid: true` and `authenticated: true`; a valid publisher signature over an evidence log does not excuse a broken event hash chain. Signed release-decision, public, critical-workflow, value, and Protection Engine proofs carry the same result digest in their source provenance.
+
+The scanner writes `result.json` before finalizing the manifest. Proof publishers, the Evidence Dashboard, Protection Engine, and repeatability checks require `resultSha256`; legacy bundles without it may still have a verifiable evidence log, but their result artifact is not authenticated and cannot be used to publish a claim.
 
 The private signing key is loaded only at runtime. It is never written into the bundle.
 
@@ -56,6 +62,12 @@ npx witness verify --bundle ./witness-run
 ```
 
 The verifier reports both the evidence-chain status and publisher signature status. Signed bundles require the corresponding public key for publisher authentication.
+
+For a signed verification that will support claims derived from `result.json`, also require the result digest:
+
+```bash
+npx witness verify --bundle ./witness-run --require-evidence-signature --require-result-digest --evidence-public-key ./evidence-publisher-public.pem
+```
 
 ## Compatibility
 

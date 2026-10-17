@@ -1,4 +1,5 @@
 export const COMPATIBILITY_MATRIX_SCHEMA = 'witness-compatibility-matrix.v1';
+export const COMPATIBILITY_EVIDENCE_SCHEMA = 'witness-compatibility-evidence.v1';
 
 export const COMPATIBILITY_STATUSES = Object.freeze([
   'measured',
@@ -101,26 +102,45 @@ export function isEvidenceBackedStatus(status) {
 }
 
 export function validateCompatibilityEvidence(matrix, evidenceDocument) {
-  if (!evidenceDocument || typeof evidenceDocument !== 'object' || !Array.isArray(evidenceDocument.targets)) {
+  if (!evidenceDocument || typeof evidenceDocument !== 'object') {
+    throw new Error('Compatibility evidence document must be an object.');
+  }
+  if (evidenceDocument.schema !== undefined && evidenceDocument.schema !== COMPATIBILITY_EVIDENCE_SCHEMA) {
+    throw new Error('Unsupported compatibility evidence schema: ' + String(evidenceDocument.schema));
+  }
+  if (!Array.isArray(evidenceDocument.targets)) {
     throw new Error('Compatibility evidence document must contain a targets array.');
   }
-  const targetEvidence = new Map(
-    evidenceDocument.targets
-      .filter(target => target && target.id)
-      .map(target => [String(target.id), target])
-  );
+  const targetEvidence = new Map();
+  for (const target of evidenceDocument.targets) {
+    if (!target || !target.id) continue;
+    const id = String(target.id);
+    if (targetEvidence.has(id)) {
+      throw new Error('Compatibility evidence contains a duplicate evidence record: ' + id);
+    }
+    targetEvidence.set(id, target);
+  }
   for (const category of matrix.categories) {
     if (!CLAIMABLE.has(category.status)) continue;
     const record = targetEvidence.get(String(category.id));
     if (!record) {
       throw new Error('Measured compatibility category lacks durable evidence record: ' + category.id);
     }
-    if (!record.status || record.status === 'FAIL') {
+    if (!['PASS','EVIDENCE-REGISTERED'].includes(String(record.status || '').toUpperCase())) {
       throw new Error('Compatibility evidence record is not successful: ' + category.id);
+    }
+    if (record.evidence && category.evidence && record.evidence !== category.evidence) {
+      throw new Error('Compatibility evidence reference mismatch: ' + category.id);
     }
   }
   return Object.freeze({
     valid: true,
     evidenceTargets: targetEvidence.size
   });
+}
+
+export function validateCompatibilityInputs(matrix, evidenceDocument) {
+  const matrixResult = validateCompatibilityMatrix(matrix);
+  const evidenceResult = validateCompatibilityEvidence(matrix, evidenceDocument);
+  return Object.freeze({matrix:matrixResult,evidence:evidenceResult});
 }

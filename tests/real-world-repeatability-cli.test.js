@@ -25,7 +25,6 @@ function signedGrant(origin='https://example.test'){
 async function buildRun(dir,runId,summary,signer,authorization){
   const store=await createEvidenceStore(dir,{runId},{publisherSigner:signer,requirePublisherSignature:true});
   await store.append('run.completed',{runId});
-  await store.finalize();
   const workflowConfig=buildCriticalWorkflowsArtifact({workflowName:'Open home',workflowPersona:'guest',workflowRoute:'/'});
   const workflow=workflowConfig.workflows[0];
   const applicationCard=buildApplicationCard({applicationId:'app-cli-repeat',name:'CLI Test',domain:'saas',framework:'NOT_MEASURED',frontendArchitecture:'NOT_MEASURED',backendArchitecture:'NOT_MEASURED',repositoryShape:'NOT_MEASURED',authenticationModel:'NOT_MEASURED',personas:['guest'],criticalWorkflows:[{id:workflow.id,name:'Open home'}],environment:{type:'staging',baseUrl:'https://example.test'},authorization:{mode:'customer-authorized',authorizedBy:'owner',scopeReference:'AUTH-001'},allowedTestScope:{observations:['read','safe-exploration']},forbiddenActions:[]});
@@ -34,7 +33,9 @@ async function buildRun(dir,runId,summary,signer,authorization){
   const result={runId,repository:{git:{head:'repo-head'}},output:dir,summary,pages:[{url:'https://example.test/',persona:'guest'}],findings:[{code:'NETWORK-001',severity:'high',page:'/x',persona:''}]};
   const workflowProof={schema:'witness-critical-workflow-proof.v1',source:{runId,repositoryHead:'repo-head'},workflow:[{id:workflow.id,label:workflow.name||'Open home'}],observation:{schema:'witness-critical-workflow-observation.v1',status:'PASS',steps:[{stepId:workflow.id+'-step-1',status:'EXPECTED'}]},publisherSignature:{schema:'witness-critical-workflow-signature.v1',algorithm:'Ed25519',kid:signer.kid,signature:'A'.repeat(86)}};
   const record=buildRealWorldExecutionRecord({applicationCard,engagement,authorization:authorizationInput,criticalWorkflows:workflowConfig,criticalWorkflowId:workflow.id,result,workflowProof});
-  await fs.writeFile(path.join(dir,'result.json'),JSON.stringify(result,null,2)+String.fromCharCode(10));
+  const resultJson=JSON.stringify(result,null,2)+String.fromCharCode(10);
+  await fs.writeFile(path.join(dir,'result.json'),resultJson);
+  await store.finalize({resultSha256:crypto.createHash('sha256').update(resultJson).digest('hex')});
   await fs.writeFile(path.join(dir,'witness-real-world-execution.v1.json'),JSON.stringify(record,null,2)+String.fromCharCode(10));
 }
 function runCli(repo,args){

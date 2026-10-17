@@ -67,6 +67,22 @@ test('workflow-aware prioritization selects only the configured safe action on t
   assert.equal(otherRoute.length,0);
 });
 
+test('workflow prioritization matches configured actions against accessible-name aliases',()=>{
+  const config={
+    schema:'witness-critical-workflows.v1',
+    workflows:[{id:'details',steps:[{
+      persona:'guest',route:'/',
+      action:{text:'Open product details',match:'exact',kind:'safe-candidate'}
+    }]}]
+  };
+  const actions=[
+    {kind:'safe-candidate',text:'Contact',accessibleLabel:'Contact',locatorIndex:0},
+    {kind:'safe-candidate',text:'Apple Juice',accessibleLabel:'Open product details',locatorIndex:1}
+  ];
+  const preferred=preferredActionsForRoute(config,'guest','https://app.test/');
+  assert.equal(prioritizeActions(actions,{preferredActions:preferred})[0].locatorIndex,1);
+});
+
 test('workflow-preferred safe actions beyond the initial inventory window are not silently dropped',()=>{
   const inventory=Array.from({length:14},(_,index)=>({
     tag:'a',
@@ -160,7 +176,7 @@ function resultWithDialog({dialogs=[{role:'dialog',label:'Product details',text:
       text:'Storefront',
       actions,
       transitions:[{
-        action:{kind:'safe-candidate',text:'Apple Juice'},
+        action:{kind:'safe-candidate',...(actions[0] || {text:'Apple Juice'})},
         from:'https://app.test/',
         status:'observed',
         after:{url:'https://app.test/',state:'neutral',text:'Storefront with product details',dialogs}
@@ -178,6 +194,33 @@ test('critical workflows can verify in-place dialog outcomes without requiring a
   assert.equal(observation.steps[0].expectedOutcome.type,'dialog');
   assert.equal(observation.steps[0].observedOutcome.observed,true);
   assert.deepEqual(observation.steps[0].observedOutcome.matchingDialogLabels,['Product details']);
+});
+
+test('critical workflow action matching accepts the observed accessible-name alias',()=>{
+  const config=dialogWorkflow();
+  config.workflows[0].steps[0].action.text='Click for more information about the product';
+  const observation=evaluateCriticalWorkflowRun(buildRegressionSnapshot(resultWithDialog()),config);
+  assert.equal(observation.status,'PASS');
+  assert.equal(observation.steps[0].status,'EXPECTED');
+  assert.equal(observation.steps[0].actionAvailability.status,'PRESENT');
+});
+
+test('critical workflow does not attribute another same-text control outcome to an accessible-name match',()=>{
+  const actions=[
+    {kind:'safe-candidate',text:'Open',accessibleLabel:'Open profile',aria:'Open profile',visible:true,disabled:false},
+    {kind:'safe-candidate',text:'Open',accessibleLabel:'Open settings',aria:'Open settings',visible:true,disabled:false}
+  ];
+  const result=resultWithDialog({actions,dialogs:[]});
+  result.pages[0].transitions=[
+    {action:actions[0],from:'https://app.test/',status:'observed',after:{url:'https://app.test/',state:'neutral',dialogs:[{role:'dialog',label:'Profile',text:'Profile details'}]}},
+    {action:actions[1],from:'https://app.test/',status:'observed',after:{url:'https://app.test/',state:'neutral',dialogs:[{role:'dialog',label:'Settings',text:'Settings details'}]}}
+  ];
+  const config=dialogWorkflow();
+  config.workflows[0].steps[0].action={text:'Open settings',match:'exact'};
+  config.workflows[0].steps[0].expectedOutcome={type:'dialog',text:'Profile',match:'exact'};
+  const observation=evaluateCriticalWorkflowRun(buildRegressionSnapshot(result),config);
+  assert.equal(observation.status,'REVIEW');
+  assert.equal(observation.steps[0].observedOutcome.observed,false);
 });
 
 test('critical workflow reports missing configured controls and absent dialog postconditions explicitly',()=>{

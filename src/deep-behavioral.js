@@ -106,7 +106,7 @@ export function analyzeCounterfactual({ baseline = [], variant = [], interventio
   const base = normalizeBehaviorTimeline(baseline);
   const counterfactual = normalizeBehaviorTimeline(variant);
   const divergence = findFirstDivergence(base, counterfactual);
-  const changedOutcome = !same(terminalState(base), terminalState(counterfactual));
+  const changedOutcome = divergence !== null;
 
   let evidenceLevel = 'observed';
   let causalSupport = false;

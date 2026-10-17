@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { createEvidenceStore } from '../src/evidence.js';
+import { createEvidenceStore, verifyEvidenceBundle } from '../src/evidence.js';
 import {
   publishPublicProofFromBundle,
   createPublicProofSigningBytes,
@@ -27,8 +27,6 @@ async function createSignedRun(dir, {privateKey, kid='proof-test-key'} = {}) {
     mode: 'full'
   }, {publisherSigner: signer});
   await evidence.append('run.started', {source: 'fixture'});
-  await evidence.finalize({status: 'complete'});
-  const manifest = JSON.parse(await fs.readFile(path.join(dir, 'manifest.json'), 'utf8'));
   const result = {
     schema: 'witness-scan.v5',
     runId: 'velora-monster-test',
@@ -46,7 +44,10 @@ async function createSignedRun(dir, {privateKey, kid='proof-test-key'} = {}) {
       blocked: []
     }
   };
-  await fs.writeFile(path.join(dir, 'result.json'), JSON.stringify(result, null, 2));
+  const resultJson=JSON.stringify(result,null,2);
+  await fs.writeFile(path.join(dir,'result.json'),resultJson);
+  await evidence.finalize({status:'complete',resultSha256:crypto.createHash('sha256').update(resultJson).digest('hex')});
+  const manifest = JSON.parse(await fs.readFile(path.join(dir, 'manifest.json'), 'utf8'));
   return {manifest, result};
 }
 
@@ -77,6 +78,59 @@ test('public proof is derived from a publisher-authenticated run and preserves h
     assert.equal(verification.authenticated, true);
   } finally {
     await fs.rm(dir, {recursive:true, force:true});
+  }
+});
+
+test('public proof publishing rejects a result.json changed after the signed manifest', async () => {
+  const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-public-proof-tamper-'));
+  try {
+    await createSignedRun(dir, {privateKey});
+    const resultPath=path.join(dir,'result.json');
+    const result=JSON.parse(await fs.readFile(resultPath,'utf8'));
+    result.summary.confirmedFindings=0;
+    await fs.writeFile(resultPath,JSON.stringify(result,null,2));
+
+    await assert.rejects(
+      publishPublicProofFromBundle(dir, {
+        publicKeys: {'proof-test-key': publicKey},
+        signer: {kid:'proof-test-key',sign:bytes=>crypto.sign(null,bytes,privateKey).toString('base64url')}
+      }),
+      /manifest resultSha256 mismatch/
+    );
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});
+
+test('public proof publishing rejects a signed manifest over a broken evidence chain', async () => {
+  const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-public-proof-chain-'));
+  const signer={kid:'proof-test-key',sign:bytes=>crypto.sign(null,bytes,privateKey).toString('base64url')};
+  try {
+    const store=await createEvidenceStore(dir,{runId:'run-broken-chain'},{publisherSigner:signer});
+    await store.append('run.started',{source:'fixture'});
+    const evidencePath=path.join(dir,'evidence.jsonl');
+    const raw=await fs.readFile(evidencePath,'utf8');
+    await fs.writeFile(evidencePath,raw.replace('"fixture"','"changed"'));
+    const result={
+      schema:'witness-scan.v5',runId:'run-broken-chain',
+      summary:{pagesVisited:1,statesObserved:1,actionsInventoried:1,safeActionsExecuted:0,confirmedFindings:0,businessTruthChecks:0,businessTruthContradictions:0,high:0,medium:0,low:0}
+    };
+    const resultJson=JSON.stringify(result,null,2);
+    await fs.writeFile(path.join(dir,'result.json'),resultJson);
+    await store.finalize({status:'complete',resultSha256:crypto.createHash('sha256').update(resultJson).digest('hex')});
+
+    const verification=await verifyEvidenceBundle(dir,{publicKeys:{'proof-test-key':publicKey},requireSignature:true,requireResultDigest:true});
+    assert.equal(verification.authenticated,true);
+    assert.equal(verification.valid,false);
+    assert.equal(verification.chainValid,false);
+    await assert.rejects(
+      publishPublicProofFromBundle(dir,{publicKeys:{'proof-test-key':publicKey},signer}),
+      /not publisher-authenticated/
+    );
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
   }
 });
 

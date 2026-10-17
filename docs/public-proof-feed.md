@@ -30,7 +30,7 @@ witness proof publish \
   --evidence-public-key ./evidence-publisher-public.pem
 ```
 
-The command first verifies that the source bundle is publisher-authenticated. It then reads `result.json` and derives the public metrics from `result.summary`.
+The command first verifies that the source bundle is publisher-authenticated and that the signed manifest's `resultSha256` matches the exact `result.json` bytes. It then derives the public metrics from `result.summary`.
 
 For the recorded Velora Monster #1 proof, the expected headline metrics are:
 
@@ -127,6 +127,7 @@ Example shape:
   "source": {
     "runId": "…",
     "evidenceSha256": "…",
+    "resultSha256": "…",
     "evidencePublisherSignature": {
       "schema": "witness-evidence-publisher-signature.v1",
       "algorithm": "Ed25519",

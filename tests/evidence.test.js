@@ -13,7 +13,7 @@ test('evidence chain is independently verifiable', async () => {
   await store.finalize();
   const result = await verifyEvidenceBundle(dir);
   assert.equal(result.valid, true);
-  assert.equal(result.entries, 2);
+  assert.equal(result.entries.length, 2);
 });
 
 test('tampering is detected', async () => {

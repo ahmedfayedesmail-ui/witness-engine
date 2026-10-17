@@ -1,4 +1,5 @@
 import http from 'node:http';
+import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, createLocalAuthorization } from '../src/authorization.js';
 import { scanApplication } from '../src/scanner.js';
+import { verifyEvidenceBundle } from '../src/evidence.js';
 import crypto from 'node:crypto';
 import { createLicenseSigningBytes } from '../src/license.js';
 import { PLAN_FEATURES } from '../src/entitlements.js';
@@ -33,5 +35,15 @@ await fs.writeFile(path.join(licenseDir,'license.json'),JSON.stringify(license,n
 await fs.writeFile(path.join(licenseDir,'public.pem'),publicKey.export({type:'spki',format:'pem'}),{mode:0o600});
 try {
   const out=await scanApplication({url,repo:root,authorization:grant,allowPrivate:true,output:path.join(root,'run'),personas:['guest'],allowSafeActions:false,licenseFile:path.join(licenseDir,'license.json'),licensePublicKeyFile:path.join(licenseDir,'public.pem'),licenseRepoUrl:'https://github.com/example/witness-e2e-fixture'});
+  const runDir=path.join(root,'run');
+  const resultBytes=await fs.readFile(path.join(runDir,'result.json'));
+  const manifest=JSON.parse(await fs.readFile(path.join(runDir,'manifest.json'),'utf8'));
+  const verification=await verifyEvidenceBundle(runDir,{requireResultDigest:true});
+  assert.equal(manifest.resultSha256,crypto.createHash('sha256').update(resultBytes).digest('hex'));
+  assert.equal(verification.valid,true);
+  assert.equal(verification.resultDigestValid,true);
   console.log(JSON.stringify({authorization:out.authorization,mode:out.mode,blocked:out.summary.blocked,pages:out.summary.pagesVisited,routes:out.summary.routesDiscovered},null,2));
-} finally {server.close();}
+} finally {
+  await new Promise(resolve=>server.close(resolve));
+  await fs.rm(root,{recursive:true,force:true});
+}

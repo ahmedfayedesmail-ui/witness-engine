@@ -41,6 +41,7 @@ function assertKid(value) {
 export function buildCriticalWorkflowProof({
   result,
   workflowConfig,
+  resultSha256 = null,
   generatedAt = new Date().toISOString()
 } = {}) {
   if (!result || typeof result !== 'object') throw new Error('Critical workflow proof requires a scan result.');
@@ -56,7 +57,8 @@ export function buildCriticalWorkflowProof({
     generatedAt,
     source: {
       runId: snapshot.runId,
-      repositoryHead: snapshot.repositoryHead
+      repositoryHead: snapshot.repositoryHead,
+      resultSha256
     },
     policy: {
       sha256: policySha256,
@@ -158,16 +160,17 @@ export async function publishCriticalWorkflowProof({
   const result = JSON.parse(await fs.readFile(path.join(resolvedBundle, 'result.json'), 'utf8'));
   const evidenceVerification = await verifyEvidenceBundle(resolvedBundle, {
     publicKeys: publicKeys || await loadEvidencePublisherPublicKeys({kid:manifest.publisherSignature?.kid}),
-    requireSignature: true
+    requireSignature: true,
+    requireResultDigest: true
   });
-  if (!evidenceVerification.authenticated) {
+  if (!evidenceVerification.valid || !evidenceVerification.authenticated) {
     throw new Error(
       'Source evidence bundle is not publisher-authenticated: ' +
       (evidenceVerification.failures || []).join('; ')
     );
   }
 
-  const proof = buildCriticalWorkflowProof({result, workflowConfig, generatedAt});
+  const proof = buildCriticalWorkflowProof({result, workflowConfig, resultSha256:manifest.resultSha256, generatedAt});
   const proofSigner = signer || await loadEvidencePublisherSigner();
   if (!proofSigner) throw new Error('Critical workflow proof publishing requires an evidence publisher signing key at runtime.');
   return signCriticalWorkflowProof(proof, {signer:proofSigner});

@@ -9,7 +9,8 @@ import {
   validateCompatibilityMatrix,
   getCompatibilityCategory,
   isEvidenceBackedStatus,
-  validateCompatibilityEvidence
+  validateCompatibilityEvidence,
+  validateCompatibilityInputs
 } from '../src/compatibility-contract.js';
 
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -57,10 +58,57 @@ test('claimable compatibility categories require a durable evidence record', asy
   assert.ok(result.evidenceTargets >= 10);
 });
 
+test('compatibility execution inputs validate matrix and evidence together',async()=>{
+  const matrix=await loadMatrix();
+  const evidence=JSON.parse(await fs.readFile(path.join(ROOT,'docs','compatibility-evidence','frameworks-v1.json'),'utf8'));
+  const result=validateCompatibilityInputs(matrix,evidence);
+  assert.equal(result.matrix.valid,true);
+  assert.equal(result.evidence.valid,true);
+  assert.ok(result.matrix.claimableCount>0);
+  assert.ok(result.evidence.evidenceTargets>=result.matrix.claimableCount);
+});
+
 test('validator rejects a measured category missing from durable evidence', async () => {
   const matrix = await loadMatrix();
   const evidence = {targets: []};
   assert.throws(() => validateCompatibilityEvidence(matrix, evidence), /lacks durable evidence record/);
+});
+
+test('validator rejects evidence documents with an unknown schema',()=>{
+  const matrix={schema:COMPATIBILITY_MATRIX_SCHEMA,policy:'measured-envelope',categories:[
+    {id:'runtime',class:'runtime',status:'measured',evidence:'runtime-cert-v1'}
+  ]};
+  const evidence={schema:'unrecognized-compatibility-evidence.v9',targets:[
+    {id:'runtime',status:'PASS',evidence:'runtime-cert-v1'}
+  ]};
+  assert.throws(()=>validateCompatibilityEvidence(matrix,evidence),/Unsupported compatibility evidence schema/);
+});
+
+test('validator rejects unknown evidence statuses for a claimable category', () => {
+  const matrix={schema:COMPATIBILITY_MATRIX_SCHEMA,policy:'measured-envelope',categories:[
+    {id:'runtime',class:'runtime',status:'measured',evidence:'runtime-cert-v1'}
+  ]};
+  const evidence={targets:[{id:'runtime',status:'BROKEN',evidence:'runtime-cert-v1'}]};
+  assert.throws(()=>validateCompatibilityEvidence(matrix,evidence),/not successful/);
+});
+
+test('validator rejects a durable record linked to a different evidence source', () => {
+  const matrix={schema:COMPATIBILITY_MATRIX_SCHEMA,policy:'measured-envelope',categories:[
+    {id:'runtime',class:'runtime',status:'measured',evidence:'runtime-cert-v1'}
+  ]};
+  const evidence={targets:[{id:'runtime',status:'PASS',evidence:'other-cert-v1'}]};
+  assert.throws(()=>validateCompatibilityEvidence(matrix,evidence),/evidence reference mismatch/);
+});
+
+test('validator rejects duplicate evidence records instead of selecting one silently', () => {
+  const matrix={schema:COMPATIBILITY_MATRIX_SCHEMA,policy:'measured-envelope',categories:[
+    {id:'runtime',class:'runtime',status:'measured',evidence:'runtime-cert-v1'}
+  ]};
+  const evidence={targets:[
+    {id:'runtime',status:'FAIL',evidence:'runtime-cert-v1'},
+    {id:'runtime',status:'PASS',evidence:'runtime-cert-v1'}
+  ]};
+  assert.throws(()=>validateCompatibilityEvidence(matrix,evidence),/duplicate evidence record/);
 });
 
 test('non-web native platforms and human-only gates remain non-claimable', async () => {

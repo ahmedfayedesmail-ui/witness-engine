@@ -98,6 +98,53 @@ test('evidence log tampering is detected through both the hash chain and signed 
   assert.ok(verification.failures.includes('manifest evidenceSha256 mismatch'));
 });
 
+test('result.json tampering invalidates the authenticated bundle result', async () => {
+  const dir = await tempDir();
+  const {privateKey, publicKey} = keyPair();
+  const store = await createEvidenceStore(dir, {runId:'run_result_001'}, {
+    publisherSigner: signerFrom(privateKey)
+  });
+  await store.append('run.started', {ok:true});
+  const result = JSON.stringify({runId:'run_result_001',status:'REVIEW'});
+  await fs.writeFile(path.join(dir,'result.json'),result);
+  await store.finalize({status:'complete',resultSha256:crypto.createHash('sha256').update(result).digest('hex')});
+
+  const intact = await verifyEvidenceBundle(dir, {
+    publicKeys: {'publisher-test-1': publicKey},
+    requireResultDigest: true
+  });
+  assert.equal(intact.valid,true);
+  assert.equal(intact.authenticated,true);
+  assert.equal(intact.resultDigestValid,true);
+
+  await fs.writeFile(path.join(dir,'result.json'),JSON.stringify({runId:'run_result_001',status:'PASS'}));
+  const verification = await verifyEvidenceBundle(dir, {
+    publicKeys: {'publisher-test-1': publicKey},
+    requireResultDigest: true
+  });
+  assert.equal(verification.resultDigestValid,false);
+  assert.equal(verification.authenticated,false);
+});
+
+test('claim verification rejects signed legacy bundles without a result digest', async () => {
+  const dir = await tempDir();
+  const {privateKey, publicKey} = keyPair();
+  const store = await createEvidenceStore(dir, {runId:'run_result_legacy'}, {
+    publisherSigner: signerFrom(privateKey)
+  });
+  await store.append('run.completed',{ok:true});
+  await store.finalize({status:'complete'});
+
+  const verification = await verifyEvidenceBundle(dir, {
+    publicKeys: {'publisher-test-1': publicKey},
+    requireResultDigest: true
+  });
+  assert.equal(verification.valid,false);
+  assert.equal(verification.authenticated,false);
+  assert.equal(verification.resultDigestPresent,false);
+  assert.ok(verification.failures.includes('manifest resultSha256 required'));
+});
+
 test('unknown publisher key id fails closed for a signed manifest', async () => {
   const dir = await tempDir();
   const {privateKey} = keyPair();

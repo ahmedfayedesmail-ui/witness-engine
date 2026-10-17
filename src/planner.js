@@ -19,10 +19,12 @@ export function choosePersonas({ requested = ['guest'], repository = null } = {}
 
 function actionMatchesPreferred(action, preferred) {
   if (!preferred) return false;
-  const text = String(action.text || action.aria || action.href || '').trim().toLowerCase();
   const expected = String(preferred.text || '').trim().toLowerCase();
   if (!expected) return false;
-  const textMatch = preferred.match === 'exact' ? text === expected : text.includes(expected);
+  const labels = [action.text, action.accessibleLabel, action.aria, action.href]
+    .map(value => String(value || '').trim().toLowerCase())
+    .filter(Boolean);
+  const textMatch = labels.some(text => preferred.match === 'exact' ? text === expected : text.includes(expected));
   const kindMatch = !preferred.kind || String(action.kind || '') === preferred.kind;
   const hrefMatch = !preferred.href || String(action.href || '') === String(preferred.href);
   return textMatch && kindMatch && hrefMatch;

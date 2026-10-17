@@ -85,7 +85,7 @@ export function createPublicProofSigningBytes(proof) {
 export function buildPublicProof({ result, manifest, generatedAt = new Date().toISOString() } = {}) {
   if (!isPlainObject(result)) throw new Error('Run result is required.');
   if (!isPlainObject(manifest)) throw new Error('Evidence manifest is required.');
-  if (!manifest.evidenceSha256 || !manifest.publisherSignature) {
+  if (!manifest.evidenceSha256 || !/^[a-f0-9]{64}$/.test(String(manifest.resultSha256 || '')) || !manifest.publisherSignature) {
     throw new Error('Public proof requires a finalized, publisher-authenticated evidence manifest.');
   }
 
@@ -98,6 +98,7 @@ export function buildPublicProof({ result, manifest, generatedAt = new Date().to
     source: {
       runId,
       evidenceSha256: String(manifest.evidenceSha256),
+      resultSha256: String(manifest.resultSha256),
       evidencePublisherSignature: manifest.publisherSignature
     },
     metrics: readMetrics(result)
@@ -202,9 +203,10 @@ export async function publishPublicProofFromBundle(bundleDir, {
 
   const evidenceVerification = await verifyEvidenceBundle(resolvedBundle, {
     publicKeys: publicKeys || await loadEvidencePublisherPublicKeys({ kid: manifest.publisherSignature?.kid }),
-    requireSignature: true
+    requireSignature: true,
+    requireResultDigest: true
   });
-  if (!evidenceVerification.authenticated) {
+  if (!evidenceVerification.valid || !evidenceVerification.authenticated) {
     throw new Error(
       'Source evidence bundle is not publisher-authenticated: ' +
       (evidenceVerification.failures || []).join('; ')

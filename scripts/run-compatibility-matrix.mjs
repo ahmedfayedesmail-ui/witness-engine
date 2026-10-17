@@ -5,10 +5,14 @@ import {fileURLToPath} from 'node:url';
 import {spawn, execFile} from 'node:child_process';
 import {createServer} from 'node:net';
 import {promisify} from 'node:util';
+import {validateCompatibilityInputs} from '../src/compatibility-contract.js';
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const requestedPort = Number(process.env.WITNESS_COMPAT_PORT || 0);
+const compatibilityMatrix = JSON.parse(await fs.readFile(path.join(ROOT,'docs','compatibility-matrix.v1.json'),'utf8'));
+const compatibilityEvidence = JSON.parse(await fs.readFile(path.join(ROOT,'docs','compatibility-evidence','frameworks-v1.json'),'utf8'));
+validateCompatibilityInputs(compatibilityMatrix,compatibilityEvidence);
 
 async function pickPort(preferred = 0) {
   return new Promise((resolve, reject) => {
@@ -260,4 +264,5 @@ try {
   try { fixture.stdin?.destroy(); } catch {}
   try { fixture.stdout?.destroy(); } catch {}
   try { fixture.stderr?.destroy(); } catch {}
+  await fs.rm(temp,{recursive:true,force:true});
 }

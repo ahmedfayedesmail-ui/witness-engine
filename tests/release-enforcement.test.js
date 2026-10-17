@@ -164,6 +164,14 @@ test('strict enforcement emits a signed decision artifact and blocks REVIEW fail
     assert.equal(report.decisionProof.decision, 'BLOCK');
     assert.equal(report.decisionProof.source.runId, 'run-enforcement-proof');
     assert.equal(report.decisionProof.source.repositoryHead, 'head-enforcement-proof');
+    assert.equal(report.decisionProof.source.resultSha256,crypto.createHash('sha256').update(JSON.stringify({
+      runId:'run-enforcement-proof',
+      repository:{git:{head:'head-enforcement-proof'}},
+      summary:{blocked:[]},
+      findings:[],
+      regressionMemory:{status:'REVIEW',authorizationRegressions:[],criticalWorkflowRegressions:[],behaviorDrifts:[{key:'guest|/dashboard'}]},
+      coverage:{routeCoverage:0.42}
+    },null,2)).digest('hex'));
 
     const verification = verifyReleaseDecisionProof(report.decisionProof, {
       publicKeys: {'decision-enforcement-test': signing.publicKey.export({type:'spki',format:'pem'})}

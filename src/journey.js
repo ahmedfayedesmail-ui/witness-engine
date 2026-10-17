@@ -5,6 +5,55 @@ import { normalizeCriticalWorkflows } from './regression-memory.js';
 function keyOf(snapshot){ return `${snapshot?.url || ''}|${snapshot?.textHash || ''}`; }
 function safeError(e){ return String(e?.message || e || 'unknown error').slice(0,1200); }
 
+export async function handleOverlayInterception(page) {
+  console.log('handleOverlayInterception called');
+  // Detect common overlay patterns that intercept pointer events
+  // Based on evidence from OWASP Juice Shop v20.2.0: mat-sidenav overlays
+  const overlaySelectors = [
+    'mat-sidenav[mode="over"]:visible',
+    '.cdk-overlay-backdrop:visible',
+    '.mat-drawer-backdrop:visible'
+  ];
+
+  // Check for each overlay type with a short timeout to avoid delaying legitimate interactions
+  for (const selector of overlaySelectors) {
+    try {
+      const overlay = await (await page.locator(selector)).first();
+      if (await overlay.isVisible()) {
+        // For mat-sidenav overlays, attempt to close them using their intended mechanism
+        if (selector.includes('mat-sidenav')) {
+          // Try to close via backdrop click or close button
+          const backdrop = await (await page.locator('.mat-drawer-backdrop:visible')).first();
+          if (await backdrop.isVisible()) {
+            await backdrop.click({ timeout: 1000 }).catch(() => {}); // Ignore errors in backdrop click
+            await page.waitForTimeout(100); // Brief wait for animation
+          }
+
+          // Also try to close via hamburger menu button if visible
+          const hamburger = await (await page.locator('[aria-label="Open Sidenav"], [aria-label="Close Sidenav"]')).first();
+          if (await hamburger.isVisible()) {
+            await hamburger.click({ timeout: 1000 }).catch(() => {}); // Ignore errors
+            await page.waitForTimeout(100); // Brief wait for animation
+          }
+        }
+
+        // Wait briefly to see if overlay resolves (for transient states)
+        try {
+          await overlay.waitFor({ state: 'hidden', timeout: 2000 });
+          return; // Overlay resolved, proceed with interaction
+        } catch (waitError) {
+          // If overlay persists, we'll let the interaction attempt fail naturally
+          // to preserve diagnostic evidence of the blocking overlay
+          return;
+        }
+      }
+    } catch (selectorError) {
+      // Selector failed or element not found, continue to next selector
+      continue;
+    }
+  }
+}
+
 /**
  * Bounded user-like journey exploration. Unlike a route crawler, this keeps the
  * same browser session while trying safe interactions, then performs a
@@ -41,6 +90,10 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
         const locator = action.selector
           ? page.locator(action.selector + ':visible').first()
           : page.locator('a[href],button,[role="button"]').nth(action.locatorIndex);
+
+        // Handle potential overlay interception before clicking
+        await handleOverlayInterception(page);
+
         await locator.click({ timeout: 5000 });
         const settled = await settlePage(page);
         settlement = settled.settlement;

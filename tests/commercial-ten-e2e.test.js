@@ -312,11 +312,13 @@ test('E2E-04 Enterprise + Protection Engine purchase grants exact add-on entitle
   assert.equal(result.license.payload.extensions.commercial.addOns[0].billingType,'one-time');
   assert.equal((await fx.delivery.list()).length,1);
   const decisionKey=crypto.generateKeyPairSync('ed25519');
+  const scanResult={runId:'run-e2e04',repository:{git:{head:'head-e2e04'}}};
+  const resultSha256=crypto.createHash('sha256').update(JSON.stringify(scanResult,null,2)).digest('hex');
   const defense=buildProtectionEngineProof({
-    result:{runId:'run-e2e04',repository:{git:{head:'head-e2e04'}}},
-    evidenceVerification:{authenticated:true},
-    releaseEnforcement:{status:'PASS',enforcement:{decision:'ALLOW_RELEASE',blocked:false}},
-    criticalWorkflowProof:{observation:{status:'PASS'},policy:{workflowCount:1,stepCount:4}},
+    result:scanResult,
+    evidenceVerification:{authenticated:true,resultDigestValid:true,resultSha256},
+    releaseEnforcement:{source:{runId:'run-e2e04',repositoryHead:'head-e2e04',resultSha256},status:'PASS',enforcement:{decision:'ALLOW_RELEASE',blocked:false}},
+    criticalWorkflowProof:{source:{runId:'run-e2e04',repositoryHead:'head-e2e04',resultSha256},observation:{status:'PASS'},policy:{workflowCount:1,stepCount:4}},
     entitlement:addonEntitlement
   });
   const signed=signProtectionEngineProof(defense,{privateKey:decisionKey.privateKey,kid:'defense-e2e04'});

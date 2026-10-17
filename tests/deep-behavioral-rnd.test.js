@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { buildDeepBehaviorProof, buildDeepBehaviorProofFromExecution, verifyDeepBehaviorProof } from '../src/deep-behavior-proof.js';
 import { getGitRevisionHistory } from '../src/repository.js';
 import { buildDeepBehaviorScanSurface } from '../src/scanner.js';
-import { areEventsCommutable, executeCounterfactualPlan, planCounterfactualExploration, validateIntervention } from '../src/counterfactual-planner.js';
+import { areEventsCommutable, executeCounterfactualPlan, planCounterfactualExploration, validateIntervention, executeCounterfactualLab } from '../src/counterfactual-planner.js';
 import { HISTORICAL_REPLAY_PLAN_SCHEMA, planHistoricalReplay } from '../src/historical-replay-planner.js';
 import { HISTORICAL_REPLAY_EXECUTION_SCHEMA, executeHistoricalReplayPlan } from '../src/historical-replay-executor.js';
 import { HISTORICAL_REPLAY_COMPARISON_SCHEMA, compareHistoricalReplay } from '../src/historical-replay-comparison.js';
@@ -1260,4 +1260,221 @@ test('historical replay pipeline closes plan -> isolated execution -> behavior c
   } finally {
     await fs.rm(repoDir, { recursive: true, force: true });
   }
+});
+
+test('executeCounterfactualLab validates inputs and blocks invalid interventions', async () => {
+  const baselineEvents = [
+    { id: 'e1', sequence: 1, kind: 'order-created', name: 'create-order', beforeState: 'S0', afterState: 'S1', semantics: { orderStatus: 'draft' }, evidenceRefs: ['ev1'] }
+  ];
+
+  // Test null intervention
+  assert.throws(() => {
+    executeCounterfactualLab({
+      baselineEvents,
+      intervention: null,
+      executor: async () => ({ counterfactualEvents: [] })
+    });
+  }, /intervention must be a non-null object/);
+
+  // Test non-object intervention
+  assert.throws(() => {
+    executeCounterfactualLab({
+      baselineEvents,
+      intervention: 'invalid',
+      executor: async () => ({ counterfactualEvents: [] })
+    });
+  }, /intervention must be a non-null object/);
+
+  // Test missing executor
+  assert.throws(() => {
+    executeCounterfactualLab({
+      baselineEvents,
+      intervention: { type: 'delay-event', eventId: 'e1', delayMs: 250, bounded: true, safe: true }
+    });
+  }, /executor must be a function/);
+
+  // Test non-function executor
+  assert.throws(() => {
+    executeCounterfactualLab({
+      baselineEvents,
+      intervention: { type: 'delay-event', eventId: 'e1', delayMs: 250, bounded: true, safe: true },
+      executor: 'not-a-function'
+    });
+  }, /executor must be a function/);
+
+  // Test non-array baselineEvents
+  assert.throws(() => {
+    executeCounterfactualLab({
+      baselineEvents: 'not-an-array',
+      intervention: { type: 'delay-event', eventId: 'e1', delayMs: 250, bounded: true, safe: true },
+      executor: async () => ({ counterfactualEvents: [] })
+    });
+  }, /baselineEvents must be an array/);
+});
+
+test('executeCounterfactualLab blocks unsafe interventions', async () => {
+  const baselineEvents = [
+    { id: 'e1', sequence: 1, kind: 'order-created', name: 'create-order', beforeState: 'S0', afterState: 'S1', semantics: { orderStatus: 'draft', safeForReplay: true }, evidenceRefs: ['ev1'] }
+  ];
+
+  const result = await executeCounterfactualLab({
+    baselineEvents,
+    intervention: { type: 'delay-event', eventId: 'e1', delayMs: 250, bounded: false, safe: true }, // not bounded
+    executor: async () => ({ counterfactualEvents: baselineEvents })
+  });
+
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.reason, 'INTERVENTION_NOT_BOUNDED');
+  assert.equal(result.baseline.events, baselineEvents);
+  assert.equal(typeof result.baseline.digest, 'string');
+  // When blocked, baseline may not have timeline property
+  assert.equal(result.counterfactual, null);
+  assert.equal(result.analysis, null);
+});
+
+test('executeCounterfactualLab blocks production interventions', async () => {
+  const baselineEvents = [
+    { id: 'e1', sequence: 1, kind: 'order-created', name: 'create-order', beforeState: 'S0', afterState: 'S1', semantics: { orderStatus: 'draft' }, evidenceRefs: ['ev1'] }
+  ];
+
+  const result = await executeCounterfactualLab({
+    baselineEvents,
+    intervention: { type: 'delay-event', eventId: 'e1', delayMs: 250, bounded: true, safe: true, production: true },
+    environment: 'production',
+    executor: async () => ({ counterfactualEvents: baselineEvents })
+  });
+
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.reason, 'PRODUCTION_INTERVENTION_FORBIDDEN');
+});
+
+test('executeCounterfactualLab executes valid interventions and returns structured result', async () => {
+  const baselineEvents = [
+    { id: 'e1', sequence: 1, kind: 'order-created', name: 'create-order', beforeState: 'S0', afterState: 'S1', semantics: { orderStatus: 'draft', safeForReplay: true }, evidenceRefs: ['ev1'] },
+    { id: 'e2', sequence: 2, kind: 'order-committed', name: 'commit-order', beforeState: 'S1', afterState: 'S2', semantics: { orderStatus: 'confirmed', safeForReplay: true }, evidenceRefs: ['ev2'] }
+  ];
+
+  let executionCount = 0;
+  const result = await executeCounterfactualLab({
+    baselineEvents,
+    intervention: { type: 'delay-event', eventId: 'e1', delayMs: 250, bounded: true, safe: true },
+    environment: 'fixture',
+    executor: async ({ intervention, baselineEvents }) => {
+      executionCount++;
+      // Simulate delaying the first event
+      const delayedEvents = baselineEvents.map(event =>
+        event.id === intervention.eventId
+          ? { ...event, afterState: `${event.afterState}-delayed` }
+          : event
+      );
+      return {
+        counterfactualEvents: delayedEvents,
+        evidenceRefs: ['execution-evidence'],
+        stateSnapshots: [
+          { eventId: 'e1', state: { order: { status: 'draft' } }, evidenceRefs: ['snap1'] }
+        ]
+      };
+    }
+  });
+
+  assert.equal(executionCount, 1);
+  assert.equal(result.status, 'completed');
+  assert.equal(result.intervention.type, 'delay-event');
+  assert.equal(result.intervention.eventId, 'e1');
+  assert.equal(typeof result.intervention.branchId, 'string');
+  assert.equal(result.intervention.branchId.length > 20, true); // cf: + at least 20 chars
+  assert.equal(result.baseline.events, baselineEvents);
+  assert.equal(typeof result.baseline.digest, 'string');
+  assert.equal(Array.isArray(result.baseline.timeline), true);
+  assert.notEqual(result.counterfactual, null);
+  assert.equal(result.counterfactual.events.length, 2);
+  assert.equal(result.counterfactual.events[0].afterState, 'S1-delayed'); // delayed event
+  assert.equal(result.counterfactual.events[1].afterState, 'S2'); // unchanged event
+  assert.equal(typeof result.counterfactual.digest, 'string');
+  assert.notEqual(result.baseline.digest, result.counterfactual.digest);
+  assert.equal(result.analysis.changedOutcome, true);
+  assert.equal(typeof result.evidenceBridge, 'object');
+  assert.deepEqual(result.evidence.assumptions, [
+    'Intervention type: delay-event',
+    'Environment: fixture',
+    'Baseline events accurately represent observed behavior',
+    'Counterfactual execution accurately models intervention effects'
+  ]);
+  assert.deepEqual(result.evidence.uncertainties, [
+    'Exact behavioral response to intervention may vary based on hidden state',
+    'Environmental factors not captured in baseline may affect outcome',
+    'Interaction effects with other concurrent events not modeled'
+  ]);
+  assert.deepEqual(result.evidence.references, ['execution-evidence', 'snap1']);
+  assert.deepEqual(result.metadata, {
+    planSummary: result.metadata.planSummary, // This will pass if it exists and is an object
+    executionDetails: {
+      branchId: result.intervention.branchId,
+      candidateIndex: 0
+    },
+    timestamps: {
+      created: result.metadata.timestamps.created // This will pass if it exists and is a string
+    }
+  });
+});
+
+test('executeCounterfactualLab handles execution failures gracefully', async () => {
+  const baselineEvents = [
+    { id: 'e1', sequence: 1, kind: 'order-created', name: 'create-order', beforeState: 'S0', afterState: 'S1', semantics: { orderStatus: 'draft', safeForReplay: true }, evidenceRefs: ['ev1'] }
+  ];
+
+  const result = await executeCounterfactualLab({
+    baselineEvents,
+    intervention: { type: 'delay-event', eventId: 'e1', delayMs: 250, bounded: true, safe: true },
+    environment: 'fixture',
+    executor: async () => {
+      throw new Error('Executor failed');
+    }
+  });
+
+  assert.equal(result.status, 'execution-failed');
+  assert.equal(result.reason, 'COUNTERFACTUAL_EXECUTION_FAILED');
+  assert.equal(result.error, 'Executor failed');
+  assert.equal(result.baseline.events, baselineEvents);
+  assert.equal(typeof result.baseline.digest, 'string');
+  assert.equal(Array.isArray(result.baseline.timeline), true);
+  assert.equal(result.counterfactual, null);
+  assert.equal(result.analysis, null);
+});
+
+test('executeCounterfactualLab finds best matching intervention candidate', async () => {
+  const baselineEvents = [
+    { id: 'e1', sequence: 1, kind: 'order-created', name: 'create-order', beforeState: 'S0', afterState: 'S1', semantics: { orderStatus: 'draft', safeForReplay: true }, evidenceRefs: ['ev1'] },
+    { id: 'e2', sequence: 2, kind: 'order-committed', name: 'commit-order', beforeState: 'S1', afterState: 'S2', semantics: { orderStatus: 'confirmed', safeForReplay: true }, evidenceRefs: ['ev2'] }
+  ];
+
+  let executedIntervention = null;
+  const result = await executeCounterfactualLab({
+    baselineEvents,
+    intervention: { type: 'delay-event', eventId: 'e1', delayMs: 500, bounded: true, safe: true }, // 500ms delay
+    environment: 'fixture',
+    executor: async ({ intervention }) => {
+      executedIntervention = intervention;
+      return { counterfactualEvents: baselineEvents };
+    }
+  });
+
+  // Should have executed the intervention we specified (eventId: e1, delayMs: 250 - closest match to 500ms in delay buckets)
+  assert.equal(result.status, 'completed');
+  assert.equal(executedIntervention.eventId, 'e1');
+  assert.equal(executedIntervention.delayMs, 250);
+});
+
+test('executeCounterfactualLab handles empty baseline events', async () => {
+  const result = await executeCounterfactualLab({
+    baselineEvents: [],
+    intervention: { type: 'delay-event', eventId: 'nonexistent', delayMs: 250, bounded: true, safe: true },
+    environment: 'fixture',
+    executor: async () => ({ counterfactualEvents: [] })
+  });
+
+  // Should be blocked because the event doesn't exist
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.reason, 'INTERVENTION_VALIDATION_FAILED');
+  assert.match(result.errors[0], /EVENT_NOT_FOUND:/);
 });

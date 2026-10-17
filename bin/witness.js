@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { buildInvestigation } from '../src/investigation.js';
 import { scanApplication } from '../src/scanner.js';
 import { buildReport } from '../src/report.js';
 import { verifyEvidenceBundle } from '../src/evidence.js';
@@ -29,6 +30,8 @@ import { createSafeLiveActivationSummary, loadLiveBillingConfig, assertNoLiveSec
 import { buildFirstRunOnboarding } from '../src/onboarding.js';
 import { buildProtectionEngineProof, signProtectionEngineProof, verifyProtectionEngineProof } from '../src/protection-engine.js';
 import { buildValueProof, VALUE_PROOF_SCHEMA } from '../src/value-proof.js';
+import { buildBehavioralImpactMap } from '../src/behavioral-impact-map.js';
+import { buildTestPrioritization } from '../src/test-prioritization.js';
 import { buildApplicationCard, buildProofEngagement, verifyApplicationCard, verifyProofEngagement, APPLICATION_CARD_SCHEMA, PROOF_ENGAGEMENT_SCHEMA } from '../src/proof-engagement.js';
 import { buildProofFriction, verifyProofFriction, PROOF_FRICTION_SCHEMA } from '../src/proof-friction.js';
 import { buildProofIntake, verifyCriticalWorkflowsArtifact } from '../src/proof-intake.js';
@@ -40,6 +43,7 @@ import { scanApi } from '../src/api-scan.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import { createResendLicenseDeliveryProvider } from '../services/billing/resend-delivery.js';
+import { createProofPack, writeProofPack, readProofPack, verifyProofPack } from '../src/proof-pack.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -80,6 +84,10 @@ Usage:
   witness proof friction verify --input <friction.json>
   witness proof report build --application-card <application-card.json> --engagement <engagement.json> [--value-proof <value-proof.json>] [--friction <friction.json>] [--summary <summary.json>] --output <proof-report.json>
   witness proof report verify --input <proof-report.json>
+  witness proof pack create --evidence-dir <dir> [--output <dir>] [--additional-artifacts <json>]
+  witness proof pack verify --pack <dir> [--require-signature]
+  witness proof pack info --pack <dir>
+  witness proof investigate --evidence-dir <dir> --question <text> [--baseline <file>] [--current-result <file>] [--changed-files <file>] [--evidence-public-key <pem|json>] [--causal-bridge <file>] [--critical-workflow-proof <file>] [--output <file>]
   witness protect --bundle <witness-run-dir> --workflow <workflow-config.json> --license <file> --license-public-key <file> --decision-signing-key <file> --decision-signing-key-id <kid> --decision-public-key <pem> [--repo <path> | --repo-url <url>] [--output <protection-proof.json>]
   witness billing live-preflight --confirm-live
   witness value proof --bundle <witness-run-dir> --outcome <value-proof-input.json> [--plan pro|enterprise-shield] [--price-usd <amount>] [--baseline <result.json>] [--output <value-proof.json>]
@@ -243,6 +251,51 @@ async function main(){
     console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));
     if(result.summary.blocked?.length) return 12; if(process.argv.includes('--gate') || strict) { const gateResult = await evaluateReleaseEnforcement(result,{strict,failOnMedium:false,minRouteCoverage:null,licenseFile,publicKeyFile:licensePublicKeyFile,repoPath:repo || process.cwd()}); return releaseEnforcementExitCode(gateResult,{strict}); } if(result.summary.confirmedFindings>0)return 10; return 0;
   }
+  if(command==='test'){
+    const subaction=process.argv[3];
+    if(subaction==='prioritize'){
+      // Check for help
+      if(process.argv.includes('--help') || process.argv.includes('-h')){
+        console.log(`
+Usage: witness test prioritize --changed-files <file> --baseline <file> --current-result <file> [options]
+
+Options:
+  --changed-files <file>   Required. Path to a file containing newline-separated list of changed file paths.
+  --baseline <file>        Required. Path to a regression memory snapshot (v1) representing the pre-change state.
+  --current-result <file>  Required. Path to a scan result representing the post-change state.
+  --test-files <file>      Optional. Path to a file containing newline-separated list of test file paths to prioritize (defaults to all tests in tests/ directory).
+  --output <file>          Optional. Output file path (default: ./test-prioritization.json).
+        `);
+        return 0;
+      }
+
+      const changedFilesFile=arg('--changed-files');
+      if(!changedFilesFile)throw new Error('test prioritize requires --changed-files <file>');
+      const changedFiles=await fs.readFile(changedFilesFile,'utf8').then(content=>content.trim().split('\n').filter(Boolean));
+      const baselineFile=arg('--baseline');
+      if(!baselineFile)throw new Error('test prioritize requires --baseline <regression-memory.json>');
+      const baseline=JSON.parse(await fs.readFile(baselineFile,'utf8'));
+      const currentResultFile=arg('--current-result');
+      if(!currentResultFile)throw new Error('test prioritize requires --current-result <scan-result.json>');
+      const currentResult=JSON.parse(await fs.readFile(currentResultFile,'utf8'));
+      const testFilesFile=arg('--test-files');
+      let testFiles = null;
+      if(testFilesFile){
+        testFiles=await fs.readFile(testFilesFile,'utf8').then(content=>content.trim().split('\n').filter(Boolean));
+      }
+      const outputFile=arg('--output','./test-prioritization.json');
+      const prioritization=await buildTestPrioritization({
+        changedFiles,
+        baseline,
+        currentResult,
+        testFiles
+      });
+      await fs.writeFile(outputFile,JSON.stringify(prioritization,null,2)+'\n');
+      console.log(JSON.stringify({success:true,output:outputFile,prioritization},null,2));
+      return 0;
+    }
+    help(); return 2;
+  }
   if(command==='api'){
     const action=process.argv[3];
     if(action==='scan'){
@@ -278,7 +331,7 @@ async function main(){
     help(); return 2;
   }
   if(command==='verify'){
-    const bundle=arg('--bundle'); if(!bundle)throw new Error('Missing --bundle'); const publicKeyFile=arg('--evidence-public-key',null); const requireSignature=process.argv.includes('--require-evidence-signature'); const publicKeys=publicKeyFile?await (async()=>{const raw=(await fs.readFile(publicKeyFile,'utf8')).trim(); if(raw.startsWith('{')) return JSON.parse(raw); return raw;})():undefined; const result=await verifyEvidenceBundle(bundle,{publicKeys,requireSignature}); console.log(JSON.stringify(result,null,2)); return result.valid?0:11;
+    const bundle=arg('--bundle'); if(!bundle)throw new Error('Missing --bundle'); const publicKeyFile=arg('--evidence-public-key',null); const requireSignature=process.argv.includes('--require-evidence-signature'); const requireResultDigest=process.argv.includes('--require-result-digest'); const publicKeys=publicKeyFile?await (async()=>{const raw=(await fs.readFile(publicKeyFile,'utf8')).trim(); if(raw.startsWith('{')) return JSON.parse(raw); return raw;})():undefined; const result=await verifyEvidenceBundle(bundle,{publicKeys,requireSignature,requireResultDigest}); console.log(JSON.stringify(result,null,2)); return result.valid?0:11;
   }
   if(command==='contracts'){
     const action=process.argv[3];
@@ -320,6 +373,10 @@ async function main(){
       const output=arg('--output','./witness-value-proof.json');
       if(!bundle||!outcomeFile) throw new Error('value proof requires --bundle <witness-run-dir> and --outcome <value-proof-input.json>');
       const resolvedBundle=path.resolve(bundle);
+      const manifest=JSON.parse(await fs.readFile(path.join(resolvedBundle,'manifest.json'),'utf8'));
+      const evidencePublicKeys=await loadEvidencePublisherPublicKeys({filePath:arg('--evidence-public-key',null),kid:manifest.publisherSignature?.kid});
+      const evidenceVerification=await verifyEvidenceBundle(resolvedBundle,{publicKeys:evidencePublicKeys,requireSignature:true,requireResultDigest:true});
+      if(!evidenceVerification.valid||!evidenceVerification.authenticated) throw new Error('value proof requires an authenticated evidence bundle with an intact result.json.');
       const result=JSON.parse(await fs.readFile(path.join(resolvedBundle,'result.json'),'utf8'));
       const outcome=JSON.parse(await fs.readFile(path.resolve(outcomeFile),'utf8'));
       const baseline=baselineFile?JSON.parse(await fs.readFile(path.resolve(baselineFile),'utf8')):null;
@@ -465,8 +522,8 @@ async function main(){
     const evidencePublicKeys=evidencePublicKeyFile
       ? await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile,kid:evidenceManifest.publisherSignature?.kid})
       : await loadEvidencePublisherPublicKeys({kid:evidenceManifest.publisherSignature?.kid});
-    const evidenceVerification=await verifyEvidenceBundle(resolvedBundle,{publicKeys:evidencePublicKeys,requireSignature:true});
-    if(!evidenceVerification.authenticated){
+    const evidenceVerification=await verifyEvidenceBundle(resolvedBundle,{publicKeys:evidencePublicKeys,requireSignature:true,requireResultDigest:true});
+    if(!evidenceVerification.valid||!evidenceVerification.authenticated){
       throw new Error('Protection Engine source evidence is not publisher-authenticated.');
     }
 
@@ -496,7 +553,8 @@ async function main(){
 
     const criticalWorkflowProof=buildCriticalWorkflowProof({
       result,
-      workflowConfig
+      workflowConfig,
+      resultSha256:evidenceVerification.resultSha256
     });
 
     if(criticalWorkflowProof.source.runId !== String(result.runId || result.repository?.runId || '')) {
@@ -627,7 +685,8 @@ async function main(){
       });
       const evidenceVerification=await verifyEvidenceBundle(outputDir,{
         publicKeys:evidencePublicKeys,
-        requireSignature:true
+        requireSignature:true,
+        requireResultDigest:true
       });
       assertAuthenticatedProofEvidence(evidenceVerification);
 
@@ -829,7 +888,7 @@ async function main(){
         const evidencePublicKeys=keyRaw.startsWith('{')
           ? await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile,kid:record.evidence?.publisherSignature?.kid || null})
           : keyRaw;
-        const evidence=await verifyEvidenceBundle(resolved,{publicKeys:evidencePublicKeys,requireSignature:true});
+        const evidence=await verifyEvidenceBundle(resolved,{publicKeys:evidencePublicKeys,requireSignature:true,requireResultDigest:true});
         if(!evidence.valid||!evidence.authenticated) throw new Error('proof repeatability requires independently verified authenticated evidence bundles.');
         return {record,result};
       }
@@ -946,6 +1005,190 @@ async function main(){
       const verification=verifyReleaseDecisionProof(proof,{publicKeys:decisionPublicKey.trim()});
       console.log(JSON.stringify(verification,null,2));
       return verification.valid?0:11;
+    }
+    if(action==='investigate'){
+      const evidenceDir=arg('--evidence-dir');
+      if(!evidenceDir)throw new Error('proof investigate requires --evidence-dir <dir>');
+      const question=arg('--question');
+      if(!question)throw new Error('proof investigate requires --question <text>');
+      const baselineFile=arg('--baseline');
+      const currentResultFile=arg('--current-result');
+      const workflowConfigFile=arg('--workflow-config');
+      const changedFilesFile=arg('--changed-files');
+      const evidencePublicKeyFile=arg('--evidence-public-key',null);
+      const causalBridgeFile=arg('--causal-bridge',null);
+      const criticalWorkflowProofFile=arg('--critical-workflow-proof',null);
+      const outputFile=arg('--output')||'./investigation.json';
+
+      // Verify evidence bundle
+      const publicKeys = evidencePublicKeyFile
+        ? await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile})
+        : null;
+      const evidenceResult=await verifyEvidenceBundle(evidenceDir,{publicKeys});
+      if(!evidenceResult.valid||!evidenceResult.authenticated){
+        throw new Error('proof investigate requires a valid and authenticated evidence bundle');
+      }
+
+      // Build behavioral impact map if baseline, current-result, and changed-files are provided
+      let behavioralImpact=null;
+      if(baselineFile&&currentResultFile&&changedFilesFile){
+        const changedFiles=await fs.readFile(changedFilesFile,'utf8').then(content=>content.trim().split('\n').filter(Boolean));
+        const baseline=JSON.parse(await fs.readFile(baselineFile,'utf8'));
+        const currentResult=JSON.parse(await fs.readFile(currentResultFile,'utf8'));
+        const workflowConfig=workflowConfigFile?JSON.parse(await fs.readFile(workflowConfigFile,'utf8')):null;
+        const journeyConfig=null; // We don't have journey config file arg for simplicity; we could add --journey-config but we'll skip for now
+        behavioralImpact=await buildBehavioralImpactMap({
+          changedFiles,
+          baseline,
+          currentResult,
+          workflowConfig,
+          journeyConfig,
+          evidenceDir:evidenceDir,
+          publicKeys
+        });
+      }
+
+      // Load causal bridge if provided
+      let causalBridge=null;
+      if(causalBridgeFile){
+        try {
+          const causalBridgeData=await fs.readFile(causalBridgeFile,'utf8');
+          causalBridge=JSON.parse(causalBridgeData);
+          // Light validation: ensure it has the expected structure for refutation
+          if (causalBridge && typeof causalBridge === 'object' &&
+              causalBridge.comparison && typeof causalBridge.comparison === 'object' &&
+              typeof causalBridge.comparison.changedOutcome === 'boolean') {
+            // Valid structure
+          } else {
+            // Invalid structure; treat as not provided
+            causalBridge = null;
+          }
+        } catch (err) {
+          throw new Error(`Failed to load causal bridge from ${causalBridgeFile}: ${err.message}`);
+        }
+      }
+
+      // Load critical workflow proof if provided
+      let criticalWorkflowProof=null;
+      if(criticalWorkflowProofFile){
+        try {
+          const criticalWorkflowProofData=await fs.readFile(criticalWorkflowProofFile,'utf8');
+          criticalWorkflowProof=JSON.parse(criticalWorkflowProofData);
+          // Verify the critical workflow proof if public keys are available
+          if (publicKeys !== null) {
+            const verification = verifyCriticalWorkflowProof(criticalWorkflowProof, {publicKeys});
+            if (!verification.valid || !verification.authenticated) {
+              // Invalid or unauthenticated proof; treat as not provided
+              criticalWorkflowProof = null;
+            }
+          }
+          // If publicKeys is null, we cannot verify; we'll use it as is (but note: this may be insecure)
+          // However, if no public keys are provided, we cannot verify any signature, so we treat it as unverified.
+          // The user must trust it.
+        } catch (err) {
+          throw new Error(`Failed to load critical workflow proof from ${criticalWorkflowProofFile}: ${err.message}`);
+        }
+      }
+
+      // Build investigation artifact
+      const investigation=await buildInvestigation({
+        question,
+        evidenceBundle:evidenceResult,
+        behavioralImpact,
+        causalBridge,
+        criticalWorkflowProof
+      });
+
+      // Output
+      await fs.writeFile(outputFile,JSON.stringify(investigation,null,2)+'\n');
+      console.log(JSON.stringify({success:true,output:outputFile,investigation},null,2));
+      return 0;
+    }
+    if(action==='pack'){
+      const subaction=process.argv[4];
+      if(subaction==='create'){
+        const evidenceDir=arg("--evidence-dir");
+        if(!evidenceDir)throw new Error("Missing --evidence-dir");
+        const outputDir=arg("--output")||path.join(evidenceDir,"proof-pack");
+        let additionalArtifacts=null;
+        const additionalArtifactsFile=arg("--additional-artifacts");
+        if(additionalArtifactsFile){
+          try{
+            additionalArtifacts=JSON.parse(await fs.readFile(additionalArtifactsFile,"utf8"));
+          }catch(err){
+            throw new Error("Failed to parse --additional-artifacts JSON: "+err.message);
+          }
+        }
+        const proofPack=await createProofPack(evidenceDir,{additionalArtifacts});
+        await writeProofPack(proofPack,outputDir);
+        console.log(JSON.stringify({success:true,outputDir,proofPack},null,2));
+        return 0;
+      }
+      if(subaction==='verify'){
+        const packDir=arg("--pack");
+        if(!packDir)throw new Error("Missing --pack");
+        const proofPack=await readProofPack(packDir);
+        const requireSignature=process.argv.includes("--require-signature");
+        const verification=await verifyProofPack(proofPack,{requireSignature});
+        console.log(JSON.stringify(verification,null,2));
+        return verification.valid?0:1;
+      }
+      if(subaction==='info'){
+        const packDir=arg("--pack");
+        if(!packDir)throw new Error("Missing --pack");
+        const proofPack=await readProofPack(packDir);
+        console.log(JSON.stringify(proofPack,null,2));
+        return 0;
+      }
+    }
+
+  }
+  if(command==='behavior'){
+    const subaction=process.argv[3];
+    if(subaction==='impact'){
+      // Check for help
+      if(process.argv.includes('--help') || process.argv.includes('-h')){
+        console.log(`
+        Usage: witness behavior impact --changed-files <file> --baseline <file> --current-result <file> [options]
+
+        Options:
+          --changed-files <file>   Required. Path to a file containing newline-separated list of changed file paths.
+          --baseline <file>        Required. Path to a regression memory snapshot (v1) representing the pre-change state.
+          --current-result <file>  Required. Path to a scan result representing the post-change state.
+          --workflow-config <file> Optional. Critical workflow configuration to assess workflow-specific impacts.
+          --journey-config <file>  Optional. Journey configuration to assess journey-specific impacts.
+          --evidence-dir <dir>     Optional. Path to an evidence bundle for validation (if available).
+          --output <file>          Optional. Output file path (default: ./behavioral-impact-map.json).
+        `);
+        return 0;
+      }
+
+      const changedFilesFile=arg('--changed-files');
+      if(!changedFilesFile)throw new Error('behavior impact requires --changed-files <file>');
+      const changedFiles=await fs.readFile(changedFilesFile,'utf8').then(content=>content.trim().split('\n').filter(Boolean));
+      const baselineFile=arg('--baseline');
+      if(!baselineFile)throw new Error('behavior impact requires --baseline <regression-memory.json>');
+      const baseline=JSON.parse(await fs.readFile(baselineFile,'utf8'));
+      const currentResultFile=arg('--current-result');
+      if(!currentResultFile)throw new Error('behavior impact requires --current-result <scan-result.json>');
+      const currentResult=JSON.parse(await fs.readFile(currentResultFile,'utf8'));
+      const workflowConfigFile=arg('--workflow-config');
+      const workflowConfig=workflowConfigFile?JSON.parse(await fs.readFile(workflowConfigFile,'utf8')):null;
+      const journeyConfigFile=arg('--journey-config');
+      const journeyConfig=journeyConfigFile?JSON.parse(await fs.readFile(journeyConfigFile,'utf8')):null;
+      const evidenceDir=arg('--evidence-dir');
+      const outputFile=arg('--output','./behavioral-impact-map.json');
+      const impactMap=await buildBehavioralImpactMap({
+        changedFiles,
+        baseline,
+        currentResult,
+        workflowConfig,
+        journeyConfig,
+        evidenceDir:evidenceDir||undefined
+      });
+      await fs.writeFile(outputFile,JSON.stringify(impactMap,null,2));
+      console.log(JSON.stringify({success:true,outputFile,impactMap},null,2));
+      return 0;
     }
     help(); return 2;
   }

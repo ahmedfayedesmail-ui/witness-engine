@@ -23,11 +23,6 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
-function formatPlan(plan) {
-  const config = COMMERCIAL_PLANS[plan];
-  return config?.displayName || plan;
-}
-
 function assertHttpsUrl(value, name) {
   const raw = assertString(value, name, 4096);
   let url;
@@ -38,6 +33,11 @@ function assertHttpsUrl(value, name) {
   }
   if (url.protocol !== 'https:') fail(name + ' must use HTTPS.');
   return url.toString();
+}
+
+function formatPlan(plan) {
+  const config = COMMERCIAL_PLANS[plan];
+  return config?.displayName || plan;
 }
 
 function formatExpiry(expiresAt) {
@@ -156,6 +156,7 @@ export function buildCustomerLicenseMessage({
     '<div style="padding:18px 30px;background:#fafbfc;color:#8a9199;font-size:11px;">WITNESS Engine · Signed license delivery</div>',
     '</div>',
     '</div>',
+    '</div>',
     '</body></html>'
   ].join('');
 
@@ -172,5 +173,327 @@ export function buildCustomerLicenseMessage({
       contentType: 'application/json',
       content: licenseText
     })
+  });
+}
+
+export function buildFailureEmail({
+  customerEmail,
+  supportEmail = WITNESS_SUPPORT_EMAIL,
+  productName = 'WITNESS Engine',
+  plan,
+  repoUrl,
+  licenseId,
+  occurredAt,
+  billingReason
+} = {}) {
+  const to = assertString(customerEmail, 'customerEmail', 320).toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(to)) fail('customerEmail must be a valid email address.');
+
+  const support = assertString(supportEmail, 'supportEmail', 320).toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(support)) fail('supportEmail must be a valid email address.');
+
+  const planName = formatPlan(plan);
+  const occurredAtDate = new Date(occurredAt);
+  const formattedOccurredAt = occurredAtDate.toISOString();
+
+  const subject = productName + ' — Payment Issue Detected';
+
+  const text = [
+    'We detected an issue with a recent payment for your ' + productName + ' subscription.',
+    '',
+    'Plan: ' + planName,
+    'Repository: ' + repoUrl,
+    'License ID: ' + licenseId,
+    'Event occurred at: ' + formattedOccurredAt,
+    'Billing reason: ' + billingReason,
+    '',
+    'This payment was not successful, which may affect your service access.',
+    '',
+    'Please update your payment method to avoid service interruption.',
+    '',
+    'Need help? Contact ' + support + '.',
+    '',
+    'WITNESS Engine'
+  ].join('\n');
+
+  const html = [
+    '<!doctype html>',
+    '<html lang="en"><body style="margin:0;background:#f5f6f8;color:#15171a;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;">',
+    '<div style="padding:32px 16px;">',
+    '<div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e2e5e9;border-radius:18px;overflow:hidden;">',
+    '<div style="padding:28px 30px;border-bottom:1px solid #eceef1;background:#15171a;color:#ffffff;">',
+    '<div style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.8;">WITNESS ENGINE</div>',
+    '<div style="font-size:30px;font-weight:800;letter-spacing:-.03em;margin-top:10px;">Payment Issue Detected</div>',
+    '</div>',
+    '<div style="padding:30px;">',
+    '<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#424951;">We detected an issue with a recent payment for your WITNESS Engine subscription.</p>',
+    '<table role="presentation" width="100%" style="border-collapse:collapse;margin:0 0 24px;">',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Plan</td><td style="padding:8px 0;text-align:right;font-weight:750;">' + escapeHtml(planName) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Repository</td><td style="padding:8px 0;text-align:right;font-weight:650;word-break:break-all;">' + escapeHtml(repoUrl) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">License ID</td><td style="padding:8px 0;text-align:right;font-weight:650;">' + escapeHtml(licenseId) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Event occurred at</td><td style="padding:8px 0;text-align:right;font-weight:750;">' + escapeHtml(formattedOccurredAt) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Billing reason</td><td style="padding:8px 0;text-align:right;font-weight:650;">' + escapeHtml(billingReason) + '</td></tr>',
+    '</table>',
+    '<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#424951;">This payment was not successful, which may affect your service access.</p>',
+    '<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#424951;">Please update your payment method to avoid service interruption.</p>',
+    '<div style="margin-top:24px;padding-top:20px;border-top:1px solid #eceef1;font-size:13px;line-height:1.6;color:#656d76;">Need help? Email <a href="mailto:' + escapeHtml(support) + '" style="color:#15171a;font-weight:750;">' + escapeHtml(support) + '</a>.</div>',
+    '</div>',
+    '<div style="padding:18px 30px;background:#fafbfc;color:#8a9199;font-size:11px;">WITNESS Engine · Payment Notification</div>',
+    '</div>',
+    '</div>',
+    '</div>',
+    '</body></html>'
+  ].join('');
+
+  return Object.freeze({
+    contract: 'witness-failure-email.v1',
+    to,
+    subject,
+    text,
+    html
+  });
+}
+
+export function buildRecoveryEmail({
+  customerEmail,
+  supportEmail = WITNESS_SUPPORT_EMAIL,
+  productName = 'WITNESS Engine',
+  plan,
+  repoUrl,
+  licenseId,
+  occurredAt,
+  billingReason
+} = {}) {
+  const to = assertString(customerEmail, 'customerEmail', 320).toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(to)) fail('customerEmail must be a valid email address.');
+
+  const support = assertString(supportEmail, 'supportEmail', 320).toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(support)) fail('supportEmail must be a valid email address.');
+
+  const planName = formatPlan(plan);
+  const occurredAtDate = new Date(occurredAt);
+  const formattedOccurredAt = occurredAtDate.toISOString();
+
+  const subject = productName + ' — Payment Recovered';
+
+  const text = [
+    'We are pleased to inform you that a previously failed payment has been successfully recovered.',
+    '',
+    'Plan: ' + planName,
+    'Repository: ' + repoUrl,
+    'License ID: ' + licenseId,
+    'Event occurred at: ' + formattedOccurredAt,
+    'Billing reason: ' + billingReason,
+    '',
+    'Your service access has been restored and there is no interruption to your WITNESS Engine subscription.',
+    '',
+    'Thank you for your prompt attention to this matter.',
+    '',
+    'Need help? Contact ' + support + '.',
+    '',
+    'WITNESS Engine'
+  ].join('\n');
+
+  const html = [
+    '<!doctype html>',
+    '<html lang="en"><body style="margin:0;background:#f5f6f8;color:#15171a;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;">',
+    '<div style="padding:32px 16px;">',
+    '<div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e2e5e9;border-radius:18px;overflow:hidden;">',
+    '<div style="padding:28px 30px;border-bottom:1px solid #eceef1;background:#15171a;color:#ffffff;">',
+    '<div style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.8;">WITNESS ENGINE</div>',
+    '<div style="font-size:30px;font-weight:800;letter-spacing:-.03em;margin-top:10px;">Payment Recovered</div>',
+    '</div>',
+    '<div style="padding:30px;">',
+    '<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#424951;">We are pleased to inform you that a previously failed payment has been successfully recovered.</p>',
+    '<table role="presentation" width="100%" style="border-collapse:collapse;margin:0 0 24px;">',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Plan</td><td style="padding:8px 0;text-align:right;font-weight:750;">' + escapeHtml(planName) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Repository</td><td style="padding:8px 0;text-align:right;font-weight:650;word-break:break-all;">' + escapeHtml(repoUrl) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">License ID</td><td style="padding:8px 0;text-align:right;font-weight:650;">' + escapeHtml(licenseId) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Event occurred at</td><td style="padding:8px 0;text-align:right;font-weight:750;">' + escapeHtml(formattedOccurredAt) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Billing reason</td><td style="padding:8px 0;text-align:right;font-weight:650;">' + escapeHtml(billingReason) + '</td></tr>',
+    '</table>',
+    '<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#424951;">Your service access has been restored and there is no interruption to your WITNESS Engine subscription.</p>',
+    '<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#424951;">Thank you for your prompt attention to this matter.</p>',
+    '<div style="margin-top:24px;padding-top:20px;border-top:1px solid #eceef1;font-size:13px;line-height:1.6;color:#656d76;">Need help? Email <a href="mailto:' + escapeHtml(support) + '" style="color:#15171a;font-weight:750;">' + escapeHtml(support) + '</a>.</div>',
+    '</div>',
+    '<div style="padding:18px 30px;background:#fafbfc;color:#8a9199;font-size:11px;">WITNESS Engine · Payment Notification</div>',
+    '</div>',
+    '</div>',
+    '</div>',
+    '</body></html>'
+  ].join('');
+
+  return Object.freeze({
+    contract: 'witness-recovery-email.v1',
+    to,
+    subject,
+    text,
+    html
+  });
+}
+
+export function buildCancellationEmail({
+  customerEmail,
+  supportEmail = WITNESS_SUPPORT_EMAIL,
+  productName = 'WITNESS Engine',
+  plan,
+  repoUrl,
+  licenseId,
+  occurredAt,
+  billingReason
+} = {}) {
+  const to = assertString(customerEmail, 'customerEmail', 320).toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(to)) fail('customerEmail must be a valid email address.');
+
+  const support = assertString(supportEmail, 'supportEmail', 320).toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(support)) fail('supportEmail must be a valid email address.');
+
+  const planName = formatPlan(plan);
+  const occurredAtDate = new Date(occurredAt);
+  const formattedOccurredAt = occurredAtDate.toISOString();
+
+  const subject = productName + ' — Subscription Cancelled';
+
+  const text = [
+    'Your WITNESS Engine subscription has been cancelled.',
+    '',
+    'Plan: ' + planName,
+    'Repository: ' + repoUrl,
+    'License ID: ' + licenseId,
+    'Event occurred at: ' + formattedOccurredAt,
+    'Billing reason: ' + billingReason,
+    '',
+    'Your service access will continue until the end of your current billing period.',
+    '',
+    'To reactivate your subscription, please visit your account settings.',
+    '',
+    'Need help? Contact ' + support + '.',
+    '',
+    'WITNESS Engine'
+  ].join('\n');
+
+  const html = [
+    '<!doctype html>',
+    '<html lang="en"><body style="margin:0;background:#f5f6f8;color:#15171a;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;">',
+    '<div style="padding:32px 16px;">',
+    '<div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e2e5e9;border-radius:18px;overflow:hidden;">',
+    '<div style="padding:28px 30px;border-bottom:1px solid #eceef1;background:#15171a;color:#ffffff;">',
+    '<div style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.8;">WITNESS ENGINE</div>',
+    '<div style="font-size:30px;font-weight:800;letter-spacing:-.03em;margin-top:10px;">Subscription Cancelled</div>',
+    '</div>',
+    '<div style="padding:30px;">',
+    '<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#424951;">Your WITNESS Engine subscription has been cancelled.</p>',
+    '<table role="presentation" width="100%" style="border-collapse:collapse;margin:0 0 24px;">',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Plan</td><td style="padding:8px 0;text-align:right;font-weight:750;">' + escapeHtml(planName) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Repository</td><td style="padding:8px 0;text-align:right;font-weight:650;word-break:break-all;">' + escapeHtml(repoUrl) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">License ID</td><td style="padding:8px 0;text-align:right;font-weight:650;">' + escapeHtml(licenseId) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Event occurred at</td><td style="padding:8px 0;text-align:right;font-weight:750;">' + escapeHtml(formattedOccurredAt) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Billing reason</td><td style="padding:8px 0;text-align:right;font-weight:650;">' + escapeHtml(billingReason) + '</td></tr>',
+    '</table>',
+    '<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#424951;">Your service access will continue until the end of your current billing period.</p>',
+    '<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#424951;">To reactivate your subscription, please visit your account settings.</p>',
+    '<div style="margin-top:24px;padding-top:20px;border-top:1px solid #eceef1;font-size:13px;line-height:1.6;color:#656d76;">Need help? Email <a href="mailto:' + escapeHtml(support) + '" style="color:#15171a;font-weight:750;">' + escapeHtml(support) + '</a>.</div>',
+    '</div>',
+    '<div style="padding:18px 30px;background:#fafbfc;color:#8a9199;font-size:11px;">WITNESS Engine · Subscription Notification</div>',
+    '</div>',
+    '</div>',
+    '</div>',
+    '</body></html>'
+  ].join('');
+
+  return Object.freeze({
+    contract: 'witness-cancellation-email.v1',
+    to,
+    subject,
+    text,
+    html
+  });
+}
+
+export function buildRefundEmail({
+  customerEmail,
+  supportEmail = WITNESS_SUPPORT_EMAIL,
+  productName = 'WITNESS Engine',
+  plan,
+  repoUrl,
+  licenseId,
+  occurredAt,
+  billingReason,
+  refundAmountMinor,
+  originalAmountMinor
+} = {}) {
+  const to = assertString(customerEmail, 'customerEmail', 320).toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(to)) fail('customerEmail must be a valid email address.');
+
+  const support = assertString(supportEmail, 'supportEmail', 320).toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(support)) fail('supportEmail must be a valid email address.');
+
+  const planName = formatPlan(plan);
+  const occurredAtDate = new Date(occurredAt);
+  const formattedOccurredAt = occurredAtDate.toISOString();
+
+  // Format amounts in USD
+  const refundAmountUSD = (refundAmountMinor / 100).toFixed(2);
+  const originalAmountUSD = (originalAmountMinor / 100).toFixed(2);
+
+  const subject = productName + ' — Refund Issued';
+
+  const text = [
+    'A refund has been issued for your WITNESS Engine subscription.',
+    '',
+    'Plan: ' + planName,
+    'Repository: ' + repoUrl,
+    'License ID: ' + licenseId,
+    'Event occurred at: ' + formattedOccurredAt,
+    'Billing reason: ' + billingReason,
+    'Original amount: $' + originalAmountUSD,
+    'Refund amount: $' + refundAmountUSD,
+    '',
+    'This refund has been verified and processed. Your subscription entitlements have been updated accordingly.',
+    '',
+    'Please allow 3-10 business days for the refund to appear in your original payment method.',
+    '',
+    'Need help? Contact ' + support + '.',
+    '',
+    'WITNESS Engine'
+  ].join('\n');
+
+  const html = [
+    '<!doctype html>',
+    '<html lang="en"><body style="margin:0;background:#f5f6f8;color:#15171a;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;">',
+    '<div style="padding:32px 16px;">',
+    '<div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e2e5e9;border-radius:18px;overflow:hidden;">',
+    '<div style="padding:28px 30px;border-bottom:1px solid #eceef1;background:#15171a;color:#ffffff;">',
+    '<div style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.8;">WITNESS ENGINE</div>',
+    '<div style="font-size:30px;font-weight:800;letter-spacing:-.03em;margin-top:10px;">Refund Issued</div>',
+    '</div>',
+    '<div style="padding:30px;">',
+    '<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#424951;">A refund has been issued for your WITNESS Engine subscription.</p>',
+    '<table role="presentation" width="100%" style="border-collapse:collapse;margin:0 0 24px;">',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Plan</td><td style="padding:8px 0;text-align:right;font-weight:750;">' + escapeHtml(planName) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Repository</td><td style="padding:8px 0;text-align:right;font-weight:650;word-break:break-all;">' + escapeHtml(repoUrl) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">License ID</td><td style="padding:8px 0;text-align:right;font-weight:650;">' + escapeHtml(licenseId) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Event occurred at</td><td style="padding:8px 0;text-align:right;font-weight:750;">' + escapeHtml(formattedOccurredAt) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Billing reason</td><td style="padding:8px 0;text-align:right;font-weight:650;">' + escapeHtml(billingReason) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Original amount</td><td style="padding:8px 0;text-align:right;font-weight:750;">' + escapeHtml('$' + originalAmountUSD) + '</td></tr>',
+    '<tr><td style="padding:8px 0;color:#737b84;font-size:12px;">Refund amount</td><td style="padding:8px 0;text-align:right;font-weight:750;">' + escapeHtml('$' + refundAmountUSD) + '</td></tr>',
+    '</table>',
+    '<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#424951;">This refund has been verified and processed. Your subscription entitlements have been updated accordingly.</p>',
+    '<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color:#424951;">Please allow 3-10 business days for the refund to appear in your original payment method.</p>',
+    '<div style="margin-top:24px;padding-top:20px;border-top:1px solid #eceef1;font-size:13px;line-height:1.6;color:#656d76;">Need help? Email <a href="mailto:' + escapeHtml(support) + '" style="color:#15171a;font-weight:750;">' + escapeHtml(support) + '</a>.</div>',
+    '</div>',
+    '<div style="padding:18px 30px;background:#fafbfc;color:#8a9199;font-size:11px;">WITNESS Engine · Refund Notification</div>',
+    '</div>',
+    '</div>',
+    '</div>',
+    '</body></html>'
+  ].join('');
+
+  return Object.freeze({
+    contract: 'witness-refund-email.v1',
+    to,
+    subject,
+    text,
+    html
   });
 }

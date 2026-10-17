@@ -128,3 +128,110 @@ test('Regression Timeline preserves the exact losses between persisted runs', ()
     { runId: 'new', repositoryHead: 'new-head' }
   ]);
 });
+
+test('buildRegressionSnapshot captures transition type from observation.transition', () => {
+  const observationTypes = ['route-change', 'state-change', 'no-visible-change'];
+  for (const expectedType of observationTypes) {
+    const result = {
+      runId: 'test-run',
+      repository: { git: { head: 'test-head' } },
+      authorization: { origin: 'https://example.test' },
+      pages: [{
+        persona: 'guest',
+        url: 'https://example.test/page',
+        state: 'neutral',
+        title: 'Test Page',
+        text: 'Test',
+        transitions: [{
+          from: 'https://example.test/page',
+          status: 'observed',
+          action: { kind: 'button', text: 'Test Action' },
+          before: { url: 'https://example.test/page', state: 'neutral', text: 'Test' },
+          after: { url: 'https://example.test/page', state: 'neutral', text: 'Test' },
+          observation: {
+            transition: expectedType,
+            proofLevel: 'observed-no-transition',
+            before: { state: 'neutral', fingerprint: 'before' },
+            after: { state: 'neutral', fingerprint: 'after' },
+            network: { failedCount: 0, successfulCount: 0 },
+            action: null
+          }
+        }]
+      }],
+      findings: [],
+      summary: { confirmedFindings: 0 }
+    };
+
+    const snapshot = buildRegressionSnapshot(result);
+    const transition = snapshot.transitions[0];
+    const outcome = transition.outcomes[0];
+    assert.equal(outcome.type, expectedType, `Expected transition type ${expectedType} for observation.transition`);
+  }
+});
+
+test('buildRegressionSnapshot falls back to interaction when observation.transition missing', () => {
+  const result = {
+    runId: 'test-run',
+    repository: { git: { head: 'test-head' } },
+    authorization: { origin: 'https://example.test' },
+    pages: [{
+      persona: 'guest',
+      url: 'https://example.test/page',
+      state: 'neutral',
+      title: 'Test Page',
+      text: 'Test',
+      transitions: [{
+        from: 'https://example.test/page',
+        status: 'observed',
+        action: { kind: 'button', text: 'Test Action' },
+        before: { url: 'https://example.test/page', state: 'neutral', text: 'Test' },
+        after: { url: 'https://example.test/page', state: 'neutral', text: 'Test' },
+        // No observation field
+      }]
+    }],
+    findings: [],
+    summary: { confirmedFindings: 0 }
+  };
+
+  const snapshot = buildRegressionSnapshot(result);
+  const transition = snapshot.transitions[0];
+  const outcome = transition.outcomes[0];
+  assert.equal(outcome.type, 'interaction', 'Expected fallback to interaction when observation missing');
+});
+
+test('buildRegressionSnapshot falls back to interaction when observation.transition invalid', () => {
+  const result = {
+    runId: 'test-run',
+    repository: { git: { head: 'test-head' } },
+    authorization: { origin: 'https://example.test' },
+    pages: [{
+      persona: 'guest',
+      url: 'https://example.test/page',
+      state: 'neutral',
+      title: 'Test Page',
+      text: 'Test',
+      transitions: [{
+        from: 'https://example.test/page',
+        status: 'observed',
+        action: { kind: 'button', text: 'Test Action' },
+        before: { url: 'https://example.test/page', state: 'neutral', text: 'Test' },
+        after: { url: 'https://example.test/page', state: 'neutral', text: 'Test' },
+        observation: {
+          // observation.transition is undefined
+          proofLevel: 'observed-no-transition',
+          before: { state: 'neutral', fingerprint: 'before' },
+          after: { state: 'neutral', fingerprint: 'after' },
+          network: { failedCount: 0, successfulCount: 0 },
+          action: null
+        }
+      }]
+    }],
+    findings: [],
+    summary: { confirmedFindings: 0 }
+  };
+
+  const snapshot = buildRegressionSnapshot(result);
+  const transition = snapshot.transitions[0];
+  const outcome = transition.outcomes[0];
+  assert.equal(outcome.type, 'interaction', 'Expected fallback to interaction when observation.transition undefined');
+});

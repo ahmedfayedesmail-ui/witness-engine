@@ -347,8 +347,16 @@ export async function startDashboard({host='127.0.0.1',port=4317,workspace=path.
             ]);
           }catch(e){error=String(e?.message||e);}
         }
+        let dashboardHtml;
+        try{
+          dashboardHtml=renderEvidenceDashboard({runs,selected,timeline,verification,error});
+        }catch(e){
+          // If rendering fails, try to render an error dashboard
+          error=String(e?.message||e);
+          dashboardHtml=renderEvidenceDashboard({runs,selected,timeline,verification,error});
+        }
         res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});
-        res.end(renderEvidenceDashboard({runs,selected,timeline,verification,error}));
+        res.end(dashboardHtml);
         return;
       }
       if(req.method==='GET'&&u.pathname==='/api/evidence/runs'){json(res,200,await listEvidenceRuns(path.join(workspace,'runs')));return;}

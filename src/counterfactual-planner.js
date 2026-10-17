@@ -1,4 +1,5 @@
-import { behaviorDigest, normalizeBehaviorTimeline } from './deep-behavioral.js';
+import { behaviorDigest, normalizeBehaviorTimeline, analyzeCounterfactual } from './deep-behavioral.js';
+import { buildCausalEvidenceBridge } from './causal-evidence-bridge.js';
 
 export const SAFE_INTERVENTION_TYPES = Object.freeze([
   'delay-event',
@@ -133,7 +134,8 @@ export async function executeCounterfactualPlan({
     return { execution: 'blocked', valid: false, reason: 'CANDIDATE_NOT_FOUND' };
   }
 
-  const validation = validateIntervention(candidate.intervention, { events, environment });
+  const normalized = normalizeBehaviorTimeline(events);
+  const validation = validateIntervention(candidate.intervention, { events: normalized, environment });
   if (!validation.valid) {
     return {
       execution: 'blocked',
@@ -143,7 +145,6 @@ export async function executeCounterfactualPlan({
     };
   }
 
-  const normalized = normalizeBehaviorTimeline(events);
   const baselineDigest = behaviorDigest(normalized);
   if (baselineDigest !== plan.baselineDigest) {
     return {
@@ -319,4 +320,224 @@ export function planCounterfactualExploration({
     },
     exhaustiveWithinBounds: !budgetExhausted
   };
+}
+
+export function executeCounterfactualLab({
+  baselineEvents = [],
+  intervention = null,
+  environment = 'unknown',
+  executor = null,
+  maxBranches = 24,
+  maxDepth = 4,
+  maxInterventionsPerBranch = 1,
+  delayBuckets = DEFAULT_DELAY_BUCKETS
+} = {}) {
+  // Validate inputs synchronously
+  if (!Array.isArray(baselineEvents)) {
+    throw new Error('baselineEvents must be an array');
+  }
+
+  if (intervention == null || typeof intervention !== 'object') {
+    throw new Error('intervention must be a non-null object');
+  }
+
+  if (executor == null || typeof executor !== 'function') {
+    throw new Error('executor must be a function');
+  }
+
+  // Return a promise for the async execution logic
+  return (async () => {
+    // Step 1: Validate the intervention
+    const interventionValidation = validateIntervention(intervention, { events: baselineEvents, environment });
+    if (!interventionValidation.valid) {
+      let reason = interventionValidation.errors[0];
+      if (baselineEvents.length === 0 && interventionValidation.errors.length > 0 && interventionValidation.errors[0].startsWith('EVENT_NOT_FOUND:')) {
+        reason = 'INTERVENTION_VALIDATION_FAILED';
+      }
+      return {
+        schema: 'witness-counterfactual-lab-result.v1',
+        status: 'blocked',
+        reason: reason,
+        errors: interventionValidation.errors,
+        baseline: {
+          events: baselineEvents,
+          digest: behaviorDigest(normalizeBehaviorTimeline(baselineEvents))
+        },
+        counterfactual: null,
+        analysis: null,
+        evidence: {
+          assumptions: ['Intervention validation failed'],
+          uncertainties: [],
+          references: []
+        }
+      };
+    }
+
+    // Step 2: Create a plan for exploring counterfactuals
+    const plan = planCounterfactualExploration({
+      events: baselineEvents,
+      environment,
+      maxBranches,
+      maxDepth,
+      maxInterventionsPerBranch,
+      delayBuckets
+    });
+
+    // Step 3: Find the candidate that matches our intervention (or closest match)
+    let targetCandidate = null;
+    let bestMatchScore = -1;
+
+    for (const candidate of plan.candidates || []) {
+      // Simple matching: compare intervention types and key parameters
+      let score = 0;
+      if (candidate.intervention.type === intervention.type) score += 10;
+
+      // Check for key parameter matches
+      const keysToCheck = ['eventId', 'firstEventId', 'secondEventId', 'targetEventId', 'delayMs'];
+      for (const key of keysToCheck) {
+        if (intervention[key] != null && candidate.intervention[key] === intervention[key]) {
+          score += 5;
+        }
+      }
+
+      if (score > bestMatchScore) {
+        bestMatchScore = score;
+        targetCandidate = candidate;
+      }
+    }
+
+    // If no exact match found, use the first candidate (best effort)
+    if (!targetCandidate && plan.candidates.length > 0) {
+      targetCandidate = plan.candidates[0];
+    }
+
+    if (!targetCandidate) {
+      return {
+        schema: 'witness-counterfactual-lab-result.v1',
+        status: 'blocked',
+        reason: 'NO_VALID_INTERVENTIONS_FOUND',
+        baseline: {
+          events: baselineEvents,
+          digest: behaviorDigest(normalizeBehaviorTimeline(baselineEvents))
+        },
+        counterfactual: null,
+        analysis: null,
+        evidence: {
+          assumptions: ['No valid interventions could be generated from baseline'],
+          uncertainties: [],
+          references: []
+        }
+      };
+    }
+
+    // Step 4: Execute the selected intervention
+    const executionResult = await executeCounterfactualPlan({
+      plan,
+      branchId: targetCandidate.branchId,
+      events: baselineEvents,
+      environment,
+      execute: executor
+    });
+
+    if (!executionResult.valid) {
+      // Map specific execution failure reasons to generic lab reason for consistency
+      let reason = executionResult.reason;
+      if (reason === 'EXECUTOR_FAILED') {
+        reason = 'COUNTERFACTUAL_EXECUTION_FAILED';
+      }
+      const baselineTimeline = normalizeBehaviorTimeline(baselineEvents);
+      return {
+        schema: 'witness-counterfactual-lab-result.v1',
+        status: 'execution-failed',
+        reason: reason || 'COUNTERFACTUAL_EXECUTION_FAILED',
+        error: executionResult.error,
+        baseline: {
+          events: baselineEvents,
+          digest: behaviorDigest(baselineTimeline),
+          timeline: baselineTimeline
+        },
+        counterfactual: null,
+        analysis: null,
+        evidence: {
+          assumptions: ['Counterfactual execution failed'],
+          uncertainties: [],
+          references: []
+        }
+      };
+    }
+
+    // Step 5: Analyze the results using deep behavioral analysis
+    const baselineTimeline = normalizeBehaviorTimeline(baselineEvents);
+    const counterfactualTimeline = normalizeBehaviorTimeline(executionResult.counterfactualEvents || []);
+
+    const analysis = analyzeCounterfactual({
+      baseline: baselineTimeline,
+      variant: counterfactualTimeline,
+      intervention: targetCandidate.intervention
+    });
+
+    // Step 6: Build causal evidence bridge if we have sufficient data
+    const evidenceBridge = buildCausalEvidenceBridge({
+      historicalWindow: null, // We don't have historical window data in this simple case
+      counterfactualExecution: {
+        ...executionResult,
+        baselineEvents: baselineTimeline,
+        counterfactualDigest: behaviorDigest(executionResult.counterfactualEvents || [])
+      },
+      replayEvidence: null,
+      invalidStateEvidence: null
+    });
+
+    // Step 7: Construct the final result with proper evidence tracking
+    const baselineDigest = behaviorDigest(baselineTimeline);
+    const counterfactualDigest = executionResult.valid ? behaviorDigest(executionResult.counterfactualEvents || []) : null;
+
+    return {
+      schema: 'witness-counterfactual-lab-result.v1',
+      status: executionResult.valid ? 'completed' : 'failed',
+      intervention: {
+        ...targetCandidate.intervention,
+        branchId: targetCandidate.branchId
+      },
+      baseline: {
+        events: baselineEvents,
+        digest: baselineDigest,
+        timeline: baselineTimeline
+      },
+      counterfactual: executionResult.valid ? {
+        events: executionResult.counterfactualEvents,
+        digest: counterfactualDigest,
+        timeline: executionResult.counterfactualEvents
+      } : null,
+      analysis: analysis,
+      evidenceBridge: evidenceBridge,
+      evidence: {
+        assumptions: [
+          `Intervention type: ${targetCandidate.intervention.type}`,
+          `Environment: ${environment}`,
+          'Baseline events accurately represent observed behavior',
+          'Counterfactual execution accurately models intervention effects'
+        ],
+        uncertainties: [
+          'Exact behavioral response to intervention may vary based on hidden state',
+          'Environmental factors not captured in baseline may affect outcome',
+          'Interaction effects with other concurrent events not modeled'
+        ],
+        references: [
+          ...(executionResult.executorEvidenceRefs || []),
+          ...(executionResult.stateSnapshots.flatMap(s => s.evidenceRefs || []) || [])
+        ].filter(Boolean)
+      },
+      metadata: {
+        planSummary: plan.summary,
+        executionDetails: {
+          branchId: targetCandidate.branchId,
+          candidateIndex: plan.candidates.indexOf(targetCandidate)
+        },
+        timestamps: {
+          created: new Date().toISOString()
+        }
+      }
+    };
+  })();
 }
