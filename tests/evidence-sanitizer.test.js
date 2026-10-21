@@ -97,6 +97,48 @@ test('typed sanitization is deterministic and redacts nested journey, URL, and f
   assert.match(serialized, /observed/);
 });
 
+test('secret-like field aliases redact opaque values without erasing token-count telemetry', () => {
+  const probes = {
+    apiKey: 'opaque-x-api-key-probe-2026-10-21-A7Q9',
+    authToken: 'opaque-x-auth-token-probe-2026-10-21-B8R4',
+    secretKey: 'opaque-secret-key-probe-2026-10-21-C9S3',
+    awsSecretAccessKey: 'opaque-aws-secret-access-key-probe-2026-10-21-D2T8',
+    awsSessionToken: 'opaque-aws-session-token-probe-2026-10-21-E3U7',
+    genericToken: 'opaque-generic-token-probe-2026-10-21-F4V6'
+  };
+  const payload = {
+    headers: {
+      'x-api-key': probes.apiKey,
+      'x-auth-token': probes.authToken,
+      authorizationToken: probes.genericToken
+    },
+    credentials: {
+      secretKey: probes.secretKey,
+      aws_secret_access_key: probes.awsSecretAccessKey,
+      aws_session_token: probes.awsSessionToken,
+      token: probes.genericToken
+    },
+    telemetry: {
+      tokenCount: 12,
+      transitionTokenCount: 3
+    }
+  };
+
+  const sanitized = sanitizeEvidencePayload('api.response', payload);
+  for (const probe of Object.values(probes)) {
+    assert.equal(JSON.stringify(sanitized).includes(probe), false, 'opaque secret probe unexpectedly survived');
+  }
+  assert.equal(sanitized.headers['x-api-key'], '[REDACTED]');
+  assert.equal(sanitized.headers['x-auth-token'], '[REDACTED]');
+  assert.equal(sanitized.headers.authorizationToken, '[REDACTED]');
+  assert.equal(sanitized.credentials.secretKey, '[REDACTED]');
+  assert.equal(sanitized.credentials.aws_secret_access_key, '[REDACTED]');
+  assert.equal(sanitized.credentials.aws_session_token, '[REDACTED]');
+  assert.equal(sanitized.credentials.token, '[REDACTED]');
+  assert.equal(sanitized.telemetry.tokenCount, 12);
+  assert.equal(sanitized.telemetry.transitionTokenCount, 3);
+});
+
 test('safe labels and blocked decisions remain useful after sanitization', () => {
   const safeDecision = sanitizeEvidencePayload('planner.decision', {
     status: 'allowed',
