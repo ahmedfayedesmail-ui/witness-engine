@@ -49,6 +49,9 @@ function accessPool({
         const owns = !this.runtimeRoleIsNotOwner;
         return {rows: [{current_role:'postgres', owned_table_count: owns ? params[0].length : params[0].length - 1}]};
       }
+      if (sql.includes("server_version_num")) {
+        return {rows:[{value:'170011'}]};
+      }
       if (sql.includes('from pg_roles')) {
         return {rows: params[0].filter(rolname => roles.includes(rolname)).map(rolname => ({rolname}))};
       }
@@ -128,6 +131,24 @@ test('private persistence access fails closed when the runtime role does not own
     error => {
       assert.equal(error.code, 'AUTHORITY_API_ACCESS_INCOMPLETE');
       assert.equal(error.accessInspection.runtimeIdentity.ownsAllRequiredTables, false);
+      return true;
+    }
+  );
+});
+
+test('private persistence access detects PostgreSQL 17 MAINTAIN grants', async () => {
+  const pool = accessPool({
+    tableGrants: [{table:'witness_license_authority_records',role:'anon',privilege:'MAINTAIN'}]
+  });
+  await assert.rejects(
+    () => assertPrivatePersistenceAccess(pool),
+    error => {
+      assert.equal(error.code, 'AUTHORITY_API_ACCESS_INCOMPLETE');
+      assert.deepEqual(error.accessInspection.tableGrants, [{
+        table:'witness_license_authority_records',
+        role:'anon',
+        privilege:'MAINTAIN'
+      }]);
       return true;
     }
   );
