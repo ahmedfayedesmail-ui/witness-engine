@@ -14,7 +14,6 @@ import {
 function schemaPool(tableNames) {
   const present = new Set(tableNames);
   return {
-    runtimeRoleIsNotOwner,
     async query(sql, params) {
       assert.match(sql, /information_schema\.tables/);
       assert.equal(params[0], 'public');
@@ -35,6 +34,7 @@ function accessPool({
 } = {}) {
   const present = new Set(tableNames);
   return {
+    runtimeRoleIsNotOwner,
     async query(sql, params) {
       if (sql.includes('information_schema.tables')) {
         return {rows: params[1].filter(name => present.has(name)).map(table_name => ({table_name}))};
