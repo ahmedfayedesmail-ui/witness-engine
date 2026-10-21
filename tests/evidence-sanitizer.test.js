@@ -139,6 +139,32 @@ test('secret-like field aliases redact opaque values without erasing token-count
   assert.equal(sanitized.telemetry.transitionTokenCount, 3);
 });
 
+test('secret-like names redact paired values in header arrays', () => {
+  const probes = {
+    apiKey: 'opaque-header-api-key-probe-2026-10-21-H5W2',
+    auth: 'opaque-header-auth-probe-2026-10-21-J6X3',
+    cookie: 'opaque-header-cookie-probe-2026-10-21-K7Y4'
+  };
+  const payload = {
+    requestHeaders: [
+      { name: 'X-Api-Key', value: probes.apiKey },
+      { key: 'Authorization', value: probes.auth },
+      { headerName: 'Cookie', value: probes.cookie },
+      { name: 'Accept', value: 'application/json' }
+    ]
+  };
+  const sanitized = sanitizeEvidencePayload('network.request', payload);
+
+  for (const probe of Object.values(probes)) {
+    assert.equal(JSON.stringify(sanitized).includes(probe), false, 'opaque header secret unexpectedly survived');
+  }
+  assert.equal(sanitized.requestHeaders[0].name, 'X-Api-Key');
+  assert.equal(sanitized.requestHeaders[0].value, '[REDACTED]');
+  assert.equal(sanitized.requestHeaders[1].value, '[REDACTED]');
+  assert.equal(sanitized.requestHeaders[2].value, '[REDACTED]');
+  assert.equal(sanitized.requestHeaders[3].value, 'application/json');
+});
+
 test('safe labels and blocked decisions remain useful after sanitization', () => {
   const safeDecision = sanitizeEvidencePayload('planner.decision', {
     status: 'allowed',
