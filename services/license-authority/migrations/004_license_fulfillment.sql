@@ -26,8 +26,21 @@ CREATE INDEX IF NOT EXISTS witness_license_fulfillment_status_idx
   ON witness_license_fulfillment (status, updated_at DESC);
 
 -- Keep this table private immediately, including before migration 005 is applied.
+-- Do not assume Supabase Data API roles exist in plain PostgreSQL/CI environments.
 ALTER TABLE public.witness_license_fulfillment ENABLE ROW LEVEL SECURITY;
-REVOKE ALL PRIVILEGES ON TABLE public.witness_license_fulfillment
-  FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL PRIVILEGES ON TABLE public.witness_license_fulfillment FROM PUBLIC;
+
+DO $witness$
+DECLARE
+  api_role text;
+BEGIN
+  FOR api_role IN
+    SELECT rolname FROM pg_roles
+    WHERE rolname IN ('anon', 'authenticated', 'service_role')
+  LOOP
+    EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM %I', 'witness_license_fulfillment', api_role);
+  END LOOP;
+END
+$witness$;
 
 COMMIT;
