@@ -14,6 +14,7 @@ import {
 function schemaPool(tableNames) {
   const present = new Set(tableNames);
   return {
+    runtimeRoleIsNotOwner,
     async query(sql, params) {
       assert.match(sql, /information_schema\.tables/);
       assert.equal(params[0], 'public');
@@ -28,6 +29,7 @@ function accessPool({
   tableNames = LIVE_PERSISTENCE_TABLES,
   rlsDisabled = [],
   roles = PRIVATE_AUTHORITY_API_ROLES,
+  runtimeRoleIsNotOwner = false,
   tableGrants = [],
   sequenceGrants = []
 } = {}) {
@@ -42,6 +44,10 @@ function accessPool({
           table_name,
           rls_enabled: !rlsDisabled.includes(table_name)
         }))};
+      }
+      if (sql.includes('count(*) filter')) {
+        const owns = !this.runtimeRoleIsNotOwner;
+        return {rows: [{current_role:'postgres', owned_table_count: owns ? params[0].length : params[0].length - 1}]};
       }
       if (sql.includes('from pg_roles')) {
         return {rows: params[0].filter(rolname => roles.includes(rolname)).map(rolname => ({rolname}))};
@@ -110,6 +116,18 @@ test('private persistence access fails closed when RLS is disabled and API grant
       assert.deepEqual(error.accessInspection.rlsDisabled, ['witness_license_authority_records']);
       assert.equal(error.accessInspection.tableGrants.length, 1);
       assert.equal(error.accessInspection.sequenceGrants.length, 1);
+      return true;
+    }
+  );
+});
+
+test('private persistence access fails closed when the runtime role does not own the private tables', async () => {
+  const pool = accessPool({runtimeRoleIsNotOwner:true});
+  await assert.rejects(
+    () => assertPrivatePersistenceAccess(pool),
+    error => {
+      assert.equal(error.code, 'AUTHORITY_API_ACCESS_INCOMPLETE');
+      assert.equal(error.accessInspection.runtimeIdentity.ownsAllRequiredTables, false);
       return true;
     }
   );
