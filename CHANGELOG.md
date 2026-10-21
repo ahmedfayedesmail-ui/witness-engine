@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Critical workflow normalization now rejects duplicate normalized workflow ids and duplicate step ids within a workflow (including explicit ids that collide with generated `-step-N` defaults), so evaluation results and proof/repeatability workflow bindings can no longer be ambiguous; the same step id in different workflows remains valid.
 - Closed the Deep Behavioral product integration surface across bounded counterfactual analysis, reachable invalid-state evidence, verifier-backed causal proof, and behavioral archaeology.
 - Added serialized minimized-replay evidence binding so the unified deep case can reach E5 from persisted evidence without an in-process minimizer; foreign minimized events fail closed.
 - Added repeated fixture-backed end-to-end closure validation plus deterministic CLI repeatability checks.

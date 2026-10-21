@@ -164,11 +164,18 @@ export function normalizeCriticalWorkflows(value) {
   if (raw == null) return [];
   if (!Array.isArray(raw)) throw new Error('Critical workflow configuration must contain a workflows array.');
 
+  const seenWorkflowIds = new Set();
   return raw.map((workflow, workflowIndex) => {
     if (!workflow?.id) throw new Error(`Critical workflow ${workflowIndex + 1} is missing id.`);
+    const normalizedWorkflowId = String(workflow.id);
+    if (seenWorkflowIds.has(normalizedWorkflowId)) {
+      throw new Error(`Critical workflow id ${normalizedWorkflowId} is duplicated; workflow ids must be unique.`);
+    }
+    seenWorkflowIds.add(normalizedWorkflowId);
     if (!Array.isArray(workflow.steps) || workflow.steps.length === 0) {
       throw new Error(`Critical workflow ${workflow.id} must contain at least one step.`);
     }
+    const seenStepIds = new Set();
     const steps = workflow.steps.map((step, stepIndex) => {
       if (!step?.persona || step.route == null) {
         throw new Error(`Critical workflow ${workflow.id} step ${stepIndex + 1} requires persona and route.`);
@@ -192,8 +199,13 @@ export function normalizeCriticalWorkflows(value) {
       if (normalizedExpectedOutcome && !normalizedExpectedOutcome.text) {
         throw new Error(`Critical workflow ${workflow.id} step ${stepIndex + 1} dialog expectedOutcome requires text.`);
       }
+      const normalizedStepId = String(step.id || `${workflow.id}-step-${stepIndex + 1}`);
+      if (seenStepIds.has(normalizedStepId)) {
+        throw new Error(`Critical workflow ${workflow.id} step ${stepIndex + 1} id ${normalizedStepId} is duplicated; step ids must be unique within a workflow.`);
+      }
+      seenStepIds.add(normalizedStepId);
       return {
-        id: String(step.id || `${workflow.id}-step-${stepIndex + 1}`),
+        id: normalizedStepId,
         label: String(step.label || ''),
         persona: String(step.persona),
         route: String(step.route),
