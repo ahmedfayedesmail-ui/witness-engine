@@ -26,7 +26,7 @@ local Ed25519 verification
 
 The fulfillment layer is outside the scanner and outside Authority Core. It orchestrates existing Authority primitives. It never contains a signing private key.
 
-Production fulfillment state is persisted in PostgreSQL using `services/billing/postgres-fulfillment-store.js` and migration `services/billing/migrations/002_license_fulfillment.sql`. The in-memory store is test-only.
+Production fulfillment state is persisted in PostgreSQL using `services/billing/postgres-fulfillment-store.js` and migration `services/license-authority/migrations/004_license_fulfillment.sql`. The in-memory store is test-only.
 
 ## Repository binding
 

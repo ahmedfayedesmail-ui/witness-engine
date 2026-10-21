@@ -72,6 +72,11 @@ jobs:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
         run: node ./tests/postgres-authority-adapter.integration.mjs
 
+      - name: Verify private Authority Data API access controls
+        env:
+          WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
+        run: node ./tests/postgres-authority-access-control.integration.mjs
+
 
   billing-postgres-integration:
     runs-on: [self-hosted, linux, x64]
