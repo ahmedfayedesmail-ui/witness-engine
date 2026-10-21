@@ -137,6 +137,7 @@ export async function inspectPrivatePersistenceAccess(pool, tables = LIVE_PERSIS
 
   let tableGrants = [];
   let sequenceGrants = [];
+  let functionGrants = [];
   if (!missingTables.length && !missingRoles.length) {
     const tableGrantResult = await pool.query(
       'select t.table_name, r.role_name, p.privilege_name ' +
@@ -173,11 +174,24 @@ export async function inspectPrivatePersistenceAccess(pool, tables = LIVE_PERSIS
       role: String(row.role_name),
       privilege: String(row.privilege_name)
     }));
+
+    const functionGrantResult = await pool.query(
+      'select p.proname as function_name, pg_get_function_identity_arguments(p.oid) as arguments, ' +
+        'r.role_name from pg_proc p join pg_namespace n on n.oid = p.pronamespace ' +
+        'cross join unnest($1::text[]) as r(role_name) ' +
+        "where n.nspname = 'public' and p.prokind = 'f' " +
+        "and has_function_privilege(r.role_name, p.oid, 'EXECUTE')",
+      [PRIVATE_AUTHORITY_API_ROLES]
+    );
+    functionGrants = (functionGrantResult.rows || []).map(row => ({
+      function: String(row.function_name) + '(' + String(row.arguments || '') + ')',
+      role: String(row.role_name)
+    }));
   }
 
   return Object.freeze({
     valid: missingTables.length === 0 && rlsDisabled.length === 0 && runtimeOwnsAllTables &&
-      missingRoles.length === 0 && tableGrants.length === 0 && sequenceGrants.length === 0,
+      missingRoles.length === 0 && tableGrants.length === 0 && sequenceGrants.length === 0 && functionGrants.length === 0,
     required: Object.freeze([...requested]),
     missingTables: Object.freeze([...missingTables]),
     rlsDisabled: Object.freeze([...rlsDisabled]),
@@ -188,7 +202,8 @@ export async function inspectPrivatePersistenceAccess(pool, tables = LIVE_PERSIS
       ownsAllRequiredTables: runtimeOwnsAllTables
     }) : null,
     tableGrants: Object.freeze([...tableGrants]),
-    sequenceGrants: Object.freeze([...sequenceGrants])
+    sequenceGrants: Object.freeze([...sequenceGrants]),
+    functionGrants: Object.freeze([...functionGrants])
   });
 }
 
@@ -204,6 +219,7 @@ export async function assertPrivatePersistenceAccess(pool) {
     if (inspection.missingRoles.length) parts.push('missing API roles=' + inspection.missingRoles.join(','));
     if (inspection.tableGrants.length) parts.push('API table grants=' + inspection.tableGrants.map(x => x.role + ':' + x.table + ':' + x.privilege).join(','));
     if (inspection.sequenceGrants.length) parts.push('API sequence grants=' + inspection.sequenceGrants.map(x => x.role + ':' + x.sequence + ':' + x.privilege).join(','));
+    if (inspection.functionGrants.length) parts.push('API function EXECUTE grants=' + inspection.functionGrants.map(x => x.role + ':' + x.function).join(','));
     const error = new Error('WITNESS Authority API access contract is incomplete: ' + parts.join('; '));
     error.code = 'AUTHORITY_API_ACCESS_INCOMPLETE';
     error.accessInspection = inspection;
