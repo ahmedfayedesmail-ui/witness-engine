@@ -74,8 +74,9 @@ Live billing and Authority share the same private PostgreSQL pool. Apply the Aut
 2. `services/license-authority/migrations/002_lease_orchestration.sql`
 3. `services/license-authority/migrations/003_billing_idempotency.sql`
 4. `services/license-authority/migrations/004_license_fulfillment.sql`
+5. `services/license-authority/migrations/005_private_authority_access.sql`
 
-The live runtime checks that the required tables exist and fails closed with `AUTHORITY_SCHEMA_INCOMPLETE` if the schema is missing required tables. The check is read-only: it does not apply or repair migrations. Do not enable live billing until the migration state is inspected and validated against the production Authority database. RLS and least-privilege roles remain separate required reviews.
+The live runtime checks that the required tables exist and fails closed with `AUTHORITY_SCHEMA_INCOMPLETE` if required tables are missing. It also checks that RLS is enabled on all five private tables and that the Supabase Data API roles have no table privileges; otherwise it fails closed with `AUTHORITY_API_ACCESS_INCOMPLETE`. These checks are read-only: they do not apply or repair migrations. Migration 005 is designed for an explicit owner-run operation after 001-004 are confirmed, and production rollout still requires verification of the actual runtime DB identity, table/sequence grants, schema, and default ACLs.
 
 ## Preflight
 
