@@ -4,11 +4,14 @@ import assert from 'node:assert/strict';
 import {
   AUTHORITY_PERSISTENCE_TABLES,
   LIVE_PERSISTENCE_TABLES,
+  PRIVATE_AUTHORITY_API_ROLES,
   inspectPersistenceSchema,
-  assertLivePersistenceSchema
+  assertLivePersistenceSchema,
+  inspectPrivatePersistenceAccess,
+  assertPrivatePersistenceAccess
 } from '../services/license-authority/schema-contract.js';
 
-function fakePool(tableNames) {
+function schemaPool(tableNames) {
   const present = new Set(tableNames);
   return {
     async query(sql, params) {
@@ -21,15 +24,57 @@ function fakePool(tableNames) {
   };
 }
 
+function accessPool({
+  tableNames = LIVE_PERSISTENCE_TABLES,
+  rlsDisabled = [],
+  roles = PRIVATE_AUTHORITY_API_ROLES,
+  tableGrants = [],
+  sequenceGrants = []
+} = {}) {
+  const present = new Set(tableNames);
+  return {
+    async query(sql, params) {
+      if (sql.includes('information_schema.tables')) {
+        return {rows: params[1].filter(name => present.has(name)).map(table_name => ({table_name}))};
+      }
+      if (sql.includes('c.relrowsecurity')) {
+        return {rows: params[1].filter(name => present.has(name)).map(table_name => ({
+          table_name,
+          rls_enabled: !rlsDisabled.includes(table_name)
+        }))};
+      }
+      if (sql.includes('from pg_roles')) {
+        return {rows: params[0].filter(rolname => roles.includes(rolname)).map(rolname => ({rolname}))};
+      }
+      if (sql.includes('has_table_privilege')) {
+        return {rows: tableGrants.map(item => ({
+          table_name: item.table,
+          role_name: item.role,
+          privilege_name: item.privilege
+        }))};
+      }
+      if (sql.includes('has_sequence_privilege')) {
+        return {rows: sequenceGrants.map(item => ({
+          sequence_name: item.sequence,
+          table_name: item.table,
+          role_name: item.role,
+          privilege_name: item.privilege
+        }))};
+      }
+      throw new Error('Unexpected schema contract query: ' + sql);
+    }
+  };
+}
+
 test('live persistence schema contract requires all Authority and billing tables', async () => {
-  const inspection = await inspectPersistenceSchema(fakePool(LIVE_PERSISTENCE_TABLES));
+  const inspection = await inspectPersistenceSchema(schemaPool(LIVE_PERSISTENCE_TABLES));
   assert.equal(inspection.valid, true);
   assert.deepEqual(inspection.missing, []);
   assert.deepEqual(inspection.required, LIVE_PERSISTENCE_TABLES);
 });
 
 test('live persistence startup gate identifies missing billing persistence tables', async () => {
-  const pool = fakePool(AUTHORITY_PERSISTENCE_TABLES);
+  const pool = schemaPool(AUTHORITY_PERSISTENCE_TABLES);
   await assert.rejects(
     () => assertLivePersistenceSchema(pool),
     error => {
@@ -43,13 +88,52 @@ test('live persistence startup gate identifies missing billing persistence table
   );
 });
 
+test('private persistence access accepts enabled RLS and zero Data API table/sequence grants', async () => {
+  const inspection = await inspectPrivatePersistenceAccess(accessPool());
+  assert.equal(inspection.valid, true);
+  assert.deepEqual(inspection.rlsDisabled, []);
+  assert.deepEqual(inspection.missingRoles, []);
+  assert.deepEqual(inspection.tableGrants, []);
+  assert.deepEqual(inspection.sequenceGrants, []);
+});
+
+test('private persistence access fails closed when RLS is disabled and API grants remain', async () => {
+  const pool = accessPool({
+    rlsDisabled: ['witness_license_authority_records'],
+    tableGrants: [{table:'witness_license_authority_records',role:'anon',privilege:'SELECT'}],
+    sequenceGrants: [{sequence:'witness_license_authority_audit_audit_id_seq',table:'witness_license_authority_audit',role:'service_role',privilege:'USAGE'}]
+  });
+  await assert.rejects(
+    () => assertPrivatePersistenceAccess(pool),
+    error => {
+      assert.equal(error.code, 'AUTHORITY_API_ACCESS_INCOMPLETE');
+      assert.deepEqual(error.accessInspection.rlsDisabled, ['witness_license_authority_records']);
+      assert.equal(error.accessInspection.tableGrants.length, 1);
+      assert.equal(error.accessInspection.sequenceGrants.length, 1);
+      return true;
+    }
+  );
+});
+
+test('private persistence access fails closed when a required Supabase API role is absent', async () => {
+  const pool = accessPool({roles:['anon','authenticated']});
+  await assert.rejects(
+    () => assertPrivatePersistenceAccess(pool),
+    error => {
+      assert.equal(error.code, 'AUTHORITY_API_ACCESS_INCOMPLETE');
+      assert.deepEqual(error.accessInspection.missingRoles, ['service_role']);
+      return true;
+    }
+  );
+});
+
 test('schema inspection rejects invalid pool and empty table contract', async () => {
   await assert.rejects(
     () => inspectPersistenceSchema(null),
     error => error.code === 'AUTHORITY_SCHEMA_POOL_INVALID'
   );
   await assert.rejects(
-    () => inspectPersistenceSchema(fakePool([]), ['not a table name']),
+    () => inspectPersistenceSchema(schemaPool([]), ['not a table name']),
     error => error.code === 'AUTHORITY_SCHEMA_TABLES_INVALID'
   );
 });
