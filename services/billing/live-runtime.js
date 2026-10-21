@@ -6,7 +6,7 @@ import { createPostgresLicenseFulfillmentStore } from './postgres-fulfillment-st
 import { createLicenseFulfillmentService } from './fulfillment.js';
 import { createResendLicenseDeliveryProvider } from './resend-delivery.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig } from './live-activation-gate.js';
-import { assertLivePersistenceSchema } from '../license-authority/schema-contract.js';
+import { assertLivePersistenceSchema, assertPrivatePersistenceAccess } from '../license-authority/schema-contract.js';
 
 export function resolveLiveLemonVariant({env, plan, addOnIds = []} = {}) {
   if (plan === 'pro') return String(env.WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID);
@@ -28,9 +28,10 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
   });
 
   // Live billing shares the private Authority PostgreSQL database. Fail closed
-  // before constructing billing stores if that database's schema is incomplete.
+  // before constructing billing stores if the schema or Data API lockdown is incomplete.
   try {
     await assertLivePersistenceSchema(pool);
+    await assertPrivatePersistenceAccess(pool);
   } catch (error) {
     await pool.end().catch(() => {});
     throw error;
