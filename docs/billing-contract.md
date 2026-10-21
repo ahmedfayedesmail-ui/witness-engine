@@ -108,9 +108,11 @@ The live Lemon Squeezy path preserves:
 
 ## PostgreSQL persistence
 
-Migration: `services/billing/migrations/001_billing_idempotency.sql`
+Migration: `services/license-authority/migrations/003_billing_idempotency.sql`
 
 Adapter: `services/billing/postgres-idempotency-store.js`
+
+The Authority and billing stores share the same private PostgreSQL database. Apply the four migrations in `services/license-authority/migrations/` in lexical order; WITNESS does not apply database migrations automatically. The live runtime fails closed if required Authority or billing tables are missing.
 
 The billing idempotency database is private deployment infrastructure and is not exposed by the WITNESS public site.
 

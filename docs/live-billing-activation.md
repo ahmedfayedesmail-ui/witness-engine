@@ -66,6 +66,17 @@ Additional safety rules:
 - cancellation does not issue a new execution lease;
 - destructive payment actions remain fail-closed.
 
+## Persistence schema contract
+
+Live billing and Authority share the same private PostgreSQL pool. Apply the Authority migration lineage in lexical order:
+
+1. `services/license-authority/migrations/001_authority.sql`
+2. `services/license-authority/migrations/002_lease_orchestration.sql`
+3. `services/license-authority/migrations/003_billing_idempotency.sql`
+4. `services/license-authority/migrations/004_license_fulfillment.sql`
+
+The live runtime checks that the required tables exist and fails closed with `AUTHORITY_SCHEMA_INCOMPLETE` if the schema is missing required tables. The check is read-only: it does not apply or repair migrations. Do not enable live billing until the migration state is inspected and validated against the production Authority database. RLS and least-privilege roles remain separate required reviews.
+
 ## Preflight
 
 After the deployment secret store is configured:

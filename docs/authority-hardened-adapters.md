@@ -29,7 +29,7 @@ The advisory lock is keyed by licenseId and held for the PostgreSQL transaction 
 
 The adapter uses parameterized SQL only. It never interpolates license/customer values into SQL.
 
-The schema definition lives in services/license-authority/postgres-schema.sql. It is a migration definition only and is not executed by WITNESS, CI, or the CLI. No production database is changed by this PR.
+The canonical schema lineage lives in services/license-authority/migrations/ and includes the Authority, lease orchestration, billing idempotency, and license fulfillment tables. The live billing runtime checks the required table set before it starts. Migrations are not executed automatically by WITNESS, CI, or the CLI. No production database is changed by this code change.
 
 ## Key provider adapter
 
