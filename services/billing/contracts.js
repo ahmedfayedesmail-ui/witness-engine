@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { LicenseAuthorityError } from '../../src/license-authority.js';
+import { classifyRefund, assertRefundPolicyDecision } from '../../src/refund-entitlement-policy.js';
 
 export const BILLING_EVENT_SCHEMA = 'witness-billing-event.v1';
 export const BILLING_IDEMPOTENCY_CONTRACT = 'witness-billing-idempotency.v1';
@@ -172,19 +173,33 @@ export function assertVerifiedBillingEvent(envelope, {
 
 export function assertBillingAuthorityMapping(event) {
   const canonical = canonicalizeBillingEvent(event);
+  if (canonical.type === 'refund.created') {
+    const decision = assertRefundPolicyDecision(classifyRefund({
+      refundAmountMinor: canonical.data?.refundAmountMinor ?? canonical.amountMinor,
+      originalAmountMinor: canonical.data?.originalAmountMinor,
+      refundStatus: canonical.data?.refundStatus,
+      final: canonical.data?.refundFinal === true
+    }));
+    return Object.freeze({
+      authorityEvent: decision.authorityEvent,
+      licenseId: canonical.data?.licenseId || null,
+      refundDecision: decision
+    });
+  }
+
   const mapping = {
     'subscription.created': 'activate',
     'subscription.renewed': 'renew',
     'subscription.payment_failed': 'payment-failed',
     'subscription.cancelled': 'cancel',
     'payment.succeeded': 'payment-succeeded',
-    'payment.failed': 'payment-failed',
-    'refund.created': null
+    'payment.failed': 'payment-failed'
   };
   const authorityEvent = mapping[canonical.type];
-  if (!authorityEvent) fail('BILLING_AUTHORITY_EVENT_UNMAPPED', 'Billing event has no automatic Authority mapping; explicit business policy is required.');
+  if (!authorityEvent) fail('BILLING_AUTHORITY_EVENT_UNMAPPED', 'Billing event has no automatic Authority mapping.');
   return Object.freeze({
     authorityEvent,
-    licenseId: canonical.data?.licenseId || null
+    licenseId: canonical.data?.licenseId || null,
+    refundDecision: null
   });
 }

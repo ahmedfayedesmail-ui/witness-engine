@@ -137,9 +137,32 @@ test('billing adapter verifies before Authority mutation and propagates idempote
   assert.equal(authorityCalls.length, 1);
 });
 
-test('refund events remain fail-closed until an explicit business mapping exists', () => {
-  assert.throws(
-    () => assertBillingAuthorityMapping(event({type:'refund.created'})),
-    (error) => error.code === 'BILLING_AUTHORITY_EVENT_UNMAPPED'
-  );
+test('refund events use the explicit entitlement policy', () => {
+  const full = event({
+    type: 'refund.created',
+    amountMinor: 49900,
+    data: {
+      licenseId: 'lic_001',
+      refundFinal: true,
+      refundStatus: 'refunded',
+      refundAmountMinor: 49900,
+      originalAmountMinor: 49900
+    }
+  });
+  const partial = event({
+    type: 'refund.created',
+    amountMinor: 10000,
+    data: {
+      licenseId: 'lic_001',
+      refundFinal: true,
+      refundStatus: 'partial_refund',
+      refundAmountMinor: 10000,
+      originalAmountMinor: 49900
+    }
+  });
+
+  assert.equal(assertBillingAuthorityMapping(full).authorityEvent, 'revoke');
+  assert.equal(assertBillingAuthorityMapping(full).refundDecision.disposition, 'revoke-future-entitlement');
+  assert.equal(assertBillingAuthorityMapping(partial).authorityEvent, null);
+  assert.equal(assertBillingAuthorityMapping(partial).refundDecision.disposition, 'observe-only');
 });

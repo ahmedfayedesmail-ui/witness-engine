@@ -4,6 +4,7 @@ import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS } from '../../
 import { normalizeRepositoryUrl } from '../../src/license.js';
 import { recordBillingEvent } from './idempotency-store.js';
 import { BILLING_EVENT_SCHEMA, hashBillingEvent } from './contracts.js';
+import { classifyRefund, assertRefundPolicyDecision } from '../../src/refund-entitlement-policy.js';
 
 export const LEMON_SQUEEZY_BILLING_ADAPTER_CONTRACT = 'witness-lemonsqueezy-billing-adapter.v1';
 export const LEMON_SQUEEZY_PROVIDER = 'lemon-squeezy';
@@ -13,7 +14,8 @@ export const LEMON_SQUEEZY_EVENT_HEADER = 'X-Event-Name';
 export const LEMON_SQUEEZY_SUPPORTED_EVENTS = Object.freeze([
   'subscription_created',
   'subscription_payment_success',
-  'subscription_cancelled'
+  'subscription_cancelled',
+  'subscription_payment_refunded'
 ]);
 
 function fail(code, message, details = {}) {
@@ -102,7 +104,7 @@ function eventData(payload, eventName) {
   const attributes = payload.data.attributes;
   assertPlainObject(attributes, 'data.attributes');
 
-  const expectedType = eventName === 'subscription_payment_success' ? 'subscription-invoices' : 'subscriptions';
+  const expectedType = ['subscription_payment_success', 'subscription_payment_refunded'].includes(eventName) ? 'subscription-invoices' : 'subscriptions';
   if (type !== expectedType) {
     fail('LEMON_RESOURCE_TYPE_MISMATCH', 'Lemon Squeezy data.type does not match the webhook event contract.', {
       eventName,
@@ -485,6 +487,87 @@ async function normalizeEvent(payload, eventName, {authority, env, subscriptionR
       };
     }
 
+    if (eventName === 'subscription_payment_refunded') {
+      const refundStatus = assertString(attributes.status, 'attributes.status', 64).toLowerCase();
+      const originalAmountMinor = attributes.total;
+      const refundAmountMinor = attributes.refunded_amount;
+      if (!Number.isSafeInteger(originalAmountMinor) || originalAmountMinor <= 0) {
+        fail('LEMON_REFUND_AMOUNT_INVALID', 'Refund webhook total must be a positive integer in minor currency units.');
+      }
+      if (!Number.isSafeInteger(refundAmountMinor) || refundAmountMinor <= 0) {
+        fail('LEMON_REFUND_AMOUNT_INVALID', 'Refund webhook refunded_amount must be a positive integer in minor currency units.');
+      }
+      const currency = assertString(attributes.currency, 'attributes.currency', 8).toUpperCase();
+      if (currency !== COMMERCIAL_CURRENCY) {
+        fail('LEMON_CURRENCY_UNSUPPORTED', 'Refund currency does not match the configured WITNESS commercial currency.', {
+          expectedCurrency: COMMERCIAL_CURRENCY,
+          receivedCurrency: currency
+        });
+      }
+      const billingReason = assertString(attributes.billing_reason, 'attributes.billing_reason', 64).toLowerCase();
+      if (!['initial', 'renewal'].includes(billingReason)) {
+        fail('LEMON_BILLING_REASON_UNSUPPORTED', 'Refunded subscription invoices must identify an initial or renewal billing reason.', {billingReason});
+      }
+
+      const refundDecision = assertRefundPolicyDecision(classifyRefund({
+        refundAmountMinor,
+        originalAmountMinor,
+        refundStatus,
+        final: true
+      }));
+
+      if (refundDecision.disposition === 'reject-ambiguous') {
+        fail('LEMON_REFUND_AMBIGUOUS', 'Lemon Squeezy refund state is ambiguous; no entitlement mutation is permitted.', {
+          refundStatus,
+          refundAmountMinor,
+          originalAmountMinor
+        });
+      }
+
+      const activationId = fulfillmentService ? requiredCustomString(payload, 'witness_activation_id') : null;
+      if (activationId && 'lic_' + activationId !== record.licenseId) {
+        fail('LEMON_ACTIVATION_LICENSE_MISMATCH', 'Webhook activation id does not match the Authority license id.');
+      }
+
+      const occurredAt = parseIso(attributes.updated_at || attributes.created_at, 'attributes.updated_at');
+      const normalizedData = {
+        licenseId: record.licenseId,
+        activationId,
+        plan: record.plan,
+        lemonEventName: eventName,
+        lemonResourceType: type,
+        lemonResourceId: id,
+        lemonCustomerId: String(attributes.customer_id ?? record.customerId),
+        lemonSubscriptionId: String(attributes.subscription_id ?? ''),
+        lemonBillingReason: billingReason,
+        lemonStatus: refundStatus,
+        lemonTestMode: Boolean(attributes.test_mode),
+        refundFinal: true,
+        refundStatus,
+        refundAmountMinor,
+        originalAmountMinor,
+        refundDisposition: refundDecision.disposition
+      };
+      if (commercial.addOnIds.length) normalizedData.witnessAddOnIds = commercial.addOnIds;
+
+      return {
+        normalized: Object.freeze({
+          schema: BILLING_EVENT_SCHEMA,
+          eventId: id,
+          idempotencyKey: 'lemon:' + eventName + ':' + id,
+          provider: LEMON_SQUEEZY_PROVIDER,
+          type: 'refund.created',
+          customerId: record.customerId,
+          repository: record.repoUrl,
+          currency,
+          amountMinor: refundAmountMinor,
+          occurredAt: occurredAt.toISOString(),
+          data: normalizedData
+        }),
+        authorityMode: refundDecision.disposition === 'revoke-future-entitlement' ? 'direct' : 'observed'
+      };
+    }
+
     const occurredAt = parseIso(attributes.updated_at || attributes.created_at, 'attributes.updated_at');
     const activationId = fulfillmentService ? requiredCustomString(payload, 'witness_activation_id') : null;
     if (activationId && 'lic_' + activationId !== record.licenseId) {
@@ -718,6 +801,34 @@ export function createLemonSqueezyBillingAdapter({
             updated = {
               state: fulfillmentResult.activation?.cancellation?.authorityState || 'cancelled',
               authorityState: fulfillmentResult.activation?.cancellation?.authorityState || 'cancelled'
+            };
+          } else {
+            updated = await authority.applyEvent(normalized.data.licenseId, authorityEvent, {metadata});
+          }
+        } else if (normalized.type === 'refund.created') {
+          const decision = assertRefundPolicyDecision(classifyRefund({
+            refundAmountMinor: normalized.data.refundAmountMinor,
+            originalAmountMinor: normalized.data.originalAmountMinor,
+            refundStatus: normalized.data.refundStatus,
+            final: normalized.data.refundFinal === true
+          }));
+          if (decision.disposition !== 'revoke-future-entitlement') {
+            fail('LEMON_REFUND_POLICY_BOUNDARY', 'Only a full final refund may mutate Authority.');
+          }
+
+          authorityEvent = 'revoke';
+          if (fulfillmentService) {
+            if (typeof fulfillmentService.revokeActivation !== 'function') {
+              fail('LEMON_REFUND_FULFILLMENT_REVOKE_REQUIRED', 'Full refunds require fulfillment revocation support.');
+            }
+            fulfillmentResult = await fulfillmentService.revokeActivation({
+              activationId: normalized.data.activationId,
+              provider: LEMON_SQUEEZY_PROVIDER,
+              reason: 'refund-full'
+            });
+            updated = {
+              state: fulfillmentResult.activation?.revocation?.authorityState || 'revoked',
+              authorityState: fulfillmentResult.activation?.revocation?.authorityState || 'revoked'
             };
           } else {
             updated = await authority.applyEvent(normalized.data.licenseId, authorityEvent, {metadata});
