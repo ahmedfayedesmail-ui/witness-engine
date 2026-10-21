@@ -25,4 +25,9 @@ CREATE INDEX IF NOT EXISTS witness_license_fulfillment_customer_idx
 CREATE INDEX IF NOT EXISTS witness_license_fulfillment_status_idx
   ON witness_license_fulfillment (status, updated_at DESC);
 
+-- Keep this table private immediately, including before migration 005 is applied.
+ALTER TABLE public.witness_license_fulfillment ENABLE ROW LEVEL SECURITY;
+REVOKE ALL PRIVILEGES ON TABLE public.witness_license_fulfillment
+  FROM PUBLIC, anon, authenticated, service_role;
+
 COMMIT;
