@@ -32,6 +32,27 @@ function normalizedKey(value) {
   return String(value || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
 }
 
+// Redact secret-like fields by meaning, not only by a short exact-name list.
+// This covers common provider/header aliases while avoiding generic telemetry
+// names such as tokenCount.
+function isSensitiveFieldKey(value) {
+  const key = normalizedKey(value);
+  if (SENSITIVE_FIELD_KEYS.has(key)) return true;
+  return key.includes('password') ||
+    key.includes('passwd') ||
+    key.includes('passphrase') ||
+    key.includes('secret') ||
+    key.includes('credential') ||
+    key.includes('privatekey') ||
+    key.includes('authorization') ||
+    key.includes('apikey') ||
+    key.endsWith('token') ||
+    key.endsWith('tokens') ||
+    key.endsWith('cookie') ||
+    key.endsWith('cookies') ||
+    key.endsWith('sessionid');
+}
+
 function decodeRepeated(value) {
   let decoded = String(value);
   for (let index = 0; index < 3; index += 1) {
@@ -212,7 +233,7 @@ function hasContent(value) {
 
 function sanitizeNode(value, key, ancestors) {
   if (typeof value === 'string') {
-    if (SENSITIVE_FIELD_KEYS.has(normalizedKey(key)) && value.length) return REDACTED;
+    if (isSensitiveFieldKey(key) && value.length) return REDACTED;
     if (looksLikeUrl(value, key)) {
       return ABSOLUTE_URL.test(value) ? sanitizeAbsoluteUrl(value) : sanitizeRelativeUrl(value);
     }
@@ -226,7 +247,7 @@ function sanitizeNode(value, key, ancestors) {
   const output = {};
   for (const childKey of Object.keys(value)) {
     const child = value[childKey];
-    if (SENSITIVE_FIELD_KEYS.has(normalizedKey(childKey)) && hasContent(child)) {
+    if (isSensitiveFieldKey(childKey) && hasContent(child)) {
       output[childKey] = REDACTED;
     } else {
       output[childKey] = sanitizeNode(child, childKey, ancestors.concat(childKey));
