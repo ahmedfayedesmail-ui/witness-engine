@@ -111,12 +111,41 @@ BEGIN
       'AUTHORITY_API_LOCKDOWN_GLOBAL_DEFAULT_ACL_UNSAFE: remove unsafe global table/sequence grants before rollout';
   END IF;
 
+  -- An explicit global default EXECUTE grant to API roles cannot be undone by
+  -- a schema-local REVOKE. Require a separately reviewed cleanup rather than
+  -- silently modifying privileges across every schema.
+  IF EXISTS (
+    SELECT 1
+    FROM pg_default_acl d
+    CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+    JOIN pg_roles r ON r.oid = a.grantee
+    WHERE d.defaclrole = owner_oid
+      AND d.defaclnamespace = 0
+      AND d.defaclobjtype = 'f'
+      AND r.rolname = ANY(api_roles)
+      AND a.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION
+      'AUTHORITY_API_LOCKDOWN_GLOBAL_FUNCTION_ACL_UNSAFE: remove global default EXECUTE grants for API roles before rollout';
+  END IF;
+
   EXECUTE format(
     'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE ALL PRIVILEGES ON TABLES FROM PUBLIC, anon, authenticated, service_role',
     owner_name
   );
   EXECUTE format(
     'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE ALL PRIVILEGES ON SEQUENCES FROM PUBLIC, anon, authenticated, service_role',
+    owner_name
+  );
+  -- PostgreSQL grants EXECUTE to PUBLIC on new functions by default. Remove
+  -- that global default for this owner, then remove schema-local API-role
+  -- function grants without changing privileges on existing functions elsewhere.
+  EXECUTE format(
+    'ALTER DEFAULT PRIVILEGES FOR ROLE %I REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC',
+    owner_name
+  );
+  EXECUTE format(
+    'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role',
     owner_name
   );
 END
