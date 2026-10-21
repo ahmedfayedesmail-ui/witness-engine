@@ -72,6 +72,13 @@ function accessPool({
           privilege_name: item.privilege
         }))};
       }
+      if (sql.includes('has_function_privilege')) {
+        return {rows: functionGrants.map(item => ({
+          function_name: item.function,
+          arguments: '',
+          role_name: item.role
+        }))};
+      }
       throw new Error('Unexpected schema contract query: ' + sql);
     }
   };
