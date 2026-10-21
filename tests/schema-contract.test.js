@@ -12,7 +12,7 @@ function fakePool(tableNames) {
   const present = new Set(tableNames);
   return {
     async query(sql, params) {
-      assert.match(sql, /information_schema\\.tables/);
+      assert.match(sql, /information_schema\.tables/);
       assert.equal(params[0], 'public');
       return {
         rows: params[1].filter(name => present.has(name)).map(table_name => ({table_name}))
