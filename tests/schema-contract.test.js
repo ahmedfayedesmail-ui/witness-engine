@@ -31,7 +31,8 @@ function accessPool({
   runtimeRoleIsNotOwner = false,
   serverVersionNum = 160016,
   tableGrants = [],
-  sequenceGrants = []
+  sequenceGrants = [],
+  functionGrants = []
 } = {}) {
   const present = new Set(tableNames);
   return {
@@ -105,6 +106,7 @@ test('private persistence access accepts enabled RLS and zero Data API table/seq
   assert.deepEqual(inspection.missingRoles, []);
   assert.deepEqual(inspection.tableGrants, []);
   assert.deepEqual(inspection.sequenceGrants, []);
+  assert.deepEqual(inspection.functionGrants, []);
 });
 
 test('private persistence access fails closed when RLS is disabled and API grants remain', async () => {
@@ -137,6 +139,23 @@ test('private persistence access fails closed when the runtime role does not own
     error => {
       assert.equal(error.code, 'AUTHORITY_API_ACCESS_INCOMPLETE');
       assert.equal(error.accessInspection.runtimeIdentity.ownsAllRequiredTables, false);
+      return true;
+    }
+  );
+});
+
+test('private persistence access fails closed when an API role can execute a public function', async () => {
+  const pool = accessPool({
+    functionGrants: [{function:'private_authority_mutator()',role:'anon'}]
+  });
+  await assert.rejects(
+    () => assertPrivatePersistenceAccess(pool),
+    error => {
+      assert.equal(error.code, 'AUTHORITY_API_ACCESS_INCOMPLETE');
+      assert.deepEqual(error.accessInspection.functionGrants, [{
+        function:'private_authority_mutator()',
+        role:'anon'
+      }]);
       return true;
     }
   );
