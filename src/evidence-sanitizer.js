@@ -242,7 +242,29 @@ function sanitizeNode(value, key, ancestors) {
 
   if (value === null || value === undefined || typeof value !== 'object') return value;
   if (value instanceof Date) return value.toISOString();
-  if (Array.isArray(value)) return value.map((item) => sanitizeNode(item, '', ancestors));
+  if (Array.isArray(value)) return value.map((item) => {
+    // Header-like arrays often encode secrets as [{name: "x-api-key", value: "..."}].
+    // The field label is data, not the property key, so explicitly protect the paired value.
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const label = [item.name, item.key, item.header, item.headerName]
+        .find((candidate) => typeof candidate === 'string');
+      if (label && isSensitiveFieldKey(label)) {
+        const safeItem = {};
+        for (const [childKey, childValue] of Object.entries(item)) {
+          const normalizedChildKey = normalizedKey(childKey);
+          if (['value', 'content', 'values', 'data'].includes(normalizedChildKey) && hasContent(childValue)) {
+            safeItem[childKey] = Array.isArray(childValue)
+              ? childValue.map((entry) => hasContent(entry) ? REDACTED : entry)
+              : REDACTED;
+          } else {
+            safeItem[childKey] = sanitizeNode(childValue, childKey, ancestors.concat(childKey));
+          }
+        }
+        return safeItem;
+      }
+    }
+    return sanitizeNode(item, '', ancestors);
+  });
 
   const output = {};
   for (const childKey of Object.keys(value)) {
