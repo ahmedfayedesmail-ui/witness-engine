@@ -4,7 +4,8 @@ import {
   buildRegressionSnapshot,
   compareRegressionRuns,
   evaluateCriticalWorkflowRun,
-  buildRegressionTimeline
+  buildRegressionTimeline,
+  normalizeCriticalWorkflows
 } from '../src/regression-memory.js';
 
 function result(runId, state, actionState = null) {
@@ -127,4 +128,60 @@ test('Regression Timeline preserves the exact losses between persisted runs', ()
     { runId: 'old', repositoryHead: 'old-head' },
     { runId: 'new', repositoryHead: 'new-head' }
   ]);
+});
+
+const guestStep = (route, id) => ({ ...(id === undefined ? {} : { id }), persona: 'guest', route });
+
+test('Critical workflow normalization rejects duplicate step ids within a workflow', () => {
+  assert.throws(
+    () => normalizeCriticalWorkflows([{ id: 'wf', steps: [guestStep('/a', 'open'), guestStep('/b', 'open')] }]),
+    /step 2 id open is duplicated/
+  );
+});
+
+test('Critical workflow normalization rejects duplicate workflow ids', () => {
+  assert.throws(
+    () => normalizeCriticalWorkflows([
+      { id: 'wf', steps: [guestStep('/a', 'one')] },
+      { id: 'wf', steps: [guestStep('/b', 'two')] }
+    ]),
+    /Critical workflow id wf is duplicated/
+  );
+});
+
+test('Critical workflow duplicate detection applies to normalized ids', () => {
+  // A numeric id and its string form are the same normalized id.
+  assert.throws(
+    () => normalizeCriticalWorkflows([{ id: 'wf', steps: [guestStep('/a', 1), guestStep('/b', '1')] }]),
+    /is duplicated/
+  );
+  assert.throws(
+    () => normalizeCriticalWorkflows([
+      { id: 7, steps: [guestStep('/a', 'one')] },
+      { id: '7', steps: [guestStep('/b', 'two')] }
+    ]),
+    /Critical workflow id 7 is duplicated/
+  );
+  // An explicit id that collides with the generated default id of a later step is rejected too.
+  assert.throws(
+    () => normalizeCriticalWorkflows([{ id: 'wf', steps: [guestStep('/a', 'wf-step-2'), guestStep('/b')] }]),
+    /step 2 id wf-step-2 is duplicated/
+  );
+});
+
+test('Critical workflow evaluation fails closed on duplicate ids instead of colliding results', () => {
+  assert.throws(
+    () => evaluateCriticalWorkflowRun({ routes: [] }, [{ id: 'wf', steps: [guestStep('/a', 'same'), guestStep('/b', 'same')] }]),
+    /is duplicated/
+  );
+});
+
+test('Critical workflow normalization still accepts unique ids and the same step id in different workflows', () => {
+  const normalized = normalizeCriticalWorkflows([
+    { id: 'first', steps: [guestStep('/a', 'open'), guestStep('/b')] },
+    { id: 'second', steps: [guestStep('/c', 'open')] }
+  ]);
+  assert.deepEqual(normalized.map(workflow => workflow.id), ['first', 'second']);
+  assert.deepEqual(normalized[0].steps.map(step => step.id), ['open', 'first-step-2']);
+  assert.deepEqual(normalized[1].steps.map(step => step.id), ['open']);
 });
