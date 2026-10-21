@@ -29,6 +29,7 @@ function accessPool({
   rlsDisabled = [],
   roles = PRIVATE_AUTHORITY_API_ROLES,
   runtimeRoleIsNotOwner = false,
+  serverVersionNum = 160016,
   tableGrants = [],
   sequenceGrants = []
 } = {}) {
@@ -50,7 +51,7 @@ function accessPool({
         return {rows: [{current_role:'postgres', owned_table_count: owns ? params[0].length : params[0].length - 1}]};
       }
       if (sql.includes("server_version_num")) {
-        return {rows:[{value:'170011'}]};
+        return {rows:[{value:String(serverVersionNum)}]};
       }
       if (sql.includes('from pg_roles')) {
         return {rows: params[0].filter(rolname => roles.includes(rolname)).map(rolname => ({rolname}))};
@@ -124,6 +125,11 @@ test('private persistence access fails closed when RLS is disabled and API grant
   );
 });
 
+test('private persistence access remains compatible with PostgreSQL 16 where MAINTAIN does not exist', async () => {
+  const inspection = await inspectPrivatePersistenceAccess(accessPool({serverVersionNum:160016}));
+  assert.equal(inspection.valid, true);
+});
+
 test('private persistence access fails closed when the runtime role does not own the private tables', async () => {
   const pool = accessPool({runtimeRoleIsNotOwner:true});
   await assert.rejects(
@@ -138,6 +144,7 @@ test('private persistence access fails closed when the runtime role does not own
 
 test('private persistence access detects PostgreSQL 17 MAINTAIN grants', async () => {
   const pool = accessPool({
+    serverVersionNum:170011,
     tableGrants: [{table:'witness_license_authority_records',role:'anon',privilege:'MAINTAIN'}]
   });
   await assert.rejects(
