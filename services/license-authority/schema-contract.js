@@ -120,6 +120,14 @@ export async function inspectPrivatePersistenceAccess(pool, tables = LIVE_PERSIS
   const runtimeOwnsAllTables = Boolean(runtimeIdentity) &&
     Number(runtimeIdentity.owned_table_count) === requested.length;
 
+  const versionResult = await pool.query(
+    "select current_setting('server_version_num')::integer as value"
+  );
+  const serverVersionNum = Number(versionResult.rows?.[0]?.value);
+  const tablePrivileges = serverVersionNum >= 170000
+    ? [...PRIVATE_TABLE_PRIVILEGES, 'MAINTAIN']
+    : [...PRIVATE_TABLE_PRIVILEGES];
+
   const rolesResult = await pool.query(
     'select rolname from pg_roles where rolname = any($1::text[])',
     [PRIVATE_AUTHORITY_API_ROLES]
@@ -136,7 +144,7 @@ export async function inspectPrivatePersistenceAccess(pool, tables = LIVE_PERSIS
         'cross join unnest($2::text[]) as r(role_name) ' +
         'cross join unnest($3::text[]) as p(privilege_name) ' +
         "where has_table_privilege(r.role_name, format('%I.%I', 'public', t.table_name), p.privilege_name)",
-      [requested, PRIVATE_AUTHORITY_API_ROLES, PRIVATE_TABLE_PRIVILEGES]
+      [requested, PRIVATE_AUTHORITY_API_ROLES, tablePrivileges]
     );
     tableGrants = (tableGrantResult.rows || []).map(row => ({
       table: String(row.table_name),
