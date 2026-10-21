@@ -71,9 +71,24 @@ test('Authority API lockdown revokes existing and default grants while private D
     // This proves the security migration removes existing broad grants as well.
     await pool.query('GRANT ALL PRIVILEGES ON TABLE public.witness_license_authority_records, public.witness_license_authority_audit, public.witness_license_lease_orchestration TO anon, authenticated, service_role');
     await pool.query('GRANT ALL PRIVILEGES ON SEQUENCE public.witness_license_authority_audit_audit_id_seq TO anon, authenticated, service_role');
-    await pool.query(
-      'DO $probe$ BEGIN EXECUTE format(\'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT ALL PRIVILEGES ON TABLES TO anon, authenticated, service_role\', current_user); EXECUTE format(\'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT ALL PRIVILEGES ON SEQUENCES TO anon, authenticated, service_role\', current_user); END $probe
-
+    await pool.query(`
+      DO $probe$
+      BEGIN
+        EXECUTE format(
+          'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT ALL PRIVILEGES ON TABLES TO anon, authenticated, service_role',
+          current_user
+        );
+        EXECUTE format(
+          'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT ALL PRIVILEGES ON SEQUENCES TO anon, authenticated, service_role',
+          current_user
+        );
+        EXECUTE format(
+          'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role',
+          current_user
+        );
+      END
+      $probe$;
+    `);
     await applyMigration(pool, '003_billing_idempotency.sql');
     await applyMigration(pool, '004_license_fulfillment.sql');
     await applyMigration(pool, '005_private_authority_access.sql');
@@ -204,6 +219,41 @@ test('Authority API lockdown revokes existing and default grants while private D
       await pool.query('DROP FUNCTION IF EXISTS public.witness_authority_acl_probe_fn()');
     }
 
+
+
+    // Function EXECUTE is a separate Data API/RPC exposure boundary. Verify
+    // both PostgreSQL's built-in PUBLIC default and the seeded API-role defaults.
+    await pool.query(
+      "CREATE FUNCTION public.witness_authority_acl_probe_fn() RETURNS integer LANGUAGE sql AS 'SELECT 1'"
+    );
+    try {
+      const fn = await pool.query(
+        "SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace " +
+          "WHERE n.nspname = 'public' AND p.proname = $1 AND p.prokind = 'f'",
+        ['witness_authority_acl_probe_fn']
+      );
+      assert.equal(fn.rows.length, 1, 'future function probe must exist');
+      const publicExecute = await pool.query(
+        `SELECT COALESCE(bool_or(a.grantee = 0 AND a.privilege_type = 'EXECUTE'), false) AS allowed
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         LEFT JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f'::"char", p.proowner))) a ON true
+         WHERE n.nspname = 'public' AND p.oid = $1::oid
+         GROUP BY p.oid`,
+        [fn.rows[0].oid]
+      );
+      assert.equal(publicExecute.rows[0].allowed, false,
+        'future public functions must not inherit PUBLIC EXECUTE');
+      for (const role of apiRoles) {
+        const access = await pool.query(
+          "SELECT has_function_privilege($1, $2::oid, 'EXECUTE') AS allowed",
+          [role, fn.rows[0].oid]
+        );
+        assert.equal(access.rows[0].allowed, false,
+          'future public functions must not inherit EXECUTE for ' + role);
+      }
+    } finally {
+      await pool.query('DROP FUNCTION IF EXISTS public.witness_authority_acl_probe_fn()');
+    }
 
     // The direct PostgreSQL migration/runtime identity is the owner in this
     // controlled test and must retain access; service access is not via PostgREST.
