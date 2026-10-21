@@ -109,6 +109,17 @@ export async function inspectPrivatePersistenceAccess(pool, tables = LIVE_PERSIS
   const missingTables = requested.filter(name => !relations.has(name));
   const rlsDisabled = requested.filter(name => relations.has(name) && relations.get(name).rls_enabled !== true);
 
+  const runtimeIdentityResult = await pool.query(
+    "select current_user as current_role, " +
+      "count(*) filter (where pg_get_userbyid(c.relowner) = current_user) as owned_table_count " +
+      "from pg_class c join pg_namespace n on n.oid = c.relnamespace " +
+      "where n.nspname = 'public' and c.relname = any($1::text[]) and c.relkind in ('r', 'p')",
+    [requested]
+  );
+  const runtimeIdentity = (runtimeIdentityResult.rows || [])[0] || null;
+  const runtimeOwnsAllTables = Boolean(runtimeIdentity) &&
+    Number(runtimeIdentity.owned_table_count) === requested.length;
+
   const rolesResult = await pool.query(
     'select rolname from pg_roles where rolname = any($1::text[])',
     [PRIVATE_AUTHORITY_API_ROLES]
@@ -157,12 +168,17 @@ export async function inspectPrivatePersistenceAccess(pool, tables = LIVE_PERSIS
   }
 
   return Object.freeze({
-    valid: missingTables.length === 0 && rlsDisabled.length === 0 &&
+    valid: missingTables.length === 0 && rlsDisabled.length === 0 && runtimeOwnsAllTables &&
       missingRoles.length === 0 && tableGrants.length === 0 && sequenceGrants.length === 0,
     required: Object.freeze([...requested]),
     missingTables: Object.freeze([...missingTables]),
     rlsDisabled: Object.freeze([...rlsDisabled]),
     missingRoles: Object.freeze([...missingRoles]),
+    runtimeIdentity: runtimeIdentity ? Object.freeze({
+      role: String(runtimeIdentity.current_role),
+      ownedTableCount: Number(runtimeIdentity.owned_table_count),
+      ownsAllRequiredTables: runtimeOwnsAllTables
+    }) : null,
     tableGrants: Object.freeze([...tableGrants]),
     sequenceGrants: Object.freeze([...sequenceGrants])
   });
@@ -174,6 +190,9 @@ export async function assertPrivatePersistenceAccess(pool) {
     const parts = [];
     if (inspection.missingTables.length) parts.push('missing tables=' + inspection.missingTables.join(','));
     if (inspection.rlsDisabled.length) parts.push('RLS disabled=' + inspection.rlsDisabled.join(','));
+    if (!inspection.runtimeIdentity || !inspection.runtimeIdentity.ownsAllRequiredTables) {
+      parts.push('runtime role must own all required private tables; observed=' + String(inspection.runtimeIdentity?.role || 'unknown') + ', owned=' + String(inspection.runtimeIdentity?.ownedTableCount ?? 0));
+    }
     if (inspection.missingRoles.length) parts.push('missing API roles=' + inspection.missingRoles.join(','));
     if (inspection.tableGrants.length) parts.push('API table grants=' + inspection.tableGrants.map(x => x.role + ':' + x.table + ':' + x.privilege).join(','));
     if (inspection.sequenceGrants.length) parts.push('API sequence grants=' + inspection.sequenceGrants.map(x => x.role + ':' + x.sequence + ':' + x.privilege).join(','));
