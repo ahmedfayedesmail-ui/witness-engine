@@ -1,0 +1,164 @@
+{
+  "schema": "witness-process-analysis.v1",
+  "runId": "sample-current",
+  "observedAt": null,
+  "status": "complete",
+  "comparable": true,
+  "dataQuality": {
+    "status": "complete",
+    "complete": true,
+    "inputEventCount": 65,
+    "acceptedEventCount": 65,
+    "rejectedEventCount": 0,
+    "issueCount": 0,
+    "issueCodes": [],
+    "issues": [],
+    "issuesTruncated": false,
+    "orderingAmbiguous": false
+  },
+  "summary": {
+    "totalCases": 20,
+    "totalEvents": 65,
+    "activityCount": 3,
+    "variantCount": 2,
+    "transitionCount": 3,
+    "repeatedActivityOccurrences": 5,
+    "casesWithRepeatedActivities": 5,
+    "directSelfLoopTransitions": 5
+  },
+  "variants": [
+    {
+      "variantId": "47d9d378a0d290db034ae49e",
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "frequency": 15
+    },
+    {
+      "variantId": "bcf1095db32b08d11ea30766",
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "frequency": 5
+    }
+  ],
+  "processModel": {
+    "activities": [
+      {
+        "activity": "Order created",
+        "eventCount": 20,
+        "caseCount": 20,
+        "startCaseCount": 20,
+        "endCaseCount": 0
+      },
+      {
+        "activity": "Order fulfilled",
+        "eventCount": 20,
+        "caseCount": 20,
+        "startCaseCount": 0,
+        "endCaseCount": 20
+      },
+      {
+        "activity": "Payment captured",
+        "eventCount": 25,
+        "caseCount": 20,
+        "startCaseCount": 0,
+        "endCaseCount": 0
+      }
+    ],
+    "transitions": [
+      {
+        "from": "Order created",
+        "to": "Payment captured",
+        "frequency": 20,
+        "caseCount": 20,
+        "waitingTime": {
+          "sampleCount": 20,
+          "minMs": 600000,
+          "maxMs": 600000,
+          "meanMs": 600000,
+          "p50Ms": 600000,
+          "p90Ms": 600000,
+          "p95Ms": 600000,
+          "p99Ms": 600000
+        }
+      },
+      {
+        "from": "Payment captured",
+        "to": "Order fulfilled",
+        "frequency": 20,
+        "caseCount": 20,
+        "waitingTime": {
+          "sampleCount": 20,
+          "minMs": 2400000,
+          "maxMs": 28200000,
+          "meanMs": 5370000,
+          "p50Ms": 3000000,
+          "p90Ms": 3000000,
+          "p95Ms": 27600000,
+          "p99Ms": 28200000
+        }
+      },
+      {
+        "from": "Payment captured",
+        "to": "Payment captured",
+        "frequency": 5,
+        "caseCount": 5,
+        "waitingTime": {
+          "sampleCount": 5,
+          "minMs": 600000,
+          "maxMs": 600000,
+          "meanMs": 600000,
+          "p50Ms": 600000,
+          "p90Ms": 600000,
+          "p95Ms": 600000,
+          "p99Ms": 600000
+        }
+      }
+    ],
+    "startActivities": [
+      {
+        "activity": "Order created",
+        "caseCount": 20
+      }
+    ],
+    "endActivities": [
+      {
+        "activity": "Order fulfilled",
+        "caseCount": 20
+      }
+    ]
+  },
+  "performance": {
+    "cycleTime": {
+      "sampleCount": 20,
+      "minMs": 3600000,
+      "maxMs": 28800000,
+      "meanMs": 6120000,
+      "p50Ms": 3600000,
+      "p90Ms": 3600000,
+      "p95Ms": 28800000,
+      "p99Ms": 28800000
+    },
+    "interEventWaitingTime": {
+      "sampleCount": 45,
+      "minMs": 600000,
+      "maxMs": 28200000,
+      "meanMs": 2720000,
+      "p50Ms": 600000,
+      "p90Ms": 3000000,
+      "p95Ms": 3000000,
+      "p99Ms": 28200000
+    },
+    "measurementNotes": [
+      "Durations are timestamp differences from the supplied event log; they are not causal evidence.",
+      "Percentiles use deterministic nearest-rank calculation.",
+      "Incomplete event logs are diagnostic only and must not be accepted as comparable baseline evidence."
+    ]
+  }
+}

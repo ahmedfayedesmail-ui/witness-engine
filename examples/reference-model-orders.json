@@ -1,0 +1,12 @@
+{
+  "schema": "witness-process-reference-model.v1",
+  "modelId": "order-fulfillment-v1",
+  "activities": ["Create Order", "Approve Order", "Ship Order", "Cancel Order"],
+  "transitions": [
+    { "from": "Create Order", "to": "Approve Order" },
+    { "from": "Approve Order", "to": "Ship Order" },
+    { "from": "Create Order", "to": "Cancel Order" }
+  ],
+  "startActivities": ["Create Order"],
+  "endActivities": ["Ship Order", "Cancel Order"]
+}

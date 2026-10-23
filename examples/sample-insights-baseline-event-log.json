@@ -1,0 +1,426 @@
+{
+  "schema": "witness-process-event-log.v1",
+  "runId": "sample-baseline",
+  "events": [
+    {
+      "caseId": "sample-case-001",
+      "activity": "Order created",
+      "timestamp": "2026-02-01T00:00:00Z",
+      "eventId": "sample-case-001-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-001",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-01T00:10:00Z",
+      "eventId": "sample-case-001-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-001",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-01T01:00:00Z",
+      "eventId": "sample-case-001-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-002",
+      "activity": "Order created",
+      "timestamp": "2026-02-02T00:00:00Z",
+      "eventId": "sample-case-002-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-002",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-02T00:10:00Z",
+      "eventId": "sample-case-002-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-002",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-02T01:00:00Z",
+      "eventId": "sample-case-002-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-003",
+      "activity": "Order created",
+      "timestamp": "2026-02-03T00:00:00Z",
+      "eventId": "sample-case-003-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-003",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-03T00:10:00Z",
+      "eventId": "sample-case-003-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-003",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-03T01:00:00Z",
+      "eventId": "sample-case-003-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-004",
+      "activity": "Order created",
+      "timestamp": "2026-02-04T00:00:00Z",
+      "eventId": "sample-case-004-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-004",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-04T00:10:00Z",
+      "eventId": "sample-case-004-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-004",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-04T01:00:00Z",
+      "eventId": "sample-case-004-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-005",
+      "activity": "Order created",
+      "timestamp": "2026-02-05T00:00:00Z",
+      "eventId": "sample-case-005-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-005",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-05T00:10:00Z",
+      "eventId": "sample-case-005-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-005",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-05T01:00:00Z",
+      "eventId": "sample-case-005-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-006",
+      "activity": "Order created",
+      "timestamp": "2026-02-06T00:00:00Z",
+      "eventId": "sample-case-006-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-006",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-06T00:10:00Z",
+      "eventId": "sample-case-006-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-006",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-06T01:00:00Z",
+      "eventId": "sample-case-006-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-007",
+      "activity": "Order created",
+      "timestamp": "2026-02-07T00:00:00Z",
+      "eventId": "sample-case-007-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-007",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-07T00:10:00Z",
+      "eventId": "sample-case-007-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-007",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-07T01:00:00Z",
+      "eventId": "sample-case-007-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-008",
+      "activity": "Order created",
+      "timestamp": "2026-02-08T00:00:00Z",
+      "eventId": "sample-case-008-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-008",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-08T00:10:00Z",
+      "eventId": "sample-case-008-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-008",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-08T01:00:00Z",
+      "eventId": "sample-case-008-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-009",
+      "activity": "Order created",
+      "timestamp": "2026-02-09T00:00:00Z",
+      "eventId": "sample-case-009-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-009",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-09T00:10:00Z",
+      "eventId": "sample-case-009-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-009",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-09T01:00:00Z",
+      "eventId": "sample-case-009-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-010",
+      "activity": "Order created",
+      "timestamp": "2026-02-10T00:00:00Z",
+      "eventId": "sample-case-010-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-010",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-10T00:10:00Z",
+      "eventId": "sample-case-010-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-010",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-10T01:00:00Z",
+      "eventId": "sample-case-010-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-011",
+      "activity": "Order created",
+      "timestamp": "2026-02-11T00:00:00Z",
+      "eventId": "sample-case-011-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-011",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-11T00:10:00Z",
+      "eventId": "sample-case-011-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-011",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-11T01:00:00Z",
+      "eventId": "sample-case-011-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-012",
+      "activity": "Order created",
+      "timestamp": "2026-02-12T00:00:00Z",
+      "eventId": "sample-case-012-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-012",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-12T00:10:00Z",
+      "eventId": "sample-case-012-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-012",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-12T01:00:00Z",
+      "eventId": "sample-case-012-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-013",
+      "activity": "Order created",
+      "timestamp": "2026-02-13T00:00:00Z",
+      "eventId": "sample-case-013-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-013",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-13T00:10:00Z",
+      "eventId": "sample-case-013-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-013",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-13T01:00:00Z",
+      "eventId": "sample-case-013-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-014",
+      "activity": "Order created",
+      "timestamp": "2026-02-14T00:00:00Z",
+      "eventId": "sample-case-014-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-014",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-14T00:10:00Z",
+      "eventId": "sample-case-014-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-014",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-14T01:00:00Z",
+      "eventId": "sample-case-014-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-015",
+      "activity": "Order created",
+      "timestamp": "2026-02-15T00:00:00Z",
+      "eventId": "sample-case-015-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-015",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-15T00:10:00Z",
+      "eventId": "sample-case-015-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-015",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-15T01:00:00Z",
+      "eventId": "sample-case-015-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-016",
+      "activity": "Order created",
+      "timestamp": "2026-02-16T00:00:00Z",
+      "eventId": "sample-case-016-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-016",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-16T00:10:00Z",
+      "eventId": "sample-case-016-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-016",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-16T01:00:00Z",
+      "eventId": "sample-case-016-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-017",
+      "activity": "Order created",
+      "timestamp": "2026-02-17T00:00:00Z",
+      "eventId": "sample-case-017-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-017",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-17T00:10:00Z",
+      "eventId": "sample-case-017-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-017",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-17T01:00:00Z",
+      "eventId": "sample-case-017-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-018",
+      "activity": "Order created",
+      "timestamp": "2026-02-18T00:00:00Z",
+      "eventId": "sample-case-018-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-018",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-18T00:10:00Z",
+      "eventId": "sample-case-018-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-018",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-18T01:00:00Z",
+      "eventId": "sample-case-018-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-019",
+      "activity": "Order created",
+      "timestamp": "2026-02-19T00:00:00Z",
+      "eventId": "sample-case-019-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-019",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-19T00:10:00Z",
+      "eventId": "sample-case-019-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-019",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-19T01:00:00Z",
+      "eventId": "sample-case-019-event-3",
+      "sequence": 2
+    },
+    {
+      "caseId": "sample-case-020",
+      "activity": "Order created",
+      "timestamp": "2026-02-20T00:00:00Z",
+      "eventId": "sample-case-020-event-1",
+      "sequence": 0
+    },
+    {
+      "caseId": "sample-case-020",
+      "activity": "Payment captured",
+      "timestamp": "2026-02-20T00:10:00Z",
+      "eventId": "sample-case-020-event-2",
+      "sequence": 1
+    },
+    {
+      "caseId": "sample-case-020",
+      "activity": "Order fulfilled",
+      "timestamp": "2026-02-20T01:00:00Z",
+      "eventId": "sample-case-020-event-3",
+      "sequence": 2
+    }
+  ]
+}

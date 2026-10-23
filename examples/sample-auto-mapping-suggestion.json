@@ -1,0 +1,604 @@
+{
+  "schema": "witness-process-csv-mapping-suggestion.v1",
+  "status": "AUTO_MAP_HIGH_CONFIDENCE",
+  "autoMapEligible": true,
+  "createdAt": null,
+  "source": {
+    "format": "csv",
+    "sha256": "8aa26c103bd0628cc78098d798813d3fee583a8e2f702049596a5b2eaa29381d",
+    "byteLength": 875,
+    "rowCount": 15,
+    "sampledRowCount": 15,
+    "sampleLimit": 5000,
+    "delimiter": "comma",
+    "headers": [
+      "Case ID",
+      "Activity",
+      "Event Timestamp",
+      "Event ID",
+      "Sequence"
+    ]
+  },
+  "mapping": {
+    "caseIdColumn": "Case ID",
+    "activityColumn": "Activity",
+    "timestampColumn": "Event Timestamp",
+    "eventIdColumn": "Event ID",
+    "sequenceColumn": "Sequence"
+  },
+  "roleReports": {
+    "caseId": {
+      "selected": {
+        "column": "Case ID",
+        "score": 100,
+        "confidence": "high",
+        "signals": [
+          {
+            "code": "exact-header-alias",
+            "points": 55,
+            "detail": "Header matched alias: case id"
+          },
+          {
+            "code": "repeated-identifiers",
+            "points": 28,
+            "detail": "Repeated values are consistent with multiple events belonging to one case."
+          },
+          {
+            "code": "case-like-cardinality",
+            "points": 10,
+            "detail": "Observed identifier cardinality is compatible with grouped cases."
+          },
+          {
+            "code": "nonempty-cells",
+            "points": 7,
+            "detail": "Most sampled rows have values."
+          }
+        ]
+      },
+      "candidates": [
+        {
+          "column": "Case ID",
+          "score": 100,
+          "confidence": "high",
+          "signals": [
+            {
+              "code": "exact-header-alias",
+              "points": 55,
+              "detail": "Header matched alias: case id"
+            },
+            {
+              "code": "repeated-identifiers",
+              "points": 28,
+              "detail": "Repeated values are consistent with multiple events belonging to one case."
+            },
+            {
+              "code": "case-like-cardinality",
+              "points": 10,
+              "detail": "Observed identifier cardinality is compatible with grouped cases."
+            },
+            {
+              "code": "nonempty-cells",
+              "points": 7,
+              "detail": "Most sampled rows have values."
+            }
+          ]
+        },
+        {
+          "column": "Activity",
+          "score": 45,
+          "confidence": "low",
+          "signals": [
+            {
+              "code": "repeated-identifiers",
+              "points": 28,
+              "detail": "Repeated values are consistent with multiple events belonging to one case."
+            },
+            {
+              "code": "case-like-cardinality",
+              "points": 10,
+              "detail": "Observed identifier cardinality is compatible with grouped cases."
+            },
+            {
+              "code": "nonempty-cells",
+              "points": 7,
+              "detail": "Most sampled rows have values."
+            }
+          ]
+        },
+        {
+          "column": "Event ID",
+          "score": 0,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "nonempty-cells",
+              "points": 7,
+              "detail": "Most sampled rows have values."
+            },
+            {
+              "code": "nearly-unique-values",
+              "points": -24,
+              "detail": "Nearly every row has a distinct value; this is more consistent with an event identifier than a case identifier."
+            }
+          ]
+        },
+        {
+          "column": "Event Timestamp",
+          "score": 0,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "nonempty-cells",
+              "points": 7,
+              "detail": "Most sampled rows have values."
+            },
+            {
+              "code": "nearly-unique-values",
+              "points": -24,
+              "detail": "Nearly every row has a distinct value; this is more consistent with an event identifier than a case identifier."
+            }
+          ]
+        },
+        {
+          "column": "Sequence",
+          "score": 0,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "nonempty-cells",
+              "points": 7,
+              "detail": "Most sampled rows have values."
+            },
+            {
+              "code": "nearly-unique-values",
+              "points": -24,
+              "detail": "Nearly every row has a distinct value; this is more consistent with an event identifier than a case identifier."
+            }
+          ]
+        }
+      ]
+    },
+    "activity": {
+      "selected": {
+        "column": "Activity",
+        "score": 89,
+        "confidence": "high",
+        "signals": [
+          {
+            "code": "exact-header-alias",
+            "points": 52,
+            "detail": "Header matched alias: activity"
+          },
+          {
+            "code": "categorical-activity-values",
+            "points": 18,
+            "detail": "5 distinct values in the sample are compatible with an activity or event-type field."
+          },
+          {
+            "code": "repeated-activity-labels",
+            "points": 11,
+            "detail": "Activity labels repeat across observed events."
+          },
+          {
+            "code": "mostly-non-numeric",
+            "points": 8,
+            "detail": "Values are mostly labels rather than numeric measurements."
+          }
+        ]
+      },
+      "candidates": [
+        {
+          "column": "Activity",
+          "score": 89,
+          "confidence": "high",
+          "signals": [
+            {
+              "code": "exact-header-alias",
+              "points": 52,
+              "detail": "Header matched alias: activity"
+            },
+            {
+              "code": "categorical-activity-values",
+              "points": 18,
+              "detail": "5 distinct values in the sample are compatible with an activity or event-type field."
+            },
+            {
+              "code": "repeated-activity-labels",
+              "points": 11,
+              "detail": "Activity labels repeat across observed events."
+            },
+            {
+              "code": "mostly-non-numeric",
+              "points": 8,
+              "detail": "Values are mostly labels rather than numeric measurements."
+            }
+          ]
+        },
+        {
+          "column": "Case ID",
+          "score": 38,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "categorical-activity-values",
+              "points": 18,
+              "detail": "3 distinct values in the sample are compatible with an activity or event-type field."
+            },
+            {
+              "code": "repeated-activity-labels",
+              "points": 12,
+              "detail": "Activity labels repeat across observed events."
+            },
+            {
+              "code": "mostly-non-numeric",
+              "points": 8,
+              "detail": "Values are mostly labels rather than numeric measurements."
+            }
+          ]
+        },
+        {
+          "column": "Event ID",
+          "score": 25,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "categorical-activity-values",
+              "points": 17,
+              "detail": "15 distinct values in the sample are compatible with an activity or event-type field."
+            },
+            {
+              "code": "mostly-non-numeric",
+              "points": 8,
+              "detail": "Values are mostly labels rather than numeric measurements."
+            }
+          ]
+        },
+        {
+          "column": "Sequence",
+          "score": 17,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "categorical-activity-values",
+              "points": 17,
+              "detail": "15 distinct values in the sample are compatible with an activity or event-type field."
+            }
+          ]
+        },
+        {
+          "column": "Event Timestamp",
+          "score": 0,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "categorical-activity-values",
+              "points": 17,
+              "detail": "15 distinct values in the sample are compatible with an activity or event-type field."
+            },
+            {
+              "code": "mostly-non-numeric",
+              "points": 8,
+              "detail": "Values are mostly labels rather than numeric measurements."
+            },
+            {
+              "code": "date-like-values",
+              "points": -30,
+              "detail": "Values look like dates/times, so this is unlikely to be an activity label."
+            }
+          ]
+        }
+      ]
+    },
+    "timestamp": {
+      "selected": {
+        "column": "Event Timestamp",
+        "score": 100,
+        "confidence": "high",
+        "signals": [
+          {
+            "code": "exact-header-alias",
+            "points": 55,
+            "detail": "Header matched alias: event timestamp"
+          },
+          {
+            "code": "date-time-shaped-values",
+            "points": 30,
+            "detail": "Sample values match supported date/time shapes and can be parsed."
+          },
+          {
+            "code": "explicit-timezone",
+            "points": 20,
+            "detail": "Sample timestamps include explicit timezone markers/offsets."
+          },
+          {
+            "code": "nonempty-cells",
+            "points": 5,
+            "detail": "Most sampled rows have values."
+          }
+        ]
+      },
+      "candidates": [
+        {
+          "column": "Event Timestamp",
+          "score": 100,
+          "confidence": "high",
+          "signals": [
+            {
+              "code": "exact-header-alias",
+              "points": 55,
+              "detail": "Header matched alias: event timestamp"
+            },
+            {
+              "code": "date-time-shaped-values",
+              "points": 30,
+              "detail": "Sample values match supported date/time shapes and can be parsed."
+            },
+            {
+              "code": "explicit-timezone",
+              "points": 20,
+              "detail": "Sample timestamps include explicit timezone markers/offsets."
+            },
+            {
+              "code": "nonempty-cells",
+              "points": 5,
+              "detail": "Most sampled rows have values."
+            }
+          ]
+        },
+        {
+          "column": "Activity",
+          "score": 0,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "nonempty-cells",
+              "points": 5,
+              "detail": "Most sampled rows have values."
+            },
+            {
+              "code": "weak-temporal-evidence",
+              "points": -8,
+              "detail": "The header and values do not strongly establish a timestamp field."
+            }
+          ]
+        },
+        {
+          "column": "Case ID",
+          "score": 0,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "nonempty-cells",
+              "points": 5,
+              "detail": "Most sampled rows have values."
+            },
+            {
+              "code": "weak-temporal-evidence",
+              "points": -8,
+              "detail": "The header and values do not strongly establish a timestamp field."
+            }
+          ]
+        },
+        {
+          "column": "Event ID",
+          "score": 0,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "nonempty-cells",
+              "points": 5,
+              "detail": "Most sampled rows have values."
+            },
+            {
+              "code": "weak-temporal-evidence",
+              "points": -8,
+              "detail": "The header and values do not strongly establish a timestamp field."
+            }
+          ]
+        },
+        {
+          "column": "Sequence",
+          "score": 0,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "nonempty-cells",
+              "points": 5,
+              "detail": "Most sampled rows have values."
+            },
+            {
+              "code": "weak-temporal-evidence",
+              "points": -8,
+              "detail": "The header and values do not strongly establish a timestamp field."
+            }
+          ]
+        }
+      ]
+    },
+    "eventId": {
+      "selected": {
+        "column": "Event ID",
+        "score": 86,
+        "confidence": "high",
+        "signals": [
+          {
+            "code": "exact-header-alias",
+            "points": 55,
+            "detail": "Header matched alias: event id"
+          },
+          {
+            "code": "event-identifier-cardinality",
+            "points": 25,
+            "detail": "Values are mostly unique, which is compatible with event identifiers."
+          }
+        ]
+      },
+      "candidates": [
+        {
+          "column": "Event ID",
+          "score": 86,
+          "confidence": "high",
+          "signals": [
+            {
+              "code": "exact-header-alias",
+              "points": 55,
+              "detail": "Header matched alias: event id"
+            },
+            {
+              "code": "event-identifier-cardinality",
+              "points": 25,
+              "detail": "Values are mostly unique, which is compatible with event identifiers."
+            }
+          ]
+        },
+        {
+          "column": "Event Timestamp",
+          "score": 31,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "event-identifier-cardinality",
+              "points": 25,
+              "detail": "Values are mostly unique, which is compatible with event identifiers."
+            }
+          ]
+        },
+        {
+          "column": "Sequence",
+          "score": 31,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "event-identifier-cardinality",
+              "points": 25,
+              "detail": "Values are mostly unique, which is compatible with event identifiers."
+            }
+          ]
+        },
+        {
+          "column": "Activity",
+          "score": 6,
+          "confidence": "weak",
+          "signals": []
+        },
+        {
+          "column": "Case ID",
+          "score": 6,
+          "confidence": "weak",
+          "signals": []
+        }
+      ]
+    },
+    "sequence": {
+      "selected": {
+        "column": "Sequence",
+        "score": 81,
+        "confidence": "medium",
+        "signals": [
+          {
+            "code": "exact-header-alias",
+            "points": 46,
+            "detail": "Header matched alias: sequence"
+          },
+          {
+            "code": "integer-sequence-values",
+            "points": 20,
+            "detail": "Values are mostly integers, compatible with a source sequence."
+          },
+          {
+            "code": "sequence-cardinality",
+            "points": 15,
+            "detail": "Most sampled sequence values are distinct."
+          }
+        ]
+      },
+      "candidates": [
+        {
+          "column": "Sequence",
+          "score": 81,
+          "confidence": "medium",
+          "signals": [
+            {
+              "code": "exact-header-alias",
+              "points": 46,
+              "detail": "Header matched alias: sequence"
+            },
+            {
+              "code": "integer-sequence-values",
+              "points": 20,
+              "detail": "Values are mostly integers, compatible with a source sequence."
+            },
+            {
+              "code": "sequence-cardinality",
+              "points": 15,
+              "detail": "Most sampled sequence values are distinct."
+            }
+          ]
+        },
+        {
+          "column": "Event ID",
+          "score": 15,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "sequence-cardinality",
+              "points": 15,
+              "detail": "Most sampled sequence values are distinct."
+            }
+          ]
+        },
+        {
+          "column": "Event Timestamp",
+          "score": 15,
+          "confidence": "weak",
+          "signals": [
+            {
+              "code": "sequence-cardinality",
+              "points": 15,
+              "detail": "Most sampled sequence values are distinct."
+            }
+          ]
+        },
+        {
+          "column": "Activity",
+          "score": 0,
+          "confidence": "weak",
+          "signals": []
+        },
+        {
+          "column": "Case ID",
+          "score": 0,
+          "confidence": "weak",
+          "signals": []
+        }
+      ]
+    }
+  },
+  "confidence": {
+    "minimumRequiredRoleScore": 89,
+    "margins": {
+      "caseId": 55,
+      "activity": 51,
+      "timestamp": 100
+    },
+    "timezoneExplicitRatio": 1
+  },
+  "blockers": [],
+  "privacy": {
+    "rawCellValuesIncluded": false,
+    "rawRowsPersisted": false,
+    "note": "Only column headers, aggregate sample profiles, confidence scores and diagnostics are included. Raw cell values are not written into this report."
+  },
+  "semantics": {
+    "sourceOfTruth": "CSV cells and column headers only",
+    "claimsBusinessMeaning": false,
+    "note": "Even a high-confidence mapping is a structural recommendation, not proof that the source columns represent the intended business process. The caller must retain the source provenance and audit actual results."
+  },
+  "limits": {
+    "maxInputBytes": 104857600,
+    "maxEventRows": 250000,
+    "profilingMethod": "deterministic bounded sample with header aliases and value-shape statistics",
+    "timezoneRequirementForAutoMap": "at least 95% of sampled timestamp values must include an explicit timezone",
+    "noSemanticModelInference": true
+  }
+}

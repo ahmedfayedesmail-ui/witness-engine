@@ -1,0 +1,53 @@
+{
+  "schema": "witness-process-variant-drift.v1",
+  "status": "COMPARABLE",
+  "comparable": true,
+  "previousRunId": "sample-baseline",
+  "currentRunId": "sample-current",
+  "stableShareThreshold": 0.05,
+  "entries": [
+    {
+      "variantId": "47d9d378a0d290db034ae49e",
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "driftTypes": [
+        "FREQUENCY_CHANGED",
+        "SHARE_CHANGED"
+      ],
+      "previousFrequency": 20,
+      "currentFrequency": 15,
+      "frequencyDelta": -5,
+      "previousProportion": 1,
+      "currentProportion": 0.75,
+      "proportionDelta": -0.25
+    },
+    {
+      "variantId": "bcf1095db32b08d11ea30766",
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "driftTypes": [
+        "NEW_VARIANT"
+      ],
+      "previousFrequency": 0,
+      "currentFrequency": 5,
+      "frequencyDelta": 5,
+      "previousProportion": 0,
+      "currentProportion": 0.25,
+      "proportionDelta": 0.25
+    }
+  ],
+  "summary": {
+    "entryCount": 2,
+    "newVariants": 1,
+    "absentVariants": 0,
+    "frequencyChanged": 1,
+    "shareShifted": 1
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "witness-process-conformance-allowlist.v1",
+  "rules": [
+    {
+      "ruleId": "approved-cancel-after-approval",
+      "code": "TRANSITION_NOT_ALLOWED",
+      "from": "Approve Order",
+      "to": "Cancel Order",
+      "reason": "Illustrative documented policy exception EX-204; illustrative metadata only; replace with a real owner approval and set a finite expiry before operational use.",
+      "approvedBy": "process-owner",
+      "approvalReference": "EX-204",
+      "expiresAt": "2099-01-01T00:00:00Z"
+    }
+  ]
+}

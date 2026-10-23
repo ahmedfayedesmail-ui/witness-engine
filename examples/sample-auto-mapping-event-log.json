@@ -1,0 +1,144 @@
+{
+  "schema": "witness-process-event-log.v1",
+  "source": {
+    "adapterSchema": "witness-process-csv-adapter.v1",
+    "format": "csv",
+    "delimiter": "comma",
+    "mappedColumns": {
+      "caseId": "Case ID",
+      "activity": "Activity",
+      "timestamp": "Event Timestamp",
+      "eventId": "Event ID",
+      "sequence": "Sequence"
+    },
+    "inputSha256": "8aa26c103bd0628cc78098d798813d3fee583a8e2f702049596a5b2eaa29381d",
+    "mappingSuggestion": {
+      "schema": "witness-process-csv-mapping-suggestion.v1",
+      "status": "AUTO_MAP_HIGH_CONFIDENCE",
+      "sourceSha256": "8aa26c103bd0628cc78098d798813d3fee583a8e2f702049596a5b2eaa29381d",
+      "minimumRequiredRoleScore": 89,
+      "margins": {
+        "caseId": 55,
+        "activity": 51,
+        "timestamp": 100
+      },
+      "timezoneExplicitRatio": 1,
+      "autoMapMethod": "header-aliases-and-bounded-value-profiling"
+    }
+  },
+  "extraction": {
+    "status": "extracted",
+    "structurallyValid": true,
+    "inputRowCount": 15,
+    "eventCount": 15,
+    "invalidRowShapeCount": 0,
+    "timestampPolicy": "preserve-source-value; explicit-timezone-validation-occurs-in-process-analysis"
+  },
+  "events": [
+    {
+      "caseId": "ORD-001",
+      "activity": "Order Created",
+      "timestamp": "2026-10-01T09:00:00Z",
+      "eventId": "EVT-0001",
+      "sequence": 0
+    },
+    {
+      "caseId": "ORD-001",
+      "activity": "Payment Approved",
+      "timestamp": "2026-10-01T09:01:00Z",
+      "eventId": "EVT-0002",
+      "sequence": 1
+    },
+    {
+      "caseId": "ORD-001",
+      "activity": "Item Packed",
+      "timestamp": "2026-10-01T09:02:00Z",
+      "eventId": "EVT-0003",
+      "sequence": 2
+    },
+    {
+      "caseId": "ORD-001",
+      "activity": "Order Shipped",
+      "timestamp": "2026-10-01T09:03:00Z",
+      "eventId": "EVT-0004",
+      "sequence": 3
+    },
+    {
+      "caseId": "ORD-001",
+      "activity": "Order Delivered",
+      "timestamp": "2026-10-01T09:04:00Z",
+      "eventId": "EVT-0005",
+      "sequence": 4
+    },
+    {
+      "caseId": "ORD-002",
+      "activity": "Order Created",
+      "timestamp": "2026-10-01T10:00:00Z",
+      "eventId": "EVT-0006",
+      "sequence": 5
+    },
+    {
+      "caseId": "ORD-002",
+      "activity": "Payment Approved",
+      "timestamp": "2026-10-01T10:01:00Z",
+      "eventId": "EVT-0007",
+      "sequence": 6
+    },
+    {
+      "caseId": "ORD-002",
+      "activity": "Item Packed",
+      "timestamp": "2026-10-01T10:02:00Z",
+      "eventId": "EVT-0008",
+      "sequence": 7
+    },
+    {
+      "caseId": "ORD-002",
+      "activity": "Order Shipped",
+      "timestamp": "2026-10-01T10:03:00Z",
+      "eventId": "EVT-0009",
+      "sequence": 8
+    },
+    {
+      "caseId": "ORD-002",
+      "activity": "Order Delivered",
+      "timestamp": "2026-10-01T10:04:00Z",
+      "eventId": "EVT-0010",
+      "sequence": 9
+    },
+    {
+      "caseId": "ORD-003",
+      "activity": "Order Created",
+      "timestamp": "2026-10-01T11:00:00Z",
+      "eventId": "EVT-0011",
+      "sequence": 10
+    },
+    {
+      "caseId": "ORD-003",
+      "activity": "Payment Approved",
+      "timestamp": "2026-10-01T11:01:00Z",
+      "eventId": "EVT-0012",
+      "sequence": 11
+    },
+    {
+      "caseId": "ORD-003",
+      "activity": "Item Packed",
+      "timestamp": "2026-10-01T11:02:00Z",
+      "eventId": "EVT-0013",
+      "sequence": 12
+    },
+    {
+      "caseId": "ORD-003",
+      "activity": "Order Shipped",
+      "timestamp": "2026-10-01T11:03:00Z",
+      "eventId": "EVT-0014",
+      "sequence": 13
+    },
+    {
+      "caseId": "ORD-003",
+      "activity": "Order Delivered",
+      "timestamp": "2026-10-01T11:04:00Z",
+      "eventId": "EVT-0015",
+      "sequence": 14
+    }
+  ]
+}

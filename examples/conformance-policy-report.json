@@ -1,0 +1,164 @@
+{
+  "schema": "witness-process-conformance.v1",
+  "status": "DEVIATIONS_FOUND",
+  "policyStatus": "POLICY_CONFORMANT",
+  "comparable": true,
+  "modelId": "order-fulfillment-v1",
+  "method": "direct-transition-and-boundary-check-v1",
+  "allowlist": {
+    "schema": "witness-process-conformance-allowlist.v1",
+    "supplied": true,
+    "evaluatedAt": "2026-10-22T07:03:08.878Z",
+    "fingerprint": "b370a8eeae57f1a1184ed763c91e4ab2846713b1543de76cd262ab6a5cb96f3d",
+    "ruleCount": 1,
+    "activeRuleIds": [
+      "approved-cancel-after-approval"
+    ],
+    "expiredRuleIds": []
+  },
+  "eventLogRunId": "orders-conformance-policy-demo",
+  "referenceModel": {
+    "schema": "witness-process-reference-model.v1",
+    "activityCount": 4,
+    "transitionCount": 3,
+    "startActivities": [
+      "Create Order"
+    ],
+    "endActivities": [
+      "Cancel Order",
+      "Ship Order"
+    ]
+  },
+  "summary": {
+    "caseCount": 2,
+    "conformingCaseCount": 1,
+    "deviatingCaseCount": 1,
+    "conformanceRate": 0.5,
+    "deviationCount": 1,
+    "allowlistedDeviationCount": 1,
+    "unallowlistedDeviationCount": 0,
+    "policyConformingCaseCount": 2,
+    "policyDeviatingCaseCount": 0,
+    "policyConformanceRate": 1,
+    "allowlistRuleCount": 1,
+    "activeAllowlistRuleCount": 1,
+    "expiredAllowlistRuleCount": 0,
+    "deviationCounts": [
+      {
+        "code": "TRANSITION_NOT_ALLOWED",
+        "count": 1
+      }
+    ],
+    "detailedDeviationCount": 1,
+    "deviationsTruncated": false
+  },
+  "performanceImpact": {
+    "method": "descriptive-cohort-comparison-v1",
+    "conforming": {
+      "caseCount": 1,
+      "cycleTimeSampleCount": 1,
+      "averageCycleTimeMs": 1200000,
+      "medianCycleTimeMs": 1200000,
+      "p95CycleTimeMs": 1200000,
+      "averageEventCount": 3,
+      "medianEventCount": 3
+    },
+    "deviating": {
+      "caseCount": 1,
+      "cycleTimeSampleCount": 1,
+      "averageCycleTimeMs": 540000,
+      "medianCycleTimeMs": 540000,
+      "p95CycleTimeMs": 540000,
+      "averageEventCount": 3,
+      "medianEventCount": 3
+    },
+    "delta": {
+      "averageCycleTimeMs": {
+        "conforming": 1200000,
+        "deviating": 540000,
+        "difference": -660000,
+        "percentDifference": -0.55
+      },
+      "medianCycleTimeMs": {
+        "conforming": 1200000,
+        "deviating": 540000,
+        "difference": -660000,
+        "percentDifference": -0.55
+      },
+      "p95CycleTimeMs": {
+        "conforming": 1200000,
+        "deviating": 540000,
+        "difference": -660000,
+        "percentDifference": -0.55
+      },
+      "averageEventCount": {
+        "conforming": 3,
+        "deviating": 3,
+        "difference": 0,
+        "percentDifference": 0
+      },
+      "medianEventCount": {
+        "conforming": 3,
+        "deviating": 3,
+        "difference": 0,
+        "percentDifference": 0
+      }
+    },
+    "limitations": [
+      "Differences describe observed groups and do not establish that deviations caused the KPI difference.",
+      "Cycle time is max event timestamp minus min event timestamp per case; it is not resource working time."
+    ]
+  },
+  "cases": [
+    {
+      "caseId": "order-clean",
+      "eventCount": 3,
+      "activities": [
+        "Create Order",
+        "Approve Order",
+        "Ship Order"
+      ],
+      "cycleTimeMs": 1200000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "order-exception",
+      "eventCount": 3,
+      "activities": [
+        "Create Order",
+        "Approve Order",
+        "Cancel Order"
+      ],
+      "cycleTimeMs": 540000,
+      "conformance": "DEVIATING",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 1,
+      "allowlistedDeviationCount": 1,
+      "unallowlistedDeviationCount": 0
+    }
+  ],
+  "deviations": [
+    {
+      "caseId": "order-exception",
+      "code": "TRANSITION_NOT_ALLOWED",
+      "from": "Approve Order",
+      "to": "Cancel Order",
+      "transitionIndex": 1,
+      "allowlisted": true,
+      "allowlistRuleId": "approved-cancel-after-approval",
+      "allowlistReason": "Illustrative documented policy exception EX-204; illustrative metadata only; replace with a real owner approval and set a finite expiry before operational use.",
+      "allowlistApprovedBy": "process-owner",
+      "allowlistApprovalReference": "EX-204",
+      "allowlistExpiresAt": "2099-01-01T00:00:00Z"
+    }
+  ],
+  "limitations": [
+    "This checker validates activity membership, start/end boundaries, and adjacent transitions only.",
+    "It does not perform Petri-net token replay, optimal alignment, data-aware guards, or causal inference.",
+    "A conforming trace means conforming to this supplied transition model, not necessarily to a business policy that was not encoded in the model."
+  ]
+}

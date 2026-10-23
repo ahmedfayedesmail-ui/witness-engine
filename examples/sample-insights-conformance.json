@@ -1,0 +1,488 @@
+{
+  "schema": "witness-process-conformance.v1",
+  "status": "DEVIATIONS_FOUND",
+  "policyStatus": "POLICY_DEVIATIONS_FOUND",
+  "comparable": true,
+  "modelId": "sample-orders-flow-v1",
+  "method": "direct-transition-and-boundary-check-v1",
+  "allowlist": {
+    "schema": "witness-process-conformance-allowlist.v1",
+    "supplied": false,
+    "evaluatedAt": null,
+    "fingerprint": null,
+    "ruleCount": 0,
+    "activeRuleIds": [],
+    "expiredRuleIds": []
+  },
+  "eventLogRunId": "sample-current",
+  "referenceModel": {
+    "schema": "witness-process-reference-model.v1",
+    "activityCount": 3,
+    "transitionCount": 2,
+    "startActivities": [
+      "Order created"
+    ],
+    "endActivities": [
+      "Order fulfilled"
+    ]
+  },
+  "summary": {
+    "caseCount": 20,
+    "conformingCaseCount": 15,
+    "deviatingCaseCount": 5,
+    "conformanceRate": 0.75,
+    "deviationCount": 5,
+    "allowlistedDeviationCount": 0,
+    "unallowlistedDeviationCount": 5,
+    "policyConformingCaseCount": 15,
+    "policyDeviatingCaseCount": 5,
+    "policyConformanceRate": 0.75,
+    "allowlistRuleCount": 0,
+    "activeAllowlistRuleCount": 0,
+    "expiredAllowlistRuleCount": 0,
+    "deviationCounts": [
+      {
+        "code": "TRANSITION_NOT_ALLOWED",
+        "count": 5
+      }
+    ],
+    "detailedDeviationCount": 5,
+    "deviationsTruncated": false
+  },
+  "performanceImpact": {
+    "method": "descriptive-cohort-comparison-v1",
+    "conforming": {
+      "caseCount": 15,
+      "cycleTimeSampleCount": 15,
+      "averageCycleTimeMs": 5280000,
+      "medianCycleTimeMs": 3600000,
+      "p95CycleTimeMs": 28800000,
+      "averageEventCount": 3,
+      "medianEventCount": 3
+    },
+    "deviating": {
+      "caseCount": 5,
+      "cycleTimeSampleCount": 5,
+      "averageCycleTimeMs": 8640000,
+      "medianCycleTimeMs": 3600000,
+      "p95CycleTimeMs": 28800000,
+      "averageEventCount": 4,
+      "medianEventCount": 4
+    },
+    "delta": {
+      "averageCycleTimeMs": {
+        "conforming": 5280000,
+        "deviating": 8640000,
+        "difference": 3360000,
+        "percentDifference": 0.6363636363636364
+      },
+      "medianCycleTimeMs": {
+        "conforming": 3600000,
+        "deviating": 3600000,
+        "difference": 0,
+        "percentDifference": 0
+      },
+      "p95CycleTimeMs": {
+        "conforming": 28800000,
+        "deviating": 28800000,
+        "difference": 0,
+        "percentDifference": 0
+      },
+      "averageEventCount": {
+        "conforming": 3,
+        "deviating": 4,
+        "difference": 1,
+        "percentDifference": 0.3333333333333333
+      },
+      "medianEventCount": {
+        "conforming": 3,
+        "deviating": 4,
+        "difference": 1,
+        "percentDifference": 0.3333333333333333
+      }
+    },
+    "limitations": [
+      "Differences describe observed groups and do not establish that deviations caused the KPI difference.",
+      "Cycle time is max event timestamp minus min event timestamp per case; it is not resource working time."
+    ]
+  },
+  "cases": [
+    {
+      "caseId": "sample-case-001",
+      "eventCount": 4,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 28800000,
+      "conformance": "DEVIATING",
+      "policyConformance": "POLICY_DEVIATING",
+      "deviationCount": 1,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 1
+    },
+    {
+      "caseId": "sample-case-002",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-003",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-004",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-005",
+      "eventCount": 4,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "DEVIATING",
+      "policyConformance": "POLICY_DEVIATING",
+      "deviationCount": 1,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 1
+    },
+    {
+      "caseId": "sample-case-006",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-007",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-008",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-009",
+      "eventCount": 4,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "DEVIATING",
+      "policyConformance": "POLICY_DEVIATING",
+      "deviationCount": 1,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 1
+    },
+    {
+      "caseId": "sample-case-010",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-011",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 28800000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-012",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-013",
+      "eventCount": 4,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "DEVIATING",
+      "policyConformance": "POLICY_DEVIATING",
+      "deviationCount": 1,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 1
+    },
+    {
+      "caseId": "sample-case-014",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-015",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-016",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-017",
+      "eventCount": 4,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "DEVIATING",
+      "policyConformance": "POLICY_DEVIATING",
+      "deviationCount": 1,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 1
+    },
+    {
+      "caseId": "sample-case-018",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-019",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    },
+    {
+      "caseId": "sample-case-020",
+      "eventCount": 3,
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "cycleTimeMs": 3600000,
+      "conformance": "CONFORMANT",
+      "policyConformance": "POLICY_CONFORMANT",
+      "deviationCount": 0,
+      "allowlistedDeviationCount": 0,
+      "unallowlistedDeviationCount": 0
+    }
+  ],
+  "deviations": [
+    {
+      "caseId": "sample-case-001",
+      "code": "TRANSITION_NOT_ALLOWED",
+      "from": "Payment captured",
+      "to": "Payment captured",
+      "transitionIndex": 1,
+      "allowlisted": false,
+      "allowlistRuleId": null,
+      "allowlistReason": null,
+      "allowlistApprovedBy": null,
+      "allowlistApprovalReference": null,
+      "allowlistExpiresAt": null
+    },
+    {
+      "caseId": "sample-case-005",
+      "code": "TRANSITION_NOT_ALLOWED",
+      "from": "Payment captured",
+      "to": "Payment captured",
+      "transitionIndex": 1,
+      "allowlisted": false,
+      "allowlistRuleId": null,
+      "allowlistReason": null,
+      "allowlistApprovedBy": null,
+      "allowlistApprovalReference": null,
+      "allowlistExpiresAt": null
+    },
+    {
+      "caseId": "sample-case-009",
+      "code": "TRANSITION_NOT_ALLOWED",
+      "from": "Payment captured",
+      "to": "Payment captured",
+      "transitionIndex": 1,
+      "allowlisted": false,
+      "allowlistRuleId": null,
+      "allowlistReason": null,
+      "allowlistApprovedBy": null,
+      "allowlistApprovalReference": null,
+      "allowlistExpiresAt": null
+    },
+    {
+      "caseId": "sample-case-013",
+      "code": "TRANSITION_NOT_ALLOWED",
+      "from": "Payment captured",
+      "to": "Payment captured",
+      "transitionIndex": 1,
+      "allowlisted": false,
+      "allowlistRuleId": null,
+      "allowlistReason": null,
+      "allowlistApprovedBy": null,
+      "allowlistApprovalReference": null,
+      "allowlistExpiresAt": null
+    },
+    {
+      "caseId": "sample-case-017",
+      "code": "TRANSITION_NOT_ALLOWED",
+      "from": "Payment captured",
+      "to": "Payment captured",
+      "transitionIndex": 1,
+      "allowlisted": false,
+      "allowlistRuleId": null,
+      "allowlistReason": null,
+      "allowlistApprovedBy": null,
+      "allowlistApprovalReference": null,
+      "allowlistExpiresAt": null
+    }
+  ],
+  "limitations": [
+    "This checker validates activity membership, start/end boundaries, and adjacent transitions only.",
+    "It does not perform Petri-net token replay, optimal alignment, data-aware guards, or causal inference.",
+    "A conforming trace means conforming to this supplied transition model, not necessarily to a business policy that was not encoded in the model."
+  ]
+}
