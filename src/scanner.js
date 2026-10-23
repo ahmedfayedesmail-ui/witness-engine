@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createObservationSequenceAllocator, sortObservedTransitionsBySequence } from './observation-metadata.js';
 import { createEvidenceStore } from './evidence.js';
 import { buildBehaviorGraph } from './graph.js';
 import { detectPageIssues } from './detectors.js';
@@ -200,6 +201,7 @@ export async function scanApplication({
 
   const pages=[], findings=[], observations=[];
   const blocked=[];
+  const nextObservedSequence = createObservationSequenceAllocator();
   const seededRoutes=buildSeededRoutes({url,repository,changedFiles,mode,focus,discoveredRoutes:webDiscovery.routes}).slice(0,maxPages*3);
   await evidence.append('discovery.seeded',{count:seededRoutes.length,urls:seededRoutes.slice(0,100)});
   if(workflowConfig){
@@ -307,6 +309,7 @@ export async function scanApplication({
             saveScreenshot,
             writeReplay: writeReplayScript,
             workflowConfig,
+            nextObservedSequence,
             onStep: async ({transition,before,after,action,status,actionUrl}) => {
               const visibleNetwork=uniqueBy(actionNetwork,v=>[v.method||'',v.url||'',v.status||'',v.error||''].join('|')).slice(0,40);
               const contradictions=detectContradictions({before,after,network:visibleNetwork});
@@ -330,6 +333,9 @@ export async function scanApplication({
               }
               const observation=contractObservation({before,after,network:visibleNetwork,action});
               observations.push({persona:persona.id,page:actionUrl,observation});
+              if(!transition.observedAt || typeof transition.observedSequence !== 'number'){
+                throw new Error(`Journey transition missing observation metadata: ${JSON.stringify({action:action.text,persona:persona.id,page:actionUrl})}`);
+              }
               const enriched={...transition,network:visibleNetwork,observation,findings:allBehaviorFindings,businessTruth:businessTruth.observations};
               record.transitions.push(enriched);
               for(const c of allBehaviorFindings){
@@ -357,6 +363,11 @@ export async function scanApplication({
         findings.push(f); await evidence.append('page.failed',{page:current,finding:f});
       }
       pages.push(record); await page.close();
+    }
+    for (const pageRecord of pages) {
+      if (pageRecord.transitions.length > 0) {
+        pageRecord.transitions = sortObservedTransitionsBySequence(pageRecord.transitions);
+      }
     }
     await browser.close(); await evidence.append('persona.completed',{id:persona.id,pages:seen.size,authProfileProvided:Boolean(storageState)});
   }

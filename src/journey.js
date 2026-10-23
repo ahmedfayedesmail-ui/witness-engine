@@ -1,6 +1,7 @@
 import { selectSafeActions, snapshotPage, collectActionInventory, settlePage } from './exploration.js';
 import { prioritizeActions } from './planner.js';
 import { normalizeCriticalWorkflows } from './regression-memory.js';
+import { observationTimestampNow } from './observation-metadata.js';
 
 function keyOf(snapshot){ return `${snapshot?.url || ''}|${snapshot?.textHash || ''}`; }
 function safeError(e){ return String(e?.message || e || 'unknown error').slice(0,1200); }
@@ -11,7 +12,7 @@ function safeError(e){ return String(e?.message || e || 'unknown error').slice(0
  * re-entry probe for navigation actions. It never submits or executes
  * destructive actions.
  */
-export async function exploreJourneys({ page, startUrl, persona, maxTransitions=8, evidenceAppend=async()=>{}, output=null, saveScreenshot=async()=>null, writeReplay=async()=>null, onStep=async()=>{}, workflowConfig=null } = {}) {
+export async function exploreJourneys({ page, startUrl, persona, maxTransitions=8, evidenceAppend=async()=>{}, output=null, saveScreenshot=async()=>null, writeReplay=async()=>null, onStep=async()=>{}, workflowConfig=null, nextObservedSequence=null } = {}) {
   const journeys = [];
   const findings = [];
   const visitedStates = new Set();
@@ -44,7 +45,7 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
         settledAfter = settled.snapshot;
       } catch(e){ status='click-failed'; error=safeError(e); }
       const after = settledAfter || await snapshotPage(page);
-      const transition = { persona, from: actionUrl, action, status, error, before: actionBefore, after, settlement };
+      const transition = { persona, from: actionUrl, action, status, error, before: actionBefore, after, settlement, observedAt: observationTimestampNow(), ...(nextObservedSequence ? { observedSequence: nextObservedSequence(persona) } : {}) };
       journeys.push(transition);
       await evidenceAppend('journey.step', transition);
       await onStep({ transition, before: actionBefore, after, action, status, actionUrl });
@@ -82,7 +83,7 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
           }
         } catch(e){ reentryStatus='reentry-failed'; reentryError=safeError(e); }
 
-        const reentry = { persona, origin: actionUrl, destination, action, status: reentryStatus, error: reentryError, after: reentryAfter };
+        const reentry = { persona, origin: actionUrl, destination, action, status: reentryStatus, error: reentryError, after: reentryAfter, observedAt: observationTimestampNow(), ...(nextObservedSequence ? { observedSequence: nextObservedSequence(persona) } : {}) };
         journeys.push({ type:'reentry-probe', ...reentry });
         await evidenceAppend('journey.reentry', reentry);
 

@@ -38,6 +38,7 @@ import {buildProofReport,buildProofReportFromExecution,verifyProofReport,PROOF_R
 import { getCommercialPlan } from '../src/commercial-config.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
+import { runProcessCommand } from '../src/process-cli.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -125,6 +126,7 @@ function arg(name,fallback=undefined){const i=process.argv.indexOf(name);return 
 async function main(){
   const command=process.argv[2];
   if(!command||command==='--help'||command==='-h'){help();return 0;}
+  if(command==='process') return await runProcessCommand(process.argv.slice(3));
   if(command==='personas'){console.log(JSON.stringify(listPersonas(),null,2));return 0;}
   if(command==='doctor'){console.log(JSON.stringify(await doctor(),null,2));return 0;}
   if(command==='onboarding'){

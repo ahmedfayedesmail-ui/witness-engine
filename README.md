@@ -103,6 +103,36 @@ Every scan now emits `coverage.json` with repository-route coverage and per-pers
 
 **Change Scan** — start from the repository diff and use it to guide investigation.
 
+## Process Mining
+
+The `witness process` command provides a local, evidence-first process-analysis workflow alongside application scanning. The native engine supports case-centric event-log validation, process variants and performance summaries, multi-run baselines, variant drift/similarity, reference-model conformance, deterministic plain-language insights in English/Spanish/Arabic, and JSON OCEL 2.0 import with object-relationship/lifecycle summaries. For the common CSV path, `witness process auto` runs guarded mapping, analysis, readiness checks and plain-language insights in one command; uncertain mappings stop for review instead of being guessed. Add `--summary-output ./process-summary.txt` to create a phone-friendly, localized text explanation without raw event rows.
+
+A typical CSV path is:
+
+```bash
+# Inspect likely columns first; ambiguous mappings are routed to review.
+witness process auto --input ./orders.csv --output ./process-report.json --summary-output ./process-summary.txt --locale en
+
+# Use the detailed, multi-step path when you need to inspect each artifact:
+witness process suggest-csv-mapping --input ./orders.csv --output ./mapping.json
+
+# Revalidate the same SHA-256-bound source and create a canonical event log.
+witness process import-csv-auto --input ./orders.csv --mapping ./mapping.json --output ./orders-events.json
+
+# Analyze the event log.
+witness process analyze --input ./orders-events.json --output ./orders-analysis.json
+
+# Compare observed paths with an explicit reference model.
+witness process conformance --input ./orders-events.json --model ./reference-model.json --output ./conformance.json
+
+# Produce evidence-linked, non-causal language for business readers.
+witness process insights --analysis ./orders-analysis.json --conformance ./conformance.json --output ./insights.json --locale en
+```
+
+XES and object-centric data are supported through `witness process import-xes`, `import-ocel`, `analyze-ocel`, and `insights-ocel`. WITNESS browser runs can be converted through `analyze-run`; `audit-run-log` checks that the event log exactly matches the recorded observation source. Repeated analyses can be managed with `witness process baseline init|append|compare|timeline`. Run `witness process --help` for the command contract.
+
+**Scope and evidence limits:** the readiness command is an exploratory data-quality gate, never a production-readiness certification. Conformance currently checks declared activities, start/end activities and adjacent transitions; it is not Petri-net alignment. OCEL insights preserve object-centric semantics and do not guess a case type, but do not claim object-centric Petri-net discovery. A WITNESS exploration trace is not automatically a business-process event log: use explicit case correlation and authentic event timestamps for operational conclusions. Observed browser timestamps describe when WITNESS recorded a state, not when a business event occurred. The optional Rust4PM adapter is not treated as verified until its installed version and runtime behavior are explicitly checked. Representative authorized customer data and end-to-end validation are still required before production claims.
+
 ## CLI
 
 ### Launch quick start
