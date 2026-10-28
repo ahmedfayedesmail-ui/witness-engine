@@ -23,6 +23,15 @@ function assertEmail(value, name) {
   return email;
 }
 
+// Header-bound fields (sender display name, subject) must not carry CR, LF or other control
+// characters, so a misconfigured or injected value cannot add headers or recipients.
+function assertNoControlCharacters(value, name) {
+  if (/[\u0000-\u001f\u007f]/.test(String(value))) {
+    fail('RESEND_INPUT_INVALID', name + ' must not contain control characters.');
+  }
+  return value;
+}
+
 function assertContent(value, name, max = 10 * 1024 * 1024) {
   if (typeof value !== 'string' || !value.trim() || value.length > max) {
     fail('RESEND_INPUT_INVALID', name + ' must be a non-empty bounded string.');
@@ -67,6 +76,7 @@ export function createResendLicenseDeliveryProvider({
 } = {}) {
   const secret = assertString(apiKey, 'RESEND_API_KEY', 4096);
   const fromAddress = assertEmail(String(from ?? '').split('<').pop()?.replace('>', '') || from, 'from');
+  assertNoControlCharacters(from, 'from');
 
   if (typeof fetchImpl !== 'function') {
     fail('RESEND_FETCH_UNAVAILABLE', 'A fetch implementation is required for Resend delivery.');
@@ -95,7 +105,7 @@ export function createResendLicenseDeliveryProvider({
     async send(message = {}) {
       const deliveryId = assertString(message.deliveryId, 'deliveryId', 256);
       const to = assertEmail(message.to, 'to');
-      const subject = assertString(message.subject, 'subject', 256);
+      const subject = assertNoControlCharacters(assertString(message.subject, 'subject', 256), 'subject');
       const text = assertString(message.text, 'text', 20000);
       const attachments = assertAttachments(message.attachments);
 
