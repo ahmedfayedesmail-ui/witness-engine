@@ -75,6 +75,8 @@ The implementation supports declarative `forbidden-state` invariants. Path minim
 
 A pre-existing invalid initial state blocks full causal proof with `INITIAL_STATE_ALREADY_INVALID`. Missing evidence, mismatched invariants, unrelated reachability paths, and foreign minimized events fail closed.
 
+The Pro (basic-depth) deep case applies the same input checks before reachability: a counterfactual execution that is not `completed` and `valid` blocks with `INVALID_COUNTERFACTUAL_EXECUTION`, missing timelines with `COUNTERFACTUAL_TIMELINE_MISSING`, digests that do not match the supplied timelines with `CURRENT_EXECUTION_DIGEST_MISMATCH`, and an already-invalid initial state with `INITIAL_STATE_ALREADY_INVALID`. Its claim is `intervention-supported` only when the intervention changed the outcome; otherwise it is `observed`. Basic depth never claims E4 or E5.
+
 Do not collapse these states:
 
 `observed invalid state` ≠ `reachable invalid state` ≠ `replay-proven invalid state` ≠ `full causal proof`.

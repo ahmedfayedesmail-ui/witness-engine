@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Pro (basic-depth) `witness deep case` no longer overstates evidence. It now blocks failed or invalid counterfactual executions, missing timelines, digests that do not match the supplied timelines, and initial states that already violate the invariant, as the Enterprise path does. It reports `intervention-supported` only when the intervention changed the outcome, and `observed` otherwise. Previously all of these returned `evidence-aligned` with `intervention-supported`.
+
 - Added `witness process report`: a self-contained, script-free HTML report for people built from existing analysis, readiness, insights, model and drift JSON. It keeps the data-completeness status separate from finding severity and confidence, escapes all input values, refuses insights or models built from a different analysis, and exits 10 with an `INCOMPLETE` report for non-comparable data. See `docs/PROCESS-REPORT.md`.
 
 - `witness process variant-similarity` now returns `NON_COMPARABLE` (exit 10) when the two analyses used different or undeclared activity label policies, matching variant drift; previously relabeled activities were scored as edit distance.
