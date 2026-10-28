@@ -17,7 +17,7 @@ Both built-in sets are **empty**. The authentic production Authority public keys
 **Search on 2026-10-28.** I searched the repository and its git history (563 commits), both protected clones, the evidence folder, `~/.witness`, Desktop, Documents and Downloads, including the recovery bundles and briefs. I opened public material only:
 - **Key ids:** the only non-empty one is `authority-live-1`, a fixture in `tests/live-activation-gate.test.js`.
 - **Licenses:** every one found is a CI, lab or locally minted fixture (kids `ci-ephemeral`, `atlas-lab-2026`, `local-ephemeral`). None carries billing or Authority metadata, so none was issued by the production Authority.
-- **One candidate public key:** `Desktop/WITNESS/witness-engine-phase2/.witness-vault/authority-public.pem` (Ed25519, SPKI SHA-256 prefix `51c87df4bb7f2c10`). It is **not added**. Its key id is blank, the vault is labelled local preparation only, and it verifies none of the licenses found. That vault also holds a private key file with group/other-readable permissions; it was not opened.
+- **One candidate public key:** `Desktop/WITNESS/witness-engine-phase2/.witness-vault/authority-public.pem` (Ed25519, SPKI SHA-256 prefix `51c87df4bb7f2c10`). It is **not added**, and the owner confirmed on 2026-10-28 that it is not the production Authority key. Its key id is blank, the vault is labelled local preparation only, and it verifies none of the licenses found. That vault also holds a private key file with group/other-readable permissions; it was not opened.
 
 Production verification is therefore **unconfirmed**. `witness doctor` reports this as `trustRoots.productionVerification: "unconfirmed"`.
 
