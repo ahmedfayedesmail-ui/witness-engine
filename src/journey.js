@@ -4,6 +4,14 @@ import { normalizeCriticalWorkflows } from './regression-memory.js';
 import { observationTimestampNow } from './observation-metadata.js';
 
 function keyOf(snapshot){ return `${snapshot?.url || ''}|${snapshot?.textHash || ''}`; }
+function originOf(url, base){ try { return new URL(String(url), base).origin; } catch { return null; } }
+// A link to an http(s) origin other than the authorized one is outside the scan grant.
+function leavesOrigin(action, pageUrl, allowedOrigin){
+  if(action?.tag !== 'a' || !action.href) return false;
+  let target;
+  try { target = new URL(action.href, pageUrl); } catch { return false; }
+  return ['http:','https:'].includes(target.protocol) && target.origin !== allowedOrigin;
+}
 function safeError(e){ return String(e?.message || e || 'unknown error').slice(0,1200); }
 
 /**
@@ -17,14 +25,21 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
   const findings = [];
   const visitedStates = new Set();
   let currentUrl = startUrl;
+  const allowedOrigin = originOf(startUrl);
 
   for(let step=0; step<maxTransitions; step++){
+    if(allowedOrigin && originOf(page.url()) !== allowedOrigin) break;
     const before = await snapshotPage(page);
     const beforeKey = keyOf(before);
     visitedStates.add(beforeKey);
     const inventory = await collectActionInventory(page);
     const preferredActions = preferredActionsForRoute(workflowConfig, persona, page.url());
-    const actions = prioritizeActions(selectSafeActions(inventory, 12), {preferredActions});
+    const candidates = selectSafeActions(inventory, 12);
+    const offOrigin = allowedOrigin ? candidates.filter(a => leavesOrigin(a, page.url(), allowedOrigin)) : [];
+    if(offOrigin.length){
+      await evidenceAppend('journey.off-origin-skipped', { persona, from: page.url(), allowedOrigin, origins: [...new Set(offOrigin.map(a => originOf(a.href, page.url())))].slice(0, 20) });
+    }
+    const actions = prioritizeActions(candidates.filter(a => !offOrigin.includes(a)), {preferredActions});
     if(!actions.length) break;
 
     let progressed = false;
@@ -44,7 +59,17 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
         settlement = settled.settlement;
         settledAfter = settled.snapshot;
       } catch(e){ status='click-failed'; error=safeError(e); }
-      const after = settledAfter || await snapshotPage(page);
+      const landed = settledAfter || await snapshotPage(page);
+      // A click or redirect that leaves the authorized origin is recorded without the foreign
+      // page's content and never reaches onStep (business-truth reads, contracts, findings).
+      if(allowedOrigin && originOf(landed?.url || page.url()) !== allowedOrigin){
+        const blockedTransition = { persona, from: actionUrl, action, status: 'off-origin-blocked', error: `Navigation left the authorized origin ${allowedOrigin}.`, before: actionBefore, after: { url: originOf(landed?.url || page.url()) }, settlement, observedAt: observationTimestampNow(), ...(nextObservedSequence ? { observedSequence: nextObservedSequence(persona) } : {}) };
+        journeys.push(blockedTransition);
+        await evidenceAppend('journey.step', blockedTransition);
+        try { await page.goto(actionUrl, { waitUntil:'domcontentloaded', timeout:15000 }); await page.waitForTimeout(150); } catch {}
+        continue;
+      }
+      const after = landed;
       const transition = { persona, from: actionUrl, action, status, error, before: actionBefore, after, settlement, observedAt: observationTimestampNow(), ...(nextObservedSequence ? { observedSequence: nextObservedSequence(persona) } : {}) };
       journeys.push(transition);
       await evidenceAppend('journey.step', transition);

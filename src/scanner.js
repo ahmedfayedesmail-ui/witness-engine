@@ -262,7 +262,11 @@ export async function scanApplication({
         const initialFindings=[...pageFindings,...pageContractFindings];
         findings.push(...initialFindings);
         await evidence.append('page.scanned',{page:{...record,snapshot:initial},findings:initialFindings,contractsApplied:activeContracts.map(c=>c.id)});
-        if(activeBusinessTruth.length){
+        // A redirect off the authorized origin must not receive business-truth reads (which can
+        // carry env-sourced headers) or safe-action clicks.
+        const onAuthorizedOrigin=sameOrigin(url,initial.url);
+        if(!onAuthorizedOrigin) await evidence.append('page.off-origin-skipped',{from:current,landedOrigin:(()=>{try{return new URL(initial.url).origin;}catch{return null;}})(),persona:persona.id});
+        if(activeBusinessTruth.length&&onAuthorizedOrigin){
           const initialBusinessTruth=await runInitialBusinessTruthChecks({
             page,
             browserSnapshot:initial,
@@ -298,7 +302,7 @@ export async function scanApplication({
           }
         }
 
-        if(allowSafeActions){
+        if(allowSafeActions&&onAuthorizedOrigin){
           const journey = await exploreJourneys({
             page,
             startUrl: current,
