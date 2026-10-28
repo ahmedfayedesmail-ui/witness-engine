@@ -1,6 +1,7 @@
 
 import crypto from 'node:crypto';
 import { PLAN_FEATURES, assertCommercialPlanEntitlements } from '../../src/entitlements.js';
+import { COMMERCIAL_ADDONS } from '../../src/commercial-config.js';
 import {
   LICENSE_AUTHORITY_SCHEMA,
   LicenseAuthorityError,
@@ -26,6 +27,56 @@ export const DEFAULT_LEASE_TTL_SECONDS = 3600;
 export const MAX_LEASE_TTL_SECONDS = 86400;
 export const LEASE_ORCHESTRATION_SCHEMA = 'witness-license-lease-orchestration.v1';
 export const LEASE_ELIGIBLE_AUTHORITY_EVENTS = Object.freeze(['activate', 'renew', 'payment-succeeded']);
+
+function normalizeRecordAddOnIds(addOnIds, plan) {
+  if (addOnIds === undefined || addOnIds === null) return [];
+  if (!Array.isArray(addOnIds) || addOnIds.some((id) => typeof id !== 'string' || !Object.hasOwn(COMMERCIAL_ADDONS, id))) {
+    throw new LicenseAuthorityError('LICENSE_ADDON_INVALID', 'License add-on ids must contain only supported WITNESS commercial add-ons.');
+  }
+  const ids = [...new Set(addOnIds)].sort();
+  for (const id of ids) {
+    if (!COMMERCIAL_ADDONS[id].requiresPlans.includes(plan)) {
+      throw new LicenseAuthorityError('LICENSE_ADDON_PLAN_INVALID', 'Add-on "' + id + '" is not eligible for plan "' + plan + '".');
+    }
+  }
+  return ids;
+}
+
+// Signed add-on entitlements may only name add-ons bound to the Authority record when it
+// was created (from a paid activation or an owner-authorized override), with the exact
+// catalog features and billing type. Caller-supplied extensions cannot add entitlements.
+function assertCommercialAddOnExtensions(extensions, record) {
+  const declared = extensions?.commercial?.addOns;
+  if (declared === undefined) return;
+  if (!Array.isArray(declared)) {
+    throw new LicenseAuthorityError('LICENSE_ADDON_EXTENSION_INVALID', 'extensions.commercial.addOns must be an array.');
+  }
+  const bound = new Set(Array.isArray(record.addOnIds) ? record.addOnIds : []);
+  const seen = new Set();
+  for (const entry of declared) {
+    const id = entry?.id;
+    if (typeof id !== 'string' || !Object.hasOwn(COMMERCIAL_ADDONS, id) || seen.has(id)) {
+      throw new LicenseAuthorityError('LICENSE_ADDON_EXTENSION_INVALID', 'extensions.commercial.addOns contains an unsupported or duplicate add-on.');
+    }
+    seen.add(id);
+    if (!bound.has(id)) {
+      throw new LicenseAuthorityError('LICENSE_ADDON_NOT_BOUND', 'Add-on "' + id + '" is not bound to this Authority license record.', {
+        licenseId: record.licenseId || null,
+        addOnId: id
+      });
+    }
+    const contract = COMMERCIAL_ADDONS[id];
+    if (!contract.requiresPlans.includes(record.plan)) {
+      throw new LicenseAuthorityError('LICENSE_ADDON_PLAN_INVALID', 'Add-on "' + id + '" is not eligible for plan "' + record.plan + '".');
+    }
+    const actual = Array.isArray(entry.features) ? [...new Set(entry.features)].sort() : null;
+    const expected = [...contract.features].sort();
+    if (!actual || actual.length !== expected.length || actual.some((feature, index) => feature !== expected[index]) ||
+        entry.billingType !== contract.billingType) {
+      throw new LicenseAuthorityError('LICENSE_ADDON_CONTRACT_MISMATCH', 'Add-on "' + id + '" does not match the commercial add-on contract.');
+    }
+  }
+}
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -341,13 +392,15 @@ export class LicenseAuthority {
     customerId,
     plan,
     repoUrl,
-    features = PLAN_FEATURES[plan] || []
+    features = PLAN_FEATURES[plan] || [],
+    addOnIds = []
   } = {}) {
     assertString(licenseId, 'licenseId');
     assertString(customerId, 'customerId');
     assertString(plan, 'plan', 128);
     const normalizedRepo = normalizeRepositoryUrl(repoUrl);
     const exactFeatures = exactPlanFeatures(plan, features);
+    const boundAddOnIds = normalizeRecordAddOnIds(addOnIds, plan);
 
     return this.store.transaction(async (tx) => {
       if (await tx.getLicense(licenseId)) {
@@ -365,6 +418,7 @@ export class LicenseAuthority {
         plan,
         repoUrl: normalizedRepo,
         features: exactFeatures,
+        ...(boundAddOnIds.length ? {addOnIds: boundAddOnIds} : {}),
         state: 'pending',
         leaseGeneration: 0,
         createdAt: now.toISOString(),
@@ -392,6 +446,7 @@ export class LicenseAuthority {
     plan,
     repoUrl,
     features = PLAN_FEATURES[plan] || [],
+    addOnIds = [],
     expiresAt = null,
     extensions = {},
     activationMetadata = {},
@@ -402,6 +457,7 @@ export class LicenseAuthority {
     assertString(plan, 'plan', 128);
     const normalizedRepo = normalizeRepositoryUrl(repoUrl);
     const exactFeatures = exactPlanFeatures(plan, features);
+    const boundAddOnIds = normalizeRecordAddOnIds(addOnIds, plan);
 
     if (!extensions || typeof extensions !== 'object' || Array.isArray(extensions)) {
       throw new LicenseAuthorityError(
@@ -409,6 +465,7 @@ export class LicenseAuthority {
         'License extensions must be an object.'
       );
     }
+    assertCommercialAddOnExtensions(extensions, {licenseId, plan, addOnIds: boundAddOnIds});
     if (!activationMetadata || typeof activationMetadata !== 'object' || Array.isArray(activationMetadata)) {
       throw new LicenseAuthorityError(
         'AUTHORITY_METADATA_INVALID',
@@ -458,6 +515,7 @@ export class LicenseAuthority {
         plan,
         repoUrl: normalizedRepo,
         features: exactFeatures,
+        ...(boundAddOnIds.length ? {addOnIds: boundAddOnIds} : {}),
         state: 'pending',
         leaseGeneration: 0,
         createdAt: now.toISOString(),
@@ -779,6 +837,7 @@ export class LicenseAuthority {
           {licenseId}
         );
       }
+      assertCommercialAddOnExtensions(extensions, record);
 
       const signer = await resolveLeaseSigner(this.keyProvider);
       if (signer.kid !== checkedLease.kid) {
@@ -863,7 +922,7 @@ export class LicenseAuthority {
       auditMetadata: {
         extensionsKeys: Object.keys(extensions).sort()
       },
-      buildPayload: async ({record, signer, issuedAt, expiresAt: resolvedExpiry, generation}) => ({
+      buildPayload: async ({record, signer, issuedAt, expiresAt: resolvedExpiry, generation}) => (assertCommercialAddOnExtensions(extensions, record), {
         licenseId: record.licenseId,
         customerId: record.customerId,
         plan: record.plan,

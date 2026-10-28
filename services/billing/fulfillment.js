@@ -508,7 +508,8 @@ export function createLicenseFulfillmentService({
           licenseId,
           customerId: customer,
           plan: config.plan,
-          repoUrl: normalizedRepo
+          repoUrl: normalizedRepo,
+          addOnIds: normalizedAddOnIds
         });
       } catch (error) {
         if (error?.code !== 'LICENSE_ALREADY_EXISTS') throw error;
@@ -519,6 +520,7 @@ export function createLicenseFulfillmentService({
           created.plan === config.plan &&
           created.repoUrl === normalizedRepo &&
           JSON.stringify(created.features) === JSON.stringify(config.features) &&
+          JSON.stringify(created.addOnIds || []) === JSON.stringify(normalizedAddOnIds) &&
           ['pending', 'active'].includes(created.state);
         if (!existingMatches || created.state !== 'pending') {
           fail(
