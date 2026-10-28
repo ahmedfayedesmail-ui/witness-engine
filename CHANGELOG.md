@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Run-derived process event logs now record `source.activityLabelPolicy`, analyses carry it as `activityLabelPolicy`, and drift/baseline comparisons return `NON_COMPARABLE` (exit 10) when the two sides used different or undeclared label policies, instead of reporting relabeled activities as new/absent variants. Event logs saved by earlier versions no longer pass `audit-run-log` exactly (missing field); re-derive them with `analyze-run`.
+- `witness scan` now honors `--repo-url` for license binding and `--gate/--strict` enforcement.
+
 - Closed the Deep Behavioral product integration surface across bounded counterfactual analysis, reachable invalid-state evidence, verifier-backed causal proof, and behavioral archaeology.
 - Added serialized minimized-replay evidence binding so the unified deep case can reach E5 from persisted evidence without an in-process minimizer; foreign minimized events fail closed.
 - Added repeated fixture-backed end-to-end closure validation plus deterministic CLI repeatability checks.

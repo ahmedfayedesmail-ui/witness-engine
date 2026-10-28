@@ -3,6 +3,10 @@ import { PROCESS_EVENT_LOG_SCHEMA } from './process-mining.js';
 
 export const PROCESS_RUN_ADAPTER_SCHEMA = 'witness-process-run-adapter.v1';
 export const SUPPORTED_WITNESS_SCAN_SCHEMA = 'witness-scan.v5';
+// Activity labels from different policies name the same behavior differently,
+// so the policy is recorded and downstream comparisons refuse to mix them.
+export const ACTIVITY_LABEL_POLICY_KIND_STATUS = 'witness-run:type-kind-status.v1';
+export const ACTIVITY_LABEL_POLICY_WITH_ACTION_TEXT = 'witness-run:type-kind-status-action-text.v1';
 
 export class ProcessRunAdapterError extends Error {
   constructor(code, message, details = undefined) {
@@ -175,7 +179,8 @@ export function buildProcessEventLogFromRun(result, options = {}) {
       runId,
       adapterSchema: PROCESS_RUN_ADAPTER_SCHEMA,
       semanticScope: 'witness-exploration-session',
-      timestampPolicy: 'explicit-observedAt-only'
+      timestampPolicy: 'explicit-observedAt-only',
+      activityLabelPolicy: includeActionText ? ACTIVITY_LABEL_POLICY_WITH_ACTION_TEXT : ACTIVITY_LABEL_POLICY_KIND_STATUS
     },
     extraction: {
       status: completeness,

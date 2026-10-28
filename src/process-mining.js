@@ -194,6 +194,11 @@ export function analyzeProcessEventLog(eventLog, options = {}) {
     fail('OBSERVED_AT_INVALID', 'observedAt must be an ISO-8601 timestamp with an explicit timezone when supplied.');
   }
 
+  const activityLabelPolicy = eventLog.source?.activityLabelPolicy;
+  if (activityLabelPolicy !== undefined && !validId(activityLabelPolicy)) {
+    fail('ACTIVITY_LABEL_POLICY_INVALID', 'source.activityLabelPolicy must be a non-empty string of at most 256 characters when supplied.');
+  }
+
   const quality = { issueCount: 0, issueCodes: new Set(), issues: [] };
   if (eventLog.extraction?.status === 'incomplete' || eventLog.extraction?.structurallyValid === false) {
     addIssue(quality, 'SOURCE_ADAPTER_MARKED_INCOMPLETE', null, 'The source adapter explicitly marked extraction as incomplete or structurally invalid.');
@@ -324,6 +329,9 @@ export function analyzeProcessEventLog(eventLog, options = {}) {
     schema: PROCESS_ANALYSIS_SCHEMA,
     runId: eventLog.runId ?? null,
     observedAt: eventLog.observedAt ?? null,
+    // Only present when the source declares it, so analyses of undeclared
+    // sources keep their existing shape and fingerprints.
+    ...(activityLabelPolicy !== undefined ? { activityLabelPolicy } : {}),
     status: complete ? 'complete' : 'incomplete',
     comparable: complete,
     dataQuality: {

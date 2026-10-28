@@ -873,6 +873,7 @@ export async function runProcessCommand(argv, { stdout = console.log, processEng
       sourceSchema: eventLog.source.schema,
       semanticScope: eventLog.source.semanticScope,
       timestampPolicy: eventLog.source.timestampPolicy,
+      activityLabelPolicy: eventLog.source.activityLabelPolicy,
       extraction: eventLog.extraction
     };
     const outputPaths = [output, options['event-log-output']].filter(Boolean);

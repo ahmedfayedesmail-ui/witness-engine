@@ -106,11 +106,16 @@ export function normalizeProcessAnalysis(analysis, { maxVariants = MAX_PROCESS_V
   if (observedAt !== null && (typeof observedAt !== 'string' || !Number.isFinite(Date.parse(observedAt)))) {
     fail('PROCESS_ANALYSIS_OBSERVED_AT_INVALID', 'observedAt must be a valid ISO-compatible timestamp string when provided.');
   }
+  const activityLabelPolicy = analysis.activityLabelPolicy;
+  if (activityLabelPolicy !== undefined && (typeof activityLabelPolicy !== 'string' || activityLabelPolicy.trim().length === 0 || activityLabelPolicy.length > 256)) {
+    fail('PROCESS_ANALYSIS_LABEL_POLICY_INVALID', 'activityLabelPolicy must be a non-empty string when provided.');
+  }
 
   return {
     schema: PROCESS_ANALYSIS_SCHEMA,
     runId: runId ?? null,
     observedAt,
+    ...(activityLabelPolicy !== undefined ? { activityLabelPolicy } : {}),
     status: 'complete',
     comparable: true,
     variants,
@@ -177,6 +182,21 @@ export function compareProcessVariantDrift(previousAnalysis, currentAnalysis, op
 
   const previous = normalizeProcessAnalysis(previousAnalysis);
   const current = normalizeProcessAnalysis(currentAnalysis);
+  // Variant identity is the activity-label sequence, so analyses built with
+  // different label policies (or one declared and one undeclared) would report
+  // relabeling as drift. Refuse the comparison instead.
+  if (previous.activityLabelPolicy !== current.activityLabelPolicy) {
+    const declared = previous.activityLabelPolicy !== undefined && current.activityLabelPolicy !== undefined;
+    return {
+      schema: PROCESS_VARIANT_DRIFT_SCHEMA,
+      status: 'NON_COMPARABLE',
+      comparable: false,
+      reasons: [declared ? 'activity_label_policy_mismatch' : 'activity_label_policy_undeclared'],
+      activityLabelPolicies: { previous: previous.activityLabelPolicy ?? null, current: current.activityLabelPolicy ?? null },
+      entries: [],
+      summary: { entryCount: 0, newVariants: 0, absentVariants: 0, frequencyChanged: 0, shareShifted: 0 }
+    };
+  }
   const before = variantsById(previous);
   const after = variantsById(current);
   const allIds = [...new Set([...before.keys(), ...after.keys()])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
