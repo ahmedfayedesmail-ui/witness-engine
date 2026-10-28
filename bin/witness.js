@@ -96,6 +96,7 @@ Scan options:
   --decision-signing-key <file>  Ed25519 decision publisher key PEM (or WITNESS_EVIDENCE_SIGNING_KEY_FILE)
   --decision-signing-key-id <kid> Signing key id (or WITNESS_EVIDENCE_SIGNING_KEY_ID)
   --repo <path>                Optional local repository to inspect
+  --repo-url <url>             License binding https://github.com/OWNER/REPO when the working copy has no GitHub origin
   --output <dir>               Evidence output directory (default: ./witness-run)
   --mode <full|focus|change>   Scan planning mode (default: full)
   --focus <area>               Route/area keyword for Focus Scan
@@ -208,7 +209,7 @@ async function main(){
     const output=arg('--output','./witness-run'); const maxPages=Number(arg('--max-pages','30')); const maxActionsPerPage=Number(arg('--max-actions','6'));
     const focus=arg('--focus',null), repo=arg('--repo',null), mode=arg('--mode','full'), changeBase=arg('--base','HEAD~1'), baseline=arg('--baseline',null), memoryFile=arg('--memory',null);
     const grantFile=arg('--grant',null); const allowPrivate=process.argv.includes('--local')||process.argv.includes('--allow-private-origin');
-    const licenseFile=arg('--license',null); const licensePublicKeyFile=arg('--license-public-key',null);
+    const licenseFile=arg('--license',null); const licensePublicKeyFile=arg('--license-public-key',null); const licenseRepoUrl=arg('--repo-url',null);
     const profileFile=arg('--profiles',null); const personaArg=arg('--personas','auto'); const personas=personaArg.split(',').map(v=>v.trim()).filter(Boolean);
     const headed=process.argv.includes('--headed'); const allowSafeActions=process.argv.includes('--explore'); const strict=process.argv.includes('--strict');
     let personaProfiles={}; if(profileFile) personaProfiles=JSON.parse(await fs.readFile(profileFile,'utf8'));
@@ -220,11 +221,11 @@ async function main(){
     const workflowConfig=workflowFile ? JSON.parse(await fs.readFile(workflowFile,'utf8')) : null;
     const evidenceSigningKeyFile=arg('--evidence-signing-key',null);
     const evidenceSigningKeyId=arg('--evidence-signing-key-id',null);
-    const result=await scanApplication({url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,workflowConfig,evidenceSigningKeyFile,evidenceSigningKeyId,licenseFile,licensePublicKeyFile});
+    const result=await scanApplication({url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,workflowConfig,evidenceSigningKeyFile,evidenceSigningKeyId,licenseFile,licensePublicKeyFile,licenseRepoUrl});
     await buildReport(result,output);
     const sarifTarget=arg('--sarif',null); if(sarifTarget)await fs.copyFile(`${output}/results.sarif`,sarifTarget);
     console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));
-    if(result.summary.blocked?.length) return 12; if(process.argv.includes('--gate') || strict) { const gateResult = await evaluateReleaseEnforcement(result,{strict,failOnMedium:false,minRouteCoverage:null,licenseFile,publicKeyFile:licensePublicKeyFile,repoPath:repo || process.cwd()}); return releaseEnforcementExitCode(gateResult,{strict}); } if(result.summary.confirmedFindings>0)return 10; return 0;
+    if(result.summary.blocked?.length) return 12; if(process.argv.includes('--gate') || strict) { const gateResult = await evaluateReleaseEnforcement(result,{strict,failOnMedium:false,minRouteCoverage:null,licenseFile,publicKeyFile:licensePublicKeyFile,repoPath:repo || process.cwd(),repoUrl:licenseRepoUrl}); return releaseEnforcementExitCode(gateResult,{strict}); } if(result.summary.confirmedFindings>0)return 10; return 0;
   }
   if(command==='license'){
     const action=process.argv[3];
