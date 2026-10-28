@@ -22,6 +22,7 @@ const NATIVE_CAPABILITIES = Object.freeze([
   'ocel2.object-relationship-summary',
   'ocel2.explicit-object-type-projection',
   'reference-model.transition-conformance',
+  'case-centric.directly-follows-structure-discovery',
   'variant-sequence.edit-similarity',
   'insights.evidence-linked-plain-language-en-es-ar'
 ]);

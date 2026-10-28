@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Added `witness process discover-model` (Phase F): reports the directly-follows structure of a comparable analysis — branch and merge points, self-loops, cycles, activities unreachable from a start or without a path to an end, complexity — with explicit case filters that list rare transitions instead of dropping them, and an optional unreviewed `witness-process-reference-model.v1` candidate usable by `conformance`. Non-comparable analyses exit 10 with a diagnostic and no model. See `docs/PROCESS-MODEL-DISCOVERY.md`.
+
 - Run-derived process event logs now record `source.activityLabelPolicy`, analyses carry it as `activityLabelPolicy`, and drift/baseline comparisons return `NON_COMPARABLE` (exit 10) when the two sides used different or undeclared label policies, instead of reporting relabeled activities as new/absent variants. Event logs saved by earlier versions no longer pass `audit-run-log` exactly (missing field); re-derive them with `analyze-run`.
 - `witness scan` now honors `--repo-url` for license binding and `--gate/--strict` enforcement.
 
