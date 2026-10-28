@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { redactSensitiveUrlText } from './url-redaction.js';
 
 function safe(value) { return JSON.stringify(String(value || '')); }
 
@@ -16,6 +17,6 @@ export async function writeReplayScript(output, finding) {
     ? `page.locator(${safe(selector)}).first().click()`
     : `page.getByText(${safe(actionText)}, { exact: true }).first().click()`;
   const code = `import { chromium } from 'playwright';\n\nconst browser = await chromium.launch({ headless: false });\nconst context = await browser.newContext();\nconst page = await context.newPage();\nawait page.goto(${safe(url)}, { waitUntil: 'domcontentloaded' });\nawait page.waitForTimeout(500);\n${actionText || selector ? `await ${target};\nawait page.waitForTimeout(750);` : ''}\nconsole.log(JSON.stringify({ url: page.url(), title: await page.title() }, null, 2));\nawait browser.close();\n`;
-  await fs.writeFile(file, code);
+  await fs.writeFile(file, redactSensitiveUrlText(code));
   return path.relative(output, file).replaceAll(path.sep, '/');
 }

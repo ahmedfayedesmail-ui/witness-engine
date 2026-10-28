@@ -7,6 +7,7 @@ import {
   signEvidenceManifest,
   verifyEvidenceManifestSignature
 } from './evidence-signing.js';
+import { redactUrlsDeep } from './url-redaction.js';
 
 function canonical(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -29,7 +30,7 @@ export async function createEvidenceStore(dir, meta, { publisherSigner = null, r
   const manifest = {
     schema: 'witness-evidence.v1',
     createdAt: new Date().toISOString(),
-    meta,
+    meta: redactUrlsDeep(meta),
     entries: 0,
     headHash: state.previousHash
   };
@@ -42,7 +43,8 @@ export async function createEvidenceStore(dir, meta, { publisherSigner = null, r
         type,
         at: new Date().toISOString(),
         previousHash: state.previousHash,
-        payload
+        // Secret-bearing URL parts never enter the hash chain or the file.
+        payload: redactUrlsDeep(payload)
       };
       const hash = sha256(canonical(entry));
       entry.hash = hash;
@@ -62,7 +64,7 @@ export async function createEvidenceStore(dir, meta, { publisherSigner = null, r
       manifest.entries = state.count;
       manifest.headHash = state.previousHash;
       manifest.evidenceSha256 = sha256(evidenceRaw);
-      Object.assign(manifest, extra);
+      Object.assign(manifest, redactUrlsDeep(extra));
       delete manifest.publisherSignature;
 
       if (signer) {
