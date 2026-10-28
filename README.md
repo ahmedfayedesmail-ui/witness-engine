@@ -265,7 +265,7 @@ Example contract:
 
 `browser success claim` → `GET /api/order/42` → `payment_status=paid` + `status=paid`
 
-The engine records a tamper-evident observation. If the browser claims success while the read-only API/state assertions disagree, WITNESS emits `BUSINESS-TRUTH-001` as a confirmed contradiction. API reads are limited to GET/HEAD, same-origin, credential-free URLs, and use the current browser session; destructive methods are rejected.
+The engine records a tamper-evident observation. If the browser claims success while the read-only API/state assertions disagree, WITNESS emits `BUSINESS-TRUTH-001` as a confirmed contradiction. It does so only for checks scoped with `when.pathPattern` and only from a usable API read; redirects, authentication failures, unavailable responses, unreadable bodies and ambiguous claims are recorded as `INCONCLUSIVE` with a reason (see `docs/v0.8-business-truth.md`). API reads are limited to GET/HEAD, same-origin, credential-free URLs, and use the current browser session; destructive methods are rejected.
 
 Run with:
 

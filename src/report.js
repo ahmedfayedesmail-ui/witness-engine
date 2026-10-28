@@ -107,13 +107,17 @@ export async function buildReport(result,output){
   // A development license is never shown as a paid plan.
   const unlicensedDev=result?.license?.trust==='UNLICENSED-DEV';
 
-  const businessTruthHtml=summary.businessTruthChecks !== undefined
+  const businessTruthWarnings=Array.isArray(result.businessTruthWarnings)?result.businessTruthWarnings:[];
+  const businessTruthWarningHtml=businessTruthWarnings.length
+    ? `<div class="empty"><strong>Scope warning:</strong> ${businessTruthWarnings.map(w=>esc(w.message)).join('<br>')}</div>`
+    : '';
+  const businessTruthHtml=businessTruthWarningHtml+(summary.businessTruthChecks !== undefined
     ? `<div class="two-col">
         <div class="mini-card"><strong>Read-only checks</strong><span>${esc(summary.businessTruthChecks)}</span></div>
         <div class="mini-card"><strong>Contradictions</strong><span>${esc(summary.businessTruthContradictions||0)}</span></div>
       </div>
       <details class="json-detail"><summary>Business-truth observations</summary><pre>${pretty(result.businessTruth||[])}</pre></details>`
-    : '<div class="empty">No business-truth contract was applied to this run.</div>';
+    : '<div class="empty">No business-truth contract was applied to this run.</div>');
 
   const baselineHtml=result?.baseline
     ? `<details class="json-detail"><summary>Behavior-change comparison</summary><pre>${pretty(result.baseline)}</pre></details>`

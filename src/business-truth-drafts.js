@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { loadBusinessTruthContractsObject } from './business-truth.js';
+import { businessTruthScopeWarnings, loadBusinessTruthContractsObject } from './business-truth.js';
 
 const SCHEMA = 'witness-business-truth-drafts.v1';
 const CONTRACT_SCHEMA = 'witness-business-truth.v1';
@@ -164,7 +164,12 @@ function buildDraft({ apiPath, repository, result, runtime, existingContracts })
     },
     candidate: {
       businessEntityTokens: tokens,
+      // Same place as in a witness-business-truth.v1 check: the runtime reads page scope only from when.pathPattern.
+      when: {
+        pathPattern: routes[0] || null
+      },
       browser: {
+        // Deprecated v1 copies kept for existing draft consumers; the runtime does not read browser.pathPattern.
         pathPattern: routes[0] || null,
         additionalPathPatterns: routes.slice(1),
         successPattern: null,
@@ -195,6 +200,7 @@ function buildDraft({ apiPath, repository, result, runtime, existingContracts })
     suggestedAssertion: {
       description: 'Define the exact browser claim and the read-only API/state assertion that must agree.',
       requiredHumanInput: {
+        when: ['pathPattern (required for a confirmed contradiction)'],
         browser: ['successPattern or mustContain'],
         api: ['path', 'optional expectStatus', 'optional assertions'],
         state: ['at least one concrete assertion when API status alone is insufficient']
@@ -311,7 +317,8 @@ export function promoteBusinessTruthDraftsObject(document, { ids = null } = {}) 
       sourceSchema: SCHEMA,
       sourceDraftIds: selected.map(draft => draft.id),
       promotedAt: new Date().toISOString(),
-      policy: 'human-approved deterministic contract'
+      policy: 'human-approved deterministic contract',
+      warnings: businessTruthScopeWarnings(normalized)
     }
   };
 }

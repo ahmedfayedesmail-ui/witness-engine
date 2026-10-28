@@ -100,6 +100,37 @@ export function checkApplies(check, { page=null, after=null, action=null } = {})
   return true;
 }
 
+// A check that makes a browser claim without when.pathPattern runs on every visited page,
+// so evaluateBusinessTruthObservation never confirms a contradiction for it.
+export function businessTruthScopeWarnings(checks = []) {
+  return asArray(checks)
+    .filter(check => (check?.browser?.successPattern || asArray(check?.browser?.mustContain).length) && !check?.when?.pathPattern)
+    .map(check => ({
+      code: 'BUSINESS-TRUTH-SCOPE-UNBOUNDED',
+      checkId: check.id,
+      message: `Business-truth check "${check.id}" has no when.pathPattern. It runs on every visited page and can report CONSISTENT or INCONCLUSIVE, but never a confirmed contradiction. Add when.pathPattern to scope it.`
+    }));
+}
+
+// Statuses that show the observer could not read the business state, not that the state disagrees.
+const AUTH_FAILURE_STATUSES = new Set([401, 403, 407]);
+const UNAVAILABLE_STATUSES = new Set([408, 425, 429]);
+
+// Returns a reason when the API observation cannot support a confirmed contradiction, or null.
+function apiEvidenceProblem(api, { expectedStatus, statusOk, needsBody }) {
+  const status = Number(api?.status);
+  if (!Number.isFinite(status) || status === 0) return 'api_status_0_opaque_or_redirected';
+  if (!statusOk) {
+    if (status >= 300 && status < 400) return 'api_redirected';
+    if (AUTH_FAILURE_STATUSES.has(status)) return 'api_auth_failure';
+    if (UNAVAILABLE_STATUSES.has(status) || status >= 500) return 'api_unavailable';
+    return null;
+  }
+  if (needsBody && api?.truncated) return 'api_body_truncated';
+  if (needsBody && !api?.jsonValid) return 'api_body_not_json';
+  return null;
+}
+
 export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
   const observationConfig = observationPolicy(check);
   const visibleText = String(browser?.text || '');
@@ -125,13 +156,25 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
     };
   });
   const expectedStatus = check.api.expectStatus ?? check.api.status;
-  const statusOk = expectedStatus == null ? Number(api?.status) < 400 : Number(api?.status) === Number(expectedStatus);
-  const apiOk = statusOk && assertionResults.every(r => r.ok);
+  const observedStatus = Number(api?.status);
+  const statusOk = observedStatus !== 0 && (expectedStatus == null ? observedStatus >= 200 && observedStatus < 300 : observedStatus === Number(expectedStatus));
+  const evidenceProblem = apiEvidenceProblem(api, { expectedStatus, statusOk, needsBody: apiAssertions.length > 0 });
+  const apiOk = !evidenceProblem && statusOk && assertionResults.every(r => r.ok);
 
   const findingRequested = Boolean(check.browser?.successPattern || mustContain.length);
-  const contradiction = browserClaimedSuccess && !apiOk;
-  const consistent = findingRequested ? (browserClaimedSuccess && apiOk) : apiOk && visibleForbidden.length === 0;
+  // Forbidden text next to the success claim makes the claim ambiguous, so it cannot be confirmed either way.
+  const claimEstablished = browserClaimedSuccess && visibleForbidden.length === 0;
+  // An unscoped check runs on every visited page, so a matching claim may belong to a different flow or entity.
+  const scopeBounded = Boolean(check.when?.pathPattern);
+  const disagreement = browserClaimedSuccess && !evidenceProblem && !apiOk;
+  const contradiction = disagreement && claimEstablished && scopeBounded;
+  const consistent = !evidenceProblem && (findingRequested ? (claimEstablished && apiOk) : apiOk && visibleForbidden.length === 0);
   const verdict = contradiction ? 'CONTRADICTION' : consistent ? 'CONSISTENT' : 'INCONCLUSIVE';
+  const inconclusiveReason = verdict !== 'INCONCLUSIVE' ? null
+    : evidenceProblem ? evidenceProblem
+      : browserClaimedSuccess && visibleForbidden.length ? 'browser_claim_ambiguous_forbidden_text'
+        : disagreement && !scopeBounded ? 'check_scope_unbounded'
+          : 'browser_claim_not_observed';
 
   const finding = contradiction ? {
     code: 'BUSINESS-TRUTH-001',
@@ -169,10 +212,11 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
     }
   } : null;
 
-  return { verdict, statusOk, apiOk, browserClaimedSuccess, assertionResults, finding, observation: {
+  return { verdict, inconclusiveReason, statusOk, apiOk, browserClaimedSuccess, assertionResults, finding, observation: {
     schema: 'witness-business-truth-observation.v1',
     checkId: check.id,
     verdict,
+    ...(inconclusiveReason ? { inconclusiveReason } : {}),
     browser: { url: browser?.url || null, state: browser?.state || null, visibleClaim: browserClaimedSuccess },
     api: {
       url: api?.url || null,
@@ -299,6 +343,7 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
           contentType:raw.contentType,
           bodyHash:sha256(raw.body),
           jsonValid:Boolean(jsonValid && json !== null),
+          truncated:Boolean(raw.truncated),
           json
         };
         evaluated = evaluateBusinessTruthObservation(check,{browser:{...(browserSnapshot||{}), ...(after||{}), persona},api});
@@ -308,6 +353,7 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
           bodyHash:api.bodyHash,
           jsonValid:api.jsonValid,
           verdict:evaluated.verdict,
+          ...(evaluated.inconclusiveReason ? { inconclusiveReason:evaluated.inconclusiveReason } : {}),
           apiOk:evaluated.apiOk
         });
         lastError = null;

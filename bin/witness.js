@@ -291,7 +291,8 @@ async function main(){
       const rawIds=arg('--ids',null); const ids=rawIds?rawIds.split(',').map(v=>v.trim()).filter(Boolean):null;
       if(!input) throw new Error('truth-drafts promote requires --input');
       const promoted=await promoteBusinessTruthDrafts(input,output,{ids});
-      console.log(JSON.stringify({output,schema:promoted.schema,checks:promoted.checks.length,sourceDraftIds:promoted.promotion.sourceDraftIds},null,2));
+      for(const warning of promoted.promotion.warnings) process.stderr.write(`WITNESS warning: ${warning.message}\n`);
+      console.log(JSON.stringify({output,schema:promoted.schema,checks:promoted.checks.length,sourceDraftIds:promoted.promotion.sourceDraftIds,warnings:promoted.promotion.warnings},null,2));
       return 0;
     }
     help(); return 2;

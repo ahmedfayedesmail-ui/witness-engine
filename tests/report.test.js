@@ -79,3 +79,20 @@ test('behavioral audit report returns PASS only when no confirmed findings or co
   assert.match(html, /PASS/);
   await fs.rm(dir,{recursive:true,force:true});
 });
+
+test('report shows business-truth scope warnings, escaped', async () => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'witness-report-scope-'));
+  const result={
+    schema:'witness-scan.v5',runId:'scope-warning-1',mode:'full',startUrl:'https://example.test',personas:['guest'],
+    authorization:{authorized:true},summary:{businessTruthChecks:1,businessTruthContradictions:0},findings:[],
+    businessTruth:[],graph:{nodes:[],edges:[]},contracts:[],
+    businessTruthWarnings:[{code:'BUSINESS-TRUTH-SCOPE-UNBOUNDED',checkId:'<x>',message:'Business-truth check "<x>" has no when.pathPattern.'}]
+  };
+  const html=await buildReport(result,dir);
+  assert.match(html,/Scope warning:/);
+  assert.match(html,/check &quot;&lt;x&gt;&quot; has no when\.pathPattern/);
+  assert.doesNotMatch(html,/check "<x>"/);
+
+  const quiet=await buildReport({...result,runId:'scope-warning-2',businessTruthWarnings:[]},dir);
+  assert.doesNotMatch(quiet,/Scope warning:/);
+});
