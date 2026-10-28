@@ -22,7 +22,7 @@ export const WRITE_GUARD_LIMITATIONS = Object.freeze([
   'WebRTC (RTCPeerConnection) and WebTransport are not intercepted and were not tested.',
   'Requests the browser sends outside a page or worker, such as Reporting API and NEL uploads, were not tested.'
 ]);
-const PLAYWRIGHT_WORKER_LIMITATION = 'Playwright runtime: workers in cross-origin frames, workers started by other workers, shared workers and workers started by the first document of a popup cannot be guarded, so they are refused and the page sees an error.';
+const PLAYWRIGHT_WORKER_LIMITATION = 'Playwright runtime: dedicated and shared workers cannot be guarded, so none is started and the page sees an error. Apps that need workers are scanned with reduced fidelity; the native runtime guards workers instead.';
 
 function guardError(code, message) {
   const error = new Error(message);
@@ -250,7 +250,7 @@ lock('WebSocket',WebSocket);`);
   if (webSocketStream) parts.push(`if('WebSocketStream' in g){class WebSocketStream{constructor(url){this.url=String(url);report('websocketstream',this.url);const err=new DOMException('Blocked by the WITNESS write guard','NetworkError');this.opened=Promise.reject(err);this.closed=Promise.reject(err);this.opened.catch(()=>{});this.closed.catch(()=>{});}close(){}}lock('WebSocketStream',WebSocketStream);}`);
   if (serviceWorker) parts.push(`try{const c=g.navigator&&g.navigator.serviceWorker;if(c){Object.defineProperty(c,'register',{value:function register(url){report('service-worker',url);return Promise.reject(new DOMException('Service workers are blocked during WITNESS scans.','SecurityError'));},configurable:false,writable:false});}}catch{}`);
   if (workers !== 'allow') parts.push(`const crossOrigin=(()=>{try{return g.top!==g&&!g.top.location.href;}catch{return true;}})();
-const gate=(name,kind)=>{const Original=g[name];if(typeof Original!=='function')return;lock(name,new Proxy(Original,{construct(target,args,newTarget){const refuse=${workers === 'refuse' ? 'true' : "kind==='shared-worker-refused'||crossOrigin||g.__witnessWorkerGuardReady!==true"};if(refuse){report(kind,args[0]);throw new DOMException('This worker cannot be guarded by the WITNESS write guard, so it was not started.','SecurityError');}return Reflect.construct(target,args,newTarget);}}));};
+const gate=(name,kind)=>{const Original=g[name];if(typeof Original!=='function')return;lock(name,new Proxy(Original,{construct(target,args,newTarget){const refuse=${workers === 'refuse' ? 'true' : "kind==='shared-worker-refused'||crossOrigin"};if(refuse){report(kind,args[0]);throw new DOMException('This worker cannot be guarded by the WITNESS write guard, so it was not started.','SecurityError');}return Reflect.construct(target,args,newTarget);}}));};
 gate('Worker','worker-refused');gate('SharedWorker','shared-worker-refused');`);
   return `(()=>{try{const g=globalThis;if(g.__witnessRealmGuard)return;Object.defineProperty(g,'__witnessRealmGuard',{value:true});
 const report=(kind,url)=>{try{const b=g.${GUARD_BINDING};if(typeof b==='function')b(JSON.stringify({id:Math.random().toString(36).slice(2)+Date.now().toString(36),kind,url:String(url)}));}catch{}};
@@ -284,51 +284,18 @@ function realmReporter(onBlocked) {
 }
 
 // Playwright: routeWebSocket refuses page and frame sockets (including cross-site frames and
-// popups). Dedicated workers of a page are attached through a CDP session that pauses them on
-// start, so the realm guard runs before their own script. Workers that session cannot reach are
-// refused in the page realm instead.
+// popups). Playwright cannot run code in a worker before the worker's own script: a paused-worker
+// CDP override was tried and lost the race under load, and route interception does not mark
+// worker scripts. So every Worker and SharedWorker is refused in the page realm, by an init
+// script that runs before page scripts in every frame.
 async function installPlaywrightRealmGuard(context, report) {
   await context.exposeBinding(GUARD_BINDING, (_source, payload) => report(payload));
-  await context.addInitScript({content: realmGuardSource({webSocket: false, webSocketStream: true, workers: 'gated'})});
+  await context.addInitScript({content: realmGuardSource({webSocket: false, webSocketStream: true, workers: 'refuse'})});
   await context.routeWebSocket(/.*/, async (socket) => {
     report(JSON.stringify({kind: 'websocket', url: socket.url()}));
     try { await socket.close({code: 1008, reason: 'Blocked by the WITNESS write guard'}); } catch {}
   });
-  const workerSource = realmGuardSource({webSocket: true, webSocketStream: true, workers: 'refuse'});
-  const prepared = new WeakMap();
-  const preparePage = (page) => {
-    if (!prepared.has(page)) prepared.set(page, guardPlaywrightWorkers(context, page, report, workerSource));
-    return prepared.get(page);
-  };
-  context.on('page', (page) => { preparePage(page).catch(() => {}); });
-  for (const page of context.pages()) preparePage(page).catch(() => {});
-  return {preparePage, unguardableWorkers: 'refused', limitations: [PLAYWRIGHT_WORKER_LIMITATION]};
-}
-
-async function guardPlaywrightWorkers(context, page, report, workerSource) {
-  const cdp = await context.newCDPSession(page);
-  let nextId = 0;
-  const send = (sessionId, method, params = {}) => cdp.send('Target.sendMessageToTarget', {sessionId, message: JSON.stringify({id: ++nextId, method, params})}).catch(() => {});
-  cdp.on('Target.attachedToTarget', ({sessionId, targetInfo}) => {
-    (async () => {
-      if (targetInfo?.type === 'worker') {
-        await send(sessionId, 'Runtime.addBinding', {name: GUARD_BINDING});
-        await send(sessionId, 'Runtime.evaluate', {expression: workerSource});
-      }
-      await send(sessionId, 'Runtime.runIfWaitingForDebugger');
-    })();
-  });
-  cdp.on('Target.receivedMessageFromTarget', ({message}) => {
-    try {
-      const parsed = JSON.parse(message);
-      if (parsed.method === 'Runtime.bindingCalled' && parsed.params?.name === GUARD_BINDING) report(parsed.params.payload);
-    } catch {}
-  });
-  await cdp.send('Target.setAutoAttach', {autoAttach: true, waitForDebuggerOnStart: true, flatten: false});
-  // Workers are allowed only in documents created after the session above was attached.
-  const ready = "Object.defineProperty(globalThis,'__witnessWorkerGuardReady',{value:true,configurable:false,writable:false});";
-  await page.addInitScript({content: ready});
-  await page.evaluate(ready).catch(() => {});
+  return {preparePage: async () => {}, unguardableWorkers: 'refused', limitations: [PLAYWRIGHT_WORKER_LIMITATION]};
 }
 
 function realmGuardFor(context) {
@@ -343,7 +310,7 @@ function realmGuardFor(context) {
       return {preparePage: async () => {}, unguardableWorkers: 'none', limitations: []};
     };
   }
-  if (['routeWebSocket', 'addInitScript', 'exposeBinding', 'newCDPSession', 'on', 'pages'].every((name) => typeof context[name] === 'function')) {
+  if (['routeWebSocket', 'addInitScript', 'exposeBinding'].every((name) => typeof context[name] === 'function')) {
     return (report) => installPlaywrightRealmGuard(context, report);
   }
   return null;

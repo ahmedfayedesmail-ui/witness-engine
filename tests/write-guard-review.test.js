@@ -281,14 +281,14 @@ test('Playwright: WebSockets are refused in every realm, redirect hops and ungua
     const context = await launched.browser.newContext({serviceWorkers: 'block'});
     const result = await exerciseSockets(context, fixtures, (page, expr) => page.evaluate(expr));
     assertSocketsAndRedirectsGuarded(fixtures, result);
-    // Playwright cannot attach to these workers, so they are refused rather than run unguarded.
-    assert.equal(result.outcome.nestedWorker, 'throw:SecurityError');
-    assert.equal(result.outcome.sharedWorker, 'throw:SecurityError');
+    // Playwright cannot run the guard in a worker before the worker's own script, so no worker
+    // starts: every kind is refused in the page realm, deterministically.
+    for (const name of ['worker', 'moduleWorker', 'nestedWorker', 'blobWorker', 'sharedWorker']) {
+      assert.equal(result.outcome[name], 'throw:SecurityError', name);
+    }
     assert.equal(result.guard.coverage.unguardableWorkers, 'refused');
     assert.ok(result.blocked.some(r => r.reason === 'worker-unguardable'));
     assert.ok(result.guard.coverage.limitations.some(line => /Playwright runtime/.test(line)));
-    // Guarded workers still run; only their socket is refused.
-    assert.equal(result.outcome.worker, 'error');
     assert.ok(result.blocked.some(r => r.reason === 'write-redirect'));
   } finally {
     await launched.browser.close();

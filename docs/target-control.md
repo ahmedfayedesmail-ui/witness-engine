@@ -38,7 +38,7 @@ WITNESS never asks for passwords. An operator logs in manually in a headed brows
 
 The write guard is partial protection. It reduces what a scan can change; it does not make a scan write-free.
 
-While WITNESS drives a browser, HTTP requests other than GET, HEAD and OPTIONS are aborted, from pages, workers, cross-site iframes and popups. WebSocket and WebSocketStream connections are refused in every page and worker realm the runtime can reach before page scripts run; in the Playwright runtime, workers it cannot reach are refused instead. A site that needs read-style POSTs (search, GraphQL queries) can list them in a `--write-allowlist` file:
+While WITNESS drives a browser, HTTP requests other than GET, HEAD and OPTIONS are aborted, from pages, workers, cross-site iframes and popups. WebSocket and WebSocketStream connections are refused in every page and worker realm the runtime can reach before page scripts run; in the Playwright runtime, workers are not started at all (the page sees a SecurityError), because that runtime cannot guard them; the native runtime guards and runs them. A site that needs read-style POSTs (search, GraphQL queries) can list them in a `--write-allowlist` file:
 
 ```json
 {
