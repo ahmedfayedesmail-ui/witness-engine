@@ -223,6 +223,20 @@ test('Lemon Squeezy rejects malformed signature without touching Authority', asy
   assert.equal(fixture.calls.length,0);
 });
 
+// Refund, expiry and payment-failure events have no WITNESS business mapping yet, so they are
+// refused before any Authority or idempotency change (the license is not revoked on refund).
+test('unmapped refund, expiry and payment-failure events are refused without touching Authority', async ()=>{
+  for (const eventName of ['order_refunded','subscription_payment_refunded','subscription_expired','subscription_payment_failed','subscription_paused']) {
+    const fixture=memoryAuthority('active');
+    const store=createMemoryBillingIdempotencyStore();
+    const a=adapter(fixture,store);
+    const signed=sign(subscriptionPayload(eventName),eventName);
+    await assert.rejects(a.handleWebhook({rawBody:signed.body,signature:signed.headers['X-Signature'],eventName}),e=>e.code==='LEMON_EVENT_UNSUPPORTED',eventName);
+    assert.equal(fixture.calls.length,0,eventName);
+    assert.equal(fixture.records.get('lic_phase4_lemon').state,'active',eventName);
+  }
+});
+
 test('Lemon Squeezy requires exact event header/body agreement', async ()=>{
   const fixture=memoryAuthority();
   const a=adapter(fixture);
