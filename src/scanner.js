@@ -127,7 +127,7 @@ export async function scanApplication({
   if(!isHttp(url)) throw new Error('WITNESS supports http/https start URLs only.');
   const writeAllowlistEntries=Array.isArray(writeAllowlist)?parseWriteAllowlist({schema:'witness-write-allowlist.v1',entries:writeAllowlist}):parseWriteAllowlist(writeAllowlist);
   // Enforce-mode network write guard: summary recorded in the result and evidence.
-  const writeGuard={mode:'enforce',installed:false,allowedOrigin:new URL(url).origin,allowlist:writeAllowlistEntries.map(e=>({method:e.method,path:e.path,graphql:e.graphql,reason:e.reason})),blockedWrites:0,allowedReadPosts:0,samples:[]};
+  const writeGuard={mode:'enforce',installed:false,allowedOrigin:new URL(url).origin,allowlist:writeAllowlistEntries.map(e=>({method:e.method,path:e.path,graphql:e.graphql,reason:e.reason})),protection:'partial',coverage:null,blockedWrites:0,blockedSockets:0,refusedRealms:0,allowedReadPosts:0,samples:[]};
   await fs.mkdir(output,{recursive:true});
   const runId=crypto.randomUUID();
   let repository=null, changedFiles=[];
@@ -227,11 +227,19 @@ export async function scanApplication({
     const context=await browser.newContext(contextOptions);
     const blockedWriteKeys=new Set();
     const personaBlocked=[];
+    let guard;
     try{
-      await installWriteGuard(context,{allowedOrigin:writeGuard.allowedOrigin,allowlist:writeAllowlistEntries,
-        onBlocked:(r)=>{writeGuard.blockedWrites+=1;blockedWriteKeys.add(r.method+'|'+r.url);const item={persona:persona.id,method:r.method,url:r.url,resourceType:r.resourceType,reason:r.reason};personaBlocked.push(item);if(writeGuard.samples.length<20)writeGuard.samples.push(item);},
+      guard=await installWriteGuard(context,{allowedOrigin:writeGuard.allowedOrigin,allowlist:writeAllowlistEntries,
+        onBlocked:(r)=>{
+          if(r.channel==='websocket') writeGuard.blockedSockets+=1;
+          else if(r.channel==='realm') writeGuard.refusedRealms+=1;
+          else { writeGuard.blockedWrites+=1; blockedWriteKeys.add(r.method+'|'+r.url); }
+          const item={persona:persona.id,channel:r.channel||'http',method:r.method,url:r.url,resourceType:r.resourceType,reason:r.reason,...(r.redirectTo?{redirectTo:r.redirectTo}:{})};
+          personaBlocked.push(item);if(writeGuard.samples.length<20)writeGuard.samples.push(item);
+        },
         onAllowed:()=>{writeGuard.allowedReadPosts+=1;}});
       writeGuard.installed=true;
+      if(!writeGuard.coverage){ writeGuard.coverage=guard.coverage; await evidence.append('network.write-guard',{mode:writeGuard.mode,protection:writeGuard.protection,allowedOrigin:writeGuard.allowedOrigin,allowlist:writeGuard.allowlist,coverage:guard.coverage}); }
     }catch(e){await browser.close();throw e;}
     const queue=[...seededRoutes];
     const seen=new Set();
@@ -243,6 +251,7 @@ export async function scanApplication({
       if(mode==='focus' && focus && !focusMatch(current,focus) && current!==url) continue;
       seen.add(current);
       const page=await context.newPage();
+      await guard.preparePage(page);
       const pageErrors=[], consoleErrors=[], failedRequests=[], actionNetwork=[];
       const networkSeen=new Set();
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
@@ -387,7 +396,10 @@ export async function scanApplication({
         pageRecord.transitions = sortObservedTransitionsBySequence(pageRecord.transitions);
       }
     }
-    if(personaBlocked.length) await evidence.append('network.writes-blocked',{persona:persona.id,count:personaBlocked.length,writes:personaBlocked.slice(0,50)});
+    if(personaBlocked.length){
+      const byChannel=(channel)=>personaBlocked.filter(item=>item.channel===channel).length;
+      await evidence.append('network.writes-blocked',{persona:persona.id,count:personaBlocked.length,http:byChannel('http'),websocket:byChannel('websocket'),realm:byChannel('realm'),writes:personaBlocked.slice(0,50)});
+    }
     await browser.close(); await evidence.append('persona.completed',{id:persona.id,pages:seen.size,authProfileProvided:Boolean(storageState)});
   }
 

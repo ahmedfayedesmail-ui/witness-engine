@@ -8,7 +8,7 @@ export function defaultSafetyPolicy(){
     publicDiscovery:'separate-and-read-only',
     grantTtlHours:24,
     destructiveActions:'blocked',
-    networkWrites:'blocked-unless-allowlisted-read-post',
+    networkWrites:{mode:'enforce',protection:'partial',http:'blocked-unless-allowlisted-read-post',webSockets:'refused-before-page-scripts',notBlocked:['GET/HEAD/OPTIONS side effects','WebRTC','WebTransport']},
     authentication:'never-fabricated',
     externalUploads:false,
     telemetry:false,

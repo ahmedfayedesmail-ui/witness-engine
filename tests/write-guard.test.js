@@ -112,8 +112,13 @@ test('GraphQL bodies pass only when every operation is a visible query', () => {
 
 test('installWriteGuard refuses runtimes without interception and fails closed on handler errors', async () => {
   await assert.rejects(installWriteGuard({}, {allowedOrigin: ORIGIN}), error => error.code === 'WRITE_GUARD_UNAVAILABLE');
+  // Request interception alone is not enough: a runtime that cannot refuse WebSockets is refused.
+  await assert.rejects(installWriteGuard({route: async () => {}}, {allowedOrigin: ORIGIN}), error => error.code === 'WRITE_GUARD_UNAVAILABLE' && /WebSocket/.test(error.message));
   let handler;
-  await installWriteGuard({route: async (pattern, fn) => { assert.equal(pattern, '**/*'); handler = fn; }}, {allowedOrigin: ORIGIN, allowlist: ALLOWLIST});
+  const guard = await installWriteGuard({route: async (pattern, fn) => { assert.equal(pattern, '**/*'); handler = fn; }, installRealmGuard: async () => {}}, {allowedOrigin: ORIGIN, allowlist: ALLOWLIST});
+  assert.equal(guard.coverage.protection, 'partial');
+  assert.ok(guard.coverage.limitations.some(line => /GET, HEAD and OPTIONS/.test(line)));
+  assert.ok(guard.coverage.limitations.some(line => /WebRTC/.test(line)));
   const calls = [];
   const route = (request) => ({request: () => request, continue: async () => calls.push('continue'), abort: async (code) => calls.push('abort:' + code)});
   await handler(route({method: () => 'GET', url: () => ORIGIN + '/', headers: () => ({}), postData: () => null}));
@@ -174,8 +179,9 @@ async function exerciseGuard(browser, fixtures, newContextOptions = {}) {
   const blocked = [];
   const allowed = [];
   const context = await browser.newContext(newContextOptions);
-  await installWriteGuard(context, {allowedOrigin: fixtures.main.origin, allowlist: ALLOWLIST, onBlocked: r => blocked.push(r), onAllowed: r => allowed.push(r)});
+  const guard = await installWriteGuard(context, {allowedOrigin: fixtures.main.origin, allowlist: ALLOWLIST, onBlocked: r => blocked.push(r), onAllowed: r => allowed.push(r)});
   const page = await context.newPage();
+  await guard.preparePage(page);
   await page.goto(fixtures.main.origin + '/');
   await sleep(300);
   const outcome = await page.evaluate((other) => window.runAll(other), fixtures.other.origin);

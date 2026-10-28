@@ -51,6 +51,12 @@ class CDPConnection {
   async close(){ try{this.ws?.close();}catch{} this.ws=null; }
 }
 
+// Chrome may send request bodies only as postDataEntries (base64 parts).
+function postDataFromEntries(entries){
+  if(!Array.isArray(entries)||!entries.length) return null;
+  try{ return Buffer.concat(entries.map(e=>Buffer.from(e?.bytes||'','base64'))).toString('utf8'); }catch{ return null; }
+}
+
 function resourceTypeFromNetwork(v){
   if(['XHR','Fetch'].includes(v)) return v.toLowerCase();
   if(v==='Document') return 'document';
@@ -151,24 +157,13 @@ export class NativePage {
 }
 
 class NativeContext {
-  constructor(runtime,browserContextId,options={}){ this.runtime=runtime; this.browserContextId=browserContextId; this.options=options; this.pagesSet=new Set(); this.storageStateCache=null; this.routeHandler=null; }
-  // Request interception through the CDP Fetch domain, enabled on every page created after
-  // route() is called. Only the '**/*' pattern is supported (the write guard's).
+  constructor(runtime,browserContextId,options={}){ this.runtime=runtime; this.browserContextId=browserContextId; this.options=options; this.pagesSet=new Set(); this.storageStateCache=null; }
+  // Request interception for the write guard. Only the '**/*' pattern is supported.
   async route(pattern,handler){
     if(pattern!=='**/*') throw new Error('Native runtime route() supports only the **/* pattern.');
-    this.routeHandler=handler;
+    await this.runtime.enableFetchGuard(handler);
   }
-  async _enableRouting(page){
-    const connection=this.runtime.connection; const sessionId=page.sessionId; const handler=this.routeHandler;
-    connection.on('Fetch.requestPaused',(p)=>{
-      const request={method:()=>p.request.method,url:()=>p.request.url,postData:()=>p.request.postData??null,headers:()=>Object.fromEntries(Object.entries(p.request.headers||{}).map(([k,v])=>[k.toLowerCase(),v])),resourceType:()=>resourceTypeFromNetwork(p.resourceType)};
-      const route={request:()=>request,continue:()=>connection.call('Fetch.continueRequest',{requestId:p.requestId},sessionId),abort:()=>connection.call('Fetch.failRequest',{requestId:p.requestId,errorReason:'BlockedByClient'},sessionId)};
-      Promise.resolve().then(()=>handler(route)).catch(()=>route.abort().catch(()=>{}));
-    },sessionId);
-    await connection.call('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]},sessionId);
-    // Requests a service worker makes are not paused on this page session; block registration.
-    await connection.call('Page.addScriptToEvaluateOnNewDocument',{source:"(()=>{try{if(navigator.serviceWorker){navigator.serviceWorker.register=()=>Promise.reject(new Error('Service workers are blocked during WITNESS scans.'));}}catch{}})();"},sessionId);
-  }
+  async installRealmGuard(options){ await this.runtime.enableRealmGuard(options); }
   async _loadStorageState(){
     if(this.storageStateCache!==null) return this.storageStateCache;
     const raw=this.options.storageState;
@@ -184,7 +179,6 @@ class NativeContext {
     const target=await this.runtime.connection.call('Target.createTarget',{url:'about:blank',browserContextId:this.browserContextId});
     const page=await this.runtime.attachTarget(target.targetId);
     this.pagesSet.add(page);
-    if(this.routeHandler) await this._enableRouting(page);
     const viewport=this.options.viewport||{width:1280,height:720};
     await this.runtime.connection.call('Emulation.setDeviceMetricsOverride',{width:Number(viewport.width)||1280,height:Number(viewport.height)||720,deviceScaleFactor:1,mobile:false},page.sessionId);
     if(this.options.locale) { try{ await this.runtime.connection.call('Emulation.setLocaleOverride',{locale:String(this.options.locale)},page.sessionId); }catch{} }
@@ -230,6 +224,51 @@ export class NativeChromiumRuntime {
   async newContext(options={}){
     const r=await this.connection.call('Target.createBrowserContext',{disposeOnDetach:false});
     return new NativeContext(this,r.browserContextId,options);
+  }
+  // Fetch interception on the browser session pauses requests from every target: pages,
+  // cross-site iframes, popups and workers. Each redirect hop is paused again. One guard per
+  // browser (the scanner launches one browser per persona).
+  async enableFetchGuard(handler){
+    if(this.fetchGuard) throw new Error('A write guard is already installed on this browser.');
+    this.fetchGuard=handler;
+    const connection=this.connection;
+    connection.on('Fetch.requestPaused',(p,msg)=>{
+      if(msg?.sessionId) return;
+      const headers=Object.fromEntries(Object.entries(p.request.headers||{}).map(([k,v])=>[k.toLowerCase(),v]));
+      const entries=postDataFromEntries(p.request.postDataEntries);
+      const postData=p.request.postData ?? entries;
+      const request={method:()=>p.request.method,url:()=>p.request.url,postData:()=>postData,hasPostData:()=>Boolean(p.request.hasPostData||postData!==null),headers:()=>headers,resourceType:()=>resourceTypeFromNetwork(p.resourceType)};
+      const route={request:()=>request,continue:()=>connection.call('Fetch.continueRequest',{requestId:p.requestId}),abort:()=>connection.call('Fetch.failRequest',{requestId:p.requestId,errorReason:'BlockedByClient'})};
+      Promise.resolve().then(()=>handler(route)).catch(()=>route.abort().catch(()=>{}));
+    });
+    await connection.call('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
+  }
+  // Every new target is attached paused (waitForDebuggerOnStart), gets the realm guard and its
+  // own auto-attach, and only then runs. Page.enable must come first or the document script
+  // is not applied to cross-site iframes.
+  async enableRealmGuard({binding,pageSource,workerSource,onReport}){
+    if(this.realmGuard) throw new Error('A realm guard is already installed on this browser.');
+    this.realmGuard=true;
+    const connection=this.connection;
+    const guarded=new Set(['page','iframe','worker','shared_worker','service_worker']);
+    const setup=async(sessionId,type)=>{
+      const step=(method,params={})=>connection.call(method,params,sessionId).catch(()=>{});
+      if(guarded.has(type)){
+        await step('Runtime.addBinding',{name:binding});
+        if(type==='page'||type==='iframe'){
+          await step('Page.enable');
+          await step('Page.addScriptToEvaluateOnNewDocument',{source:pageSource});
+          await step('Runtime.evaluate',{expression:pageSource});
+        } else {
+          await step('Runtime.evaluate',{expression:workerSource});
+        }
+        await step('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true});
+      }
+      await step('Runtime.runIfWaitingForDebugger');
+    };
+    connection.on('Target.attachedToTarget',(p)=>{ setup(p.sessionId,p.targetInfo?.type).catch(()=>{}); });
+    connection.on('Runtime.bindingCalled',(p)=>{ if(p.name===binding) onReport(p.payload); });
+    await connection.call('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true});
   }
   async attachTarget(targetId){
     const a=await this.connection.call('Target.attachToTarget',{targetId,flatten:true});

@@ -36,7 +36,9 @@ WITNESS never asks for passwords. An operator logs in manually in a headed brows
 
 ## Network write guard
 
-While WITNESS drives a browser, requests other than GET, HEAD and OPTIONS are aborted, whatever triggers them. A site that needs read-style POSTs (search, GraphQL queries) can list them in a `--write-allowlist` file:
+The write guard is partial protection. It reduces what a scan can change; it does not make a scan write-free.
+
+While WITNESS drives a browser, HTTP requests other than GET, HEAD and OPTIONS are aborted, from pages, workers, cross-site iframes and popups. WebSocket and WebSocketStream connections are refused in every page and worker realm the runtime can reach before page scripts run; in the Playwright runtime, workers it cannot reach are refused instead. A site that needs read-style POSTs (search, GraphQL queries) can list them in a `--write-allowlist` file:
 
 ```json
 {
@@ -49,7 +51,15 @@ While WITNESS drives a browser, requests other than GET, HEAD and OPTIONS are ab
 }
 ```
 
-Entries apply only to the authorized origin and only to POST. A path ending in `/*` matches anything below it. Only allowlist endpoints you know do not change state: the guard trusts the entry. Blocked requests appear in the `network.writes-blocked` evidence entry and in `writeGuard` in the scan result. WebSockets are not intercepted.
+Entries apply only to the authorized origin and only to POST. A path ending in `/*` matches anything below it. Only allowlist endpoints you know do not change state: the guard trusts the entry. An allowlisted POST is still refused when it carries a method override, has an ambiguous path or an uninspectable body, and a 307/308 answer to it is not followed. Blocked requests, refused sockets and refused workers appear in the `network.writes-blocked` evidence entry and in `writeGuard` in the scan result.
+
+Not blocked:
+
+- GET, HEAD and OPTIONS requests (other than GraphQL mutations sent with GET). An endpoint that changes state on GET is reachable unless the safe-action classifier skips the control that leads there.
+- WebRTC and WebTransport. Browser-initiated uploads such as Reporting/NEL were not tested.
+- WebSockets are refused in JavaScript, not at the network layer, because Chrome's DevTools URL blocking does not cover them.
+
+The full list is in `writeGuard.coverage.limitations` of each scan result.
 
 ## Grant lifecycle
 

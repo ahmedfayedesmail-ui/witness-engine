@@ -98,6 +98,11 @@ export async function buildReport(result,output){
     : '<div class="scope-item"><strong>Repository</strong><span>Not supplied for this run.</span></div>';
 
   const auth= result?.authorization?.authorized === true ? 'Authorized' : 'Not authorized / limited';
+  // The guard is partial protection; the report must never read as "no writes possible".
+  const guard=result?.writeGuard;
+  const writeGuardText=guard?.installed
+    ? `Partial protection: ${guard.blockedWrites||0} HTTP writes and ${guard.blockedSockets||0} WebSocket connections blocked, ${guard.allowedReadPosts||0} allowlisted read POSTs sent. GET requests, WebRTC and WebTransport are not blocked; see writeGuard.coverage.limitations.`
+    : 'Not active for this run.';
   const licensePlan=result?.license?.plan || 'n/a';
   // A development license is never shown as a paid plan.
   const unlicensedDev=result?.license?.trust==='UNLICENSED-DEV';
@@ -225,6 +230,7 @@ ${section('Evidence at a glance',`<div class="kpis">
 ${section('Scope & authorization',`<div class="scope">
   ${repoHtml}
   <div class="scope-item"><strong>Authorization</strong><span>${esc(auth)} · destructive actions remain denied by default</span></div>
+  <div class="scope-item"><strong>Network write guard</strong><span>${esc(writeGuardText)}</span></div>
   <div class="scope-item"><strong>Browser runtime</strong><span>${esc(result?.browserRuntime||'n/a')}</span></div>
   <div class="scope-item"><strong>Start URL</strong><span>${esc(result?.startUrl||result?.url||'n/a')}</span></div>
 </div>`,'scope')}
