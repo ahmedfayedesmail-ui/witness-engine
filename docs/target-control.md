@@ -34,6 +34,23 @@ For localhost/private staging, a local-repository authorization may be created o
 
 WITNESS never asks for passwords. An operator logs in manually in a headed browser and stores a Playwright `storageState` file locally. The scan receives the path to that file. Credentials and cookies are not included in evidence output.
 
+## Network write guard
+
+While WITNESS drives a browser, requests other than GET, HEAD and OPTIONS are aborted, whatever triggers them. A site that needs read-style POSTs (search, GraphQL queries) can list them in a `--write-allowlist` file:
+
+```json
+{
+  "schema": "witness-write-allowlist.v1",
+  "entries": [
+    {"method": "POST", "path": "/api/search", "reason": "search reads only"},
+    {"method": "POST", "path": "/graphql", "graphql": "query-only", "reason": "GraphQL queries only"},
+    {"method": "POST", "path": "/reports/*", "reason": "report previews"}
+  ]
+}
+```
+
+Entries apply only to the authorized origin and only to POST. A path ending in `/*` matches anything below it. Only allowlist endpoints you know do not change state: the guard trusts the entry. Blocked requests appear in the `network.writes-blocked` evidence entry and in `writeGuard` in the scan result. WebSockets are not intercepted.
+
 ## Grant lifecycle
 
 Every grant is:

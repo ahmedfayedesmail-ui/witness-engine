@@ -8,6 +8,7 @@ export function defaultSafetyPolicy(){
     publicDiscovery:'separate-and-read-only',
     grantTtlHours:24,
     destructiveActions:'blocked',
+    networkWrites:'blocked-unless-allowlisted-read-post',
     authentication:'never-fabricated',
     externalUploads:false,
     telemetry:false,

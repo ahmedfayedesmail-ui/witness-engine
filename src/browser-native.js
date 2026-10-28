@@ -100,7 +100,7 @@ export class NativePage {
       ['Runtime.exceptionThrown',(p)=>this._emit('pageerror',new Error(p.exceptionDetails?.text||p.exceptionDetails?.exception?.description||'page exception'))],
       ['Network.requestWillBeSent',(p)=>{ if(p.type==='Preflight') return; const rt=resourceTypeFromNetwork(p.type); this.reqMap.set(p.requestId,{url:p.request.url,method:p.request.method,resourceType:rt}); if(['fetch','xhr','document'].includes(rt)) this._emit('request',{url:()=>p.request.url,method:()=>p.request.method,resourceType:()=>rt}); }],
       ['Network.responseReceived',(p)=>{ const q=this.reqMap.get(p.requestId)||{url:p.response.url,method:'GET',resourceType:resourceTypeFromNetwork(p.type)}; const response={url:()=>p.response.url,status:()=>p.response.status,request:()=>({url:()=>p.response.url,method:()=>q.method,resourceType:()=>q.resourceType})}; if(['fetch','xhr','document'].includes(q.resourceType)) this._emit('response',response); }],
-      ['Network.loadingFailed',(p)=>{ const q=this.reqMap.get(p.requestId); if(q && ['fetch','xhr','document'].includes(q.resourceType)) this._emit('requestfailed',{url:()=>q.url,method:()=>q.method,resourceType:()=>q.resourceType,failure:()=>({errorText:p.errorText||p.canceled?'requestfailed':p.errorText})}); }],
+      ['Network.loadingFailed',(p)=>{ const q=this.reqMap.get(p.requestId); if(q && ['fetch','xhr','document'].includes(q.resourceType)) this._emit('requestfailed',{url:()=>q.url,method:()=>q.method,resourceType:()=>q.resourceType,failure:()=>({errorText:p.errorText||(p.canceled?'canceled':'requestfailed')})}); }],
     ]){ this.connection.on(method,fn,this.sessionId); }
   }
   on(event,fn){ if(!this.listeners.has(event)) this.listeners.set(event,new Set()); this.listeners.get(event).add(fn); return this; }
@@ -151,7 +151,24 @@ export class NativePage {
 }
 
 class NativeContext {
-  constructor(runtime,browserContextId,options={}){ this.runtime=runtime; this.browserContextId=browserContextId; this.options=options; this.pagesSet=new Set(); this.storageStateCache=null; }
+  constructor(runtime,browserContextId,options={}){ this.runtime=runtime; this.browserContextId=browserContextId; this.options=options; this.pagesSet=new Set(); this.storageStateCache=null; this.routeHandler=null; }
+  // Request interception through the CDP Fetch domain, enabled on every page created after
+  // route() is called. Only the '**/*' pattern is supported (the write guard's).
+  async route(pattern,handler){
+    if(pattern!=='**/*') throw new Error('Native runtime route() supports only the **/* pattern.');
+    this.routeHandler=handler;
+  }
+  async _enableRouting(page){
+    const connection=this.runtime.connection; const sessionId=page.sessionId; const handler=this.routeHandler;
+    connection.on('Fetch.requestPaused',(p)=>{
+      const request={method:()=>p.request.method,url:()=>p.request.url,postData:()=>p.request.postData??null,headers:()=>Object.fromEntries(Object.entries(p.request.headers||{}).map(([k,v])=>[k.toLowerCase(),v])),resourceType:()=>resourceTypeFromNetwork(p.resourceType)};
+      const route={request:()=>request,continue:()=>connection.call('Fetch.continueRequest',{requestId:p.requestId},sessionId),abort:()=>connection.call('Fetch.failRequest',{requestId:p.requestId,errorReason:'BlockedByClient'},sessionId)};
+      Promise.resolve().then(()=>handler(route)).catch(()=>route.abort().catch(()=>{}));
+    },sessionId);
+    await connection.call('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]},sessionId);
+    // Requests a service worker makes are not paused on this page session; block registration.
+    await connection.call('Page.addScriptToEvaluateOnNewDocument',{source:"(()=>{try{if(navigator.serviceWorker){navigator.serviceWorker.register=()=>Promise.reject(new Error('Service workers are blocked during WITNESS scans.'));}}catch{}})();"},sessionId);
+  }
   async _loadStorageState(){
     if(this.storageStateCache!==null) return this.storageStateCache;
     const raw=this.options.storageState;
@@ -167,6 +184,7 @@ class NativeContext {
     const target=await this.runtime.connection.call('Target.createTarget',{url:'about:blank',browserContextId:this.browserContextId});
     const page=await this.runtime.attachTarget(target.targetId);
     this.pagesSet.add(page);
+    if(this.routeHandler) await this._enableRouting(page);
     const viewport=this.options.viewport||{width:1280,height:720};
     await this.runtime.connection.call('Emulation.setDeviceMetricsOverride',{width:Number(viewport.width)||1280,height:Number(viewport.height)||720,deviceScaleFactor:1,mobile:false},page.sessionId);
     if(this.options.locale) { try{ await this.runtime.connection.call('Emulation.setLocaleOverride',{locale:String(this.options.locale)},page.sessionId); }catch{} }

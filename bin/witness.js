@@ -107,6 +107,7 @@ Scan options:
   --max-pages <n>              Same-origin page limit (default: 30)
   --max-actions <n>            Safe actions per page (default: 6)
   --explore                   Explore safe non-destructive actions automatically
+  --write-allowlist <file>    witness-write-allowlist.v1: read-style POST paths the write guard may allow
   --headed                     Show the browser
   --memory <file>              Persistent application behavior memory file
   --contracts <file>            JSON behavioral contract file
@@ -222,7 +223,9 @@ async function main(){
     const workflowConfig=workflowFile ? JSON.parse(await fs.readFile(workflowFile,'utf8')) : null;
     const evidenceSigningKeyFile=arg('--evidence-signing-key',null);
     const evidenceSigningKeyId=arg('--evidence-signing-key-id',null);
-    const result=await scanApplication({url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,workflowConfig,evidenceSigningKeyFile,evidenceSigningKeyId,licenseFile,licensePublicKeyFile,licenseRepoUrl});
+    const { readWriteAllowlist }=await import('../src/write-guard.js');
+    const writeAllowlist=await readWriteAllowlist(arg('--write-allowlist',null));
+    const result=await scanApplication({writeAllowlist,url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,workflowConfig,evidenceSigningKeyFile,evidenceSigningKeyId,licenseFile,licensePublicKeyFile,licenseRepoUrl});
     await buildReport(result,output);
     const sarifTarget=arg('--sarif',null); if(sarifTarget)await fs.copyFile(`${output}/results.sarif`,sarifTarget);
     console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));
