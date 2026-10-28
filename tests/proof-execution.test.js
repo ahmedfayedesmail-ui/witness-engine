@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { buildApplicationCard, buildProofEngagement } from '../src/proof-engagement.js';
 import { buildCriticalWorkflowsArtifact } from '../src/proof-intake.js';
+import { createLocalAuthorization } from '../src/authorization.js';
 import { prepareProofExecution, assertAuthenticatedProofEvidence, buildProofExecutionRecord, serializeProofExecutionRecord, PROOF_EXECUTION_SCHEMA } from '../src/proof-execution.js';
 
 function keys() { return crypto.generateKeyPairSync('ed25519'); }
@@ -15,25 +16,13 @@ function canonical(value) {
   return JSON.stringify(value);
 }
 
+// v2 grants: a local (operator-attested) grant signed by this test run's install key.
+const LOCAL_GRANTS = new Map();
+for (const [origin, scopes] of [['https://example.test',['read','safe-exploration']],['https://example.test',['read']],['https://other.test',['read','safe-exploration']]]) {
+  LOCAL_GRANTS.set(origin+'|'+scopes.join(','), await createLocalAuthorization({url:origin, repo:'.', scopes, ttlHours:1}));
+}
 function signedGrant({origin='https://example.test', scopes=['read','safe-exploration']}={}) {
-  const {publicKey, privateKey} = keys();
-  const grant = {
-    schema:'witness-authorization.v1',
-    version:1,
-    authorizationType:'domain-verified',
-    target:{origin, protocol:'https:', hostname:new URL(origin).hostname, port:null},
-    scopes,
-    issuedAt:new Date().toISOString(),
-    expiresAt:new Date(Date.now()+3600_000).toISOString(),
-    proof:{type:'https-file', url:origin+'/.well-known/witness-verification.txt'}
-  };
-  grant.fingerprint=crypto.createHash('sha256').update(canonical(grant)).digest('hex');
-  grant.signing={
-    algorithm:'Ed25519',
-    publicKey:publicKey.export({type:'spki',format:'pem'}),
-    signature:crypto.sign(null,Buffer.from(canonical(grant)),privateKey).toString('base64url')
-  };
-  return grant;
+  return LOCAL_GRANTS.get(origin+'|'+scopes.join(','));
 }
 
 
@@ -106,7 +95,7 @@ test('proof execution rejects wrong origin or missing scope before browser execu
   }),/missing scope/);
   assert.throws(()=>prepareProofExecution({
     applicationCard,engagement,
-    authorization:signedGrant({origin:'https://other.example'}),
+    authorization:signedGrant({origin:'https://other.test'}),
     criticalWorkflows,outputDir:'./proof-run'
   }),/Authorization is scoped/);
 });

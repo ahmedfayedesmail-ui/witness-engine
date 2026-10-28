@@ -8,7 +8,7 @@
     "witness-auth": "./bin/witness-auth.js"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --import ./tests/support/isolated-home.mjs",
     "start": "node ./bin/witness.js serve",
     "scan:fixture": "node ./bin/witness.js scan --url http://127.0.0.1:8787 --max-pages 12 --output ./runs/fixture",
     "demo:reentry": "node ./fixtures/reentry-app/server.mjs",

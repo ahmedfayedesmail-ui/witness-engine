@@ -16,6 +16,9 @@ import {
   WITNESS_SUPPORT_EMAIL
 } from '../src/license-support.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 const execFileAsync = promisify(execFile);
 
 test('commercial pricing and Deep Behavioral tier contract match the current product positioning', () => {

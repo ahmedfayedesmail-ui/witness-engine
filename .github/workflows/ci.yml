@@ -246,6 +246,9 @@ jobs:
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
+    # The smoke runs sign with an ephemeral CI license, which only development mode accepts.
+    env:
+      WITNESS_UNLICENSED_DEV: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v6

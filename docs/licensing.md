@@ -68,6 +68,8 @@ For key rotation, a JSON object keyed by kid can be supplied through --public-ke
 
 The same key sets can be provided through WITNESS_LICENSE_PUBLIC_KEYS, while a single active key may use WITNESS_LICENSE_PUBLIC_KEY.
 
+**Trust:** licenses are trusted only through the production Authority keys built into the CLI (`src/trust-roots.js`). A key supplied with `--public-key` or these variables is accepted only in development mode (`WITNESS_UNLICENSED_DEV=1`), and the result is stamped `UNLICENSED-DEV`. See [trust-roots.md](trust-roots.md).
+
 ## Verification semantics
 
 The verifier fails closed when:

@@ -10,6 +10,9 @@ import { startDashboard } from '../src/dashboard.js';
 import { PLAN_FEATURES } from '../src/entitlements.js';
 import { createLicenseSigningBytes } from '../src/license.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 // The control plane binds to loopback, but other web pages can still reach it through
 // DNS rebinding (foreign Host) or "simple" cross-site POSTs (text/plain, foreign Origin).
 

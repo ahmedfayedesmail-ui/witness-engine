@@ -24,9 +24,11 @@ WITNESS generates a one-time token that must be published at:
 
 DNS verification is useful before a deployment exists or when the operator controls DNS but not the current web stack.
 
+A scan grant for a public site is issued only by the WITNESS Authority, which repeats this check itself. `witness target verify` reports a local ownership check and does not issue a grant. See [trust-roots.md](trust-roots.md).
+
 ## Local development
 
-For localhost/private staging, a local-repository authorization may be created only when a real Git repository is supplied. This is explicit local operator consent, not a claim that the network target is publicly owned.
+For localhost/private staging, a local-repository authorization may be created only when a real Git repository is supplied. This is explicit local operator consent, not a claim that the network target is publicly owned. The grant is signed by this installation's key, is marked `assurance: operator-attested` and `ownershipVerified: false`, and verifies only on the installation that issued it.
 
 ## Browser credentials
 

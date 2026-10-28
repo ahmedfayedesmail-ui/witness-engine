@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { buildFirstRunOnboarding, ONBOARDING_SCHEMA } from '../src/onboarding.js';
-import { issueRemoteAuthorization } from '../src/authorization.js';
+import { createLocalAuthorization } from '../src/authorization.js';
 
 const readyDoctor = {
   node: {ok: true},
@@ -99,19 +99,12 @@ test('valid authorization grant makes the onboarding assessment ready for scan',
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-onboarding-grant-'));
   const grantFile = path.join(dir, 'grant.json');
   try {
-    const grant = await issueRemoteAuthorization({
-      url: 'https://staging.example',
-      verification: {
-        method: 'https-file',
-        origin: 'https://staging.example',
-        verifiedAt: '2026-10-04T12:00:00.000Z',
-        tokenHash: 'a'.repeat(64),
-        proof: {type: 'https-file', url: 'https://staging.example/.well-known/witness-verification.txt'}
-      }
-    });
+    // Public-site grants come only from the Authority; a local grant covers a local target.
+    const grant = await createLocalAuthorization({url: 'http://127.0.0.1:4173', repo: '.', ttlHours: 1});
     await fs.writeFile(grantFile, JSON.stringify(grant), {mode: 0o600});
     const result = await buildFirstRunOnboarding({
-      url: 'https://staging.example',
+      url: 'http://127.0.0.1:4173',
+      local: true,
       repoPath: '/workspace/app',
       grantFile,
       doctorFn: async () => readyDoctor,

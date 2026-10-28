@@ -1,4 +1,4 @@
-import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, WitnessLicenseError } from './license.js';
+import { readLicenseFile, loadTrustedLicensePublicKeys, assertLicenseTrust, resolveRepositoryUrl, assertValidLicense, WitnessLicenseError } from './license.js';
 import { COMMERCIAL_PLANS, PLAN_FEATURES, COMMERCIAL_ADDONS, ownEntry } from './commercial-config.js';
 
 export { COMMERCIAL_PLANS, PLAN_FEATURES, COMMERCIAL_ADDONS };
@@ -188,15 +188,15 @@ export async function authorizeAddOn({
   }
 
   const license = await readLicenseFile(resolvedLicenseFile);
-  const publicKeys = await loadLicensePublicKeys({
+  const {publicKeys, trust} = await loadTrustedLicensePublicKeys({
     filePath: publicKeyFile || null,
     kid: license?.kid
   });
   const binding = repoUrl || await resolveRepositoryUrl(repoPath);
-  const verified = assertCommercialPlanEntitlements(assertValidLicense(license, {
+  const verified = assertLicenseTrust(assertCommercialPlanEntitlements(assertValidLicense(license, {
     publicKeys,
     repoUrl: binding
-  }));
+  })), trust);
 
   const addOn = assertCommercialAddOnEntitlement({
     ...verified,
@@ -233,16 +233,16 @@ export async function authorizeFeatures({
   }
 
   const license = await readLicenseFile(resolvedLicenseFile);
-  const publicKeys = await loadLicensePublicKeys({
+  const {publicKeys, trust} = await loadTrustedLicensePublicKeys({
     filePath: publicKeyFile || null,
     kid: license?.kid
   });
   const binding = repoUrl || await resolveRepositoryUrl(repoPath);
-  const verified = assertCommercialPlanEntitlements(assertValidLicense(license, {
+  const verified = assertLicenseTrust(assertCommercialPlanEntitlements(assertValidLicense(license, {
     publicKeys,
     repoUrl: binding,
     requiredFeatures
-  }));
+  })), trust);
 
   return {
     ...assertCommercialPolicy(verified, {operation}),

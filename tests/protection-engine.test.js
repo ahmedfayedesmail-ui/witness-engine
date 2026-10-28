@@ -23,6 +23,9 @@ import {
   PROTECTION_ENGINE_ADDON_ID
 } from '../src/protection-engine.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 function signedLicense(privateKey, {addOns = []} = {}) {
   const envelope = {
     schema:'witness-license.v1',

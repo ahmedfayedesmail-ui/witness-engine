@@ -24,6 +24,9 @@ import {assertCommercialPlanEntitlements, assertCommercialAddOnEntitlement} from
 import {verifyLicense} from '../src/license.js';
 import {buildProtectionEngineProof, signProtectionEngineProof, verifyProtectionEngineProof} from '../src/protection-engine.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 const execFileAsync = promisify(execFile);
 const NOW = new Date('2026-10-06T00:00:00.000Z');
 const REPO = 'https://github.com/example/customer-app';

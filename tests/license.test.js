@@ -19,6 +19,9 @@ import {
   verifyLicense
 } from '../src/license.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 const execFileAsync = promisify(execFile);
 
 function signedLicense({privateKey, repoUrl='https://github.com/example/acme-app', overrides={}}) {

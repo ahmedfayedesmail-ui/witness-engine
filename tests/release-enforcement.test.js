@@ -14,6 +14,9 @@ import { PLAN_FEATURES } from '../src/entitlements.js';
 import { createLicenseSigningBytes, WitnessLicenseError } from '../src/license.js';
 import { verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 function resultWithRegression() {
   return {
     summary: { blocked: [] },

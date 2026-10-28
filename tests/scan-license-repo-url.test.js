@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { PLAN_FEATURES } from '../src/entitlements.js';
 import { createLicenseSigningBytes } from '../src/license.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 // `witness scan --repo-url` must bind the license to the supplied repository
 // when the working copy has no GitHub origin, instead of silently ignoring the
 // flag. The license check runs before target authorization, so a correctly

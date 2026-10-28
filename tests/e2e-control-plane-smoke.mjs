@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, createLocalAuthorization } from '../src/authorization.js';
+import { createLocalAuthorization } from '../src/authorization.js';
+process.env.WITNESS_UNLICENSED_DEV='1';
 import { scanApplication } from '../src/scanner.js';
 import crypto from 'node:crypto';
 import { createLicenseSigningBytes } from '../src/license.js';
@@ -21,9 +22,8 @@ const server=http.createServer((req,res)=>{
 });
 await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
 const url=`http://127.0.0.1:${server.address().port}`;
-challenge=generateChallenge(url,{method:'https-file'});
-const proof=await verifyTargetOwnership(url,{method:'https-file',challenge,allowPrivate:true});
-const grant=await issueRemoteAuthorization({url,verification:proof,ttlHours:1});
+// Local targets use an operator-attested local grant; public-site grants come only from the Authority.
+const grant=await createLocalAuthorization({url,repo:root,ttlHours:1});
 const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
 const license={schema:'witness-license.v1',kid:'e2e-ephemeral',payload:{licenseId:'lic_e2e_ephemeral',customerId:'customer_e2e',plan:'enterprise-shield',repoUrl:'https://github.com/example/witness-e2e-fixture',issuedAt:new Date(Date.now()-60_000).toISOString(),notBefore:new Date(Date.now()-60_000).toISOString(),expiresAt:new Date(Date.now()+86_400_000).toISOString(),features:[...PLAN_FEATURES['enterprise-shield']],status:'active'},signature:''};
 license.signature=crypto.sign(null,createLicenseSigningBytes(license),privateKey).toString('base64url');

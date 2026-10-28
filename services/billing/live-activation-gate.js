@@ -51,6 +51,10 @@ function assertConfirmation(value) {
 }
 
 export function loadLiveBillingConfig({env = process.env} = {}) {
+  // Development mode accepts untrusted license keys; it must never run beside live billing.
+  if (env?.WITNESS_UNLICENSED_DEV === '1') {
+    fail('LIVE_CONFIG_DEV_MODE_FORBIDDEN', 'Live billing cannot start while WITNESS_UNLICENSED_DEV=1 is set.');
+  }
   const mode = required(env, 'WITNESS_BILLING_MODE');
   if (mode !== LIVE_BILLING_MODE) {
     fail('LIVE_CONFIG_MODE_INVALID', 'Live activation requires WITNESS_BILLING_MODE=live.', {

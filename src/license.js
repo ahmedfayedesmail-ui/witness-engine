@@ -3,6 +3,14 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import {
+  PRODUCTION_LICENSE_PUBLIC_KEYS,
+  LICENSE_TRUST_PRODUCTION,
+  UNLICENSED_DEV,
+  UNLICENSED_DEV_ENV,
+  isUnlicensedDevMode,
+  warnUnlicensedDev
+} from './trust-roots.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -354,4 +362,42 @@ export async function loadLicensePublicKeys({filePath = null, env = process.env,
   if (singleKey) return {[kid]: singleKey};
 
   throw new WitnessLicenseError('LICENSE_PUBLIC_KEY_UNAVAILABLE', 'No license public key is configured. Use --public-key or WITNESS_LICENSE_PUBLIC_KEY(S).');
+}
+
+// Resolves the key a license may be verified with, and how far that verification is trusted.
+// A kid in the built-in production set is always checked against the built-in key; an
+// operator-supplied key for that kid is ignored. Any other key (--license-public-key,
+// WITNESS_LICENSE_PUBLIC_KEY(S)) is accepted only in development mode, and the result is
+// stamped UNLICENSED-DEV.
+export async function loadTrustedLicensePublicKeys({
+  filePath = null,
+  env = process.env,
+  kid,
+  productionKeys = PRODUCTION_LICENSE_PUBLIC_KEYS
+} = {}) {
+  if (typeof kid === 'string' && Object.hasOwn(productionKeys, kid)) {
+    return {publicKeys: {[kid]: productionKeys[kid]}, trust: LICENSE_TRUST_PRODUCTION};
+  }
+  if (!isUnlicensedDevMode(env)) {
+    throw new WitnessLicenseError(
+      'LICENSE_KEY_NOT_TRUSTED',
+      'License key id "' + String(kid ?? '') + '" is not a WITNESS production Authority key. Operator-supplied license keys are accepted only in development mode (' + UNLICENSED_DEV_ENV + '=1), whose outputs are stamped ' + UNLICENSED_DEV + '.',
+      {kid: kid ?? null}
+    );
+  }
+  warnUnlicensedDev();
+  return {publicKeys: await loadLicensePublicKeys({filePath, env, kid}), trust: UNLICENSED_DEV};
+}
+
+export function isDevelopmentLicense(verified) {
+  const commercial = verified?.extensions?.commercial || {};
+  return verified?.extensions?.development === true || commercial.billingStatus === UNLICENSED_DEV;
+}
+
+// Production verification never accepts a development license, even if a trusted key signed it.
+export function assertLicenseTrust(verified, trust) {
+  if (trust !== UNLICENSED_DEV && isDevelopmentLicense(verified)) {
+    throw new WitnessLicenseError('LICENSE_DEVELOPMENT_ONLY', 'This is a development license (' + UNLICENSED_DEV + ') and is not valid for production use.');
+  }
+  return {...verified, trust, unlicensedDev: trust === UNLICENSED_DEV};
 }

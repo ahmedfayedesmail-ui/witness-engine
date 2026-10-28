@@ -99,6 +99,8 @@ export async function buildReport(result,output){
 
   const auth= result?.authorization?.authorized === true ? 'Authorized' : 'Not authorized / limited';
   const licensePlan=result?.license?.plan || 'n/a';
+  // A development license is never shown as a paid plan.
+  const unlicensedDev=result?.license?.trust==='UNLICENSED-DEV';
 
   const businessTruthHtml=summary.businessTruthChecks !== undefined
     ? `<div class="two-col">
@@ -194,8 +196,9 @@ ol{padding-left:22px}.artifact-grid{display:grid;grid-template-columns:repeat(4,
     <span class="meta">Run ${esc(result?.runId||'n/a')}</span>
     <span class="meta">Mode ${esc(result?.mode||'n/a')}</span>
     <span class="meta">Personas ${esc((result?.personas||[]).join(', ')||'n/a')}</span>
-    <span class="meta">License ${esc(licensePlan)}</span>
+    <span class="meta">License ${esc(licensePlan)}${unlicensedDev ? ' · UNLICENSED-DEV' : ''}</span>
   </div>
+  ${unlicensedDev ? '<p class="meta" role="note"><strong>UNLICENSED-DEV:</strong> produced with a development license in development mode. Not a paid WITNESS license.</p>' : ''}
 </section>
 
 <section class="verdict" aria-labelledby="verdict-title">

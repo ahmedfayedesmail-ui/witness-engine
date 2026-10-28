@@ -9,6 +9,9 @@ import crypto from 'node:crypto';
 import { PLAN_FEATURES } from '../src/entitlements.js';
 import { createLicenseSigningBytes, resolveRepositoryUrl } from '../src/license.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 async function createDashboardLicense() {
   const {privateKey, publicKey}=crypto.generateKeyPairSync('ed25519');
   const repoUrl=await resolveRepositoryUrl(process.cwd());

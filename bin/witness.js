@@ -3,7 +3,7 @@ import { scanApplication } from '../src/scanner.js';
 import { buildReport } from '../src/report.js';
 import { verifyEvidenceBundle } from '../src/evidence.js';
 import { listPersonas } from '../src/personas.js';
-import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, writeAuthorization, readAuthorization, createLocalAuthorization } from '../src/authorization.js';
+import { generateChallenge, verifyTargetOwnership, writeAuthorization, readAuthorization, createLocalAuthorization } from '../src/authorization.js';
 import { startDashboard } from '../src/dashboard.js';
 import { probeTarget } from '../src/target-probe.js';
 import { doctor } from '../src/doctor.js';
@@ -15,7 +15,7 @@ import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessT
 import { analyzePersonaCollisions } from '../src/persona-collision.js';
 import { buildBehavioralArchaeologyFromMemory } from '../src/deep-behavioral.js';
 import { authorizeFeatures, authorizeAddOn, authorizeDeepCapability } from '../src/entitlements.js';
-import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
+import { readLicenseFile, loadTrustedLicensePublicKeys, assertLicenseTrust, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
 import { getGitRevisionHistory } from '../src/repository.js';
 import { planHistoricalReplay } from '../src/historical-replay-planner.js';
 import { buildDeepBehaviorCaseFromFiles } from '../src/deep-behavior-case.js';
@@ -174,9 +174,10 @@ async function main(){
     if(action==='verify'){
       const url=arg('--url'); const token=arg('--token',null); const challengeFile=arg('--challenge',null); if(!url||(!token&&!challengeFile))throw new Error('Missing --url and either --token or --challenge');
       const method=arg('--method','https-file'); const challenge=challengeFile?JSON.parse(await fs.readFile(challengeFile,'utf8')):null; const localMode=process.argv.includes('--local')||process.argv.includes('--allow-private-origin'); const verification=await verifyTargetOwnership(url,{method,token,challenge,allowPrivate:localMode});
-      const grant=await issueRemoteAuthorization({url,verification,ttlHours:Number(arg('--ttl-hours','24'))});
-      const output=arg('--output',null); if(output)await writeAuthorization(output,grant);
-      console.log(JSON.stringify(grant,null,2)); return 0;
+      // A local ownership check cannot self-issue a public-site grant (only the Authority can).
+      const report={schema:'witness-ownership-check.v1',trust:'local-check-only',grant:null,verification,nextStep:'This local check is not a scan grant. Public-site scans need a grant issued by the WITNESS Authority, which repeats the ownership check itself.'};
+      const output=arg('--output',null); if(output)await fs.writeFile(output,JSON.stringify(report,null,2),{mode:0o600});
+      console.log(JSON.stringify(report,null,2)); return 0;
     }
     if(action==='probe') {
       const url=arg('--url'); if(!url)throw new Error('Missing --url');
@@ -234,12 +235,26 @@ async function main(){
       if(!licenseFile) throw new Error('license verify requires --license <file>');
       const license=await readLicenseFile(licenseFile);
       const publicKeyFile=arg('--public-key',null);
-      const publicKeys=await loadLicensePublicKeys({filePath:publicKeyFile,kid:license?.kid});
+      const {publicKeys,trust}=await loadTrustedLicensePublicKeys({filePath:publicKeyFile,kid:license?.kid});
       const repoUrl=arg('--repo-url',null) || await resolveRepositoryUrl(arg('--repo',process.cwd()));
       const rawFeatures=arg('--features',null);
       const requiredFeatures=rawFeatures ? rawFeatures.split(',').map(v=>v.trim()).filter(Boolean) : [];
-      const result=assertValidLicense(license,{publicKeys,repoUrl,requiredFeatures,expectedPlan:arg('--plan',null)});
+      const result=assertLicenseTrust(assertValidLicense(license,{publicKeys,repoUrl,requiredFeatures,expectedPlan:arg('--plan',null)}),trust);
       if(!process.argv.includes('--quiet')) console.log(JSON.stringify(result,null,2));
+      return 0;
+    }
+    if(action==='dev-create'){
+      // Local development license only: no Authority record, order or payment is created.
+      const repoUrl=arg('--repo-url',null); const outDir=arg('--output',null);
+      if(!repoUrl||!outDir) throw new Error('license dev-create requires --repo-url <github url> --output <dir>');
+      const { createDevelopmentLicense }=await import('../src/dev-license.js');
+      const addOn=arg('--addon',null);
+      const dev=createDevelopmentLicense({plan:arg('--plan','enterprise-shield'),repoUrl,addOnIds:addOn?[addOn]:[],days:Number(arg('--days','30'))});
+      await fs.mkdir(outDir,{recursive:true});
+      const licenseFile=path.join(outDir,'license.json'); const publicKeyFile=path.join(outDir,'public.pem');
+      await fs.writeFile(licenseFile,JSON.stringify(dev.license,null,2),{mode:0o600,flag:'wx'});
+      await fs.writeFile(publicKeyFile,dev.publicKeyPem,{mode:0o600,flag:'wx'});
+      console.log(JSON.stringify({trust:'UNLICENSED-DEV',licenseFile,publicKeyFile,kid:dev.kid,plan:dev.license.payload.plan,expiresAt:dev.license.payload.expiresAt,usage:'Accepted only with WITNESS_UNLICENSED_DEV=1. Not a paid WITNESS license.'},null,2));
       return 0;
     }
     help(); return 2;

@@ -7,6 +7,7 @@ export async function createConfiguredAuthority({
   keyPath = process.env.WITNESS_AUTHORITY_KEY_FILE,
   kid = process.env.WITNESS_AUTHORITY_KEY_ID
 } = {}) {
+  if (process.env.WITNESS_UNLICENSED_DEV === '1') throw new Error('The production Authority runtime cannot start while WITNESS_UNLICENSED_DEV=1 is set.');
   if (!databaseUrl) throw new Error('WITNESS_AUTHORITY_DATABASE_URL is required for the production Authority runtime.');
   if (!keyPath) throw new Error('WITNESS_AUTHORITY_KEY_FILE is required for the production Authority runtime.');
   if (!kid) throw new Error('WITNESS_AUTHORITY_KEY_ID is required for the production Authority runtime.');

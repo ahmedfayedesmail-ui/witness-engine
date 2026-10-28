@@ -1,5 +1,13 @@
 ## Unreleased
 
+- **Trust roots (SEC-01, HD-03).** See `docs/trust-roots.md`.
+  - **Licenses** are trusted only through production Authority public keys built into the CLI. That set is empty until the authentic keys are added. Keys passed with `--license-public-key` or `WITNESS_LICENSE_PUBLIC_KEY(S)` are accepted only in development mode (`WITNESS_UNLICENSED_DEV=1`).
+  - **Development mode** stamps results `UNLICENSED-DEV` in the scan result, evidence, `license verify` output and report. `witness license dev-create` mints development licenses that production verification always rejects. Live billing and the Authority runtime refuse to start in development mode.
+  - **Target grants** are now `witness-authorization.v2`. Local grants are signed by a per-install key, are operator-attested, cover local/private targets only and make no ownership claim. Public-site grants validate only when signed by the WITNESS Authority. `witness target verify` and the dashboard no longer issue them.
+  - **Grant checks** cover issuer, target type, origin, issue and expiry times (168 h maximum) and scopes. Self-signed v1 grants are rejected.
+  - **Not deployed:** an Authority-side grant issuer (`services/target-grant-authority`) is included, with authentication, SSRF guard, single-use challenges, rate limits and audit.
+  - **Breaking:** existing v1 grants must be recreated. Locally minted licenses need development mode.
+
 - Restricted-address checks now also cover 100.64.0.0/10 (carrier-grade NAT, including the 100.100.100.200 metadata address), 255.255.255.255, multicast, 240.0.0.0/4, 198.18.0.0/15 and 192.0.0.0/24. IPv6 literals are parsed fully, so IPv4-mapped (`::ffff:a9fe:a9fe`), IPv4-compatible and NAT64 (`64:ff9b::/96`) forms inherit the embedded IPv4 classification, and link-local, unique-local and multicast ranges are matched by prefix. Bracketed IPv6 hosts such as `[::1]` are treated as IP literals instead of being sent to DNS. Local-repository authorization no longer accepts public IP literals such as `http://8.8.8.8/`.
 - Plan and add-on names such as `constructor`, `__proto__` or `toString` are now unsupported (`LICENSE_PLAN_UNSUPPORTED` / `LICENSE_ADDON_UNSUPPORTED`) instead of resolving to inherited object properties and throwing a raw `TypeError`.
 - The evidence dashboard compares real paths before serving an artifact, so a symlinked artifact or a run directory that is a link or junction cannot expose files outside the runs directory.

@@ -16,6 +16,9 @@ import { createLicenseSigningBytes } from '../src/license.js';
 import { PLAN_FEATURES } from '../src/entitlements.js';
 import { buildDeepBehaviorCase } from '../src/deep-behavior-case.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 // Pro (commercialDepth 'basic') deep cases must not claim more evidence than the
 // full path would: failed executions, unchanged interventions, tampered digests
 // and already-invalid initial states are not intervention-supported.
