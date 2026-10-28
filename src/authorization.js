@@ -12,8 +12,29 @@ const BLOCKED_PRIVATE_V4 = [
   [/^192\.168\./, 'private'],
   [/^169\.254\./, 'link-local'],
   [/^172\.(1[6-9]|2\d|3[0-1])\./, 'private'],
-  [/^0\./, 'unspecified']
+  [/^0\./, 'unspecified'],
+  // 100.64.0.0/10 carrier-grade NAT, also used for cloud metadata (100.100.100.200).
+  [/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./, 'shared-address-space'],
+  [/^192\.0\.0\./, 'special-purpose'],
+  [/^198\.1[89]\./, 'benchmarking'],
+  [/^(22[4-9]|23\d)\./, 'multicast'],
+  [/^(24\d|25[0-5])\./, 'reserved']
 ];
+
+// Expands any valid IPv6 literal (including an embedded dotted IPv4 tail) to 8 numbers.
+function ipv6Groups(address){
+  let text=address.toLowerCase().split('%')[0];
+  const v4=/(\d+\.\d+\.\d+\.\d+)$/.exec(text);
+  if(v4){const [a,b,c,d]=v4[1].split('.').map(Number);text=text.slice(0,-v4[1].length)+((a<<8)|b).toString(16)+':'+((c<<8)|d).toString(16);}
+  const [head,tail]=text.includes('::')?text.split('::'):[text,null];
+  const left=head?head.split(':'):[];
+  const right=tail===null?[]:(tail?tail.split(':'):[]);
+  const fill=tail===null?[]:new Array(8-left.length-right.length).fill('0');
+  return [...left,...fill,...right].map(group=>parseInt(group,16));
+}
+
+function v4FromGroups(high,low){return [high>>8,high&255,low>>8,low&255].join('.');}
+function bareHost(hostname){return String(hostname||'').replace(/^\[(.*)\]$/,'$1');}
 
 function sha256(value){return crypto.createHash('sha256').update(value).digest('hex');}
 function canonical(value){
@@ -66,23 +87,37 @@ export function generateChallenge(url,{method='https-file',ttlHours=1}={}){
 }
 
 export function isPrivateAddress(address){
-  const ipVersion=net.isIP(address);
-  if(ipVersion===4){return BLOCKED_PRIVATE_V4.find(([re])=>re.test(address))?.[1] || null;}
+  const host=bareHost(address);
+  const ipVersion=net.isIP(host);
+  if(ipVersion===4){
+    if(host==='255.255.255.255') return 'broadcast';
+    return BLOCKED_PRIVATE_V4.find(([re])=>re.test(host))?.[1] || null;
+  }
   if(ipVersion===6){
-    const x=address.toLowerCase();
-    if(x==='::1' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe80:')) return 'private';
-    if(x==='::' || x.startsWith('::ffff:127.')) return 'unspecified';
+    const g=ipv6Groups(host);
+    if(g.every(x=>x===0)) return 'unspecified';
+    if(g.slice(0,7).every(x=>x===0) && g[7]===1) return 'private';
+    // IPv4-mapped (::ffff:a.b.c.d), IPv4-compatible (::a.b.c.d) and NAT64 (64:ff9b::a.b.c.d)
+    // forms reach the embedded IPv4 address, so they inherit its classification.
+    const mapped=g.slice(0,5).every(x=>x===0) && g[5]===0xffff;
+    const compatible=g.slice(0,6).every(x=>x===0);
+    const nat64=g[0]===0x64 && g[1]===0xff9b && g.slice(2,6).every(x=>x===0);
+    if(mapped||compatible||nat64) return isPrivateAddress(v4FromGroups(g[6],g[7]));
+    if((g[0]&0xfe00)===0xfc00) return 'private';
+    if((g[0]&0xffc0)===0xfe80) return 'link-local';
+    if((g[0]&0xff00)===0xff00) return 'multicast';
   }
   return null;
 }
 
 export async function assertSafeNetworkTarget(url,{allowPrivate=false}={}){
   const target=normalizeTarget(url);
-  const literalRisk=isPrivateAddress(target.hostname);
+  const host=bareHost(target.hostname);
+  const literalRisk=isPrivateAddress(host);
   if(literalRisk && !allowPrivate) throw new Error(`Target resolves to a restricted network address (${literalRisk}). Use an explicit local authorization for private/dev targets.`);
-  if(net.isIP(target.hostname)) return target;
+  if(net.isIP(host)) return target;
   let addresses=[];
-  try { addresses=await dns.lookup(target.hostname,{all:true}); }
+  try { addresses=await dns.lookup(host,{all:true}); }
   catch(e){ throw new Error(`Target DNS lookup failed: ${e.message}`); }
   if(!allowPrivate){
     for(const item of addresses){const risk=isPrivateAddress(item.address); if(risk) throw new Error(`Target DNS resolves to a restricted network address (${risk}).`);}
@@ -148,8 +183,10 @@ export function verifyAuthorizationSignature(grant){
 
 export async function createLocalAuthorization({url,repo,ttlHours=DEFAULT_TTL_HOURS,scopes=['read','safe-exploration','reproduction']}={}){
   const target=normalizeTarget(url);
-  const localHost = net.isIP(target.hostname) || ['localhost','127.0.0.1','::1'].includes(target.hostname) || target.hostname.endsWith('.test') || target.hostname.endsWith('.local');
-  const localIp = isPrivateAddress(target.hostname);
+  // Any IP literal used to count as "local"; only private/loopback literals do now.
+  const host=bareHost(target.hostname);
+  const localHost = ['localhost','127.0.0.1','::1'].includes(host) || host.endsWith('.test') || host.endsWith('.local');
+  const localIp = isPrivateAddress(host);
   if(!localHost && !localIp) throw new Error('Local-repository authorization is restricted to local/private development targets. Use domain verification for public applications.');
   const resolvedRepo=repo?path.resolve(repo):null;
   if(!resolvedRepo) throw new Error('A local repository path is required for local authorization.');

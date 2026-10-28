@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { WitnessLicenseError } from '../../src/license.js';
 import { verifyOwnerAuthorization, OWNER_AUTH_AUDIENCE } from '../../src/owner-authorization.js';
-import { COMMERCIAL_PLANS, COMMERCIAL_ADDONS, MANUAL_OVERRIDE_BILLING_STATUS, PERPETUAL_LICENSE_EXPIRES_AT } from '../../src/commercial-config.js';
+import { COMMERCIAL_PLANS, COMMERCIAL_ADDONS, MANUAL_OVERRIDE_BILLING_STATUS, PERPETUAL_LICENSE_EXPIRES_AT, ownEntry } from '../../src/commercial-config.js';
 
 function assertString(value, name, max = 256) {
   if (typeof value !== 'string' || !value.trim() || value.length > max) {
@@ -59,7 +59,7 @@ export async function issueManualOverride({
   }
 
   const requestedPlan = free ? 'free' : plan;
-  const config = COMMERCIAL_PLANS[requestedPlan];
+  const config = ownEntry(COMMERCIAL_PLANS, requestedPlan);
   if (!config) throw new WitnessLicenseError('LICENSE_PLAN_UNSUPPORTED', 'Unsupported commercial plan "' + requestedPlan + '".');
 
   assertString(customerId, 'customerId');
@@ -71,7 +71,7 @@ export async function issueManualOverride({
 
   const owner = verifyOwnerAuthorization(ownerAuthorization, {publicKeys: ownerPublicKeys, requiredScopes});
 
-  if (!Array.isArray(addOnIds) || addOnIds.some((id) => typeof id !== 'string' || !COMMERCIAL_ADDONS[id])) {
+  if (!Array.isArray(addOnIds) || addOnIds.some((id) => typeof id !== 'string' || !ownEntry(COMMERCIAL_ADDONS, id))) {
     throw new WitnessLicenseError(
       'MANUAL_OVERRIDE_ADDON_INVALID',
       'Manual override addOnIds must contain only supported WITNESS commercial add-ons.'

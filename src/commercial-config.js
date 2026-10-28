@@ -99,8 +99,14 @@ export const PLAN_FEATURES = Object.freeze(
   )
 );
 
+// Plan and add-on ids arrive from licenses, webhooks and requests. Look them up as own
+// keys so names such as "constructor" or "__proto__" are unsupported, not inherited values.
+export function ownEntry(table, key) {
+  return Object.hasOwn(table, String(key)) ? table[key] : undefined;
+}
+
 export function getCommercialPlan(plan) {
-  const config = COMMERCIAL_PLANS[plan];
+  const config = ownEntry(COMMERCIAL_PLANS, plan);
   if (!config) throw new Error('Unsupported commercial plan: ' + String(plan));
   return config;
 }

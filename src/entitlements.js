@@ -1,5 +1,5 @@
 import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, WitnessLicenseError } from './license.js';
-import { COMMERCIAL_PLANS, PLAN_FEATURES, COMMERCIAL_ADDONS } from './commercial-config.js';
+import { COMMERCIAL_PLANS, PLAN_FEATURES, COMMERCIAL_ADDONS, ownEntry } from './commercial-config.js';
 
 export { COMMERCIAL_PLANS, PLAN_FEATURES, COMMERCIAL_ADDONS };
 export const FEATURE_NAMES = Object.freeze(Object.values(PLAN_FEATURES).flat().filter((value, index, all) => all.indexOf(value) === index));
@@ -9,7 +9,7 @@ function unique(values) {
 }
 
 export function assertCommercialPlanEntitlements(verifiedLicense) {
-  const expected = PLAN_FEATURES[verifiedLicense?.plan];
+  const expected = ownEntry(PLAN_FEATURES, verifiedLicense?.plan);
   if (!expected) {
     throw new WitnessLicenseError(
       'LICENSE_PLAN_UNSUPPORTED',
@@ -50,7 +50,7 @@ const DEEP_BEHAVIOR_PLAN_FEATURES = Object.freeze({
 
 export function requiredFeaturesForScan({ plan = null, personas = [], businessTruth = [] } = {}) {
   const required = new Set(['full-scan']);
-  for (const feature of DEEP_BEHAVIOR_PLAN_FEATURES[plan] || []) required.add(feature);
+  for (const feature of ownEntry(DEEP_BEHAVIOR_PLAN_FEATURES, plan) || []) required.add(feature);
   if (Array.isArray(personas) && personas.length > 1) required.add('multi-persona-collision');
   if (Array.isArray(businessTruth) && businessTruth.some((check) =>
     String(check?.api?.observation?.mode || 'same-origin').toLowerCase() === 'cross-origin'
@@ -72,7 +72,7 @@ export async function authorizeDeepCapability({
     repoUrl
   });
 
-  const deepFeatures = DEEP_BEHAVIOR_PLAN_FEATURES[core.plan] || [];
+  const deepFeatures = ownEntry(DEEP_BEHAVIOR_PLAN_FEATURES, core.plan) || [];
   if (!deepFeatures.length) {
     throw new WitnessLicenseError(
       'LICENSE_FEATURE_NOT_ENTITLED',
@@ -95,7 +95,7 @@ export async function authorizeDeepCapability({
 }
 
 export function assertCommercialPolicy(verifiedLicense, { operation = 'scan', repositoryVisibility = null } = {}) {
-  const config = COMMERCIAL_PLANS[verifiedLicense?.plan];
+  const config = ownEntry(COMMERCIAL_PLANS, verifiedLicense?.plan);
   if (!config) {
     throw new WitnessLicenseError(
       'LICENSE_PLAN_UNSUPPORTED',
@@ -122,7 +122,7 @@ export function assertCommercialPolicy(verifiedLicense, { operation = 'scan', re
 }
 
 export function assertCommercialAddOnEntitlement(verifiedLicense, addOnId) {
-  const addOn = COMMERCIAL_ADDONS[addOnId];
+  const addOn = ownEntry(COMMERCIAL_ADDONS, addOnId);
   if (!addOn) {
     throw new WitnessLicenseError(
       'LICENSE_ADDON_UNSUPPORTED',
@@ -172,7 +172,7 @@ export async function authorizeAddOn({
   repoPath = process.cwd(),
   repoUrl = null
 } = {}) {
-  if (!COMMERCIAL_ADDONS[addOnId]) {
+  if (!ownEntry(COMMERCIAL_ADDONS, addOnId)) {
     throw new WitnessLicenseError(
       'LICENSE_ADDON_UNSUPPORTED',
       'Add-on "' + String(addOnId || '') + '" is not supported by this WITNESS commercial contract.'

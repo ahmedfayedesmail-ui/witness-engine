@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { LicenseAuthorityError } from '../../src/license-authority.js';
-import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS } from '../../src/commercial-config.js';
+import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS, ownEntry } from '../../src/commercial-config.js';
 import { normalizeRepositoryUrl } from '../../src/license.js';
 import { recordBillingEvent } from './idempotency-store.js';
 import { BILLING_EVENT_SCHEMA, hashBillingEvent } from './contracts.js';
@@ -143,7 +143,7 @@ function resolveAddOnIds(payload) {
       ids = raw.split(',').map((value) => value.trim()).filter(Boolean);
     }
   }
-  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !COMMERCIAL_ADDONS[id.trim()])) {
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !ownEntry(COMMERCIAL_ADDONS, id.trim()))) {
     fail('LEMON_ADDON_METADATA_INVALID', 'witness_addon_ids must contain only supported WITNESS add-on ids.');
   }
   return [...new Set(ids.map((id) => id.trim()))].sort();

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS } from '../../src/commercial-config.js';
+import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS, ownEntry } from '../../src/commercial-config.js';
 import { normalizeRepositoryUrl } from '../../src/license.js';
 import { LicenseAuthorityError } from '../../src/license-authority.js';
 
@@ -51,7 +51,7 @@ function assertClock(clock) {
 }
 
 function assertPlan(plan) {
-  if (!plan || !COMMERCIAL_PLANS[plan]) {
+  if (!plan || !ownEntry(COMMERCIAL_PLANS, plan)) {
     fail('FULFILLMENT_PLAN_UNSUPPORTED', 'Unsupported WITNESS commercial plan: ' + String(plan));
   }
   return COMMERCIAL_PLANS[plan];
@@ -59,7 +59,7 @@ function assertPlan(plan) {
 
 function normalizeAddOnIds(value, plan) {
   const ids = value === undefined || value === null ? [] : value;
-  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !id.trim() || !COMMERCIAL_ADDONS[id.trim()])) {
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !id.trim() || !ownEntry(COMMERCIAL_ADDONS, id.trim()))) {
     fail('FULFILLMENT_ADDON_INVALID', 'payment/add-on ids must contain only supported WITNESS add-ons.');
   }
   const unique = [...new Set(ids.map((id) => id.trim()))];
@@ -72,7 +72,7 @@ function normalizeAddOnIds(value, plan) {
 }
 
 function expectedAmountMinor({plan, billingReason, addOnIds = []}) {
-  const config = COMMERCIAL_PLANS[plan];
+  const config = ownEntry(COMMERCIAL_PLANS, plan);
   if (!config) fail('FULFILLMENT_PLAN_UNSUPPORTED', 'Unsupported WITNESS commercial plan: ' + String(plan));
 
   let amountMinor = Math.round(config.priceUsd * 100);
