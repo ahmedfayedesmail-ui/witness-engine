@@ -130,3 +130,35 @@ test('real CLI: same scan under two label policies is non-comparable for drift a
   assert.match(appended.stderr, /not comparable/i);
   assert.equal(await readFile(baselinePath, 'utf8'), before, 'rejected append leaves the baseline untouched');
 });
+
+test('variant similarity refuses analyses built with different label policies', async () => {
+  const { compareProcessVariantSimilarity } = await import('../src/process-variant-similarity.js');
+  const mismatch = compareProcessVariantSimilarity(
+    analysis('before', { activityLabelPolicy: ACTIVITY_LABEL_POLICY_KIND_STATUS }),
+    analysis('after', { activityLabelPolicy: ACTIVITY_LABEL_POLICY_WITH_ACTION_TEXT })
+  );
+  assert.equal(mismatch.comparable, false);
+  assert.deepEqual(mismatch.reasons, ['activity_label_policy_mismatch']);
+  assert.deepEqual(mismatch.pairs, []);
+  const undeclared = compareProcessVariantSimilarity(analysis('before'), analysis('after', { activityLabelPolicy: ACTIVITY_LABEL_POLICY_KIND_STATUS }));
+  assert.deepEqual(undeclared.reasons, ['activity_label_policy_undeclared']);
+  const same = compareProcessVariantSimilarity(
+    analysis('before', { activityLabelPolicy: ACTIVITY_LABEL_POLICY_KIND_STATUS }),
+    analysis('after', { activityLabelPolicy: ACTIVITY_LABEL_POLICY_KIND_STATUS })
+  );
+  assert.equal(same.comparable, true);
+  assert.equal(same.summary.exactSequencePairs, 1);
+});
+
+test('real CLI: variant-similarity across label policies exits 10', async (t) => {
+  const dir = await tempDir(t);
+  const runFile = path.join(dir, 'result.json');
+  await writeFile(runFile, JSON.stringify(witnessRun()), 'utf8');
+  const plain = path.join(dir, 'plain-analysis.json');
+  const labeled = path.join(dir, 'labeled-analysis.json');
+  assert.equal(cli(['analyze-run', '--input', runFile, '--output', plain]).code, 0);
+  assert.equal(cli(['analyze-run', '--input', runFile, '--output', labeled, '--include-action-text']).code, 0);
+  const output = path.join(dir, 'similarity.json');
+  assert.equal(cli(['variant-similarity', '--left-analysis', plain, '--right-analysis', labeled, '--output', output]).code, 10);
+  assert.deepEqual(JSON.parse(await readFile(output, 'utf8')).reasons, ['activity_label_policy_mismatch']);
+});

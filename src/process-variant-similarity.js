@@ -57,6 +57,24 @@ export function compareProcessVariantSimilarity(leftAnalysis, rightAnalysis, raw
   const left = normalizeProcessAnalysis(leftAnalysis, { maxVariants: options.maxVariantsPerSide });
   const right = normalizeProcessAnalysis(rightAnalysis, { maxVariants: options.maxVariantsPerSide });
   if (left.schema !== PROCESS_ANALYSIS_SCHEMA || right.schema !== PROCESS_ANALYSIS_SCHEMA) fail('SIMILARITY_ANALYSIS_SCHEMA_INVALID', 'Both inputs must be valid witness-process-analysis.v1 analyses.');
+  // Same rule as variant drift: labels from different policies name the same
+  // behavior differently, so an edit distance between them measures relabeling.
+  if (left.activityLabelPolicy !== right.activityLabelPolicy) {
+    const declared = left.activityLabelPolicy !== undefined && right.activityLabelPolicy !== undefined;
+    return {
+      schema: PROCESS_VARIANT_SIMILARITY_SCHEMA,
+      status: 'NON_COMPARABLE',
+      comparable: false,
+      reasons: [declared ? 'activity_label_policy_mismatch' : 'activity_label_policy_undeclared'],
+      activityLabelPolicies: { left: left.activityLabelPolicy ?? null, right: right.activityLabelPolicy ?? null },
+      method: 'normalized-levenshtein-activity-label-sequence-v1',
+      leftRunId: left.runId,
+      rightRunId: right.runId,
+      summary: null,
+      pairs: [],
+      limitations: ['Analyses built with different activity label policies cannot be compared by label sequence.']
+    };
+  }
   if (left.variants.length > options.maxVariantsPerSide || right.variants.length > options.maxVariantsPerSide) {
     fail('SIMILARITY_VARIANT_LIMIT_EXCEEDED', `Each analysis may contain at most ${options.maxVariantsPerSide} variants.`, { left: left.variants.length, right: right.variants.length, limit: options.maxVariantsPerSide });
   }

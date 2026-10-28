@@ -1,5 +1,7 @@
 ## Unreleased
 
+- `witness process variant-similarity` now returns `NON_COMPARABLE` (exit 10) when the two analyses used different or undeclared activity label policies, matching variant drift; previously relabeled activities were scored as edit distance.
+
 - Phase G interchange fixes (see `docs/PROCESS-INTERCHANGE-FORMATS.md`): XES import now counts unsupported content (`extraction.ignoredElements`) instead of dropping it silently, keeps case/activity/event identifiers as exact source text (numeric `<int>` case ids no longer block analysis), and captures log-level attributes. OCEL 2.0 import accepts one object linked under several qualifiers (`qualifiers` per relationship) and reports duplicate object-to-object links. Added `witness process export-xes`, a deterministic export of the flat XES subset that `import-xes` reads back, carrying the run id and activity label policy.
 
 - Added `witness process discover-model` (Phase F): reports the directly-follows structure of a comparable analysis — branch and merge points, self-loops, cycles, activities unreachable from a start or without a path to an end, complexity — with explicit case filters that list rare transitions instead of dropping them, and an optional unreviewed `witness-process-reference-model.v1` candidate usable by `conformance`. Non-comparable analyses exit 10 with a diagnostic and no model. See `docs/PROCESS-MODEL-DISCOVERY.md`.
