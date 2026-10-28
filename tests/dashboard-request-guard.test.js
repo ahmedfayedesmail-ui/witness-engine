@@ -113,6 +113,28 @@ test('job and report ids cannot traverse out of the jobs directory', async () =>
   }
 });
 
+test('served scan reports carry the script-free CSP header', async () => {
+  const ctx = await startLicensedDashboard();
+  const host = `127.0.0.1:${ctx.port}`;
+  try {
+    const runDir = path.join(ctx.dir, 'run');
+    await fs.mkdir(runDir, { recursive: true });
+    await fs.writeFile(path.join(runDir, 'report.html'), '<p>report</p>');
+    await fs.writeFile(path.join(ctx.workspace, 'jobs', 'abc123.json'), JSON.stringify({ id: 'abc123', status: 'complete', output: runDir }));
+    const res = await new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: ctx.port, path: '/report/abc123', headers: { host } }, response => {
+        response.resume();
+        response.on('end', () => resolve(response));
+      }).on('error', reject);
+    });
+    assert.equal(res.statusCode, 200);
+    assert.match(String(res.headers['content-security-policy']), /default-src 'none'/);
+  } finally {
+    ctx.server.close();
+    await fs.rm(ctx.dir, { recursive: true, force: true });
+  }
+});
+
 test('oversized request bodies are rejected', async () => {
   const ctx = await startLicensedDashboard();
   const host = `127.0.0.1:${ctx.port}`;

@@ -6,7 +6,7 @@ import os from 'node:os';
 import { URL } from 'node:url';
 import { generateChallenge, verifyTargetOwnership, issueRemoteAuthorization, writeAuthorization, createLocalAuthorization } from './authorization.js';
 import { scanApplication } from './scanner.js';
-import { buildReport } from './report.js';
+import { buildReport, REPORT_CSP } from './report.js';
 import { doctor } from './doctor.js';
 import { listEvidenceRuns, getEvidenceRun, readEvidenceTimeline, verifyEvidenceRun, readEvidenceArtifact, renderEvidenceDashboard } from './evidence-dashboard.js';
 import { authorizeFeatures } from './entitlements.js';
@@ -114,7 +114,7 @@ export async function startDashboard({host='127.0.0.1',port=4317,workspace=path.
         }
       }
       if(req.method==='GET'&&u.pathname.startsWith('/api/jobs/')){const id=decodeURIComponent(u.pathname.slice('/api/jobs/'.length));if(!JOB_ID.test(id)){json(res,404,{error:'job not found'});return;}let job=jobs.get(id);if(!job){try{job=JSON.parse(await fs.readFile(path.join(workspace,'jobs',`${id}.json`),'utf8'));}catch{}}if(!job){json(res,404,{error:'job not found'});return;}json(res,200,job);return;}
-      if(req.method==='GET'&&u.pathname.startsWith('/report/')){const id=decodeURIComponent(u.pathname.slice('/report/'.length));if(!JOB_ID.test(id)){res.writeHead(404);res.end('Report not found');return;}let job=jobs.get(id);if(!job){try{job=JSON.parse(await fs.readFile(path.join(workspace,'jobs',`${id}.json`),'utf8'));}catch{}}if(!job?.output){res.writeHead(404);res.end('Report not found');return;}const reportPath=path.join(job.output,'report.html');const data=await fs.readFile(reportPath,'utf8');res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(data);return;}
+      if(req.method==='GET'&&u.pathname.startsWith('/report/')){const id=decodeURIComponent(u.pathname.slice('/report/'.length));if(!JOB_ID.test(id)){res.writeHead(404);res.end('Report not found');return;}let job=jobs.get(id);if(!job){try{job=JSON.parse(await fs.readFile(path.join(workspace,'jobs',`${id}.json`),'utf8'));}catch{}}if(!job?.output){res.writeHead(404);res.end('Report not found');return;}const reportPath=path.join(job.output,'report.html');const data=await fs.readFile(reportPath,'utf8');res.writeHead(200,{'content-type':'text/html; charset=utf-8','content-security-policy':REPORT_CSP});res.end(data);return;}
       res.writeHead(404,{'content-type':'application/json'});res.end(JSON.stringify({error:'not found'}));
     }catch(e){json(res,400,{error:String(e?.message||e)});}
   });

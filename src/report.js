@@ -7,11 +7,18 @@ function esc(v){
   }[c]));
 }
 
+// Evidence links are relative artifact paths (evidence/x.png, replay/x.mjs) or http(s) URLs.
+// Anything else with a scheme (javascript:, data:, vbscript:), protocol-relative URLs,
+// backslashes and control/whitespace characters browsers strip before parsing are refused.
 function safeHref(value){
   const raw=String(value ?? '');
-  if (/^(https?:\/\/|\/|\.?\/?[\w.-])/.test(raw)) return esc(raw);
-  return '';
+  if (!raw || /[\u0000- \u007f\\]/.test(raw) || raw.startsWith('//')) return '';
+  if (/^https?:\/\//i.test(raw)) return esc(raw);
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return '';
+  return esc(raw);
 }
+
+export const REPORT_CSP="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
 
 function findingCard(f){
   const evidence={...f.evidence};
@@ -139,6 +146,7 @@ export async function buildReport(result,output){
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${REPORT_CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WITNESS Behavioral Audit ${esc(result?.runId||'')}</title>
 <style>
