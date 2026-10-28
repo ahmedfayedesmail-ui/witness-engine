@@ -151,11 +151,42 @@ function assignAttribute(context, tag, attributes, options, state) {
     }
     context.duplicateKeys.add(key);
     context.attributes[key] = null;
+    context.raw[key] = null;
   } else {
     context.attributes[key] = typedValue(tag, attributes.value);
+    // Identifiers keep their exact source text: an <int> case id "042" must not become 42.
+    context.raw[key] = attributes.value;
   }
   if (context === state.currentTrace && key === options.caseIdKey && context.duplicateKeys.has(key)) context.caseId = null;
   if (context === state.currentEvent && key === options.activityKey && context.duplicateKeys.has(key)) context.activity = null;
+}
+
+const XES_ATTRIBUTE_TAGS = new Set(['string', 'date', 'int', 'float', 'boolean', 'id']);
+const MAX_XES_LOG_ATTRIBUTES = 1_000;
+const MAX_IGNORED_ELEMENT_KINDS = 100;
+
+// Extensions, globals, classifiers, lists, containers and nested meta-attributes
+// are outside the imported subset. They are counted per parent/element so the
+// loss is visible instead of silent.
+function countIgnored(state, label) {
+  let key = label.slice(0, 64);
+  if (!state.ignored.has(key) && state.ignored.size >= MAX_IGNORED_ELEMENT_KINDS) key = '(other)';
+  state.ignored.set(key, (state.ignored.get(key) ?? 0) + 1);
+}
+
+function assignLogAttribute(tag, attributes, state) {
+  const key = attributes.key;
+  if (typeof key !== 'string' || !key) fail('XES_ATTRIBUTE_KEY_REQUIRED', `XES log ${tag} attribute is missing its key.`);
+  if (typeof attributes.value !== 'string') fail('XES_ATTRIBUTE_VALUE_REQUIRED', `XES log attribute ${key} is missing its value.`);
+  if (Object.hasOwn(state.logAttributes, key)) {
+    state.duplicateAttributeCount += 1;
+    state.logAttributes[key] = null;
+    return;
+  }
+  if (Object.keys(state.logAttributes).length >= MAX_XES_LOG_ATTRIBUTES) {
+    fail('XES_LOG_ATTRIBUTE_LIMIT_EXCEEDED', `XES log declares more than ${MAX_XES_LOG_ATTRIBUTES} log-level attributes.`, { limit: MAX_XES_LOG_ATTRIBUTES });
+  }
+  state.logAttributes[key] = typedValue(tag, attributes.value);
 }
 
 function validateOptions(options) {
@@ -215,7 +246,8 @@ export function parseProcessXes(xml, sourceOptions = {}) {
   const state = {
     stack: [], currentTrace: null, currentEvent: null,
     events: [], traceCount: 0, duplicateAttributeCount: 0, ambiguousCoreAttributeCount: 0,
-    rootSeen: false, rootClosed: false, textBytes: 0
+    rootSeen: false, rootClosed: false, textBytes: 0,
+    ignored: new Map(), logAttributes: Object.create(null)
   };
   let cursor = 0;
   while (cursor < xml.length) {
@@ -261,13 +293,14 @@ export function parseProcessXes(xml, sourceOptions = {}) {
         if (!state.currentTrace || !state.currentEvent) fail('XES_EVENT_CONTEXT_INVALID', 'XES event closed without an active trace and event.');
         if (state.events.length >= options.maxEvents) fail('XES_EVENT_LIMIT_EXCEEDED', `XES contains more than ${options.maxEvents} events.`, { limit: options.maxEvents });
         const attrs = state.currentEvent.attributes;
+        const raw = state.currentEvent.raw;
         const event = {
           caseId: state.currentTrace.caseId ?? null,
-          activity: state.currentEvent.duplicateKeys.has(options.activityKey) ? null : (attrs[options.activityKey] ?? null),
+          activity: state.currentEvent.duplicateKeys.has(options.activityKey) ? null : (raw[options.activityKey] ?? null),
           timestamp: state.currentEvent.duplicateKeys.has(options.timestampKey) ? null : (attrs[options.timestampKey] ?? null)
         };
-        const eventId = attrs[options.eventIdKey];
-        if (eventId !== undefined && eventId !== null) event.eventId = String(eventId);
+        const eventId = raw[options.eventIdKey];
+        if (eventId !== undefined && eventId !== null) event.eventId = eventId;
         const sequence = attrs[options.sequenceKey];
         if (sequence !== undefined && sequence !== null) event.sequence = sequence;
         const core = new Set([options.activityKey, options.timestampKey, options.eventIdKey, options.sequenceKey]);
@@ -301,17 +334,21 @@ export function parseProcessXes(xml, sourceOptions = {}) {
       if (parent !== 'log' || state.currentTrace || state.currentEvent) fail('XES_TRACE_NESTING_INVALID', 'XES traces must be direct children of <log>.');
       if (state.traceCount >= options.maxTraces) fail('XES_TRACE_LIMIT_EXCEEDED', `XES contains more than ${options.maxTraces} traces.`, { limit: options.maxTraces });
       state.traceCount += 1;
-      state.currentTrace = { attributes: Object.create(null), duplicateKeys: new Set(), caseId: null, events: 0 };
+      state.currentTrace = { attributes: Object.create(null), raw: Object.create(null), duplicateKeys: new Set(), caseId: null, events: 0 };
     } else if (tag.name === 'event') {
       if (parent !== 'trace' || !state.currentTrace || state.currentEvent) fail('XES_EVENT_NESTING_INVALID', 'XES events must be direct children of a <trace>.');
-      state.currentEvent = { attributes: Object.create(null), duplicateKeys: new Set() };
-    } else if (['string', 'date', 'int', 'float', 'boolean', 'id'].includes(tag.name) && (parent === 'trace' || parent === 'event')) {
+      state.currentEvent = { attributes: Object.create(null), raw: Object.create(null), duplicateKeys: new Set() };
+    } else if (XES_ATTRIBUTE_TAGS.has(tag.name) && (parent === 'trace' || parent === 'event')) {
       const context = parent === 'trace' ? state.currentTrace : state.currentEvent;
       if (!context) fail('XES_ATTRIBUTE_CONTEXT_INVALID', 'XES attribute has no valid trace or event context.');
       assignAttribute(context, tag.name, tag.attributes, options, state);
       if (parent === 'trace' && tag.attributes.key === options.caseIdKey) {
-        context.caseId = context.duplicateKeys.has(options.caseIdKey) ? null : context.attributes[options.caseIdKey];
+        context.caseId = context.duplicateKeys.has(options.caseIdKey) ? null : context.raw[options.caseIdKey];
       }
+    } else if (XES_ATTRIBUTE_TAGS.has(tag.name) && parent === 'log') {
+      assignLogAttribute(tag.name, tag.attributes, state);
+    } else if (tag.name !== 'log') {
+      countIgnored(state, `${parent ?? 'root'}/${tag.name}`);
     }
 
     if (!tag.selfClosing) {
@@ -329,12 +366,24 @@ export function parseProcessXes(xml, sourceOptions = {}) {
   if (!state.rootSeen || !state.rootClosed || state.stack.length !== 0) fail('XES_DOCUMENT_INCOMPLETE', 'XES XML document is incomplete or has no closed <log> root.');
   if (state.currentEvent || state.currentTrace) fail('XES_CONTEXT_UNCLOSED', 'XES contains an unclosed trace or event.');
 
+  const ignoredElements = [...state.ignored]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([element, count]) => ({ element, count }));
+  // A file exported by WITNESS declares the label policy of its activities, so a
+  // round trip stays comparable with analyses of the original log (see PM-01).
+  const declaredPolicy = state.logAttributes['witness:activityLabelPolicy'];
+  // An explicit --run-id wins; otherwise a WITNESS-exported file keeps its run identity.
+  const declaredRunId = state.logAttributes['witness:runId'];
+  const runId = options.runId
+    ?? (typeof declaredRunId === 'string' && declaredRunId.trim() && declaredRunId.length <= 256 ? declaredRunId : undefined);
   return {
     schema: PROCESS_EVENT_LOG_SCHEMA,
-    ...(options.runId ? { runId: options.runId } : {}),
+    ...(runId ? { runId } : {}),
     source: {
       adapterSchema: PROCESS_XES_ADAPTER_SCHEMA,
       format: 'xes',
+      logAttributes: state.logAttributes,
+      ...(typeof declaredPolicy === 'string' && declaredPolicy.trim() && declaredPolicy.length <= 256 ? { activityLabelPolicy: declaredPolicy } : {}),
       xesConventionMappings: {
         caseId: { key: options.caseIdKey, scope: 'trace' },
         activity: { key: options.activityKey, scope: 'event' },
@@ -353,6 +402,9 @@ export function parseProcessXes(xml, sourceOptions = {}) {
       missingTimestampCount: state.events.filter((event) => !event.timestamp).length,
       duplicateAttributeCount: state.duplicateAttributeCount,
       ambiguousCoreAttributeCount: state.ambiguousCoreAttributeCount,
+      ignoredElementCount: ignoredElements.reduce((sum, item) => sum + item.count, 0),
+      ignoredElements,
+      unsupportedContentPolicy: 'extensions, globals (default values are not applied), classifiers, lists, containers and nested meta-attributes are not imported; see ignoredElements',
       timestampPolicy: 'preserve-source-value; explicit-timezone-validation-occurs-in-process-analysis',
       orderingPolicy: 'source sequence only when explicitly supplied; equal-time order without unique sequences is non-comparable'
     },
@@ -378,4 +430,104 @@ export async function readProcessXesEventLog(filePath, options = {}) {
     fail('XES_READ_FAILED', `Could not read XES input at ${resolved}: ${error.message}`);
   }
   return parseProcessXes(xml, options);
+}
+
+function escapeXmlAttribute(value, where) {
+  const text = String(value);
+  for (const char of text) {
+    if (!isXmlCodePointValid(char.codePointAt(0))) {
+      fail('XES_EXPORT_CHARACTER_INVALID', `${where} contains a character that XML 1.0 cannot represent.`);
+    }
+  }
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
+}
+
+function xesAttribute(key, value, where, report) {
+  const k = escapeXmlAttribute(key, `${where} key`);
+  if (typeof value === 'string') return `<string key="${k}" value="${escapeXmlAttribute(value, `${where} ${key}`)}"/>`;
+  if (typeof value === 'boolean') return `<boolean key="${k}" value="${value}"/>`;
+  if (Number.isSafeInteger(value)) return `<int key="${k}" value="${value}"/>`;
+  if (typeof value === 'number' && Number.isFinite(value)) return `<float key="${k}" value="${value}"/>`;
+  // Nulls, objects and arrays have no lossless flat XES form; they are counted, not hidden.
+  report.skippedAttributeCount += 1;
+  report.skippedAttributeKeys.add(String(key).slice(0, 128));
+  return null;
+}
+
+/**
+ * Serialize a witness-process-event-log.v1 to the XES subset that
+ * parseProcessXes reads back: one trace per case in first-appearance order,
+ * concept:name / time:timestamp / identity:id / witness:sequence as core keys,
+ * and flat string, boolean, int and float event attributes. Events missing a
+ * case id, activity or timestamp are refused rather than written partially.
+ */
+export function serializeProcessXes(eventLog) {
+  if (eventLog === null || typeof eventLog !== 'object' || Array.isArray(eventLog)) fail('XES_EXPORT_INPUT_INVALID', 'Event log must be a JSON object.');
+  if (eventLog.schema !== PROCESS_EVENT_LOG_SCHEMA) fail('XES_EXPORT_SCHEMA_INVALID', `Expected ${PROCESS_EVENT_LOG_SCHEMA}.`);
+  if (!Array.isArray(eventLog.events)) fail('XES_EXPORT_EVENTS_INVALID', 'Event log must contain an events array.');
+  if (eventLog.events.length > MAX_PROCESS_EVENTS) fail('XES_EXPORT_EVENT_LIMIT_EXCEEDED', `Event log has more than ${MAX_PROCESS_EVENTS} events.`, { limit: MAX_PROCESS_EVENTS });
+
+  const report = { skippedAttributeCount: 0, skippedAttributeKeys: new Set(), droppedEventFields: new Set() };
+  const exportedEventFields = new Set(['caseId', 'activity', 'timestamp', 'eventId', 'sequence', 'attributes']);
+  const traces = new Map();
+  eventLog.events.forEach((event, index) => {
+    const valid = (value) => typeof value === 'string' && value.length > 0;
+    if (event === null || typeof event !== 'object' || !valid(event.caseId) || !valid(event.activity) || !valid(event.timestamp)) {
+      fail('XES_EXPORT_EVENT_INVALID', `Event at index ${index} needs string caseId, activity and timestamp to be exported.`, { eventIndex: index });
+    }
+    // Fields such as WITNESS sourceRef have no XES representation; name them in the report.
+    for (const key of Object.keys(event)) if (!exportedEventFields.has(key)) report.droppedEventFields.add(key.slice(0, 128));
+    if (!traces.has(event.caseId)) {
+      if (traces.size >= MAX_PROCESS_CASES) fail('XES_EXPORT_TRACE_LIMIT_EXCEEDED', `Event log has more than ${MAX_PROCESS_CASES} cases.`, { limit: MAX_PROCESS_CASES });
+      traces.set(event.caseId, []);
+    }
+    traces.get(event.caseId).push({ event, index });
+  });
+
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<log xes.version="2.0" xmlns="http://www.xes-standard.org/">',
+    '  <extension name="Concept" prefix="concept" uri="http://www.xes-standard.org/concept.xesext"/>',
+    '  <extension name="Time" prefix="time" uri="http://www.xes-standard.org/time.xesext"/>',
+    '  <extension name="Identity" prefix="identity" uri="http://www.xes-standard.org/identity.xesext"/>'
+  ];
+  if (typeof eventLog.runId === 'string' && eventLog.runId) lines.push(`  ${xesAttribute('witness:runId', eventLog.runId, 'log', report)}`);
+  const policy = eventLog.source?.activityLabelPolicy;
+  if (typeof policy === 'string' && policy) lines.push(`  ${xesAttribute('witness:activityLabelPolicy', policy, 'log', report)}`);
+  for (const [caseId, entries] of traces) {
+    lines.push('  <trace>', `    ${xesAttribute(DEFAULT_CASE_ID_KEY, caseId, 'trace', report)}`);
+    for (const { event, index } of entries) {
+      const where = `events[${index}]`;
+      lines.push('    <event>',
+        `      ${xesAttribute(DEFAULT_ACTIVITY_KEY, event.activity, where, report)}`,
+        `      <date key="${DEFAULT_TIMESTAMP_KEY}" value="${escapeXmlAttribute(event.timestamp, `${where} timestamp`)}"/>`);
+      if (event.eventId !== undefined && event.eventId !== null) lines.push(`      <string key="${DEFAULT_EVENT_ID_KEY}" value="${escapeXmlAttribute(event.eventId, `${where} eventId`)}"/>`);
+      if (Number.isSafeInteger(event.sequence)) lines.push(`      <int key="${DEFAULT_SEQUENCE_KEY}" value="${event.sequence}"/>`);
+      const core = new Set([DEFAULT_ACTIVITY_KEY, DEFAULT_TIMESTAMP_KEY, DEFAULT_EVENT_ID_KEY, DEFAULT_SEQUENCE_KEY]);
+      const attributes = event.attributes && typeof event.attributes === 'object' && !Array.isArray(event.attributes) ? event.attributes : {};
+      for (const key of Object.keys(attributes).sort()) {
+        if (core.has(key)) continue;
+        const line = xesAttribute(key, attributes[key], where, report);
+        if (line) lines.push(`      ${line}`);
+      }
+      lines.push('    </event>');
+    }
+    lines.push('  </trace>');
+  }
+  lines.push('</log>', '');
+  const xml = lines.join('\n');
+  const bytes = Buffer.byteLength(xml, 'utf8');
+  if (bytes > MAX_PROCESS_XES_BYTES) fail('XES_EXPORT_SIZE_LIMIT_EXCEEDED', `Exported XES would exceed ${MAX_PROCESS_XES_BYTES} bytes.`, { actual: bytes, limit: MAX_PROCESS_XES_BYTES });
+  return {
+    xml,
+    report: {
+      format: 'xes',
+      exportedEventCount: eventLog.events.length,
+      traceCount: traces.size,
+      bytes,
+      skippedAttributeCount: report.skippedAttributeCount,
+      skippedAttributeKeys: [...report.skippedAttributeKeys].sort(),
+      droppedEventFields: [...report.droppedEventFields].sort()
+    }
+  };
 }

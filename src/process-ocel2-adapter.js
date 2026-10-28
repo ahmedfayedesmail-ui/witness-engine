@@ -205,8 +205,12 @@ export function importOcel2Json(input, { caseObjectType = null, runId = undefine
       unlinkedEventCount += 1;
       issue(state, 'EVENT_WITHOUT_OBJECT_RELATIONSHIP', `events[${i}].relationships`, 'OCEL events must be linked to at least one object to preserve object-centric meaning.');
     }
-    const seenTargets = new Set();
-    const resolvedRelationships = [];
+    // OCEL 2.0 relationships are (event, object, qualifier) triples, so one object
+    // may be linked under several distinct qualifiers. Only an exact repeat of a
+    // triple is a duplicate. Each object still appears once per event, carrying
+    // all of its qualifiers, so lifecycles and projections never double-count it.
+    const seenTriples = new Set();
+    const relationshipsByObject = new Map();
     for (let j = 0; j < relationships.length; j += 1) {
       relationshipCount += 1;
       if (relationshipCount > maxRelationships) fail('OCEL2_RELATIONSHIP_LIMIT_EXCEEDED', `OCEL input exceeds ${maxRelationships} relationships.`, { limit: maxRelationships });
@@ -216,20 +220,36 @@ export function importOcel2Json(input, { caseObjectType = null, runId = undefine
         issue(state, 'EVENT_OBJECT_REFERENCE_INVALID', `events[${i}].relationships[${j}]`, 'Relationship requires a non-empty objectId.');
         continue;
       }
-      if (seenTargets.has(targetId)) {
-        issue(state, 'EVENT_OBJECT_RELATIONSHIP_DUPLICATE', `events[${i}].relationships[${j}]`, `Event ${event.id} repeats object relationship ${targetId}.`);
+      const qualifier = typeof rel.qualifier === 'string' ? rel.qualifier : null;
+      const tripleKey = JSON.stringify([targetId, qualifier]);
+      if (seenTriples.has(tripleKey)) {
+        issue(state, 'EVENT_OBJECT_RELATIONSHIP_DUPLICATE', `events[${i}].relationships[${j}]`, `Event ${event.id} repeats object relationship ${targetId}${qualifier === null ? '' : ` with qualifier ${qualifier}`}.`);
         continue;
       }
-      seenTargets.add(targetId);
+      seenTriples.add(tripleKey);
       const object = objectsById.get(targetId);
       if (!object) {
         issue(state, 'EVENT_OBJECT_REFERENCE_UNKNOWN', `events[${i}].relationships[${j}]`, `Event ${event.id} references unknown object ${targetId}.`);
         continue;
       }
-      const relationship = { eventId: event.id, objectId: targetId, objectType: object.type, qualifier: typeof rel.qualifier === 'string' ? rel.qualifier : null };
-      resolvedRelationships.push(relationship);
-      eventObjectRelationships.push(relationship);
+      eventObjectRelationships.push({ eventId: event.id, objectId: targetId, objectType: object.type, qualifier });
+      let merged = relationshipsByObject.get(targetId);
+      if (!merged) {
+        merged = { eventId: event.id, objectId: targetId, objectType: object.type, qualifierSet: new Set(), unqualified: false };
+        relationshipsByObject.set(targetId, merged);
+      }
+      if (qualifier === null) merged.unqualified = true;
+      else merged.qualifierSet.add(qualifier);
     }
+    const resolvedRelationships = [...relationshipsByObject.values()].map(({ qualifierSet, unqualified, ...relationship }) => {
+      const qualifiers = [...qualifierSet].sort();
+      return {
+        ...relationship,
+        // Kept for existing consumers: the single qualifier, or null when there are none or several.
+        qualifier: qualifiers.length === 1 && !unqualified ? qualifiers[0] : null,
+        qualifiers
+      };
+    });
     normalizedEvents.push({ id: event.id, type: event.type, time: event.time ?? null, timeValid: timezoneTimestamp(event.time), attributes, relationships: resolvedRelationships });
   }
 
@@ -247,6 +267,7 @@ export function importOcel2Json(input, { caseObjectType = null, runId = undefine
       issue(state, 'OBJECT_RELATIONSHIPS_NOT_ARRAY', `objects[${i}].relationships`, 'Object relationships must be an array.');
       continue;
     }
+    const seenObjectTriples = new Set();
     for (let j = 0; j < relationships.length; j += 1) {
       relationshipCount += 1;
       if (relationshipCount > maxRelationships) fail('OCEL2_RELATIONSHIP_LIMIT_EXCEEDED', `OCEL input exceeds ${maxRelationships} relationships.`, { limit: maxRelationships });
@@ -256,6 +277,12 @@ export function importOcel2Json(input, { caseObjectType = null, runId = undefine
         issue(state, 'OBJECT_REFERENCE_INVALID', `objects[${i}].relationships[${j}]`, 'Object-to-object relationship requires a non-empty objectId.');
         continue;
       }
+      const objectTripleKey = JSON.stringify([targetId, typeof rel.qualifier === 'string' ? rel.qualifier : null]);
+      if (seenObjectTriples.has(objectTripleKey)) {
+        issue(state, 'OBJECT_RELATIONSHIP_DUPLICATE', `objects[${i}].relationships[${j}]`, `Object ${raw.id} repeats relationship ${targetId} with the same qualifier.`);
+        continue;
+      }
+      seenObjectTriples.add(objectTripleKey);
       if (targetId === raw.id) {
         issue(state, 'OBJECT_SELF_RELATIONSHIP', `objects[${i}].relationships[${j}]`, 'Object-to-object self relationships are not accepted.');
         continue;
@@ -295,7 +322,7 @@ export function importOcel2Json(input, { caseObjectType = null, runId = undefine
           caseId: relationship.objectId,
           activity: event.type,
           timestamp: event.time,
-          attributes: { sourceObjectType: caseObjectType, sourceObjectId: relationship.objectId, sourceRelationshipQualifier: relationship.qualifier }
+          attributes: { sourceObjectType: caseObjectType, sourceObjectId: relationship.objectId, sourceRelationshipQualifier: relationship.qualifier, sourceRelationshipQualifiers: relationship.qualifiers }
         });
       }
     }
