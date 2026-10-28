@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { PRODUCTION_LICENSE_PUBLIC_KEYS, PRODUCTION_TARGET_GRANT_PUBLIC_KEYS, isUnlicensedDevMode } from './trust-roots.js';
 const run=promisify(execFile);
 
 function commandCandidates(cmd) {
@@ -103,6 +104,14 @@ export async function doctor({workspacePath = process.cwd(), execFileFn = run} =
       installed:Boolean(chromiumPath?.available),
       path:chromiumPath?.path||null,
       browserEngine:'Chromium via CDP fallback'
+    },
+    // Production verification stays unconfirmed until authentic Authority keys are built in.
+    trustRoots:{
+      productionLicenseKeys:Object.keys(PRODUCTION_LICENSE_PUBLIC_KEYS).length,
+      productionTargetGrantKeys:Object.keys(PRODUCTION_TARGET_GRANT_PUBLIC_KEYS).length,
+      productionVerification:Object.keys(PRODUCTION_LICENSE_PUBLIC_KEYS).length?'configured':'unconfirmed',
+      publicSiteGrants:Object.keys(PRODUCTION_TARGET_GRANT_PUBLIC_KEYS).length?'available':'unavailable',
+      unlicensedDevMode:isUnlicensedDevMode()
     },
     selectedBrowserRuntime:playwrightBrowser.browserReady?'playwright':chromiumPath?.available?'native-cdp':'unavailable',
     setup:{

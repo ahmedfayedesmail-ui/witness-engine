@@ -1,3 +1,4 @@
+import './support/isolated-home.mjs';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';

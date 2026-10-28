@@ -70,6 +70,20 @@ test('built-in production key sets are frozen and hold only Ed25519 keys under n
   }
 });
 
+// Key ids of licenses found on this machine that are CI, lab or locally minted fixtures
+// (verified 2026-10-28). None of them may ever become a production trust root.
+test('known fixture license key ids are never built-in production keys', async () => {
+  for (const kid of ['ci-ephemeral', 'atlas-lab-2026', 'local-ephemeral', 'e2e-ephemeral', 'dashboard-test', 'deep-case-cli-test']) {
+    assert.equal(Object.hasOwn(PRODUCTION_LICENSE_PUBLIC_KEYS, kid), false, kid);
+    assert.equal(Object.hasOwn(PRODUCTION_TARGET_GRANT_PUBLIC_KEYS, kid), false, kid);
+  }
+  const { doctor } = await import('../src/doctor.js');
+  const report = await doctor();
+  assert.equal(report.trustRoots.productionVerification, Object.keys(PRODUCTION_LICENSE_PUBLIC_KEYS).length ? 'configured' : 'unconfirmed');
+  assert.equal(report.trustRoots.publicSiteGrants, Object.keys(PRODUCTION_TARGET_GRANT_PUBLIC_KEYS).length ? 'available' : 'unavailable');
+  assert.equal(report.trustRoots.unlicensedDevMode, false);
+});
+
 test('development mode needs the exact opt-in value', () => {
   assert.equal(isUnlicensedDevMode(DEV), true);
   for (const value of [undefined, '', '0', 'true', 'yes', ' 1']) assert.equal(isUnlicensedDevMode({WITNESS_UNLICENSED_DEV: value}), false, String(value));
