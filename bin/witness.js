@@ -54,7 +54,7 @@ Usage:
   witness scan --url <url> --grant <grant.json> [options]
   witness capabilities [--truth <file>] [--write-allowlist <file>] [--contracts <file>] [--workflow <file>] [--explore] [--exploration-scope all|workflow] [--get-policy observe|declared-only]
   witness verify --bundle <dir> [--evidence-public-key <pem|json>] [--require-evidence-signature]
-  witness replay --bundle <dir> --grant <grant.json> [--check <id>] [--persona <id>] [--page <url>] [--output <dir>] [--local] [--repo <path>] [--repo-url <url>] [--license <file> --license-public-key <file>] [--evidence-public-key <pem|json>] [--headed]
+  witness replay --bundle <dir> --grant <grant.json> [--check <id>] [--persona <id>] [--page <url>] [--output <dir>] [--local] [--repo <path>] [--repo-url <url>] [--license <file> --license-public-key <file>] [--evidence-public-key <pem|json>] [--profile <storageState.json>] [--headed]
   witness replay re-runs one BUSINESS-TRUTH-001 finding under the write guard; exit 0 reproduced, 20 not reproduced, 21 undecided, 11 invalid bundle, 22 refused.
   witness license verify --license <file> [--repo <path> | --repo-url <url>] [--public-key <pem|json>]
   witness contracts init --repo <path> --output <contracts.json>
@@ -297,7 +297,7 @@ async function main(){
     const grantFile=arg('--grant',null); const authorization=grantFile?await readAuthorization(grantFile):null;
     try{
       const record=await replayFinding({bundle,output:arg('--output',null),checkId:arg('--check',null),persona:arg('--persona',null),page:arg('--page',null),publicKeys,authorization,
-        allowPrivate:process.argv.includes('--local')||process.argv.includes('--allow-private-origin'),repo:arg('--repo',null),licenseFile:arg('--license',null),licensePublicKeyFile:arg('--license-public-key',null),licenseRepoUrl:arg('--repo-url',null),headed:process.argv.includes('--headed')});
+        allowPrivate:process.argv.includes('--local')||process.argv.includes('--allow-private-origin'),repo:arg('--repo',null),licenseFile:arg('--license',null),licensePublicKeyFile:arg('--license-public-key',null),licenseRepoUrl:arg('--repo-url',null),profile:arg('--profile',null),headed:process.argv.includes('--headed')});
       console.log(JSON.stringify({schema:record.schema,status:record.status,reason:record.reason,original:{checkId:record.original.checkId,failing:record.original.failing},replayed:record.replayed,output:record.replay.output,writeGuard:record.replay.writeGuard},null,2));
       return replayExitCode(record);
     }catch(e){

@@ -232,6 +232,8 @@ export async function scanApplication({
   // (result.json and the *-applied.json files are not covered by the chain).
   if(replayOf) await evidence.append('replay.of',replayOf);
   await evidence.append('scan.configured',{schema:'witness-scan-configuration.v1',startUrl:url,maxPages,personas:personaMatrix.map(p=>p.id),allowSafeActions,getPolicy,readinessTimeoutMs:Number(readinessTimeoutMs),
+    // Personas that ran with a saved session (names only, never the file): a replay of their findings needs one too.
+    profiledPersonas:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).map(p=>p.id),
     writePolicy:{schema:'witness-write-allowlist.v1',entries:writeAllowlistEntries,readOnlyBackends,declaredReads},businessTruth:activeBusinessTruth});
   if(!playwright){
     const coverage=buildCoverage({repository,pages:[],personas:personaMatrix,mode,focus,changedFiles,startUrl:url});

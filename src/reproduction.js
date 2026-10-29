@@ -57,7 +57,7 @@ function businessTruthReplay(meta){
 // the new observation is compared with the original. Pass the target grant and licence as for a scan, e.g.
 //   node <this file> --grant grant.json --local --license license.json --license-public-key license.pem
 // Set WITNESS_BIN to bin/witness.js of the WITNESS install to use. Exit codes: 0 reproduced, 20 not reproduced,
-// 21 undecided, 11 invalid bundle, 22 refused.
+// 21 undecided, 11 invalid bundle, 22 refused. A persona scanned with a saved session needs one again: --profile <storageState.json>.
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';

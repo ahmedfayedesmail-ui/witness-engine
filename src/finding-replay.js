@@ -46,12 +46,13 @@ export async function readReplayInputs(bundle, {checkId = null, persona = null, 
   if (!originOf(finding.page) || originOf(finding.page) !== originOf(configured.startUrl)) throw new ReplayError('REPLAY_ORIGIN_MISMATCH', 'The finding page is not on the scanned origin.');
   return {
     bundle: {path: path.resolve(bundle), runId: manifest.meta?.runId || null, headHash: manifest.headHash, evidenceSha256: manifest.evidenceSha256, entries: verification.entries, authenticated: verification.authenticated},
-    configured, check, finding: {checkId: check.id, persona: finding.persona, page: finding.page, assertions: finding.evidence?.api?.assertions || []}
+    configured, check, finding: {checkId: check.id, persona: finding.persona, page: finding.page, assertions: finding.evidence?.api?.assertions || [],
+      browserState: finding.evidence?.browser?.state || null, profiled: (configured.profiledPersonas || []).includes(finding.persona)}
   };
 }
 
 /** Compare a replayed observation with the original finding's assertions. */
-export function compareReplay(originalAssertions = [], observation = null) {
+export function compareReplay(originalAssertions = [], observation = null, {originalState = null} = {}) {
   const original = failingPaths(originalAssertions);
   const out = (status, reason) => ({status, reason, original: {verdict: 'CONTRADICTION', failing: original}, replayed: observation ? {verdict: observation.verdict, inconclusiveReason: observation.inconclusiveReason || null, failing: failingPaths(observation.state?.assertions), assertions: (observation.state?.assertions || []).map(a => ({path: a.path, ok: a.ok, observed: a.observed}))} : null});
   if (!observation) return out('undecided', 'check-not-run');
@@ -61,7 +62,12 @@ export function compareReplay(originalAssertions = [], observation = null) {
   }
   if (observation.verdict === 'CONSISTENT') return out('not-reproduced', 'state-agrees');
   // The page settled without showing the claim: the claim is gone. A page that was not ready decides nothing.
-  if (observation.inconclusiveReason === 'browser_claim_not_observed') return out('not-reproduced', 'claim-not-shown');
+  if (observation.inconclusiveReason === 'browser_claim_not_observed') {
+    // A sign-in or access-denied page the original did not show means the session did not hold, not that the claim is gone.
+    const state = observation.browser?.state;
+    if (['auth-required', 'forbidden'].includes(state) && state !== originalState) return out('undecided', 'session-not-authenticated');
+    return out('not-reproduced', 'claim-not-shown');
+  }
   return out('undecided', observation.inconclusiveReason || 'inconclusive');
 }
 
@@ -73,10 +79,13 @@ export const replayExitCode = (record) => EXIT[record?.status] ?? 21;
  * browser runtime are the caller's, exactly as for a scan.
  */
 export async function replayFinding({bundle, output, checkId = null, persona = null, page = null, publicKeys = null, authorization = null, allowPrivate = false, repo = null,
-  licenseFile = null, licensePublicKeyFile = null, licenseRepoUrl = null, headed = false, scan = null} = {}) {
+  licenseFile = null, licensePublicKeyFile = null, licenseRepoUrl = null, headed = false, profile = null, scan = null} = {}) {
   if (!bundle) throw new ReplayError('REPLAY_BUNDLE_REQUIRED', 'A bundle directory is required.');
   if (!authorization) throw new ReplayError('REPLAY_GRANT_REQUIRED', 'Replay contacts the target again, so it needs the target authorization grant.');
   const inputs = await readReplayInputs(bundle, {checkId, persona, page, publicKeys});
+  // Without the session the page would show its signed-out view, which would read as "fixed".
+  if (inputs.finding.profiled && !profile) throw new ReplayError('REPLAY_PROFILE_REQUIRED', 'Persona ' + inputs.finding.persona + ' was scanned with a saved session; pass one with --profile.');
+  if (profile) { try { await fs.access(profile); } catch { throw new ReplayError('REPLAY_PROFILE_MISSING', 'The session file passed with --profile cannot be read.'); } }
   const target = path.resolve(output || path.join(path.dirname(path.resolve(bundle)), path.basename(path.resolve(bundle)) + '-replay-' + new Date().toISOString().replace(/[:.]/g, '-')));
   const existing = await fs.readdir(target).catch(() => null);
   if (existing && existing.length) throw new ReplayError('REPLAY_OUTPUT_EXISTS', 'The output directory is not empty; a replay never writes over earlier evidence.', {output: target});
@@ -87,16 +96,17 @@ export async function replayFinding({bundle, output, checkId = null, persona = n
     url: finding.page, output: target, repo, maxPages: 1, personas: [finding.persona], allowSafeActions: false, discoverRoutes: false, contracts: [],
     businessTruth: {schema: 'witness-business-truth.v1', checks: [inputs.check]}, writeAllowlist: configured.writePolicy, getPolicy: configured.getPolicy || 'observe',
     readinessTimeoutMs: configured.readinessTimeoutMs ?? 6000, authorization, allowPrivate, headed, licenseFile, licensePublicKeyFile, licenseRepoUrl,
+    personaProfiles: profile ? {[finding.persona]: profile} : {},
     replayOf: {schema: REPLAY_SCHEMA, runId: inputs.bundle.runId, headHash: inputs.bundle.headHash, evidenceSha256: inputs.bundle.evidenceSha256, code: CODE, checkId: finding.checkId, persona: finding.persona, page: finding.page}
   });
   const observation = (result.businessTruth || []).find(o => o.checkId === finding.checkId) || null;
-  const comparison = compareReplay(finding.assertions, observation);
+  const comparison = compareReplay(finding.assertions, observation, {originalState: finding.browserState});
   const replayBundle = await verifyEvidenceBundle(target).catch(e => ({valid: false, entries: 0, failures: [e.message]}));
   const wg = result.writeGuard || {};
   const record = {
     schema: REPLAY_SCHEMA, ...comparison, startedAt, completedAt: new Date().toISOString(),
     original: {...comparison.original, bundle: inputs.bundle, code: CODE, checkId: finding.checkId, persona: finding.persona, page: finding.page},
-    replay: {runId: result.runId || null, output: target, bundleValid: Boolean(replayBundle.valid), entries: replayBundle.entries || 0, getPolicy: configured.getPolicy || 'observe',
+    replay: {runId: result.runId || null, output: target, bundleValid: Boolean(replayBundle.valid), entries: replayBundle.entries || 0, getPolicy: configured.getPolicy || 'observe', profileProvided: Boolean(profile),
       writeGuard: {blockedWrites: wg.blockedWrites || 0, blockedGets: wg.blockedGets || 0, blockedSockets: wg.blockedSockets || 0, unverifiedReads: wg.unverifiedReads || 0},
       readiness: observation?.browser?.readiness || null}
   };

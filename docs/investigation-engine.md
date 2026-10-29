@@ -112,7 +112,8 @@ only the chain, never `result.json`, so an edited check or a loosened policy can
 It opens the one recorded page as the recorded persona, under the recorded write and GET policy, with no
 exploration and no route discovery, into a new bundle whose chain starts with `replay.of`. Same failing
 assertions: `reproduced`. State agrees, or the settled page no longer shows the claim: `not-reproduced`. Page not
-ready, read failed, other assertions failed: `undecided`. Action-scoped checks are refused.
+ready, read failed, other assertions failed: `undecided`. Action-scoped checks are refused. A persona scanned with a
+saved session is replayed only with one (`--profile`); a sign-in page the original did not show is `undecided`.
 
 ## Confidence levels
 

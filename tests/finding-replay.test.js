@@ -38,6 +38,10 @@ test('compareReplay: the same failing assertions reproduce; agreeing state or an
   assert.deepEqual(status(observation('INCONCLUSIVE', {inconclusiveReason: 'browser_not_ready'})), ['undecided', 'browser_not_ready']);
   assert.deepEqual(status(observation('INCONCLUSIVE', {inconclusiveReason: 'api_unavailable'})), ['undecided', 'api_unavailable']);
   assert.deepEqual(status(null), ['undecided', 'check-not-run']);
+  // A sign-in page the original did not show means the session did not hold: undecided, not "fixed".
+  const signedOut = {...observation('INCONCLUSIVE', {inconclusiveReason: 'browser_claim_not_observed'}), browser: {state: 'auth-required'}};
+  assert.deepEqual(status(signedOut), ['undecided', 'session-not-authenticated']);
+  assert.equal(compareReplay(original, signedOut, {originalState: 'auth-required'}).status, 'not-reproduced');
   assert.deepEqual(['reproduced', 'not-reproduced', 'undecided', 'changed'].map(s => replayExitCode({status: s})), [0, 20, 21, 21]);
 });
 
@@ -51,7 +55,7 @@ test('readReplayInputs reads the check, policy and finding from the verified cha
     assert.equal(inputs.check.api.path, '/api/Products/1');
     assert.equal(inputs.configured.getPolicy, 'declared-only');
     assert.deepEqual(inputs.configured.writePolicy.declaredReads.map(d => d.path), ['/api/Products/1']);
-    assert.deepEqual(inputs.finding, {checkId: 'price', persona: 'guest', page: ORIGIN + '/', assertions: failed(1.99)});
+    assert.deepEqual(inputs.finding, {checkId: 'price', persona: 'guest', page: ORIGIN + '/', assertions: failed(1.99), browserState: null, profiled: false});
     assert.equal(inputs.bundle.runId, 'run-original');
     assert.match(inputs.bundle.headHash, /^[a-f0-9]{64}$/);
   } finally { await fs.rm(dir, {recursive: true, force: true}); }
@@ -77,6 +81,32 @@ test('a bundle that does not verify, or lacks what a replay needs, is refused', 
     await refused(readReplayInputs(await make({findings: [finding(ORIGIN + '/?token=abc')]})), 'REPLAY_INPUT_REDACTED');
     await refused(readReplayInputs(await make({findings: [finding('http://127.0.0.1:9999/')]})), 'REPLAY_ORIGIN_MISMATCH');
   } finally { for (const dir of dirs) await fs.rm(dir, {recursive: true, force: true}); }
+});
+
+test('a persona scanned with a saved session is replayed only with one; the session file is not recorded', async () => {
+  const dir = await bundle({config: configured({personas: ['customer'], profiledPersonas: ['customer']}), findings: [{...finding(), persona: 'customer'}]});
+  const output = dir + '-replay';
+  const profile = dir + '-session.json';
+  const calls = [];
+  const scan = async (options) => {
+    calls.push(options);
+    const store = await createEvidenceStore(options.output, {runId: 'run-replay'});
+    await store.finalize({status: 'completed'});
+    return {runId: 'run-replay', writeGuard: {}, businessTruth: [{checkId: 'price', verdict: 'CONTRADICTION', state: {assertions: failed(1.99)}}]};
+  };
+  try {
+    await refused(replayFinding({bundle: dir, output, scan, authorization: {}}), 'REPLAY_PROFILE_REQUIRED');
+    await refused(replayFinding({bundle: dir, output, scan, authorization: {}, profile}), 'REPLAY_PROFILE_MISSING');
+    assert.equal(calls.length, 0, 'a refused replay ran a scan');
+    await fs.writeFile(profile, JSON.stringify({cookies: [], origins: []}));
+    const record = await replayFinding({bundle: dir, output, scan, authorization: {}, profile});
+    assert.equal(record.status, 'reproduced');
+    assert.deepEqual(calls[0].personaProfiles, {customer: profile});
+    assert.equal(record.replay.profileProvided, true);
+    assert.doesNotMatch(await fs.readFile(path.join(output, 'replay.json'), 'utf8'), /session\.json/);
+  } finally {
+    for (const p of [dir, output, profile]) await fs.rm(p, {recursive: true, force: true});
+  }
 });
 
 test('replayFinding runs the recorded check and policy on one page, writes replay.json, and never overwrites', async () => {
