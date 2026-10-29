@@ -83,6 +83,12 @@ as "0 of 0" before its API answer arrived. Each page is now read when it is read
   `INCONCLUSIVE` with `browser_not_ready`, not `browser_claim_not_observed`. A visible claim is evaluated as before.
 The record (`witness-readiness.v1`) is on each page as `readiness` and in the observation as `browser.readiness`.
 
+**Rendered lines.** Page text is stored flattened (one space for any whitespace run), so a toolbar count "0" and
+the product card below it read as one sentence. `snapshotPage` also records `lineBreaks`, the offsets where the
+rendered text had a line break; business-truth negation is read per line, so a negation word on another line does
+not negate a claim. A console error whose logged object names a URL WITNESS blocked is counted as WITNESS's
+(`guardBlockedConsoleErrors`), not reported as `CONSOLE-001`.
+
 **GET operation policy ([write-guard.js](../src/write-guard.js)).** A GET is a client expectation of safety, not a
 server guarantee (RFC 9110 §9.2.1). `getOperationDecision` classifies each GET the guard sees:
 - Sent: preflights, static assets (script, style, image, font, media), the operator's start URL, declared reads
