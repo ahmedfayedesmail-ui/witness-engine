@@ -44,6 +44,30 @@ function findingCard(f){
   </article>`;
 }
 
+// One row per business-truth check: what the page was checked for, what the authorized read showed, the verdict,
+// why, and the evidence to reproduce it. The raw observations stay available below the table.
+function expectedText(e={}){
+  if(e.equals!==undefined) return JSON.stringify(e.equals);
+  if(e.oneOf) return 'one of '+JSON.stringify(e.oneOf);
+  if(e.notEquals!==undefined) return 'not '+JSON.stringify(e.notEquals);
+  return 'present';
+}
+function claimTable(result){
+  const observations=Array.isArray(result?.businessTruth)?result.businessTruth:[];
+  if(!observations.length) return '';
+  const findings=new Map((result.findings||[]).filter(f=>f.code==='BUSINESS-TRUTH-001').map(f=>[f.evidence?.checkId,f]));
+  const rows=observations.map(o=>{
+    const f=findings.get(o.checkId);
+    const state=(o.state?.assertions||[]).map(a=>`${esc(a.path)}: observed ${esc(JSON.stringify(a.observed ?? null))}, expected ${esc(expectedText(a.expected))} (${a.ok?'agrees':'differs'})`).join('<br>');
+    const links=[f?.evidence?.screenshot?`<a class="artifact-link" href="${safeHref(f.evidence.screenshot)}">Screenshot</a>`:'',f?.evidence?.replayScript?`<a class="artifact-link" href="${safeHref(f.evidence.replayScript)}">Replay</a>`:''].filter(Boolean).join(' ');
+    return `<tr class="claim"><td>${esc(o.checkId)}</td><td>${esc(o.browser?.url||'')}</td><td><strong>${esc(o.verdict)}</strong><br><span class="muted">${esc(o.outcome?.class||o.inconclusiveReason||'')}</span></td>
+      <td>${state||'<span class="muted">not read</span>'}<br><span class="muted">${esc(o.api?.url||'')}${o.api?.status!=null?' · status '+esc(o.api.status):''}</span></td>
+      <td>${esc(o.outcome?.explanation||'')}${o.outcome?.needs?` <span class="muted">To decide it: ${esc(o.outcome.needs)}</span>`:''}</td><td>${links||'<span class="muted">none</span>'}</td></tr>`;
+  }).join('');
+  return `<table class="claims"><caption class="muted">Each check compares what the page showed with the authorized, read-only state.</caption>
+    <thead><tr><th scope="col">Check</th><th scope="col">Page</th><th scope="col">Verdict</th><th scope="col">State read</th><th scope="col">Why</th><th scope="col">Evidence</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
 function verdictFor(result){
   const summary=result?.summary||{};
   const blocked=Array.isArray(summary.blocked)?summary.blocked:[];
@@ -117,6 +141,7 @@ export async function buildReport(result,output){
         <div class="mini-card"><strong>Read-only checks</strong><span>${esc(summary.businessTruthChecks)}</span></div>
         <div class="mini-card"><strong>Contradictions</strong><span>${esc(summary.businessTruthContradictions||0)}</span></div>
       </div>
+      ${claimTable(result)}
       <details class="json-detail"><summary>Business-truth observations</summary><pre>${pretty(result.businessTruth||[])}</pre></details>`
     : '<div class="empty">No business-truth contract was applied to this run.</div>');
 
@@ -203,6 +228,7 @@ h2{margin:0;font-size:24px;letter-spacing:-.02em}.muted{color:#66717c}.empty{pad
 pre{overflow:auto;background:#f6f7f9;padding:14px;border-radius:12px;font-size:12px;line-height:1.5}
 details{margin-top:12px}.json-detail{border-top:1px solid #edf0f2;padding-top:12px}.json-detail summary,.finding summary{cursor:pointer;font-weight:800}
 ol{padding-left:22px}.artifact-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.artifact-tile{padding:15px;border:1px solid #dce2e8;border-radius:16px;text-decoration:none;color:inherit;background:#fbfcfd;display:grid;gap:4px}.artifact-tile span{font-size:12px;color:#66717c}
+table.claims{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}table.claims caption{text-align:left;padding-bottom:8px}table.claims th,table.claims td{border-bottom:1px solid #edf0f2;padding:10px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 .cta{padding:18px;border-radius:16px;background:#f0f3f6}.cta code{background:#15181c;color:#fff;padding:3px 6px;border-radius:6px}
 @media(max-width:950px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.artifact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){main{padding:18px 12px 48px}.hero,.section,.verdict{border-radius:18px}.verdict-grid{grid-template-columns:1fr}.scope-item{grid-template-columns:1fr;gap:5px}.two-col{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.artifact-grid{grid-template-columns:1fr}}

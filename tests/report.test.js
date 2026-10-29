@@ -96,3 +96,23 @@ test('report shows business-truth scope warnings, escaped', async () => {
   const quiet=await buildReport({...result,runId:'scope-warning-2',businessTruthWarnings:[]},dir);
   assert.doesNotMatch(quiet,/Scope warning:/);
 });
+
+test('business-truth checks are listed one per row with verdict, state read, explanation and evidence', async () => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'witness-report-claims-'));
+  try{
+    const html=await buildReport({runId:'claims-1',summary:{businessTruthChecks:2,businessTruthContradictions:1},
+      findings:[{code:'BUSINESS-TRUTH-001',severity:'medium',confidence:'confirmed',title:'Price',page:'https://shop.test/',persona:'guest',evidence:{checkId:'price',screenshot:'evidence/p.png',replayScript:'replay/BUSINESS-TRUTH-001-guest-abc.mjs'}}],
+      businessTruth:[
+        {checkId:'price',verdict:'CONTRADICTION',browser:{url:'https://shop.test/'},api:{url:'https://shop.test/api/p/1',status:200},state:{assertions:[{path:'data.price',expected:{equals:0.49},observed:1.99,ok:false}]},outcome:{class:'confirmed-contradiction',explanation:'The page claimed success, but the read showed data.price was 1.99.'}},
+        {checkId:'shown',verdict:'INCONCLUSIVE',inconclusiveReason:'browser_claim_not_observed',browser:{url:'https://shop.test/'},api:{status:200},state:{assertions:[]},outcome:{class:'inconclusive',explanation:'Nothing to verify: <the page> did not show the claim.'}}
+      ]},dir);
+    assert.equal((html.match(/<tr class="claim">/g)||[]).length,2);
+    assert.match(html,/data\.price: observed 1\.99, expected 0\.49 \(differs\)/);
+    assert.match(html,/href="replay\/BUSINESS-TRUTH-001-guest-abc\.mjs">Replay</);
+    assert.match(html,/confirmed-contradiction/);
+    assert.match(html,/Nothing to verify: &lt;the page&gt; did not show the claim\./);
+    assert.match(html,/<th scope="col">Verdict<\/th>/);
+    // Without business-truth observations there is no table.
+    assert.doesNotMatch(await buildReport({runId:'none',summary:{},businessTruth:[]},dir),/<table class="claims">/);
+  }finally{ await fs.rm(dir,{recursive:true,force:true}); }
+});
