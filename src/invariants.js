@@ -10,7 +10,7 @@ export function detectBehaviorInvariants({ page, before, after, action, network 
   const findings = [];
   const beforeState = semanticStatus(before);
   const afterState = semanticStatus(after);
-  const failed = network.filter(r => Number(r.status) >= 400 || r.error);
+  const failed = network.filter(r => (Number(r.status) >= 400 || r.error) && !(r.intervention && r.intervention.kind !== 'rewritten'));
   const succeeded = network.filter(r => Number(r.status) >= 200 && Number(r.status) < 400);
 
   const related = relatedFailedRequests(network, after?.url || before?.url || page);

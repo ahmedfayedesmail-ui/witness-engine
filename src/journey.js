@@ -1,6 +1,7 @@
 import { selectSafeActions, snapshotPage, collectActionInventory, settlePage } from './exploration.js';
 import { prioritizeActions } from './planner.js';
 import { normalizeCriticalWorkflows } from './regression-memory.js';
+import { actionMatchesPreferred } from './planner.js';
 import { observationTimestampNow } from './observation-metadata.js';
 
 function keyOf(snapshot){ return `${snapshot?.url || ''}|${snapshot?.textHash || ''}`; }
@@ -20,12 +21,17 @@ function safeError(e){ return String(e?.message || e || 'unknown error').slice(0
  * re-entry probe for navigation actions. It never submits or executes
  * destructive actions.
  */
-export async function exploreJourneys({ page, startUrl, persona, maxTransitions=8, evidenceAppend=async()=>{}, output=null, saveScreenshot=async()=>null, writeReplay=async()=>null, onStep=async()=>{}, workflowConfig=null, nextObservedSequence=null } = {}) {
+export async function exploreJourneys({ page, startUrl, persona, maxTransitions=8, evidenceAppend=async()=>{}, output=null, saveScreenshot=async()=>null, writeReplay=async()=>null, onStep=async()=>{}, workflowConfig=null, explorationScope='all', nextObservedSequence=null } = {}) {
   const journeys = [];
   const findings = [];
   const visitedStates = new Set();
   let currentUrl = startUrl;
   const allowedOrigin = originOf(startUrl);
+  // Exploration memory: what an action from a route led to. An action that changed nothing, or led back to a
+  // state already seen, is not tried again from that route; when nothing untried is left the journey stops.
+  const outcomes = new Map();
+  const actionKey = (url, a) => `${pathOf(url)}|${a.selector || a.href || ''}|${a.text || a.aria || ''}`;
+  let stalled = null;
 
   for(let step=0; step<maxTransitions; step++){
     if(allowedOrigin && originOf(page.url()) !== allowedOrigin) break;
@@ -39,8 +45,16 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
     if(offOrigin.length){
       await evidenceAppend('journey.off-origin-skipped', { persona, from: page.url(), allowedOrigin, origins: [...new Set(offOrigin.map(a => originOf(a.href, page.url())))].slice(0, 20) });
     }
-    const actions = prioritizeActions(candidates.filter(a => !offOrigin.includes(a)), {preferredActions});
-    if(!actions.length) break;
+    let actions = prioritizeActions(candidates.filter(a => !offOrigin.includes(a)), {preferredActions});
+    // scope 'workflow': only the controls the critical workflow names, never other "safe-looking" ones.
+    if(explorationScope === 'workflow') actions = actions.filter(a => preferredActions.some(p => actionMatchesPreferred(a, p)));
+    const untried = actions.filter(a => !['no-effect','repeat','failed'].includes(outcomes.get(actionKey(page.url(), a))));
+    if(!untried.length){
+      stalled = { persona, from: page.url(), reason: actions.length ? 'all-actions-tried' : (explorationScope === 'workflow' ? 'no-workflow-action' : 'no-safe-action'), step };
+      await evidenceAppend('journey.stalled', stalled);
+      break;
+    }
+    actions = untried;
 
     let progressed = false;
     for(const action of actions){
@@ -70,6 +84,8 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
         continue;
       }
       const after = landed;
+      // Every attempt is remembered, including a click that failed or timed out while nothing changed.
+      outcomes.set(actionKey(actionUrl, action), status !== 'observed' ? 'failed' : keyOf(after) === keyOf(actionBefore) ? 'no-effect' : (visitedStates.has(keyOf(after)) ? 'repeat' : 'novel'));
       const transition = { persona, from: actionUrl, action, status, error, before: actionBefore, after, settlement, observedAt: observationTimestampNow(), ...(nextObservedSequence ? { observedSequence: nextObservedSequence(persona) } : {}) };
       journeys.push(transition);
       await evidenceAppend('journey.step', transition);
@@ -149,7 +165,7 @@ export async function exploreJourneys({ page, startUrl, persona, maxTransitions=
     if(!progressed) break;
   }
 
-  return { journeys, findings, visitedStates:[...visitedStates] };
+  return { journeys, findings, visitedStates:[...visitedStates], stalled };
 }
 
 function pathOf(url = '') {

@@ -9,6 +9,8 @@ import { choosePersonas, prioritizeActions } from './planner.js';
 import { inspectRepository, getChangedFiles } from './repository.js';
 import { redactUrlsDeep } from './url-redaction.js';
 import { installWriteGuard, parseWriteAllowlist } from './write-guard.js';
+import { parseReadOnlyBackends } from './operation-safety.js';
+import { InterventionLedger, isInterventionSignal, adjudicateTransition } from './interventions.js';
 import { collectActionInventory, selectSafeActions, snapshotPage } from './exploration.js';
 import { detectContradictions, mergeOverlappingFindings } from './contradictions.js';
 import { detectBehaviorInvariants } from './invariants.js';
@@ -125,12 +127,17 @@ export async function scanApplication({
   workflowConfig=null,
   evidenceSigningKeyFile=null, evidenceSigningKeyId=null,
   licenseFile=null, licensePublicKeyFile=null, licenseRepoUrl=null,
-  writeAllowlist=null
+  writeAllowlist=null,
+  explorationScope='all'
 }){
   if(!isHttp(url)) throw new Error('WITNESS supports http/https start URLs only.');
   const writeAllowlistEntries=Array.isArray(writeAllowlist)?parseWriteAllowlist({schema:'witness-write-allowlist.v1',entries:writeAllowlist}):parseWriteAllowlist(writeAllowlist);
+  const readOnlyBackends=writeAllowlist&&!Array.isArray(writeAllowlist)?parseReadOnlyBackends(writeAllowlist):[];
+  // Everything WITNESS itself blocks, re-issues or causes, so it is never read as the target's behaviour.
+  const ledger=new InterventionLedger();
+  const unresolved=[];
   // Enforce-mode network write guard: summary recorded in the result and evidence.
-  const writeGuard={mode:'enforce',installed:false,allowedOrigin:new URL(url).origin,allowlist:writeAllowlistEntries.map(e=>({method:e.method,path:e.path,graphql:e.graphql,reason:e.reason})),protection:'partial',coverage:null,blockedWrites:0,blockedSockets:0,blockedRealtime:0,refusedRealms:0,allowedReadPosts:0,samples:[]};
+  const writeGuard={mode:'enforce',installed:false,allowedOrigin:new URL(url).origin,allowlist:writeAllowlistEntries.map(e=>({method:e.method,path:e.path,graphql:e.graphql,reason:e.reason})),protection:'partial',coverage:null,blockedWrites:0,blockedSockets:0,blockedRealtime:0,refusedRealms:0,allowedReadPosts:0,readOnlyRewrites:0,readOnlyRefused:0,readOnlyBackends:readOnlyBackends.map(b=>({adapter:b.adapter,origin:b.origin,functions:b.functions,reason:b.reason})),samples:[]};
   await fs.mkdir(output,{recursive:true});
   const runId=crypto.randomUUID();
   let repository=null, changedFiles=[];
@@ -190,7 +197,7 @@ export async function scanApplication({
   if(!playwright){
     const coverage=buildCoverage({repository,pages:[],personas:personaMatrix,mode,focus,changedFiles,startUrl:url});
     const stateModel=buildStateModel({pages:[],repository,changedFiles});
-    const result={schema:'witness-scan.v5',runId,browserRuntime,browserSandbox,mode:'static-only-blocked',focus,personas:personaMatrix.map(p=>p.id),authorization:targetAuthorization,writeGuard,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:[],businessTruthWarnings,summary:{pagesVisited:0,routesDiscovered:repository?.routes.length||0,personasExecuted:0,statesObserved:0,actionsInventoried:0,safeActionsExecuted:0,businessTruthChecks:0,businessTruthContradictions:0,confirmedFindings:0,high:0,medium:0,low:0,blocked:['PLAYWRIGHT_NOT_INSTALLED']},repository,changedFiles,pages:[],findings:[],contracts:[],graph:{nodes:[],edges:[]},stateModel,stateDiff:null,coverage,policy:defaultSafetyPolicy()};
+    const result={schema:'witness-scan.v5',runId,browserRuntime,browserSandbox,mode:'static-only-blocked',focus,personas:personaMatrix.map(p=>p.id),authorization:targetAuthorization,writeGuard,investigation:{schema:'witness-investigation.v1',interventions:ledger.summary(),coverageLimitations:ledger.coverageLimitations(),unresolved},license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:[],businessTruthWarnings,summary:{pagesVisited:0,routesDiscovered:repository?.routes.length||0,personasExecuted:0,statesObserved:0,actionsInventoried:0,safeActionsExecuted:0,businessTruthChecks:0,businessTruthContradictions:0,confirmedFindings:0,high:0,medium:0,low:0,blocked:['PLAYWRIGHT_NOT_INSTALLED']},repository,changedFiles,pages:[],findings:[],contracts:[],graph:{nodes:[],edges:[]},stateModel,stateDiff:null,coverage,policy:defaultSafetyPolicy()};
     result.sentinel=buildApplicationSentinel({result,stateModel,previousStateModel:null});
     result.deepBehavioral=buildDeepBehaviorScanSurface(result);
     await fs.writeFile(path.join(output,'deep-behavior.json'),JSON.stringify(redactUrlsDeep(result.deepBehavioral),null,2));
@@ -235,8 +242,14 @@ export async function scanApplication({
     const personaBlocked=[];
     let guard;
     try{
-      guard=await installWriteGuard(context,{allowedOrigin:writeGuard.allowedOrigin,allowlist:writeAllowlistEntries,
+      guard=await installWriteGuard(context,{allowedOrigin:writeGuard.allowedOrigin,allowlist:writeAllowlistEntries,readOnlyBackends,
+        onIntervention:(r)=>{
+          const refused=r.reason==='read-only-execution-refused';
+          if(refused) writeGuard.readOnlyRefused+=1; else writeGuard.readOnlyRewrites+=1;
+          ledger.record({kind:refused?'refused':'rewritten',channel:'http',method:r.method,url:r.url,reason:r.reason,persona:persona.id,functionName:r.functionName,status:r.status});
+        },
         onBlocked:(r)=>{
+          ledger.record({kind:'blocked',channel:r.channel||'http',method:r.method,url:r.url,reason:r.reason,persona:persona.id,functionName:r.functionName||null});
           if(r.channel==='websocket') writeGuard.blockedSockets+=1;
           else if(r.channel==='realtime') writeGuard.blockedRealtime+=1;
           else if(r.channel==='realm') writeGuard.refusedRealms+=1;
@@ -262,11 +275,13 @@ export async function scanApplication({
       const pageErrors=[], consoleErrors=[], failedRequests=[], actionNetwork=[];
       const networkSeen=new Set();
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
-      page.on('pageerror',e=>pageErrors.push(safeError(e)));
+      // An error the guard caused in the page (a refused worker or socket) is WITNESS's, not the application's.
+      let interventionPageErrors=0;
+      page.on('pageerror',e=>{const message=safeError(e); if(isInterventionSignal(message)){interventionPageErrors+=1; return;} pageErrors.push(message);});
       // A request the write guard aborted makes Chromium log net::ERR_BLOCKED_BY_CLIENT. That is WITNESS's own
       // doing, not an application error, so it is counted on the page record instead of becoming CONSOLE-001.
       let guardBlockedConsoleErrors=0;
-      page.on('console',m=>{if(m.type()!=='error') return; const text=String(m.text()); if(/net::ERR_BLOCKED_BY_CLIENT/.test(text)){guardBlockedConsoleErrors+=1; return;} consoleErrors.push(text.slice(0,1200));});
+      page.on('console',m=>{if(m.type()!=='error') return; const text=String(m.text()); if(isInterventionSignal(text)){guardBlockedConsoleErrors+=1; return;} consoleErrors.push(text.slice(0,1200));});
       // Sec-Fetch-Site, where the runtime exposes request headers, tells relatedFailedRequests whether a read is first-party.
       const withFetchSite=(req,item)=>{ try{ Promise.resolve(req.allHeaders?.()).then(h=>{ if(h?.['sec-fetch-site']) item.fetchSite=h['sec-fetch-site']; }).catch(()=>{}); }catch{} return item; };
       page.on('request',req=>{if(['xhr','fetch','document'].includes(req.resourceType())) actionNetwork.push({url:req.url(),status:null,error:null,method:req.method(),resourceType:req.resourceType()});});
@@ -275,7 +290,8 @@ export async function scanApplication({
         const req=response.request();
         if(['xhr','fetch','document'].includes(req.resourceType())){
           const item=withFetchSite(req,{url:response.url(),status:response.status(),error:null,method:req.method(),resourceType:req.resourceType()});
-          if(response.status()>=400) addNetwork(item,failedRequests);
+          // A 405 from a declared read-only backend refusing a write is the guard's doing, not a failed request.
+          if(response.status()>=400 && !ledger.explains(req.method(),req.url())) addNetwork(item,failedRequests);
           actionNetwork.push(item);
         }
       });
@@ -348,9 +364,10 @@ export async function scanApplication({
             saveScreenshot,
             writeReplay: writeReplayScript,
             workflowConfig,
+            explorationScope,
             nextObservedSequence,
             onStep: async ({transition,before,after,action,status,actionUrl}) => {
-              const visibleNetwork=uniqueBy(actionNetwork,v=>[v.method||'',v.url||'',v.status||'',v.error||''].join('|')).slice(0,40);
+              const visibleNetwork=ledger.annotate(uniqueBy(actionNetwork,v=>[v.method||'',v.url||'',v.status||'',v.error||''].join('|')).slice(0,40));
               const contradictions=detectContradictions({before,after,network:visibleNetwork});
               const invariants=detectBehaviorInvariants({page:actionUrl,before,after,action,network:visibleNetwork});
               const contractFindings=evaluateContracts({contracts:activeContracts,page:{...record,url:actionUrl,text:after.text,state:after.state,persona:persona.id,locale:persona.locale,documentLanguage:after.documentLanguage,documentDirection:after.documentDirection},after,before,network:visibleNetwork});
@@ -362,6 +379,10 @@ export async function scanApplication({
                 // Saved once, with the other transition findings below (screenshot, replay, evidence entry).
                 allBehaviorFindings.push(...businessTruth.findings);
               }
+              // Findings whose outcome WITNESS prevented are inconclusive, not confirmed; a claim nobody can check is recorded as unresolved.
+              const adjudicated=adjudicateTransition({findings:allBehaviorFindings,network:visibleNetwork,before,after,action,persona:persona.id,page:actionUrl});
+              allBehaviorFindings.splice(0,allBehaviorFindings.length,...adjudicated.findings);
+              if(adjudicated.unresolved){unresolved.push(adjudicated.unresolved); await evidence.append('investigation.unresolved',adjudicated.unresolved);}
               const observation=contractObservation({before,after,network:visibleNetwork,action});
               observations.push({persona:persona.id,page:actionUrl,observation});
               if(!transition.observedAt || typeof transition.observedSequence !== 'number'){
@@ -394,6 +415,7 @@ export async function scanApplication({
         findings.push(f); await evidence.append('page.failed',{page:current,finding:f});
       }
       record.guardBlockedConsoleErrors=guardBlockedConsoleErrors;
+      record.interventionPageErrors=interventionPageErrors;
       pages.push(record); await page.close();
     }
     for (const pageRecord of pages) {
@@ -438,8 +460,8 @@ export async function scanApplication({
     catch {}
   }
   const businessTruthObservations=pages.flatMap(p=>[...(p.initialBusinessTruth||[]),...(p.transitions||[]).flatMap(t=>t.businessTruth||[])]);
-  const result={schema:'witness-scan.v5',runId,browserRuntime,browserSandbox,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,writeGuard,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:businessTruthObservations,businessTruthWarnings,personaCollisions,
-    summary:{pagesVisited:pages.length,routesDiscovered:routeNodes.length,personasExecuted:personaMatrix.length,statesObserved:observedStateCount,actionsInventoried:pages.reduce((n,p)=>n+p.actions.length,0),safeActionsExecuted:pages.reduce((n,p)=>n+p.transitions.length,0),contractsObserved:observations.length,businessTruthChecks:pages.reduce((n,p)=>n+(p.initialBusinessTruth?.length||0)+p.transitions.reduce((m,t)=>m+(t.businessTruth?.length||0),0),0),businessTruthContradictions:uniqueFindings.filter(f=>f.code==='BUSINESS-TRUTH-001').length,confirmedFindings:uniqueFindings.filter(isConfirmedFinding).length,observedFindings:uniqueFindings.filter(f=>!isConfirmedFinding(f)).length,high:uniqueFindings.filter(f=>f.severity==='high').length,medium:uniqueFindings.filter(f=>f.severity==='medium').length,low:uniqueFindings.filter(f=>f.severity==='low').length,blocked:[...blocked]},
+  const result={schema:'witness-scan.v5',runId,browserRuntime,browserSandbox,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,writeGuard,investigation:{schema:'witness-investigation.v1',interventions:ledger.summary(),coverageLimitations:ledger.coverageLimitations(),unresolved},license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:businessTruthObservations,businessTruthWarnings,personaCollisions,
+    summary:{pagesVisited:pages.length,routesDiscovered:routeNodes.length,personasExecuted:personaMatrix.length,statesObserved:observedStateCount,actionsInventoried:pages.reduce((n,p)=>n+p.actions.length,0),safeActionsExecuted:pages.reduce((n,p)=>n+p.transitions.length,0),contractsObserved:observations.length,businessTruthChecks:pages.reduce((n,p)=>n+(p.initialBusinessTruth?.length||0)+p.transitions.reduce((m,t)=>m+(t.businessTruth?.length||0),0),0),businessTruthContradictions:uniqueFindings.filter(f=>f.code==='BUSINESS-TRUTH-001').length,confirmedFindings:uniqueFindings.filter(isConfirmedFinding).length,observedFindings:uniqueFindings.filter(f=>!isConfirmedFinding(f)).length,inconclusiveFindings:uniqueFindings.filter(f=>f.confidence==='inconclusive').length,unresolvedInvestigations:unresolved.length,high:uniqueFindings.filter(f=>f.severity==='high').length,medium:uniqueFindings.filter(f=>f.severity==='medium').length,low:uniqueFindings.filter(f=>f.severity==='low').length,blocked:[...blocked]},
     pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,workflowConfigApplied:Boolean(workflowConfig),safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
   };
   if(baseline){try{result.baseline=await compareToBaseline(redactUrlsDeep(result),baseline);await fs.writeFile(path.join(output,'baseline-diff.json'),JSON.stringify(redactUrlsDeep(result.baseline),null,2));await evidence.append('baseline.compared',result.baseline);}catch(e){result.baseline={schema:'witness-baseline-diff.v1',error:safeError(e),path:baseline};await evidence.append('baseline.failed',result.baseline);}}

@@ -25,7 +25,8 @@ function hostsRelated(a, b) {
  */
 export function relatedFailedRequests(network = [], pageUrl = null) {
   const pageHost = hostOf(pageUrl);
-  return (network || []).filter(r => Number(r?.status) >= 400 || r?.error).filter(r => {
+  // A request WITNESS blocked, or a backend refused because WITNESS ran it read-only, is not the target failing.
+  return (network || []).filter(r => (Number(r?.status) >= 400 || r?.error) && !(r.intervention && r.intervention.kind !== 'rewritten')).filter(r => {
     if (STATIC_RESOURCE_TYPES.has(String(r.resourceType || '').toLowerCase())) return false;
     const method = String(r.method || 'GET').toUpperCase();
     if (method !== 'GET' && method !== 'HEAD') return true;

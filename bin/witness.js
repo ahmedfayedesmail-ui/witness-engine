@@ -223,9 +223,12 @@ async function main(){
     const workflowConfig=workflowFile ? JSON.parse(await fs.readFile(workflowFile,'utf8')) : null;
     const evidenceSigningKeyFile=arg('--evidence-signing-key',null);
     const evidenceSigningKeyId=arg('--evidence-signing-key-id',null);
-    const { readWriteAllowlist }=await import('../src/write-guard.js');
-    const writeAllowlist=await readWriteAllowlist(arg('--write-allowlist',null));
-    const result=await scanApplication({writeAllowlist,url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,workflowConfig,evidenceSigningKeyFile,evidenceSigningKeyId,licenseFile,licensePublicKeyFile,licenseRepoUrl});
+    const { readWritePolicy }=await import('../src/write-guard.js');
+    // Same-origin allowlist entries plus optional declared read-only backends (validated here, fail closed).
+    const writePolicy=await readWritePolicy(arg('--write-allowlist',null));
+    const writeAllowlist={schema:'witness-write-allowlist.v1',entries:writePolicy.allowlist,readOnlyBackends:writePolicy.readOnlyBackends};
+    const explorationScope=arg('--exploration-scope','all'); if(!['all','workflow'].includes(explorationScope)) throw new Error('--exploration-scope must be "all" or "workflow"');
+    const result=await scanApplication({writeAllowlist,explorationScope,url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,workflowConfig,evidenceSigningKeyFile,evidenceSigningKeyId,licenseFile,licensePublicKeyFile,licenseRepoUrl});
     await buildReport(result,output);
     const sarifTarget=arg('--sarif',null); if(sarifTarget)await fs.copyFile(`${output}/results.sarif`,sarifTarget);
     console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));

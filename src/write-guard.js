@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { parseReadOnlyBackends, readOnlyRewrite } from './operation-safety.js';
 
 // Network write guard (enforce mode, partial protection). While WITNESS drives a browser:
 // - HTTP requests other than GET, HEAD and OPTIONS are aborted unless an owner-supplied
@@ -62,6 +63,15 @@ export async function readWriteAllowlist(file) {
   const raw = await fs.readFile(file, 'utf8');
   if (Buffer.byteLength(raw) > 256 * 1024) throw guardError('WRITE_ALLOWLIST_INVALID', 'Write allowlist file is too large.');
   return parseWriteAllowlist(JSON.parse(raw));
+}
+
+// The whole policy file: same-origin allowlist entries plus optional declared read-only backends.
+export async function readWritePolicy(file) {
+  if (!file) return Object.freeze({allowlist: Object.freeze([]), readOnlyBackends: Object.freeze([])});
+  const raw = await fs.readFile(file, 'utf8');
+  if (Buffer.byteLength(raw) > 256 * 1024) throw guardError('WRITE_ALLOWLIST_INVALID', 'Write allowlist file is too large.');
+  const value = JSON.parse(raw);
+  return Object.freeze({allowlist: parseWriteAllowlist(value), readOnlyBackends: parseReadOnlyBackends(value)});
 }
 
 function pathMatches(entryPath, pathname) {
@@ -210,7 +220,7 @@ function hasMethodOverride(target, headers, postData) {
   try { return METHOD_OVERRIDE_FIELD.test(decodeURIComponent(postData.replace(/\+/g, ' '))); } catch { return false; }
 }
 
-export function evaluateRequest({method, url, postData = null, contentType = '', headers = {}, bodyUnavailable = false} = {}, {allowedOrigin, allowlist = []} = {}) {
+export function evaluateRequest({method, url, postData = null, contentType = '', headers = {}, bodyUnavailable = false} = {}, {allowedOrigin, allowlist = [], readOnlyBackends = []} = {}) {
   const verb = String(method || 'GET').toUpperCase();
   let target = null;
   try { target = new URL(url); } catch {}
@@ -220,7 +230,12 @@ export function evaluateRequest({method, url, postData = null, contentType = '',
   }
   if (!target) return {allowed: false, reason: 'unparsable-url'};
   if (!['http:', 'https:'].includes(target.protocol)) return {allowed: false, reason: 'write-non-http-scheme'};
-  if (target.origin !== allowedOrigin) return {allowed: false, reason: 'write-to-other-origin'};
+  if (target.origin !== allowedOrigin) {
+    // A declared read-only backend (another origin, such as a PostgREST API) can turn the POST into a
+    // GET the backend runs read-only; anything it does not cover stays blocked.
+    const rewrite = readOnlyRewrite({method: verb, url, postData, headers, bodyUnavailable, maxBodyBytes: MAX_INSPECTED_BODY_BYTES}, readOnlyBackends);
+    return rewrite || {allowed: false, reason: 'write-to-other-origin'};
+  }
   if (verb !== 'POST') return {allowed: false, reason: 'write-method'};
   if (AMBIGUOUS_PATH.test(target.pathname)) return {allowed: false, reason: 'ambiguous-path'};
   const entry = allowlist.find((candidate) => pathMatches(candidate.path, target.pathname));
@@ -333,13 +348,13 @@ function requestBody(request) {
   return {text, unavailable: declared && text === null};
 }
 
-async function handleRoute(route, {allowedOrigin, allowlist, onBlocked, onAllowed}) {
+async function handleRoute(route, {allowedOrigin, allowlist, readOnlyBackends, onBlocked, onAllowed, onIntervention}) {
   const request = route.request();
   let decision;
   try {
     const headers = request.headers?.() || {};
     const body = requestBody(request);
-    decision = evaluateRequest({method: request.method(), url: request.url(), postData: body.text, bodyUnavailable: body.unavailable, headers, contentType: headers['content-type'] || ''}, {allowedOrigin, allowlist});
+    decision = evaluateRequest({method: request.method(), url: request.url(), postData: body.text, bodyUnavailable: body.unavailable, headers, contentType: headers['content-type'] || ''}, {allowedOrigin, allowlist, readOnlyBackends});
   } catch {
     decision = {allowed: false, reason: 'guard-error'};
   }
@@ -352,6 +367,32 @@ async function handleRoute(route, {allowedOrigin, allowlist, onBlocked, onAllowe
     }
     if (decision.reason === 'safe-method') {
       await route.continue();
+      return;
+    }
+    if (decision.reason === 'read-only-rewrite') {
+      // The POST is never sent: the same call goes out as GET, which the declared backend runs in a
+      // read-only transaction. Needs route.fetch to see the answer; without it, fail closed.
+      const operation = {...record, functionName: decision.operation?.functionName || null, enforcement: decision.operation?.enforcement || null};
+      if (typeof route.fetch !== 'function') {
+        onBlocked({...operation, reason: 'read-only-rewrite-unsupported-runtime'});
+        await route.abort('blockedbyclient');
+        return;
+      }
+      let response;
+      try {
+        response = await route.fetch({method: 'GET', url: decision.rewrite.url, headers: decision.rewrite.headers, postData: undefined, maxRedirects: 0});
+      } catch {
+        await route.abort('failed');
+        return;
+      }
+      if (response.status() >= 300 && response.status() < 400) {
+        onBlocked({...operation, reason: 'read-only-rewrite-redirect'});
+        await route.abort('blockedbyclient');
+        return;
+      }
+      // 405 is the backend refusing to write inside the read-only transaction: the function was not a read.
+      onIntervention({...operation, reason: response.status() === 405 ? 'read-only-execution-refused' : 'read-only-rewrite', status: response.status()});
+      await route.fulfill({response});
       return;
     }
     onAllowed(record);
@@ -385,7 +426,7 @@ async function handleRoute(route, {allowedOrigin, allowlist, onBlocked, onAllowe
 // Installs the guard on a browser context before any page is created. Without request
 // interception or WebSocket refusal the scan must not run. Returns the coverage to record and
 // preparePage(), which must be awaited for each page the scan opens before it navigates.
-export async function installWriteGuard(context, {allowedOrigin, allowlist = [], onBlocked = () => {}, onAllowed = () => {}} = {}) {
+export async function installWriteGuard(context, {allowedOrigin, allowlist = [], readOnlyBackends = [], onBlocked = () => {}, onAllowed = () => {}, onIntervention = () => {}} = {}) {
   if (!context || typeof context.route !== 'function') {
     throw guardError('WRITE_GUARD_UNAVAILABLE', 'This browser runtime cannot intercept requests, so the network write guard cannot run. The scan was not started.');
   }
@@ -393,13 +434,15 @@ export async function installWriteGuard(context, {allowedOrigin, allowlist = [],
   if (!realmGuard) {
     throw guardError('WRITE_GUARD_UNAVAILABLE', 'This browser runtime cannot refuse WebSocket connections, so the network write guard cannot run. The scan was not started.');
   }
-  await context.route('**/*', (route) => handleRoute(route, {allowedOrigin, allowlist, onBlocked, onAllowed}));
+  await context.route('**/*', (route) => handleRoute(route, {allowedOrigin, allowlist, readOnlyBackends, onBlocked, onAllowed, onIntervention}));
   const realm = await realmGuard(realmReporter(onBlocked));
   return Object.freeze({
     coverage: Object.freeze({
       protection: 'partial',
       httpWrites: 'blocked-unless-allowlisted-read-post',
       methodPreservingRedirects: 'not-followed',
+      // Declared read-only backends: POST calls re-issued as GET, kept read-only by the backend.
+      readOnlyBackends: Object.freeze(readOnlyBackends.map(b => Object.freeze({adapter: b.adapter, origin: b.origin, functions: b.functions.length, enforcement: 'postgrest-get-read-only-transaction'}))),
       webSockets: 'refused-before-page-scripts',
       webTransport: 'refused-before-page-scripts',
       webRtc: 'refused-before-page-scripts',
