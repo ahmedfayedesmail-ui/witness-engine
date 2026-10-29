@@ -4,8 +4,9 @@ import fs from 'node:fs/promises';
 // - HTTP requests other than GET, HEAD and OPTIONS are aborted unless an owner-supplied
 //   allowlist entry marks them as a read-style POST on the authorized origin. An allowlisted
 //   POST answered with a method-preserving redirect (307/308) is not followed.
-// - WebSocket and WebSocketStream connections are refused in every page and worker realm the
-//   runtime can reach before page scripts run. Realms it cannot reach are not allowed to start.
+// - WebSocket, WebSocketStream, WebTransport and WebRTC (RTCPeerConnection) connections are refused
+//   in every page and worker realm the runtime can reach before page scripts run. Realms it cannot
+//   reach are not allowed to start.
 // The guard does not make a scan write-free. See WRITE_GUARD_LIMITATIONS.
 
 export const WRITE_ALLOWLIST_SCHEMA = 'witness-write-allowlist.v1';
@@ -19,7 +20,7 @@ export const WRITE_GUARD_LIMITATIONS = Object.freeze([
   'GET, HEAD and OPTIONS requests are never blocked, so an endpoint that changes state on GET (for example /logout) is reached unless the safe-action classifier skips the control that leads there.',
   'Allowlisted POST endpoints are trusted to be read-only. The guard checks method, origin, path, method-override markers and the GraphQL operation type, not what the server does.',
   'WebSockets are refused by replacing WebSocket and WebSocketStream in page and worker realms before page scripts run, not at the network layer. Chrome DevTools Protocol URL blocking does not cover WebSockets.',
-  'WebRTC (RTCPeerConnection) and WebTransport are not intercepted and were not tested.',
+  'WebRTC (RTCPeerConnection) and WebTransport are refused the same way, by replacing their constructors before page scripts run, not at the network layer. Apps that need them (calls, live media, data channels) are scanned with reduced fidelity.',
   'Requests the browser sends outside a page or worker, such as Reporting API and NEL uploads, were not tested.'
 ]);
 const PLAYWRIGHT_WORKER_LIMITATION = 'Playwright runtime: dedicated and shared workers cannot be guarded, so none is started and the page sees an error. Apps that need workers are scanned with reduced fidelity; the native runtime guards workers instead.';
@@ -240,7 +241,7 @@ export function evaluateRequest({method, url, postData = null, contentType = '',
 // Script run in a page or worker realm before its own scripts. Refused connections behave like
 // a failed handshake (error, then close 1006) without touching the network. Every refusal is
 // reported through GUARD_BINDING with a random id, so a report seen by two sessions counts once.
-export function realmGuardSource({webSocket = true, webSocketStream = true, serviceWorker = false, workers = 'allow'} = {}) {
+export function realmGuardSource({webSocket = true, webSocketStream = true, webTransport = true, webRtc = true, serviceWorker = false, workers = 'allow'} = {}) {
   const parts = [];
   if (webSocket) parts.push(`class WebSocket extends EventTarget{constructor(url){super();this.url=String(url);this.readyState=0;this.protocol='';this.extensions='';this.bufferedAmount=0;this.binaryType='blob';this.onopen=null;this.onmessage=null;this.onerror=null;this.onclose=null;report('websocket',this.url);
 setTimeout(()=>{this.readyState=3;const e=new Event('error');if(typeof this.onerror==='function')this.onerror(e);this.dispatchEvent(e);const c=new CloseEvent('close',{code:1006,reason:'Blocked by the WITNESS write guard',wasClean:false});if(typeof this.onclose==='function')this.onclose(c);this.dispatchEvent(c);},0);}
@@ -248,6 +249,9 @@ send(){if(this.readyState===0)throw new DOMException("Failed to execute 'send' o
 for(const [k,v] of [['CONNECTING',0],['OPEN',1],['CLOSING',2],['CLOSED',3]]){Object.defineProperty(WebSocket,k,{value:v});Object.defineProperty(WebSocket.prototype,k,{value:v});}
 lock('WebSocket',WebSocket);`);
   if (webSocketStream) parts.push(`if('WebSocketStream' in g){class WebSocketStream{constructor(url){this.url=String(url);report('websocketstream',this.url);const err=new DOMException('Blocked by the WITNESS write guard','NetworkError');this.opened=Promise.reject(err);this.closed=Promise.reject(err);this.opened.catch(()=>{});this.closed.catch(()=>{});}close(){}}lock('WebSocketStream',WebSocketStream);}`);
+  if (webTransport) parts.push(`if('WebTransport' in g){class WebTransport{constructor(url){this.url=String(url);report('webtransport',this.url);const err=new DOMException('Blocked by the WITNESS write guard','NetworkError');this.ready=Promise.reject(err);this.closed=Promise.reject(err);this.ready.catch(()=>{});this.closed.catch(()=>{});}close(){}}lock('WebTransport',WebTransport);}`);
+  // RTCPeerConnection exists only in window realms; the vendor-prefixed name is refused too.
+  if (webRtc) parts.push(`for(const name of ['RTCPeerConnection','webkitRTCPeerConnection']){if(typeof g[name]!=='function')continue;const refused=function RTCPeerConnection(){report('webrtc','');throw new DOMException('WebRTC is blocked during WITNESS scans.','NotSupportedError');};lock(name,refused);}`);
   if (serviceWorker) parts.push(`try{const c=g.navigator&&g.navigator.serviceWorker;if(c){Object.defineProperty(c,'register',{value:function register(url){report('service-worker',url);return Promise.reject(new DOMException('Service workers are blocked during WITNESS scans.','SecurityError'));},configurable:false,writable:false});}}catch{}`);
   if (workers !== 'allow') parts.push(`const crossOrigin=(()=>{try{return g.top!==g&&!g.top.location.href;}catch{return true;}})();
 const gate=(name,kind)=>{const Original=g[name];if(typeof Original!=='function')return;lock(name,new Proxy(Original,{construct(target,args,newTarget){const refuse=${workers === 'refuse' ? 'true' : "kind==='shared-worker-refused'||crossOrigin"};if(refuse){report(kind,args[0]);throw new DOMException('This worker cannot be guarded by the WITNESS write guard, so it was not started.','SecurityError');}return Reflect.construct(target,args,newTarget);}}));};
@@ -262,6 +266,8 @@ ${parts.join('\n')}
 const REALM_REPORTS = Object.freeze({
   'websocket': {channel: 'websocket', method: 'WEBSOCKET', reason: 'websocket-refused'},
   'websocketstream': {channel: 'websocket', method: 'WEBSOCKET', reason: 'websocket-refused'},
+  'webtransport': {channel: 'realtime', method: 'WEBTRANSPORT', reason: 'webtransport-refused'},
+  'webrtc': {channel: 'realtime', method: 'WEBRTC', reason: 'webrtc-refused'},
   'service-worker': {channel: 'realm', method: 'SERVICE-WORKER', reason: 'service-worker-refused'},
   'worker-refused': {channel: 'realm', method: 'WORKER', reason: 'worker-unguardable'},
   'shared-worker-refused': {channel: 'realm', method: 'SHARED-WORKER', reason: 'worker-unguardable'}
@@ -395,6 +401,8 @@ export async function installWriteGuard(context, {allowedOrigin, allowlist = [],
       httpWrites: 'blocked-unless-allowlisted-read-post',
       methodPreservingRedirects: 'not-followed',
       webSockets: 'refused-before-page-scripts',
+      webTransport: 'refused-before-page-scripts',
+      webRtc: 'refused-before-page-scripts',
       unguardableWorkers: realm.unguardableWorkers,
       limitations: Object.freeze([...WRITE_GUARD_LIMITATIONS, ...realm.limitations])
     }),

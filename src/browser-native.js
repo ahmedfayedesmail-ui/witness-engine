@@ -7,6 +7,15 @@ import path from 'node:path';
 const CHROMIUM = process.env.WITNESS_CHROMIUM_PATH || '/usr/bin/chromium';
 
 function sleep(ms){ return new Promise(resolve=>setTimeout(resolve,ms)); }
+
+// HD-11: Chromium's own sandbox. On by default where it was verified to start (Windows). Elsewhere it stays
+// off unless WITNESS_CHROMIUM_SANDBOX=1, because Linux containers, root users and kernels without
+// unprivileged user namespaces cannot start it. WITNESS_CHROMIUM_SANDBOX=0 turns it off everywhere.
+export function chromiumSandboxEnabled(env=process.env, platform=process.platform){
+  if(env.WITNESS_CHROMIUM_SANDBOX==='1') return true;
+  if(env.WITNESS_CHROMIUM_SANDBOX==='0') return false;
+  return platform==='win32';
+}
 function safeError(e){ return String(e?.message || e || 'unknown error').slice(0,1200); }
 
 async function freePort(){
@@ -208,11 +217,11 @@ class NativeContext {
 }
 
 export class NativeChromiumRuntime {
-  constructor({executablePath=CHROMIUM,headless=true}={}){ this.executablePath=executablePath; this.headless=headless; this.connection=null; this.proc=null; this.profileDir=null; this.port=null; this.browserWs=null; }
+  constructor({executablePath=CHROMIUM,headless=true,sandbox=chromiumSandboxEnabled()}={}){ this.executablePath=executablePath; this.headless=headless; this.sandbox=sandbox; this.connection=null; this.proc=null; this.profileDir=null; this.port=null; this.browserWs=null; }
   async launch(){
     this.port=await freePort();
     this.profileDir=await fs.mkdtemp(path.join(os.tmpdir(),'witness-chromium-'));
-    const args=[this.executablePath,'--no-sandbox','--disable-gpu',`--remote-debugging-port=${this.port}`,`--user-data-dir=${this.profileDir}`,'--disable-dev-shm-usage','--disable-background-networking','--disable-sync','--no-proxy-server','about:blank'];
+    const args=[this.executablePath,...(this.sandbox?[]:['--no-sandbox']),'--disable-gpu',`--remote-debugging-port=${this.port}`,`--user-data-dir=${this.profileDir}`,'--disable-dev-shm-usage','--disable-background-networking','--disable-sync','--no-proxy-server','about:blank'];
     if(process.env.WITNESS_ALLOW_INSECURE_LOCAL_TLS==='1') args.splice(-1,0,'--ignore-certificate-errors','--allow-insecure-localhost');
     if(this.headless) args.splice(1,0,'--headless=new');
     this.proc=spawn(args[0],args.slice(1),{stdio:['ignore','ignore','ignore']});

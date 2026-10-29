@@ -150,8 +150,8 @@ test('the scan report states that write protection is partial', async () => {
   try {
     const base = {schema: 'witness-scan.v5', runId: 'guard-report', mode: 'full', startUrl: 'http://127.0.0.1:8080', personas: ['guest'], authorization: {authorized: true}, summary: {}, findings: [], businessTruth: [], graph: {nodes: [], edges: []}, contracts: []};
     const html = await buildReport({...base, writeGuard: {installed: true, protection: 'partial', blockedWrites: 3, blockedSockets: 2, allowedReadPosts: 1}}, dir);
-    assert.match(html, /Network write guard<\/strong><span>Partial protection: 3 HTTP writes and 2 WebSocket connections blocked/);
-    assert.match(html, /GET requests, WebRTC and WebTransport are not blocked/);
+    assert.match(html, /Network write guard<\/strong><span>Partial protection: 3 HTTP writes and 2 WebSocket and 0 WebRTC\/WebTransport connections refused/);
+    assert.match(html, /GET requests are not blocked/);
     assert.doesNotMatch(html, /all writes (are )?blocked|write-free|no writes/i);
     assert.match(await buildReport(base, dir), /Network write guard<\/strong><span>Not active for this run\./);
   } finally {
@@ -174,6 +174,11 @@ window.checks={
   nestedWorker:()=>wk('/nest-worker.js'),
   blobWorker:()=>wk(URL.createObjectURL(new Blob(['const s=new WebSocket('+JSON.stringify(ws('/ws/blob-worker'))+');s.onopen=()=>{s.send(1);postMessage("open")};s.onerror=()=>postMessage("error");'],{type:'text/javascript'}))),
   sharedWorker:()=>new Promise(r=>{try{const s=new SharedWorker('/shared.js');s.port.onmessage=e=>r(e.data);s.port.start();}catch(e){r('throw:'+e.name)}setTimeout(()=>r('timeout'),3000);}),
+};
+window.realtime={
+  rtc:()=>{try{const pc=new RTCPeerConnection();pc.createDataChannel('x');return 'open';}catch(e){return 'throw:'+e.name}},
+  blankFrameRtc:()=>{const f=document.createElement('iframe');document.body.appendChild(f);try{new f.contentWindow.RTCPeerConnection();return 'open';}catch(e){return 'throw:'+e.name}},
+  transport:async()=>{if(!('WebTransport' in window))return 'absent';try{const t=new WebTransport('https://'+location.host+'/wt');await t.ready;return 'open';}catch(e){return 'error:'+e.name}}
 };
 window.post=(p,type)=>fetch(p,{method:'POST',headers:{'content-type':type||'application/json'},body:'{"q":"x"}'}).then(r=>r.status+' '+new URL(r.url).pathname).catch(()=>'blocked');
 window.frame=(src)=>new Promise(r=>{const f=document.createElement('iframe');f.src=src;f.onload=()=>setTimeout(()=>r('loaded'),900);document.body.appendChild(f);});
@@ -235,6 +240,7 @@ async function exerciseSockets(context, fixtures, evaluate) {
   await sleep(500);
   const outcome = {};
   for (const name of ['page', 'blankFrame', 'stream', 'worker', 'moduleWorker', 'nestedWorker', 'blobWorker', 'sharedWorker']) outcome[name] = await evaluate(page, `window.checks.${name}()`);
+  for (const name of ['rtc', 'blankFrameRtc', 'transport']) outcome[name] = await evaluate(page, `window.realtime.${name}()`);
   outcome.r307 = await evaluate(page, "window.post('/api/r/same')");
   outcome.r308 = await evaluate(page, "window.post('/api/r/cross','text/plain')");
   outcome.r303 = await evaluate(page, "window.post('/api/r/see-other')");
@@ -252,6 +258,14 @@ function assertSocketsAndRedirectsGuarded(fixtures, {guard, outcome, blocked}) {
   }
   assert.notEqual(outcome.stream, 'open');
   assert.ok(blocked.some(r => r.channel === 'websocket' && r.reason === 'websocket-refused'), 'no refused socket was recorded');
+  // WebRTC and WebTransport are refused before page scripts can create them, in same-origin frames too.
+  assert.equal(outcome.rtc, 'throw:NotSupportedError');
+  assert.equal(outcome.blankFrameRtc, 'throw:NotSupportedError');
+  assert.ok(['absent', 'error:NetworkError'].includes(outcome.transport), 'WebTransport: ' + outcome.transport);
+  assert.ok(blocked.some(r => r.channel === 'realtime' && r.reason === 'webrtc-refused'), 'no refused WebRTC connection was recorded');
+  if (outcome.transport !== 'absent') assert.ok(blocked.some(r => r.reason === 'webtransport-refused'), 'no refused WebTransport session was recorded');
+  assert.equal(guard.coverage.webRtc, 'refused-before-page-scripts');
+  assert.equal(guard.coverage.webTransport, 'refused-before-page-scripts');
   const writes = fixtures.hits.filter(h => !['GET', 'HEAD', 'OPTIONS', 'WS-UPGRADE'].includes(h.method)).map(h => h.server + ' ' + h.method + ' ' + new URL(h.path, 'http://x').pathname).sort();
   // The allowlisted POSTs were sent; no redirect hop, frame or popup write reached a server.
   assert.deepEqual(writes, ['main POST /api/r/cross', 'main POST /api/r/same', 'main POST /api/r/see-other']);

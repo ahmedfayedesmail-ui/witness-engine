@@ -130,7 +130,7 @@ export async function scanApplication({
   if(!isHttp(url)) throw new Error('WITNESS supports http/https start URLs only.');
   const writeAllowlistEntries=Array.isArray(writeAllowlist)?parseWriteAllowlist({schema:'witness-write-allowlist.v1',entries:writeAllowlist}):parseWriteAllowlist(writeAllowlist);
   // Enforce-mode network write guard: summary recorded in the result and evidence.
-  const writeGuard={mode:'enforce',installed:false,allowedOrigin:new URL(url).origin,allowlist:writeAllowlistEntries.map(e=>({method:e.method,path:e.path,graphql:e.graphql,reason:e.reason})),protection:'partial',coverage:null,blockedWrites:0,blockedSockets:0,refusedRealms:0,allowedReadPosts:0,samples:[]};
+  const writeGuard={mode:'enforce',installed:false,allowedOrigin:new URL(url).origin,allowlist:writeAllowlistEntries.map(e=>({method:e.method,path:e.path,graphql:e.graphql,reason:e.reason})),protection:'partial',coverage:null,blockedWrites:0,blockedSockets:0,blockedRealtime:0,refusedRealms:0,allowedReadPosts:0,samples:[]};
   await fs.mkdir(output,{recursive:true});
   const runId=crypto.randomUUID();
   let repository=null, changedFiles=[];
@@ -186,10 +186,11 @@ export async function scanApplication({
 
   const playwright=await loadPlaywright();
   const browserRuntime = playwright?.__witnessNativeCdp ? 'native-cdp' : (playwright ? 'playwright' : 'unavailable');
+  const browserSandbox = (await import('./browser-native.js')).chromiumSandboxEnabled();
   if(!playwright){
     const coverage=buildCoverage({repository,pages:[],personas:personaMatrix,mode,focus,changedFiles,startUrl:url});
     const stateModel=buildStateModel({pages:[],repository,changedFiles});
-    const result={schema:'witness-scan.v5',runId,browserRuntime,mode:'static-only-blocked',focus,personas:personaMatrix.map(p=>p.id),authorization:targetAuthorization,writeGuard,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:[],businessTruthWarnings,summary:{pagesVisited:0,routesDiscovered:repository?.routes.length||0,personasExecuted:0,statesObserved:0,actionsInventoried:0,safeActionsExecuted:0,businessTruthChecks:0,businessTruthContradictions:0,confirmedFindings:0,high:0,medium:0,low:0,blocked:['PLAYWRIGHT_NOT_INSTALLED']},repository,changedFiles,pages:[],findings:[],contracts:[],graph:{nodes:[],edges:[]},stateModel,stateDiff:null,coverage,policy:defaultSafetyPolicy()};
+    const result={schema:'witness-scan.v5',runId,browserRuntime,browserSandbox,mode:'static-only-blocked',focus,personas:personaMatrix.map(p=>p.id),authorization:targetAuthorization,writeGuard,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:[],businessTruthWarnings,summary:{pagesVisited:0,routesDiscovered:repository?.routes.length||0,personasExecuted:0,statesObserved:0,actionsInventoried:0,safeActionsExecuted:0,businessTruthChecks:0,businessTruthContradictions:0,confirmedFindings:0,high:0,medium:0,low:0,blocked:['PLAYWRIGHT_NOT_INSTALLED']},repository,changedFiles,pages:[],findings:[],contracts:[],graph:{nodes:[],edges:[]},stateModel,stateDiff:null,coverage,policy:defaultSafetyPolicy()};
     result.sentinel=buildApplicationSentinel({result,stateModel,previousStateModel:null});
     result.deepBehavioral=buildDeepBehaviorScanSurface(result);
     await fs.writeFile(path.join(output,'deep-behavior.json'),JSON.stringify(redactUrlsDeep(result.deepBehavioral),null,2));
@@ -221,7 +222,7 @@ export async function scanApplication({
 
   for(const persona of personaMatrix){
     await evidence.append('persona.started',{id:persona.id,label:persona.label,locale:persona.locale,viewport:persona.viewport,profileProvided:Boolean(personaProfiles?.[persona.id])});
-    const browser=await playwright.chromium.launch({headless:!headed});
+    const browser=await playwright.chromium.launch({headless:!headed,chromiumSandbox:browserSandbox});
     const contextOptions={viewport:persona.viewport,locale:persona.locale,extraHTTPHeaders:{'Accept-Language':persona.locale},serviceWorkers:'block'};
     const storageState=personaProfiles?.[persona.id];
     if(storageState){
@@ -237,6 +238,7 @@ export async function scanApplication({
       guard=await installWriteGuard(context,{allowedOrigin:writeGuard.allowedOrigin,allowlist:writeAllowlistEntries,
         onBlocked:(r)=>{
           if(r.channel==='websocket') writeGuard.blockedSockets+=1;
+          else if(r.channel==='realtime') writeGuard.blockedRealtime+=1;
           else if(r.channel==='realm') writeGuard.refusedRealms+=1;
           else { writeGuard.blockedWrites+=1; blockedWriteKeys.add(r.method+'|'+r.url); }
           const item={persona:persona.id,channel:r.channel||'http',method:r.method,url:r.url,resourceType:r.resourceType,reason:r.reason,...(r.redirectTo?{redirectTo:r.redirectTo}:{})};
@@ -432,7 +434,7 @@ export async function scanApplication({
     catch {}
   }
   const businessTruthObservations=pages.flatMap(p=>[...(p.initialBusinessTruth||[]),...(p.transitions||[]).flatMap(t=>t.businessTruth||[])]);
-  const result={schema:'witness-scan.v5',runId,browserRuntime,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,writeGuard,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:businessTruthObservations,businessTruthWarnings,personaCollisions,
+  const result={schema:'witness-scan.v5',runId,browserRuntime,browserSandbox,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,writeGuard,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:businessTruthObservations,businessTruthWarnings,personaCollisions,
     summary:{pagesVisited:pages.length,routesDiscovered:routeNodes.length,personasExecuted:personaMatrix.length,statesObserved:observedStateCount,actionsInventoried:pages.reduce((n,p)=>n+p.actions.length,0),safeActionsExecuted:pages.reduce((n,p)=>n+p.transitions.length,0),contractsObserved:observations.length,businessTruthChecks:pages.reduce((n,p)=>n+(p.initialBusinessTruth?.length||0)+p.transitions.reduce((m,t)=>m+(t.businessTruth?.length||0),0),0),businessTruthContradictions:uniqueFindings.filter(f=>f.code==='BUSINESS-TRUTH-001').length,confirmedFindings:uniqueFindings.filter(isConfirmedFinding).length,observedFindings:uniqueFindings.filter(f=>!isConfirmedFinding(f)).length,high:uniqueFindings.filter(f=>f.severity==='high').length,medium:uniqueFindings.filter(f=>f.severity==='medium').length,low:uniqueFindings.filter(f=>f.severity==='low').length,blocked:[...blocked]},
     pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,workflowConfigApplied:Boolean(workflowConfig),safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
   };

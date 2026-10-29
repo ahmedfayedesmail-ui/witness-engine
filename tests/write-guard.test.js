@@ -334,3 +334,13 @@ test('scan: page-load writes are blocked, recorded as evidence and not reported 
     await fs.rm(root, {recursive: true, force: true});
   }
 });
+
+test('HD-11: Chromium sandbox is on where it was verified and can be set explicitly', async () => {
+  const { chromiumSandboxEnabled } = await import('../src/browser-native.js');
+  assert.equal(chromiumSandboxEnabled({}, 'win32'), true);
+  // Linux and macOS keep the previous behaviour unless the operator opts in.
+  assert.equal(chromiumSandboxEnabled({}, 'linux'), false);
+  assert.equal(chromiumSandboxEnabled({}, 'darwin'), false);
+  assert.equal(chromiumSandboxEnabled({ WITNESS_CHROMIUM_SANDBOX: '1' }, 'linux'), true);
+  assert.equal(chromiumSandboxEnabled({ WITNESS_CHROMIUM_SANDBOX: '0' }, 'win32'), false);
+});

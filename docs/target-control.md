@@ -56,7 +56,7 @@ Entries apply only to the authorized origin and only to POST. A path ending in `
 Not blocked:
 
 - GET, HEAD and OPTIONS requests (other than GraphQL mutations sent with GET). An endpoint that changes state on GET is reachable unless the safe-action classifier skips the control that leads there.
-- WebRTC and WebTransport. Browser-initiated uploads such as Reporting/NEL were not tested.
+- Browser-initiated uploads such as Reporting/NEL were not tested. WebRTC (`RTCPeerConnection`) and WebTransport are refused at JavaScript level, like WebSockets, not at the network layer.
 - WebSockets are refused in JavaScript, not at the network layer, because Chrome's DevTools URL blocking does not cover them.
 
 The full list is in `writeGuard.coverage.limitations` of each scan result.
