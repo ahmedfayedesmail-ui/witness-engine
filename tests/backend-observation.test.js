@@ -16,7 +16,9 @@ test('null arguments are never re-encoded as something else', () => {
   assert.equal(encodeRpcArguments({p: 'null'}).reason, 'read-only-argument-null-text');
   assert.equal(rewrite('{"p_order":42,"p_region":null}').reason, 'read-only-argument-null');
   const built = backendRpcUrl({backend: API, function: 'get_order', args: {p_order: 42, p_region: null}}, backends);
-  assert.deepEqual(built, {reason: 'backend_argument_not_representable', detail: 'read-only-argument-null'});
+  // The refusal names the argument, so a report can say which value has no exact form.
+  assert.deepEqual(built, {reason: 'backend_argument_not_representable', detail: 'read-only-argument-null', argument: 'p_region'});
+  assert.equal(rewrite('{"p_order":42,"p_region":null}').argument, 'p_region');
 });
 
 test('re-issued arguments keep their exact meaning or are refused', () => {

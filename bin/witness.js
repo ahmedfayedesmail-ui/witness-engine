@@ -52,6 +52,7 @@ Usage:
   witness target probe --url <url> [--local|--allow-private-origin]
   witness auth --url <url> --persona <name> --grant <grant.json> --output <storage.json>
   witness scan --url <url> --grant <grant.json> [options]
+  witness capabilities [--truth <file>] [--write-allowlist <file>] [--contracts <file>] [--workflow <file>] [--explore] [--exploration-scope all|workflow]
   witness verify --bundle <dir> [--evidence-public-key <pem|json>] [--require-evidence-signature]
   witness license verify --license <file> [--repo <path> | --repo-url <url>] [--public-key <pem|json>]
   witness contracts init --repo <path> --output <contracts.json>
@@ -108,6 +109,7 @@ Scan options:
   --max-actions <n>            Safe actions per page (default: 6)
   --explore                   Explore safe non-destructive actions automatically
   --write-allowlist <file>    witness-write-allowlist.v1: read-style POST paths the write guard may allow
+  --exploration-scope <s>     all (default) or workflow: click only the controls the critical workflow names
   --headed                     Show the browser
   --memory <file>              Persistent application behavior memory file
   --contracts <file>            JSON behavioral contract file
@@ -205,6 +207,20 @@ async function main(){
     console.log(`WITNESS manual-auth: Log in as persona "${persona}" in the opened browser. When finished, return here and press Enter.`);
     process.stdin.resume(); await new Promise(resolve=>process.stdin.once('data',resolve));
     await context.storageState({path:output}); await browser.close(); await fs.chmod(output,0o600); console.log(JSON.stringify({saved:output,persona,credentials:'kept-local'})); return 0;
+  }
+  if(command==='capabilities'){
+    // Preflight: what a scan with this configuration can observe and confirm. No browser, no network.
+    const { readWritePolicy }=await import('../src/write-guard.js');
+    const { buildCapabilityProfile }=await import('../src/capabilities.js');
+    const { loadBusinessTruthContractsObject }=await import('../src/business-truth.js');
+    const writePolicy=await readWritePolicy(arg('--write-allowlist',null));
+    const truthFile=arg('--truth',null); const truth=truthFile?JSON.parse(await fs.readFile(truthFile,'utf8')):null;
+    const checks=truth?(Array.isArray(truth)?loadBusinessTruthContractsObject({schema:'witness-business-truth.v1',checks:truth}):loadBusinessTruthContractsObject(truth)):[];
+    const contractsFile=arg('--contracts',null); const contractList=contractsFile?await loadContracts(contractsFile):[];
+    const workflowFile=arg('--workflow',null); const workflowConfig=workflowFile?JSON.parse(await fs.readFile(workflowFile,'utf8')):null;
+    const explorationScope=arg('--exploration-scope','all'); if(!['all','workflow'].includes(explorationScope)) throw new Error('--exploration-scope must be "all" or "workflow"');
+    console.log(JSON.stringify(buildCapabilityProfile({businessTruth:checks,readOnlyBackends:writePolicy.readOnlyBackends,writeAllowlist:writePolicy.allowlist,contracts:contractList.length,workflowConfig,allowSafeActions:process.argv.includes('--explore'),explorationScope}),null,2));
+    return 0;
   }
   if(command==='scan'){
     const url=arg('--url'); if(!url)throw new Error('Missing --url');

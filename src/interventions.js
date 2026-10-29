@@ -80,6 +80,9 @@ export class InterventionLedger {
   }
 }
 
+/** What would make an intervention's reason observable, or null when the reason has no specific message. */
+export function requiredFor(reason) { return Object.hasOwn(REQUIRED, reason) && reason !== 'default' ? REQUIRED[reason] : null; }
+
 const REQUIRED = {
   'write-to-other-origin': 'A request to another origin was blocked. If it is a read on a PostgREST API, declare the origin and function in readOnlyBackends (re-issued as GET, run read-only by the backend). Otherwise it is not observable in safe mode.',
   'write-not-allowlisted': 'A same-origin write was blocked. A read-style POST can be allowlisted with a reason; a real write is not observable in safe mode.',
@@ -92,6 +95,15 @@ const REQUIRED = {
   'read-only-argument-name-reserved': 'An argument named like a PostgREST query keyword (select, order, limit, ...) could be read as a modifier, so the call was not re-issued.',
   'read-only-body-duplicate-key': 'A JSON body with a duplicated key has no single meaning, so the call was not re-issued.',
   'read-only-argument-not-scalar': 'An object argument has no unambiguous GET form, so the call was not re-issued.',
+  'read-only-argument-name': 'An argument name that is not a plain identifier has no unambiguous query-string form, so the call was not re-issued.',
+  'read-only-argument-conflict': 'An argument repeats a query parameter already on the URL, so the call was not re-issued.',
+  'read-only-backend-not-rpc': 'A POST to a declared backend outside its RPC path (a table insert or update) is a write; it is never sent in safe mode.',
+  'read-only-body-not-json': 'A body that is not JSON has no exact query-string form, so the call was not re-issued.',
+  'read-only-body-not-object': 'A body that is not a JSON object has no exact query-string form, so the call was not re-issued.',
+  'read-only-prefer-unsupported': 'Prefer: tx= or params= changes how PostgREST runs the call, so it was not re-issued as a read.',
+  'method-override': 'A method-override header or _method parameter could turn the call into a write, so it was not sent.',
+  'body-not-inspectable': 'The request body could not be read, so WITNESS could not decide that the call is a read.',
+  'body-too-large': 'The request body was over the inspection limit, so the call was not re-issued.',
   'read-only-rewrite-unsupported-runtime': 'This browser runtime cannot re-issue a call as GET and read the answer; use the Playwright runtime.',
   'websocket-refused': 'WebSockets are refused in safe mode.',
   'worker-unguardable': 'Workers that the guard cannot reach are not started in safe mode.',

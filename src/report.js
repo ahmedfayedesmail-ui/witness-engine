@@ -36,6 +36,7 @@ function findingCard(f){
       <span class="pill">${esc(f.confidence||'observed')}</span>
     </div>
     <h3>${esc(f.title)}</h3>
+    ${f.outcome?.explanation ? `<p class="explanation"><strong>${esc(f.outcome.class)}:</strong> ${esc(f.outcome.explanation)}${f.outcome.needs ? ` <span class="muted">To decide it: ${esc(f.outcome.needs)}</span>` : ''}</p>` : ''}
     <p class="muted">${esc(f.page)} · persona ${esc(f.persona||'n/a')}</p>
     <div class="finding-links">${screenshot}${replayScript}</div>
     ${replay.length ? `<h4>Replay</h4><ol>${replay.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>` : ''}
@@ -119,6 +120,18 @@ export async function buildReport(result,output){
       <details class="json-detail"><summary>Business-truth observations</summary><pre>${pretty(result.businessTruth||[])}</pre></details>`
     : '<div class="empty">No business-truth contract was applied to this run.</div>');
 
+  // What this scan could and could not establish: the capability profile, unverified claims and coverage limits.
+  const caps=result?.capabilities; const inv=result?.investigation||{};
+  const checkRows=(caps?.checks||[]).map(c=>`<li><strong>${esc(c.checkId)}</strong>: ${esc(c.status)}${c.reason?` (${esc(c.reason)}${c.argument?`, argument ${esc(c.argument)}`:''})`:''}${c.needs?` <span class="muted">${esc(c.needs)}</span>`:''}</li>`).join('');
+  const limitRows=(inv.coverageLimitations||[]).map(l=>`<li>${esc(l.reason)} × ${esc(l.count)}: ${esc(l.required)}</li>`).join('');
+  const unverifiedRows=(inv.unverifiedClaims||[]).slice(0,20).map(u=>`<li>${esc(u.page)}: ${esc(u.explanation)}</li>`).join('');
+  const capabilityHtml=caps
+    ? `<div class="scope"><div class="scope-item"><strong>Strategy</strong><span>${esc(caps.strategy==='state-verified'?'State-verified: business-truth checks read application state independently.':'Interface and network only: no state check is ready, so success claims are recorded as unverified, never confirmed.')}</span></div></div>
+      ${checkRows?`<h4>Business-truth checks</h4><ul>${checkRows}</ul>`:''}
+      ${unverifiedRows?`<h4>Claims not independently verified</h4><ul>${unverifiedRows}</ul>`:''}
+      ${limitRows?`<h4>Not observable in this scan</h4><ul>${limitRows}</ul>`:''}
+      <details class="json-detail"><summary>Capability profile</summary><pre>${pretty(caps)}</pre></details>`
+    : '<div class="empty">No capability profile was recorded for this run.</div>';
   const baselineHtml=result?.baseline
     ? `<details class="json-detail"><summary>Behavior-change comparison</summary><pre>${pretty(result.baseline)}</pre></details>`
     : '<div class="empty">No baseline comparison was supplied.</div>';
@@ -242,6 +255,8 @@ ${section('Scope & authorization',`<div class="scope">
 ${section('Confirmed findings',findingsHtml,'findings')}
 
 ${section('Business Truth',businessTruthHtml,'business-truth')}
+
+${section('What this scan could verify',capabilityHtml,'capabilities')}
 
 ${section('Behavior change & regression memory',baselineHtml+memoryHtml,'regression')}
 

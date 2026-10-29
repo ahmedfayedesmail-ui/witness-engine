@@ -9,8 +9,11 @@
 //                  what is observed; the backend's read-only transaction is what keeps it safe.
 //
 // Everything else keeps the existing rules (same-origin allowlist, otherwise blocked).
-
-export const READ_ONLY_ADAPTERS = Object.freeze(['postgrest-rpc']);
+//
+// Each protocol is an adapter (ADAPTERS): what it can represent exactly (capabilities), what each of its
+// safety claims rests on (assurance), and the operations the core calls (encodeArguments, rewrite,
+// authorizeRead, readUrl). The core never branches on a protocol; adding one is adding an adapter that
+// passes tests/adapter-conformance.test.js.
 
 // What each adapter can represent exactly. A value it cannot represent is refused, never approximated.
 export const ADAPTER_CAPABILITIES = Object.freeze({
@@ -119,20 +122,20 @@ export function encodeRpcArguments(args = {}, {sources = new Map()} = {}) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) return {reason: 'read-only-body-not-object'};
   const params = [];
   for (const [name, value] of Object.entries(args)) {
-    if (!IDENTIFIER.test(name)) return {reason: 'read-only-argument-name'};
-    if (RESERVED_QUERY_NAMES.has(name.toLowerCase())) return {reason: 'read-only-argument-name-reserved'};
+    if (!IDENTIFIER.test(name)) return {reason: 'read-only-argument-name', argument: name};
+    if (RESERVED_QUERY_NAMES.has(name.toLowerCase())) return {reason: 'read-only-argument-name-reserved', argument: name};
     if (Array.isArray(value)) {
       const items = [];
       for (const [index, item] of value.entries()) {
         const encoded = arrayElement(item, sources.get(name + '/' + index));
-        if (encoded.reason) return {reason: encoded.reason};
+        if (encoded.reason) return {reason: encoded.reason, argument: name};
         items.push(encoded.text);
       }
       params.push([name, '{' + items.join(',') + '}']);
       continue;
     }
     const encoded = queryValue(value, sources.get(name));
-    if (encoded.reason) return {reason: encoded.reason};
+    if (encoded.reason) return {reason: encoded.reason, argument: name};
     params.push([name, encoded.text]);
   }
   return {params};
@@ -185,16 +188,8 @@ function parseArguments(text) {
   return {args: root, sources};
 }
 
-/**
- * Decide a POST to a declared read-only backend. Returns null when no backend applies, a refusal
- * ({allowed:false, reason}), or {allowed:true, reason:'read-only-rewrite', rewrite:{method,url,headers}}.
- */
-export function readOnlyRewrite({method, url, postData = null, headers = {}, bodyUnavailable = false, maxBodyBytes = 64 * 1024} = {}, backends = []) {
-  if (String(method || '').toUpperCase() !== 'POST' || !backends.length) return null;
-  let target;
-  try { target = new URL(url); } catch { return null; }
-  const backend = backends.find(b => b.origin === target.origin);
-  if (!backend) return null;
+// A POST to a declared PostgREST backend: a refusal, or the same call as GET.
+function postgrestRewrite(backend, target, {postData = null, headers = {}, bodyUnavailable = false, maxBodyBytes = 64 * 1024} = {}) {
   const operation = {semantics: 'unknown', origin: backend.origin, adapter: backend.adapter};
   const prefix = backend.basePath + '/rpc/';
   if (!target.pathname.startsWith(prefix)) return {allowed: false, reason: 'read-only-backend-not-rpc', operation};
@@ -215,7 +210,7 @@ export function readOnlyRewrite({method, url, postData = null, headers = {}, bod
     if (parsed.reason) return refuse(parsed.reason);
   }
   const encoded = encodeRpcArguments(parsed.args, {sources: parsed.sources});
-  if (encoded.reason) return refuse(encoded.reason);
+  if (encoded.reason) return {...refuse(encoded.reason), argument: encoded.argument};
   const rewritten = new URL(target.href);
   for (const [name, value] of encoded.params) {
     if (rewritten.searchParams.has(name)) return refuse('read-only-argument-conflict');
@@ -236,16 +231,8 @@ export function readOnlyRewrite({method, url, postData = null, headers = {}, bod
   };
 }
 
-/**
- * Authorize a GET/HEAD observation (a business-truth read) against declared read-only backends.
- * Returns null when the URL is not on a declared backend (existing rules apply), a refusal
- * ({authorized:false, reason}), or {authorized:true, operation} for a declared function or table.
- */
-export function authorizeBackendRead({method = 'GET', url} = {}, backends = []) {
-  let target;
-  try { target = new URL(url); } catch { return null; }
-  const backend = backends.find(b => b.origin === target.origin);
-  if (!backend) return null;
+// A GET/HEAD observation of a declared PostgREST backend: only a declared function or table.
+function postgrestAuthorizeRead(backend, target, method = 'GET') {
   const base = {origin: backend.origin, adapter: backend.adapter};
   if (!['GET', 'HEAD'].includes(String(method).toUpperCase())) return {authorized: false, reason: 'backend_method_not_read_only', operation: base};
   const prefix = backend.basePath + '/';
@@ -260,14 +247,73 @@ export function authorizeBackendRead({method = 'GET', url} = {}, backends = []) 
   return {authorized: true, operation: {...base, table: rest, semantics: 'read', basis: 'owner-declared-table', enforcement: 'postgrest-get-read-only-transaction'}};
 }
 
-/** URL of a declared backend RPC read, or a refusal. Shares the encoder (and its exactness rules) with the rewrite. */
-export function backendRpcUrl({backend: origin, function: functionName, args = {}} = {}, backends = []) {
-  const backend = backends.find(b => b.origin === origin);
-  if (!backend) return {reason: 'backend_not_declared'};
+// URL of a declared RPC read, or a refusal. Shares the encoder (and its exactness rules) with the rewrite.
+function postgrestReadUrl(backend, {function: functionName, args = {}} = {}) {
   if (!IDENTIFIER.test(String(functionName || '')) || !backend.functions.includes(functionName)) return {reason: 'backend_operation_not_authorized'};
   const encoded = encodeRpcArguments(args);
-  if (encoded.reason) return {reason: 'backend_argument_not_representable', detail: encoded.reason};
+  if (encoded.reason) return {reason: 'backend_argument_not_representable', detail: encoded.reason, argument: encoded.argument};
   const url = new URL(backend.origin + backend.basePath + '/rpc/' + functionName);
   for (const [name, value] of encoded.params) url.searchParams.set(name, value);
   return {url: url.href};
+}
+
+// What each PostgREST safety claim rests on. 'protocol-documented' is a guarantee of PostgREST itself;
+// it holds only if the origin really is PostgREST, which WITNESS cannot establish without sending an
+// operation the owner did not declare, so identity stays an owner-declared, unverified prerequisite.
+const POSTGREST_ASSURANCE = Object.freeze({
+  readOnlyEnforcement: Object.freeze({level: 'protocol-documented', basis: 'PostgREST runs GET and HEAD in a READ ONLY transaction; a function that writes fails instead of writing.', source: 'https://github.com/PostgREST/postgrest/blob/main/docs/references/transactions.rst', holdsIf: 'backendIdentity'}),
+  backendIdentity: Object.freeze({level: 'owner-declared-unverified', basis: 'The owner declares the origin as PostgREST. A Server: postgrest/<version> response header, when visible, is self-reported and can be removed by a proxy.', toVerify: 'Owner confirmation of the provider project and environment, outside WITNESS.'}),
+  operationSemantics: Object.freeze({level: 'owner-declared-unverified', basis: 'The owner lists which functions and tables are reads. A wrong entry is caught by the read-only transaction, not by the list.'})
+});
+
+/** Adapter for PostgREST (Supabase REST and RPC). */
+export const POSTGREST_RPC_ADAPTER = Object.freeze({
+  id: 'postgrest-rpc',
+  version: 1,
+  capabilities: ADAPTER_CAPABILITIES['postgrest-rpc'],
+  assurance: POSTGREST_ASSURANCE,
+  encodeArguments: encodeRpcArguments,
+  rewrite: postgrestRewrite,
+  authorizeRead: postgrestAuthorizeRead,
+  readUrl: postgrestReadUrl,
+  // Passive identity evidence from a response WITNESS already received; never a reason to send a request.
+  identityFromResponse: (headers = {}) => { const server = String(headers.server || ''); return /^postgrest\//i.test(server) ? {selfReported: server.slice(0, 40)} : null; }
+});
+
+export const ADAPTERS = Object.freeze({'postgrest-rpc': POSTGREST_RPC_ADAPTER});
+export const READ_ONLY_ADAPTERS = Object.freeze(Object.keys(ADAPTERS));
+export const adapterFor = (backend) => ADAPTERS[backend?.adapter] || null;
+
+function backendAt(url, backends) {
+  let target;
+  try { target = new URL(url); } catch { return null; }
+  const backend = backends.find(b => b.origin === target.origin);
+  return backend && adapterFor(backend) ? {backend, target, adapter: adapterFor(backend)} : null;
+}
+
+/**
+ * Decide a POST to a declared read-only backend. Returns null when no backend applies, a refusal
+ * ({allowed:false, reason}), or {allowed:true, reason:'read-only-rewrite', rewrite:{method,url,headers}}.
+ */
+export function readOnlyRewrite(request = {}, backends = []) {
+  if (String(request.method || '').toUpperCase() !== 'POST' || !backends.length) return null;
+  const at = backendAt(request.url, backends);
+  return at ? at.adapter.rewrite(at.backend, at.target, request) : null;
+}
+
+/**
+ * Authorize a GET/HEAD observation (a business-truth read) against declared read-only backends.
+ * Returns null when the URL is not on a declared backend (existing rules apply), a refusal
+ * ({authorized:false, reason}), or {authorized:true, operation} for a declared operation.
+ */
+export function authorizeBackendRead({method = 'GET', url} = {}, backends = []) {
+  const at = backendAt(url, backends);
+  return at ? at.adapter.authorizeRead(at.backend, at.target, method) : null;
+}
+
+/** URL of a declared backend read, or a refusal ({reason, detail?, argument?}). */
+export function backendRpcUrl({backend: origin, ...call} = {}, backends = []) {
+  const backend = backends.find(b => b.origin === origin);
+  if (!backend || !adapterFor(backend)) return {reason: 'backend_not_declared'};
+  return adapterFor(backend).readUrl(backend, call);
 }

@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { negationOfMatch } from './ui-claims.js';
 import { authorizeBackendRead, backendRpcUrl } from './operation-safety.js';
+import { classifyObservation } from './outcomes.js';
 
 const SAFE_METHODS = new Set(['GET','HEAD']);
 const MAX_RESPONSE_BYTES = 128 * 1024;
@@ -294,21 +295,22 @@ export function resolveReadOnlyApiUrl(currentUrl, endpoint, { allowedOrigins = [
 
 async function readOnlyApiFromPage(page, url, method='GET', observation={}) {
   const safeMethod = String(method || 'GET').toUpperCase();
-  if (!SAFE_METHODS.has(safeMethod)) throw new Error('Business-truth API method ' + safeMethod + ' is not read-only.');
+  const precondition = (message) => Object.assign(new Error(message), { code: 'OBSERVER_PRECONDITION' });
+  if (!SAFE_METHODS.has(safeMethod)) throw precondition('Business-truth API method ' + safeMethod + ' is not read-only.');
   const observationMode = String(observation.mode || 'same-origin').toLowerCase();
   const requestHeaders = {};
   for (const [header, envName] of Object.entries(envHeadersOf(observation))) {
     const value = process.env[envName];
-    if (!value) throw new Error('Business-truth observation requires environment variable ' + envName + ' for header ' + header + '.');
+    if (!value) throw precondition('Business-truth observation requires environment variable ' + envName + ' for header ' + header + '.');
     requestHeaders[header] = value;
   }
   const pageUrl = new URL(await page.url());
   const targetUrl = new URL(url);
   if (targetUrl.origin !== pageUrl.origin && observationMode !== 'cross-origin') {
-    throw new Error('Cross-origin business-truth observation requires explicit observation.mode=cross-origin.');
+    throw precondition('Cross-origin business-truth observation requires explicit observation.mode=cross-origin.');
   }
   if (targetUrl.origin !== pageUrl.origin && observationMode === 'cross-origin' && observation.credentials !== 'omit') {
-    throw new Error('Cross-origin business-truth observation must omit browser credentials.');
+    throw precondition('Cross-origin business-truth observation must omit browser credentials.');
   }
   return await page.evaluate(async ({ target, requestMethod, maxBytes, headers, mode, credentials }) => {
     const controller = new AbortController();
@@ -346,6 +348,10 @@ function verificationPolicy(check) {
   return { pollAttempts, intervalMs };
 }
 
+// Navigation or a closed page while WITNESS reads: WITNESS's runtime lost the page, not the target's doing.
+const CONTEXT_LOST = /Execution context was destroyed|Target (page, context or browser )?(has been )?closed|frame was detached/i;
+const withOutcome = (observation) => ({ ...observation, outcome:classifyObservation(observation) });
+
 export async function runBusinessTruthChecks({ page, browserSnapshot, after=null, action=null, persona=null, checks=[], readOnlyBackends=[], onObserve=()=>{} } = {}) {
   const observations = [];
   const findings = [];
@@ -360,24 +366,25 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
     let apiUrl = null; let refusal = null;
     if (check.api.rpc) {
       const built = backendRpcUrl(check.api.rpc, readOnlyBackends);
-      if (built.reason) refusal = { reason: built.reason, detail: built.detail || null };
+      if (built.reason) refusal = { reason: built.reason, detail: built.detail || null, argument: built.argument || null };
       else apiUrl = built.url;
     } else {
       apiUrl = resolveReadOnlyApiUrl(browserUrl, check.api.path, { allowedOrigins: observationConfig.allowedOrigins });
     }
     const backendRead = apiUrl ? authorizeBackendRead({ method: check.api.method || 'GET', url: apiUrl }, readOnlyBackends) : null;
-    if (backendRead && !backendRead.authorized) refusal = { reason: backendRead.reason, detail: null };
+    if (backendRead && !backendRead.authorized) refusal = { reason: backendRead.reason, detail: null, argument: null };
     if (refusal) {
-      observations.push({
+      observations.push(withOutcome({
         schema:'witness-business-truth-observation.v1',
         checkId:check.id,
         verdict:'INCONCLUSIVE',
         inconclusiveReason:refusal.reason,
         ...(refusal.detail ? { inconclusiveDetail:refusal.detail } : {}),
+        ...(refusal.argument ? { inconclusiveArgument:refusal.argument } : {}),
         browser:{url:browserUrl,state:after?.state || browserSnapshot?.state || null},
         api:{url:apiUrl,status:null,bodyHash:null,jsonValid:false,sent:false,operation:backendRead?.operation || null},
         state:{assertions:[],consistent:false}
-      });
+      }));
       continue;
     }
     const policy = verificationPolicy(check);
@@ -385,6 +392,7 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
     let evaluated = null;
     let finalRaw = null;
     let lastError = null;
+    let failureReason = 'api_observation_failed';
 
     for (let attempt = 1; attempt <= policy.pollAttempts; attempt += 1) {
       try {
@@ -422,23 +430,25 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
         finalRaw = null;
         evaluated = null;
         lastError = String(error?.message || error);
+        failureReason = error?.code === 'OBSERVER_PRECONDITION' ? 'observer_precondition_failed' : CONTEXT_LOST.test(lastError) ? 'observer_context_lost' : 'api_observation_failed';
         attempts.push({ attempt, status:null, bodyHash:null, jsonValid:false, verdict:'INCONCLUSIVE', apiOk:false });
+        if (failureReason !== 'api_observation_failed') break;
         if (attempt < policy.pollAttempts) await sleep(policy.intervalMs);
       }
     }
 
     if (!evaluated) {
-      observations.push({
+      observations.push(withOutcome({
         schema:'witness-business-truth-observation.v1',
         checkId:check.id,
         verdict:'INCONCLUSIVE',
-        inconclusiveReason:'api_observation_failed',
+        inconclusiveReason:failureReason,
         error:lastError || 'No usable read-only API observation was produced.',
         browser:{url:browserSnapshot?.url || page.url(),state:after?.state || browserSnapshot?.state || null},
         api:{url:apiUrl,status:null,bodyHash:null,jsonValid:false},
         state:{assertions:[],consistent:false},
         verification:{pollAttempts:attempts.length,configuredAttempts:policy.pollAttempts,intervalMs:policy.intervalMs,attempts}
-      });
+      }));
       continue;
     }
 
@@ -448,16 +458,17 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
       intervalMs:policy.intervalMs,
       attempts
     };
-    const observation = {
+    const observation = withOutcome({
       ...evaluated.observation,
       api:{...evaluated.observation.api, truncated:Boolean(finalRaw?.truncated), ...(backendRead ? { operation:backendRead.operation } : {})},
       verification
-    };
+    });
     observations.push(observation);
 
     if (evaluated.finding) {
       evaluated.finding.evidence.verification = verification;
       if (backendRead) evaluated.finding.evidence.api.operation = backendRead.operation;
+      evaluated.finding.outcome = observation.outcome;
       findings.push(evaluated.finding);
     }
   }

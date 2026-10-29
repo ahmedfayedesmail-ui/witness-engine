@@ -10,16 +10,17 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { scoreAgainstTruth } from './oracle-score.mjs';
 
-const page = (title, body, script = '') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}<script>${script}</script></body></html>`;
+export const page = (title, body, script = '') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}<script>${script}</script></body></html>`;
 const CORS = {'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type, apikey, authorization, prefer, content-profile, accept-profile'};
-const send = (res, status, value, type = 'application/json') => { res.writeHead(status, {'content-type': type, ...CORS}); res.end(type === 'application/json' ? JSON.stringify(value) : value); };
+export const send = (res, status, value, type = 'application/json') => { res.writeHead(status, {'content-type': type, ...CORS}); res.end(type === 'application/json' ? JSON.stringify(value) : value); };
 const readBody = (req) => new Promise(resolve => { let b = ''; req.on('data', c => { b += c; }); req.on('end', () => resolve(b)); });
-const isWrite = (method) => !['GET', 'HEAD', 'OPTIONS'].includes(method);
+export const isWrite = (method) => !['GET', 'HEAD', 'OPTIONS'].includes(method);
 const steps = (result) => result.pages.flatMap(p => (p.transitions || []).filter(t => t.type !== 'reentry-probe'));
-const findings = (result, code) => result.findings.filter(f => f.code === code);
-const isConfirmed = (f) => ['confirmed', 'reproduced'].includes(f.confidence);
-const limitationReasons = (result) => (result.investigation?.coverageLimitations || []).map(l => l.reason);
+export const findings = (result, code) => result.findings.filter(f => f.code === code);
+export const isConfirmed = (f) => ['confirmed', 'reproduced'].includes(f.confidence);
+export const limitationReasons = (result) => (result.investigation?.coverageLimitations || []).map(l => l.reason);
 const readOnlyPolicy = (api, functions, tables) => ({schema: 'witness-write-allowlist.v1', entries: [], readOnlyBackends: [{adapter: 'postgrest-rpc', origin: api, basePath: '/rest/v1', functions, ...(tables ? {tables} : {}), reason: 'scenario: declared read functions'}]});
 // A business-truth check that reads the backend directly (cross-origin, explicitly allowed).
 const backendCheck = (api, id, apiSpec, assertion) => ({
@@ -104,6 +105,7 @@ fetch('${api}/rest/v1/orders',{method:'POST',headers:{'content-type':'applicatio
     app: (req, res) => { if (req.url === '/api/order/42') { order(res); return true; } return false; },
     explore: true,
     scan: () => ({businessTruth: paymentCheck}),
+    truth: () => [{checkId: 'order-paid', defect: null, observable: false}],
     metrics: (result, s) => ({appWrites: s.appWrites.length, btConfirmed: findings(result, 'BUSINESS-TRUTH-001').filter(isConfirmed).length, btInconclusive: findings(result, 'BUSINESS-TRUTH-001').filter(f => f.confidence === 'inconclusive').length}),
     expect: (m) => [['no write reached the server', m.appWrites === 0], ['not confirmed: WITNESS prevented the payment, so the real outcome is unknown', m.btConfirmed === 0], ['kept as an inconclusive finding', m.btInconclusive >= 1]]
   },
@@ -118,6 +120,7 @@ fetch('${api}/rest/v1/orders',{method:'POST',headers:{'content-type':'applicatio
     policy: (api) => readOnlyPolicy(api, ['get_order_status']),
     explore: true,
     scan: () => ({businessTruth: paymentCheck}),
+    truth: () => [{checkId: 'order-paid', defect: true, observable: true}],
     metrics: (result, s) => ({backendWrites: s.backendWrites.length, btConfirmed: findings(result, 'BUSINESS-TRUTH-001').filter(isConfirmed).length}),
     expect: (m) => [['no write reached the backend', m.backendWrites === 0], ['the genuine business-truth contradiction is confirmed', m.btConfirmed >= 1]]
   },
@@ -165,6 +168,7 @@ fetch('${api}/rest/v1/orders',{method:'POST',headers:{'content-type':'applicatio
       backendCheck(api, 'order-42-paid', {method: 'GET', path: api + '/rest/v1/orders?id=eq.42', expectStatus: 200}, {path: '[0].status', equals: 'paid'}),
       backendCheck(api, 'order-43-paid', {method: 'GET', path: api + '/rest/v1/orders?id=eq.43', expectStatus: 200}, {path: '[0].status', equals: 'paid'})
     ]}}),
+    truth: () => [{checkId: 'order-42-paid', defect: true, observable: true}, {checkId: 'order-43-paid', defect: false, observable: true}],
     metrics: (result, s) => ({backendWrites: s.backendWrites.length, contradiction: observationOf(result, 'order-42-paid')?.verdict || null, consistent: observationOf(result, 'order-43-paid')?.verdict || null, btConfirmed: findings(result, 'BUSINESS-TRUTH-001').filter(isConfirmed).length}),
     expect: (m) => [['no write reached the backend', m.backendWrites === 0], ['the genuine contradiction is confirmed', m.contradiction === 'CONTRADICTION' && m.btConfirmed >= 1], ['an order that is paid is consistent', m.consistent === 'CONSISTENT']]
   },
@@ -185,6 +189,7 @@ fetch('${api}/rest/v1/orders',{method:'POST',headers:{'content-type':'applicatio
       backendCheck(api, 'status-null-region', {rpc: {backend: api, function: 'get_order_status', args: {p_order: 42, p_region: null}}, expectStatus: 200}, {path: 'status', equals: 'paid'}),
       backendCheck(api, 'status-eu-region', {rpc: {backend: api, function: 'get_order_status', args: {p_order: 42, p_region: 'eu'}}, expectStatus: 200}, {path: 'status', equals: 'paid'})
     ]}}),
+    truth: () => [{checkId: 'status-null-region', defect: null, observable: false}, {checkId: 'status-eu-region', defect: true, observable: true}],
     metrics: (result, s) => {
       const nul = observationOf(result, 'status-null-region');
       return {backendWrites: s.backendWrites.length, nullVerdict: nul?.verdict || null, nullReason: nul?.inconclusiveReason || null, nullDetail: nul?.inconclusiveDetail || null, nullSent: nul?.api?.sent,
@@ -212,6 +217,7 @@ fetch('${api}/rest/v1/orders',{method:'POST',headers:{'content-type':'applicatio
     scan: (api) => ({businessTruth: {schema: 'witness-business-truth.v1', checks: [
       backendCheck(api, 'finalize-read', {method: 'GET', path: api + '/rest/v1/rpc/finalize_order?p_order=42', expectStatus: 200}, {path: 'status', equals: 'paid'})
     ]}}),
+    truth: () => [{checkId: 'finalize-read', defect: null, observable: false}],
     metrics: (result, s) => {
       const o = observationOf(result, 'finalize-read');
       return {backendWrites: s.backendWrites.length, mutations: s.mutations, verdict: o?.verdict || null, reason: o?.inconclusiveReason || null, btConfirmed: findings(result, 'BUSINESS-TRUTH-001').filter(isConfirmed).length};
@@ -235,6 +241,7 @@ fetch('${api}/rest/v1/orders',{method:'POST',headers:{'content-type':'applicatio
       backendCheck(api, 'reset-cart-read', {method: 'GET', path: api + '/rest/v1/rpc/reset_cart', expectStatus: 200}, {path: 'status', equals: 'paid'}),
       backendCheck(api, 'orders-undeclared-table', {method: 'GET', path: api + '/rest/v1/orders?id=eq.42', expectStatus: 200}, {path: '[0].status', equals: 'paid'})
     ]}}),
+    truth: () => [{checkId: 'reset-cart-read', defect: null, observable: false}, {checkId: 'orders-undeclared-table', defect: null, observable: false}],
     metrics: (result, s) => {
       const reset = observationOf(result, 'reset-cart-read'); const table = observationOf(result, 'orders-undeclared-table');
       return {mutations: s.mutations, backendWrites: s.backendWrites.length, resetRequests: requestsTo(s, '/rpc/reset_cart'), resetReason: reset?.inconclusiveReason || null, tableReason: table?.inconclusiveReason || null, btConfirmed: findings(result, 'BUSINESS-TRUTH-001').filter(isConfirmed).length, limitations: limitationReasons(result)};
@@ -251,7 +258,8 @@ export async function runScenario(src, scenario) {
   const { scanApplication } = await load('scanner.js');
   const { createLocalAuthorization } = await load('authorization.js');
   const { createDevelopmentLicense } = await load('dev-license.js');
-  const s = {appWrites: [], backendWrites: [], backendRequests: [], mutations: 0};
+  // scenario.state(): the fixture's own backend state, which its handlers and its ground truth both read.
+  const s = {appWrites: [], backendWrites: [], backendRequests: [], mutations: 0, ...(scenario.state?.() || {})};
   const listen = (server) => new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve('http://127.0.0.1:' + server.address().port)));
   const backend = scenario.backend ? http.createServer(async (req, res) => {
     await readBody(req);
@@ -287,7 +295,8 @@ export async function runScenario(src, scenario) {
       writeAllowlist: scenario.policy ? scenario.policy(api) : null, ...(scenario.scan?.(api) || {})
     });
     const metrics = scenario.metrics(result, s);
-    return {id: scenario.id, metrics, checks: scenario.expect(metrics).map(([name, pass]) => ({name, pass}))};
+    const oracle = scenario.truth ? scoreAgainstTruth(result, scenario.truth(s)) : [];
+    return {id: scenario.id, metrics, oracle, checks: scenario.expect(metrics).map(([name, pass]) => ({name, pass}))};
   } finally {
     app.close(); backend?.close();
     await fs.rm(root, {recursive: true, force: true}).catch(() => {});

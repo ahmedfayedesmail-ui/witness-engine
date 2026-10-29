@@ -17,5 +17,7 @@ for (const scenario of SCENARIOS) {
     if (!(await launchable())) { t.skip('Playwright Chromium is not installed'); return; }
     const out = await runScenario(SRC, scenario);
     for (const check of out.checks) assert.ok(check.pass, `${check.name} — metrics: ${JSON.stringify(out.metrics)}`);
+    // Where the fixture states ground truth, no conclusion may contradict it.
+    for (const cell of out.oracle) assert.ok(!['false-positive', 'false-negative', 'unwarranted-conclusion', 'missed-detection'].includes(cell.cell), `oracle ${cell.checkId}: ${cell.cell}`);
   });
 }
