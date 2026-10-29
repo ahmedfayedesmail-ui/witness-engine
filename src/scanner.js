@@ -13,7 +13,7 @@ import { collectActionInventory, selectSafeActions, snapshotPage } from './explo
 import { detectContradictions } from './contradictions.js';
 import { detectBehaviorInvariants } from './invariants.js';
 import { contractObservation } from './behavior.js';
-import { normalizeReproduction, saveScreenshot, writeReplayScript } from './reproduction.js';
+import { findingDedupeKey, normalizeReproduction, saveScreenshot, writeReplayScript } from './reproduction.js';
 import { compareToBaseline } from './baseline.js';
 import { exploreJourneys } from './journey.js';
 import { buildCoverage } from './coverage.js';
@@ -349,16 +349,8 @@ export async function scanApplication({
               if(activeBusinessTruth.length){
                 businessTruth=await runBusinessTruthChecks({page,browserSnapshot:after,after,action,persona:persona.id,checks:activeBusinessTruth});
                 for(const observation of businessTruth.observations){ await evidence.append('business-truth.observed',observation); }
-                for(const finding of businessTruth.findings){
-                  const f={...finding,page:actionUrl,persona:persona.id};
-                  f.evidence.reproduction=normalizeReproduction({url:actionUrl,persona:persona.id,action:action.text||action.aria,before,after,selector:action.selector});
-                  const screenshot=await saveScreenshot(page,output,`${persona.id}-${f.code}-${pages.length+1}-${record.transitions.length+1}`);
-                  if(screenshot){f.evidence.screenshot=screenshot; record.artifacts.push(screenshot);}
-                  try{f.evidence.replayScript=await writeReplayScript(output,f);}catch{}
-                  allBehaviorFindings.push(f);
-                  findings.push(f);
-                  await evidence.append('finding.confirmed',f);
-                }
+                // Saved once, with the other transition findings below (screenshot, replay, evidence entry).
+                allBehaviorFindings.push(...businessTruth.findings);
               }
               const observation=contractObservation({before,after,network:visibleNetwork,action});
               observations.push({persona:persona.id,page:actionUrl,observation});
@@ -423,11 +415,7 @@ export async function scanApplication({
     }
   }
   const uniqueNodes=uniqueBy(graph.nodes,n=>n.id), uniqueEdges=uniqueBy(graph.edges,e=>`${e.from}|${e.to}|${e.kind}`);
-  const uniqueFindings=uniqueBy(findings,f=>{
-    const e=f?.evidence||{};
-    const action=e.action||f?.action||{};
-    return [f?.code||'unknown',f?.page||'',f?.persona||'',action.selector||action.href||action.text||'',e.destination||'',e.reentryStatus||''].join('|');
-  });
+  const uniqueFindings=uniqueBy(findings,findingDedupeKey);
   const routeNodes=uniqueNodes.filter(n=>n.kind==='route');
   const coverage=buildCoverage({repository,pages,personas:personaMatrix,mode,focus,changedFiles,startUrl:url});
   const stateModel=buildStateModel({pages,repository,changedFiles});

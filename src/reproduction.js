@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { redactSensitiveUrlText } from './url-redaction.js';
@@ -11,13 +12,23 @@ export async function saveScreenshot(page,output,label){
   try{await page.screenshot({path:file,fullPage:true}); return path.relative(output,file).replaceAll(path.sep,'/');}catch{return null;}
 }
 
+// One finding per code, page, persona, control and business-truth check; repeats of the same occurrence merge.
+export function findingDedupeKey(f){
+  const e=f?.evidence||{};
+  const action=e.action||f?.action||{};
+  return [f?.code||'unknown',f?.page||'',f?.persona||'',action.selector||action.href||action.text||'',e.destination||'',e.reentryStatus||'',e.checkId||''].join('|');
+}
+
 export async function writeReplayScript(output,finding){
   const e=finding?.evidence||{}; const r=e.reproduction||finding?.reproduction||{}; const action=e.action||{};
   const url=r.startUrl||finding?.page||''; const selector=r.selector||action.selector||null; const label=r.action||action.text||action.aria||'';
   const dir=path.join(output,'replay'); await fs.mkdir(dir,{recursive:true});
-  const file=path.join(dir,`${safeName(finding?.code||'finding')}-${safeName(finding?.persona||'unknown')}.mjs`);
+  // Named per occurrence (the dedupe key, hashed so URLs never reach the file name): repeats share one file, distinct findings never overwrite each other.
+  const occurrence=crypto.createHash('sha256').update(findingDedupeKey(finding)).digest('hex').slice(0,12);
+  const file=path.join(dir,`${safeName(finding?.code||'finding')}-${safeName(finding?.persona||'unknown')}-${occurrence}.mjs`);
+  const meta={code:finding?.code||null,persona:finding?.persona||null,checkId:e.checkId||null,selector,action:label||null,steps:Array.isArray(r.replay)?r.replay:[]};
   const click=selector ? `await page.locator(${quote(selector)}).first().click({ timeout: 5000 });` : (label ? `await page.getByText(${quote(label)}, { exact: true }).first().click({ timeout: 5000 });` : '');
-  const code=`import { chromium } from 'playwright';\n\nconst browser = await chromium.launch({ headless: false });\nconst context = await browser.newContext();\nconst page = await context.newPage();\nawait page.goto(${quote(url)}, { waitUntil: 'domcontentloaded', timeout: 45000 });\nawait page.waitForTimeout(500);\n${click}\nawait page.waitForTimeout(750);\nconsole.log(JSON.stringify({ url: page.url(), title: await page.title() }, null, 2));\nawait browser.close();\n`;
+  const code=`import { chromium } from 'playwright';\n\nconst finding = ${JSON.stringify(meta, null, 2)};\n\nconst browser = await chromium.launch({ headless: false });\nconst context = await browser.newContext();\nconst page = await context.newPage();\nawait page.goto(${quote(url)}, { waitUntil: 'domcontentloaded', timeout: 45000 });\nawait page.waitForTimeout(500);\n${click}\nawait page.waitForTimeout(750);\nconsole.log(JSON.stringify({ url: page.url(), title: await page.title() }, null, 2));\nawait browser.close();\n`;
   await fs.writeFile(file,redactSensitiveUrlText(code)); return path.relative(output,file).replaceAll(path.sep,'/');
 }
 
