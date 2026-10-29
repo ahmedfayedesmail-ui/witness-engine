@@ -35,7 +35,16 @@ test('only failed requests that can bear on the action count', () => {
     { method: 'GET', url: '/api/order/42', status: null, error: 'net::ERR_FAILED', resourceType: 'xhr' },
     { method: 'GET', url: 'https://shop.example.test/api/ok', status: 200, resourceType: 'fetch' }
   ];
-  assert.deepEqual(relatedFailedRequests(network, PAGE).map(r => r.url), ['https://api.example.test/order/42', 'https://payments.vendor.test/charge', '/api/order/42']);
+  // api.example.test is a sibling of shop.example.test, not the same host or a subdomain of it: without
+  // Sec-Fetch-Site it is not assumed related (the old last-two-labels rule also related any two github.io sites).
+  assert.deepEqual(relatedFailedRequests(network, PAGE).map(r => r.url), ['https://payments.vendor.test/charge', '/api/order/42']);
+  // The browser's Sec-Fetch-Site, when recorded, decides for reads.
+  assert.equal(relatedFailedRequests([{ ...network[2], fetchSite: 'same-site' }], PAGE).length, 1);
+  assert.equal(relatedFailedRequests([{ method: 'GET', url: 'https://shop.example.test/api/x', status: 500, fetchSite: 'cross-site' }], PAGE).length, 0);
+  // Same host and subdomains are related; hosts that only share a public suffix are not.
+  assert.equal(relatedFailedRequests([{ method: 'GET', url: 'https://api.shop.example.test/x', status: 500 }], PAGE).length, 1);
+  assert.equal(relatedFailedRequests([{ method: 'GET', url: 'https://other.github.io/x', status: 500 }], 'https://mine.github.io/app').length, 0);
+  assert.equal(relatedFailedRequests([{ method: 'GET', url: 'https://www.shop.example.test/x', status: 500 }], PAGE).length, 1);
   // Without a page URL every non-static failure counts, as before.
   assert.equal(relatedFailedRequests(network.slice(0, 1), null).length, 1);
   assert.equal(relatedFailedRequests([{ method: 'GET', url: 'http://127.0.0.1:9/api', status: 500 }], 'http://127.0.0.1:9/checkout').length, 1);
@@ -48,7 +57,7 @@ test('a failed third-party read does not confirm a contradiction, a failed first
     network
   }).map(f => f.code);
   assert.deepEqual(transition([{ method: 'GET', url: 'https://analytics.vendor.test/collect', status: 404, resourceType: 'fetch' }]), []);
-  assert.deepEqual(transition(FAILED_WRITE), ['CONTRADICTION-001', 'CONTRADICTION-002']);
+  assert.deepEqual(transition(FAILED_WRITE), ['CONTRADICTION-001']);
   // TRUTH-003: an unrelated failure no longer explains away a visible error.
   const truth = detectPageIssues({ url: PAGE, state: 'error', text: 'Payment failed', failedRequests: [{ method: 'GET', url: 'https://cdn.vendor.test/font.woff2', status: 404, resourceType: 'font' }] });
   assert.equal(truth.filter(f => f.code === 'TRUTH-003').length, 1);

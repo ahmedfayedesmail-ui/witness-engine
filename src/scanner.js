@@ -116,6 +116,9 @@ export async function runInitialBusinessTruthChecks({page,browserSnapshot,person
   });
 }
 
+// Same rule as the release gate: only confirmed or reproduced findings are confirmed; the rest are for review.
+const isConfirmedFinding=f=>['confirmed','reproduced'].includes(String(f?.confidence||'').toLowerCase());
+
 export async function scanApplication({
   url, output, repo=null, maxPages=30, focus=null, headed=false, mode='full', personas=['guest'],
   allowSafeActions=false, maxActionsPerPage=6, changeBase='HEAD~1', personaProfiles={}, baseline=null, authorization=null, allowPrivate=false, discoveryOnly=false, memoryFile=null, contracts=null, businessTruth=null,
@@ -259,12 +262,14 @@ export async function scanApplication({
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
       page.on('pageerror',e=>pageErrors.push(safeError(e)));
       page.on('console',m=>{if(m.type()==='error') consoleErrors.push(String(m.text()).slice(0,1200));});
+      // Sec-Fetch-Site, where the runtime exposes request headers, tells relatedFailedRequests whether a read is first-party.
+      const withFetchSite=(req,item)=>{ try{ Promise.resolve(req.allHeaders?.()).then(h=>{ if(h?.['sec-fetch-site']) item.fetchSite=h['sec-fetch-site']; }).catch(()=>{}); }catch{} return item; };
       page.on('request',req=>{if(['xhr','fetch','document'].includes(req.resourceType())) actionNetwork.push({url:req.url(),status:null,error:null,method:req.method(),resourceType:req.resourceType()});});
-      page.on('requestfailed',req=>blockedWriteKeys.has(req.method()+'|'+req.url())||addNetwork({url:req.url(),status:null,error:req.failure()?.errorText||'requestfailed',method:req.method(),resourceType:req.resourceType()}));
+      page.on('requestfailed',req=>blockedWriteKeys.has(req.method()+'|'+req.url())||addNetwork(withFetchSite(req,{url:req.url(),status:null,error:req.failure()?.errorText||'requestfailed',method:req.method(),resourceType:req.resourceType()})));
       page.on('response',response=>{
         const req=response.request();
         if(['xhr','fetch','document'].includes(req.resourceType())){
-          const item={url:response.url(),status:response.status(),error:null,method:req.method(),resourceType:req.resourceType()};
+          const item=withFetchSite(req,{url:response.url(),status:response.status(),error:null,method:req.method(),resourceType:req.resourceType()});
           if(response.status()>=400) addNetwork(item,failedRequests);
           actionNetwork.push(item);
         }
@@ -343,8 +348,8 @@ export async function scanApplication({
               const visibleNetwork=uniqueBy(actionNetwork,v=>[v.method||'',v.url||'',v.status||'',v.error||''].join('|')).slice(0,40);
               const contradictions=detectContradictions({before,after,network:visibleNetwork});
               const invariants=detectBehaviorInvariants({page:actionUrl,before,after,action,network:visibleNetwork});
-              const contractFindings=evaluateContracts({contracts:activeContracts,page:{...record,url:actionUrl,text:after.text,state:after.state,persona:persona.id,locale:persona.locale,documentLanguage:after.documentLanguage,documentDirection:after.documentDirection},after,network:visibleNetwork});
-              const allBehaviorFindings=[...mergeOverlappingFindings(contradictions,invariants),...contractFindings];
+              const contractFindings=evaluateContracts({contracts:activeContracts,page:{...record,url:actionUrl,text:after.text,state:after.state,persona:persona.id,locale:persona.locale,documentLanguage:after.documentLanguage,documentDirection:after.documentDirection},after,before,network:visibleNetwork});
+              const allBehaviorFindings=mergeOverlappingFindings(contradictions,invariants,contractFindings);
               let businessTruth={observations:[],findings:[]};
               if(activeBusinessTruth.length){
                 businessTruth=await runBusinessTruthChecks({page,browserSnapshot:after,after,action,persona:persona.id,checks:activeBusinessTruth});
@@ -428,7 +433,7 @@ export async function scanApplication({
   }
   const businessTruthObservations=pages.flatMap(p=>[...(p.initialBusinessTruth||[]),...(p.transitions||[]).flatMap(t=>t.businessTruth||[])]);
   const result={schema:'witness-scan.v5',runId,browserRuntime,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,writeGuard,license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:businessTruthObservations,businessTruthWarnings,personaCollisions,
-    summary:{pagesVisited:pages.length,routesDiscovered:routeNodes.length,personasExecuted:personaMatrix.length,statesObserved:observedStateCount,actionsInventoried:pages.reduce((n,p)=>n+p.actions.length,0),safeActionsExecuted:pages.reduce((n,p)=>n+p.transitions.length,0),contractsObserved:observations.length,businessTruthChecks:pages.reduce((n,p)=>n+(p.initialBusinessTruth?.length||0)+p.transitions.reduce((m,t)=>m+(t.businessTruth?.length||0),0),0),businessTruthContradictions:uniqueFindings.filter(f=>f.code==='BUSINESS-TRUTH-001').length,confirmedFindings:uniqueFindings.length,high:uniqueFindings.filter(f=>f.severity==='high').length,medium:uniqueFindings.filter(f=>f.severity==='medium').length,low:uniqueFindings.filter(f=>f.severity==='low').length,blocked:[...blocked]},
+    summary:{pagesVisited:pages.length,routesDiscovered:routeNodes.length,personasExecuted:personaMatrix.length,statesObserved:observedStateCount,actionsInventoried:pages.reduce((n,p)=>n+p.actions.length,0),safeActionsExecuted:pages.reduce((n,p)=>n+p.transitions.length,0),contractsObserved:observations.length,businessTruthChecks:pages.reduce((n,p)=>n+(p.initialBusinessTruth?.length||0)+p.transitions.reduce((m,t)=>m+(t.businessTruth?.length||0),0),0),businessTruthContradictions:uniqueFindings.filter(f=>f.code==='BUSINESS-TRUTH-001').length,confirmedFindings:uniqueFindings.filter(isConfirmedFinding).length,observedFindings:uniqueFindings.filter(f=>!isConfirmedFinding(f)).length,high:uniqueFindings.filter(f=>f.severity==='high').length,medium:uniqueFindings.filter(f=>f.severity==='medium').length,low:uniqueFindings.filter(f=>f.severity==='low').length,blocked:[...blocked]},
     pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,workflowConfigApplied:Boolean(workflowConfig),safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
   };
   if(baseline){try{result.baseline=await compareToBaseline(redactUrlsDeep(result),baseline);await fs.writeFile(path.join(output,'baseline-diff.json'),JSON.stringify(redactUrlsDeep(result.baseline),null,2));await evidence.append('baseline.compared',result.baseline);}catch(e){result.baseline={schema:'witness-baseline-diff.v1',error:safeError(e),path:baseline};await evidence.append('baseline.failed',result.baseline);}}

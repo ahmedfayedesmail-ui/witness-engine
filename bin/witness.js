@@ -229,7 +229,7 @@ async function main(){
     await buildReport(result,output);
     const sarifTarget=arg('--sarif',null); if(sarifTarget)await fs.copyFile(`${output}/results.sarif`,sarifTarget);
     console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));
-    if(result.summary.blocked?.length) return 12; if(process.argv.includes('--gate') || strict) { const gateResult = await evaluateReleaseEnforcement(result,{strict,failOnMedium:false,minRouteCoverage:null,licenseFile,publicKeyFile:licensePublicKeyFile,repoPath:repo || process.cwd(),repoUrl:licenseRepoUrl}); return releaseEnforcementExitCode(gateResult,{strict}); } if(result.summary.confirmedFindings>0)return 10; return 0;
+    if(result.summary.blocked?.length) return 12; if(process.argv.includes('--gate') || strict) { const gateResult = await evaluateReleaseEnforcement(result,{strict,failOnMedium:false,minRouteCoverage:null,licenseFile,publicKeyFile:licensePublicKeyFile,repoPath:repo || process.cwd(),repoUrl:licenseRepoUrl}); return releaseEnforcementExitCode(gateResult,{strict}); } if(Number(result.summary.confirmedFindings||0)+Number(result.summary.observedFindings||0)>0)return 10; return 0;
   }
   if(command==='license'){
     const action=process.argv[3];

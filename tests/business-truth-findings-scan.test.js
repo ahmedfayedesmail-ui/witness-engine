@@ -109,7 +109,8 @@ test('scan records each business-truth contradiction once per occurrence, with i
     assert.deepEqual(bt.map(f => `${f.evidence.checkId}|${f.evidence.action?.selector}`).sort(), expected);
     assert.equal(new Set(bt.map(findingDedupeKey)).size, bt.length);
     assert.equal(result.summary.businessTruthContradictions, bt.length);
-    assert.equal(result.summary.confirmedFindings, result.findings.length);
+    assert.equal(result.summary.confirmedFindings, result.findings.filter(f => ['confirmed', 'reproduced'].includes(f.confidence)).length);
+    assert.equal(result.summary.confirmedFindings + result.summary.observedFindings, result.findings.length);
 
     for (const f of bt) {
       assert.ok(f.evidence.action?.selector, 'finding lost its action');

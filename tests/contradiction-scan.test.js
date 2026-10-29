@@ -61,7 +61,8 @@ test('scan: negation, unrelated failures, overlapping codes and guard-blocked ac
 
     const codesFor = (selector) => result.findings.filter(f => f.evidence?.action?.selector === selector).map(f => f.code).sort();
     // Plain success after a failed first-party request: confirmed, and TRUTH-001 is folded into it.
-    assert.deepEqual(codesFor('#a'), ['CONTRADICTION-001', 'CONTRADICTION-002']);
+    // CONTRADICTION-002 does not report the same occurrence a second time.
+    assert.deepEqual(codesFor('#a'), ['CONTRADICTION-001']);
     assert.deepEqual(result.findings.find(f => f.code === 'CONTRADICTION-001').evidence.alsoMatched, ['TRUTH-001']);
     // "Not saved. Please retry." after the same failure is a clear error, not a contradiction.
     assert.deepEqual(codesFor('#b'), []);
@@ -70,7 +71,8 @@ test('scan: negation, unrelated failures, overlapping codes and guard-blocked ac
     // The write guard blocked the action's POST: not reported as "no observable change".
     assert.deepEqual(codesFor('#d'), []);
     assert.equal(result.findings.filter(f => f.code === 'TRUTH-001').length, 0);
-    assert.equal(result.summary.confirmedFindings, result.findings.length);
+    assert.equal(result.summary.confirmedFindings, result.findings.filter(f => ['confirmed', 'reproduced'].includes(f.confidence)).length);
+    assert.equal(result.summary.confirmedFindings + result.summary.observedFindings, result.findings.length);
   } finally {
     server.close();
     tracker.close();

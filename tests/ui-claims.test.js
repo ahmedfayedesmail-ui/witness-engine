@@ -70,12 +70,15 @@ test('CONTRADICTION-002 is not confirmed when the page shows a clear error', () 
   }
 });
 
-test('CONTRADICTION-002 still confirms a change without a clear error state', () => {
-  for (const text of ['Ready for checkout', 'Order summary', 'No errors found', 'Payment successful']) {
+test('CONTRADICTION-002 reports a neutral change for review, never as confirmed', () => {
+  for (const text of ['Ready for checkout', 'Order summary', 'No errors found']) {
     const finding = transition(text).find(f => f.code === 'CONTRADICTION-002');
     assert.ok(finding, `"${text}"`);
-    assert.equal(finding.confidence, 'confirmed');
+    // A neutral change does not prove the failure was hidden from the user.
+    assert.equal(finding.confidence, 'observed');
   }
+  // A success claim is CONTRADICTION-001; the same occurrence is not reported again as CONTRADICTION-002.
+  assert.deepEqual(codes(transition('Payment successful')), ['CONTRADICTION-001']);
   // Unchanged text or no failed request: nothing to report.
   assert.deepEqual(detectContradictions({ before: { url: 'u', textHash: '1' }, after: { url: 'u', text: 'Ready', textHash: '1' }, network: FAILED }), []);
   assert.deepEqual(transition('Ready for checkout', []), []);

@@ -1,17 +1,18 @@
 import fs from 'node:fs/promises';
-import { findingIdentityExtras } from './reproduction.js';
+import { findingAliasCodes, findingIdentityExtras } from './reproduction.js';
 
 function routeIds(result) {
   return new Set((result?.graph?.nodes || []).filter(n => n.kind === 'route').map(n => n.id));
 }
 // Same identity as the scan's own de-duplication, so different checks or controls on one page stay separate.
 // Findings with no control or check keep the earlier code|page|persona key, so existing baseline diffs read the same.
+// A code folded into a finding (evidence.alsoMatched / alsoViolates) gets its own key too.
 function findingKeys(result) {
-  return new Set((result?.findings || []).map(f => {
-    const base = `${f.code}|${f.page}|${f.persona || ''}`;
+  return new Set((result?.findings || []).flatMap(f => [f.code, ...findingAliasCodes(f)].map(code => {
+    const base = `${code}|${f.page}|${f.persona || ''}`;
     const extras = findingIdentityExtras(f);
     return extras.some(Boolean) ? [base, ...extras].join('|') : base;
-  }));
+  })));
 }
 
 export async function compareToBaseline(result, baselinePath) {

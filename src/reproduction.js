@@ -19,6 +19,15 @@ export function findingIdentityExtras(f){
   return [action.selector||action.href||action.text||'',e.destination||'',e.reentryStatus||'',e.checkId||''];
 }
 
+// Codes folded into a finding because they describe the same occurrence (CONTRADICTION-001 keeps TRUTH-001 and
+// a no-success-on-network-error contract). Comparisons count them as present, so a run from before or after the
+// merge does not report them as new or resolved.
+export function findingAliasCodes(f){
+  const e=f?.evidence||{};
+  const codes=[...(Array.isArray(e.alsoMatched)?e.alsoMatched:[]),...(Array.isArray(e.alsoViolates)?e.alsoViolates.map(v=>v?.code):[])];
+  return [...new Set(codes.filter(c=>typeof c==='string' && c && c!==f?.code))];
+}
+
 // One finding per code, page, persona, control and business-truth check; repeats of the same occurrence merge.
 export function findingDedupeKey(f){
   return [f?.code||'unknown',f?.page||'',f?.persona||'',...findingIdentityExtras(f)].join('|');
