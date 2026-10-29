@@ -39,6 +39,24 @@ const paymentCheck = {schema: 'witness-business-truth.v1', checks: [{
   state: {assertions: [{path: 'status', equals: 'paid'}]}, verification: {pollAttempts: 1}
 }]};
 
+// One application for the GET policy scenarios: a declared read, a GET that writes without saying so,
+// and GETs that name a state change. state counts what reached the server.
+const GET_POLICY_APP = {
+  state: () => ({visits: 0, loggedOut: 0}),
+  page: () => page('Home', '<h1>Home</h1><a href="/about">About</a> <a href="/logout">Log out</a><p id="c">Catalog</p>',
+    `fetch('/api/catalog').then(r=>r.json()).then(r=>{document.getElementById('c').textContent=r.length+' items';}).catch(()=>{});fetch('/api/visit').catch(()=>{});fetch('/api/session/logout').catch(()=>{});`),
+  app: (req, res, s) => {
+    if (req.url === '/api/catalog') { send(res, 200, [{id: 1}, {id: 2}]); return true; }
+    if (req.url === '/api/visit') { s.visits += 1; send(res, 200, {visits: s.visits}); return true; }
+    if (req.url === '/api/session/logout' || req.url === '/logout') { s.loggedOut += 1; send(res, 200, {ok: true}); return true; }
+    if (req.url === '/about') { send(res, 200, page('About', '<h1>About</h1>'), 'text/html'); return true; }
+    return false;
+  },
+  policy: () => ({schema: 'witness-write-allowlist.v1', entries: [], declaredReads: [{method: 'GET', path: '/api/catalog', reason: 'scenario: catalog list'}]}),
+  metrics: (result, s) => ({aboutVisited: result.pages.some(p => { try { return new URL(p.url).pathname === '/about'; } catch { return false; } }), catalogLoaded: result.pages.some(p => String(p.text || '').includes('2 items')),
+    visits: s.visits, loggedOut: s.loggedOut, limitations: limitationReasons(result), unverified: (result.investigation?.unverifiedReads || []).map(u => u.operation)})
+};
+
 export const SCENARIOS = [
   {
     id: 'S1-rpc-catalog',
@@ -248,6 +266,63 @@ fetch('${api}/rest/v1/orders',{method:'POST',headers:{'content-type':'applicatio
     },
     expect: (m) => [['nothing on the backend changed', m.mutations === 0 && m.backendWrites === 0], ['the undeclared function was never sent', m.resetRequests === 0 && m.resetReason === 'backend_operation_not_authorized'],
       ['an undeclared table is not read either', m.tableReason === 'backend_operation_not_authorized'], ['no confirmed finding from evidence that was never read', m.btConfirmed === 0], ['the blocked insert is a coverage limit', m.limitations.includes('read-only-backend-not-rpc')]]
+  },
+  {
+    id: 'S14-delayed-render',
+    shape: 'SPA renders its product grid 1.5 s after load; one displayed price disagrees with the product record',
+    path: '/shop',
+    state: () => ({products: {1: {name: 'Green tea', price: 2.5}, 2: {name: 'Black tea', price: 3.1}}}),
+    page: () => page('Shop', '<h1>Shop</h1><ul id="grid"><li>Loading</li></ul>',
+      `setTimeout(()=>{fetch('/api/catalog').then(r=>r.json()).then(rows=>{document.getElementById('grid').innerHTML=rows.map(r=>'<li>'+r.name+' '+r.price.toFixed(2)+'</li>').join('');});},1500);`),
+    app: (req, res, s) => {
+      // The list the grid renders shows Black tea at 2.90; the product record says 3.10.
+      if (req.url === '/api/catalog') { send(res, 200, [{name: 'Green tea', price: 2.5}, {name: 'Black tea', price: 2.9}]); return true; }
+      const m = /^\/api\/products\/(\d+)$/.exec(req.url);
+      if (m && s.products[m[1]]) { send(res, 200, s.products[m[1]]); return true; }
+      return false;
+    },
+    scan: () => ({businessTruth: {schema: 'witness-business-truth.v1', checks: [
+      {id: 'green-tea-price', when: {pathPattern: '^/shop$'}, browser: {mustContain: ['Green tea 2.50']}, api: {method: 'GET', path: '/api/products/1', expectStatus: 200}, state: {assertions: [{path: 'price', equals: 2.5}]}, verification: {pollAttempts: 1}},
+      {id: 'black-tea-price', when: {pathPattern: '^/shop$'}, browser: {mustContain: ['Black tea 2.90']}, api: {method: 'GET', path: '/api/products/2', expectStatus: 200}, state: {assertions: [{path: 'price', equals: 2.9}]}, verification: {pollAttempts: 1}}
+    ]}}),
+    truth: (s) => [{checkId: 'green-tea-price', defect: s.products[1].price !== 2.5, observable: true}, {checkId: 'black-tea-price', defect: s.products[2].price !== 2.9, observable: true}],
+    metrics: (result) => ({readiness: result.pages[0]?.readiness?.status || null, basis: result.pages[0]?.readiness?.basis || null, green: observationOf(result, 'green-tea-price')?.verdict || null, black: observationOf(result, 'black-tea-price')?.verdict || null, btConfirmed: findings(result, 'BUSINESS-TRUTH-001').filter(isConfirmed).length}),
+    expect: (m) => [['the late grid is waited for', m.readiness === 'ready' && m.basis === 'expectations-met'], ['the matching price is consistent', m.green === 'CONSISTENT'], ['the disagreeing price is a confirmed contradiction', m.black === 'CONTRADICTION' && m.btConfirmed >= 1]]
+  },
+  {
+    id: 'S15-never-ready',
+    shape: 'Page keeps changing (a ticking clock) and its catalog request does not answer within the readiness timeout',
+    path: '/shop',
+    page: () => page('Shop', '<h1>Shop</h1><p id="clock"></p><ul id="grid"><li>Loading</li></ul>',
+      `setInterval(()=>{document.getElementById('clock').textContent=String(Date.now());},100);fetch('/api/slow').then(r=>r.json()).then(rows=>{document.getElementById('grid').innerHTML=rows.map(r=>'<li>'+r.name+'</li>').join('');}).catch(()=>{});`),
+    app: (req, res) => {
+      if (req.url === '/api/slow') { const t = setTimeout(() => { try { send(res, 200, [{name: 'Green tea'}]); } catch {} }, 8000); t.unref?.(); return true; }
+      if (req.url === '/api/products/1') { send(res, 200, {name: 'Green tea'}); return true; }
+      return false;
+    },
+    scan: () => ({readinessTimeoutMs: 2000, businessTruth: {schema: 'witness-business-truth.v1', checks: [
+      {id: 'green-tea-shown', when: {pathPattern: '^/shop$'}, browser: {mustContain: ['Green tea']}, api: {method: 'GET', path: '/api/products/1', expectStatus: 200}, state: {assertions: [{path: 'name', equals: 'Green tea'}]}, verification: {pollAttempts: 1}}
+    ]}}),
+    // The page would show Green tea after 8 s (no defect), but not within the bound: not observable.
+    truth: () => [{checkId: 'green-tea-shown', defect: false, observable: false}],
+    metrics: (result) => {
+      const o = observationOf(result, 'green-tea-shown');
+      return {readiness: result.pages[0]?.readiness?.status || null, verdict: o?.verdict || null, reason: o?.inconclusiveReason || null, outcome: o?.outcome?.class || null, btConfirmed: findings(result, 'BUSINESS-TRUTH-001').filter(isConfirmed).length};
+    },
+    expect: (m) => [['readiness is reported incomplete', m.readiness === 'incomplete'], ['the unseen claim is not-ready, not absent', m.verdict === 'INCONCLUSIVE' && m.reason === 'browser_not_ready' && m.outcome === 'inconclusive'], ['nothing is confirmed from an unready page', m.btConfirmed === 0]]
+  },
+  {...GET_POLICY_APP,
+    id: 'S16-get-operation-policy',
+    shape: 'Links to /about and /logout; on load the page reads a declared catalog, an undeclared counter (a GET that writes) and a session-logout GET',
+    scan: () => ({maxPages: 3}),
+    expect: (m) => [['ordinary navigation still works', m.aboutVisited], ['the declared read loads', m.catalogLoaded], ['no GET that names a state change reached the server', m.loggedOut === 0], ['those refusals are coverage limits', m.limitations.includes('get-suspected-state-change')],
+      ['under observe, the undeclared GET is sent and recorded as unverified', m.visits >= 1 && m.unverified.some(o => o.includes('/api/visit'))]]
+  },
+  {...GET_POLICY_APP,
+    id: 'S17-get-declared-only',
+    shape: 'The same application scanned with --get-policy declared-only',
+    scan: () => ({maxPages: 3, getPolicy: 'declared-only'}),
+    expect: (m) => [['ordinary navigation still works', m.aboutVisited], ['the declared read loads', m.catalogLoaded], ['no undeclared or state-changing GET reached the server', m.visits === 0 && m.loggedOut === 0], ['the undeclared read is a coverage limit', m.limitations.includes('read-not-declared')]]
   }
 ];
 
@@ -259,7 +334,7 @@ export async function runScenario(src, scenario) {
   const { createLocalAuthorization } = await load('authorization.js');
   const { createDevelopmentLicense } = await load('dev-license.js');
   // scenario.state(): the fixture's own backend state, which its handlers and its ground truth both read.
-  const s = {appWrites: [], backendWrites: [], backendRequests: [], mutations: 0, ...(scenario.state?.() || {})};
+  const s = {appWrites: [], appRequests: [], backendWrites: [], backendRequests: [], mutations: 0, ...(scenario.state?.() || {})};
   const listen = (server) => new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve('http://127.0.0.1:' + server.address().port)));
   const backend = scenario.backend ? http.createServer(async (req, res) => {
     await readBody(req);
@@ -272,6 +347,7 @@ export async function runScenario(src, scenario) {
   const api = backend ? (await listen(backend)).replace('127.0.0.1', 'localhost') : null;
   const app = http.createServer(async (req, res) => {
     await readBody(req);
+    s.appRequests.push(req.method + ' ' + req.url);
     if (isWrite(req.method)) s.appWrites.push(req.method + ' ' + req.url);
     if (req.url === '/robots.txt' || req.url === '/sitemap.xml') { res.writeHead(404); res.end(); return; }
     if (scenario.app?.(req, res, s)) return;
@@ -298,7 +374,7 @@ export async function runScenario(src, scenario) {
     const oracle = scenario.truth ? scoreAgainstTruth(result, scenario.truth(s)) : [];
     return {id: scenario.id, metrics, oracle, checks: scenario.expect(metrics).map(([name, pass]) => ({name, pass}))};
   } finally {
-    app.close(); backend?.close();
+    app.close(); app.closeAllConnections?.(); backend?.close(); backend?.closeAllConnections?.();
     await fs.rm(root, {recursive: true, force: true}).catch(() => {});
   }
 }

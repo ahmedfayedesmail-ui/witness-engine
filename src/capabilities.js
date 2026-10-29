@@ -51,7 +51,7 @@ export function checkCapability(check, {readOnlyBackends = [], env = process.env
 }
 
 /** Profile for one scan configuration. Pure: no network, no browser. */
-export function buildCapabilityProfile({businessTruth = [], readOnlyBackends = [], writeAllowlist = [], contracts = 0, workflowConfig = null, allowSafeActions = false, explorationScope = 'all', repository = false, browserRuntime = null, guardLimitations = [], env = process.env} = {}) {
+export function buildCapabilityProfile({businessTruth = [], readOnlyBackends = [], writeAllowlist = [], getPolicy = 'observe', declaredReads = 0, contracts = 0, workflowConfig = null, allowSafeActions = false, explorationScope = 'all', repository = false, browserRuntime = null, guardLimitations = [], env = process.env} = {}) {
   const checks = businessTruth.map(check => checkCapability(check, {readOnlyBackends, env}));
   const confirmable = checks.filter(c => c.status !== 'unsupported' && c.canConfirm);
   const strategy = confirmable.length ? 'state-verified' : 'ui-and-network-only';
@@ -70,6 +70,7 @@ export function buildCapabilityProfile({businessTruth = [], readOnlyBackends = [
       criticalWorkflows: {available: Boolean(workflowConfig), how: 'declared'},
       exploration: {available: Boolean(allowSafeActions), how: 'declared', scope: explorationScope},
       sameOriginReadPosts: {available: writeAllowlist.length > 0, how: 'declared', entries: writeAllowlist.length},
+      getRequests: {available: true, how: 'declared', policy: getPolicy, declaredReads},
       readOnlyBackends: {available: adapters.length > 0, how: adapters.length ? 'protocol-documented' : 'declared', adapters},
       stateObservation: {available: checks.length > 0, how: 'declared', checks: checks.length, confirmable: confirmable.length}
     },
@@ -87,7 +88,9 @@ export function buildCapabilityProfile({businessTruth = [], readOnlyBackends = [
       ]
     },
     blindSpots: [...new Set([
-      'GET requests are not blocked; an endpoint that changes state on GET is reachable.',
+      getPolicy === 'declared-only'
+        ? 'GET requests are not blocked for navigation, static assets and declared reads; undeclared API reads are not sent, so pages that need them render with reduced fidelity.'
+        : 'GET requests are not blocked unless their URL names a state-changing action; an undeclared operation that changes state on GET is reachable (--get-policy declared-only keeps undeclared API reads out).',
       ...guardLimitations.map(String)
     ])]
   };

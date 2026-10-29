@@ -8,12 +8,13 @@ import { detectPageIssues } from './detectors.js';
 import { choosePersonas, prioritizeActions } from './planner.js';
 import { inspectRepository, getChangedFiles } from './repository.js';
 import { redactUrlsDeep } from './url-redaction.js';
-import { installWriteGuard, parseWriteAllowlist } from './write-guard.js';
-import { parseReadOnlyBackends } from './operation-safety.js';
+import { getOperationDecision, installWriteGuard, parseDeclaredReads, parseWriteAllowlist } from './write-guard.js';
+import { authorizeBackendRead, parseReadOnlyBackends } from './operation-safety.js';
 import { InterventionLedger, isInterventionSignal, adjudicateTransition } from './interventions.js';
 import { buildCapabilityProfile } from './capabilities.js';
 import { classifyFinding, classifyObservation, summarizeOutcomes } from './outcomes.js';
 import { classifyUiChange } from './ui-claims.js';
+import { createRequestTracker, waitForReadiness, MAX_READINESS_TIMEOUT_MS } from './readiness.js';
 import { adapterFor } from './operation-safety.js';
 import { collectActionInventory, selectSafeActions, snapshotPage } from './exploration.js';
 import { detectContradictions, mergeOverlappingFindings } from './contradictions.js';
@@ -31,7 +32,7 @@ import { buildStateModel, compareStateModels } from './state-model.js';
 import { buildApplicationSentinel } from './sentinel.js';
 import { updateBehaviorMemory } from './memory.js';
 import { defaultContracts, evaluateContracts } from './contracts.js';
-import { businessTruthScopeWarnings, loadBusinessTruthContractsObject, runBusinessTruthChecks } from './business-truth.js';
+import { businessTruthScopeWarnings, claimExpectations, loadBusinessTruthContractsObject, runBusinessTruthChecks } from './business-truth.js';
 import { ensurePlaywrightChromium } from './browser-setup.js';
 import { analyzePersonaCollisions } from './persona-collision.js';
 import { authorizeFeatures, requiredFeaturesForScan } from './entitlements.js';
@@ -109,7 +110,7 @@ export function buildSeededRoutes({url,repository,changedFiles=[],mode='full',fo
   return uniqueBy(routes.filter(v=>v===url || focusMatch(v,focus)),v=>v);
 }
 
-export async function runInitialBusinessTruthChecks({page,browserSnapshot,persona,checks=[],readOnlyBackends=[],onObserve=()=>{}}={}){
+export async function runInitialBusinessTruthChecks({page,browserSnapshot,persona,checks=[],readOnlyBackends=[],onObserve=()=>{},readiness=null}={}){
   const initialChecks=(Array.isArray(checks)?checks:[]).filter(check=>!check?.when?.actionTextPattern);
   if(initialChecks.length===0) return {observations:[],findings:[]};
   return runBusinessTruthChecks({
@@ -120,7 +121,8 @@ export async function runInitialBusinessTruthChecks({page,browserSnapshot,person
     persona,
     checks:initialChecks,
     readOnlyBackends,
-    onObserve
+    onObserve,
+    readiness
   });
 }
 
@@ -134,18 +136,25 @@ export async function scanApplication({
   evidenceSigningKeyFile=null, evidenceSigningKeyId=null,
   licenseFile=null, licensePublicKeyFile=null, licenseRepoUrl=null,
   writeAllowlist=null,
-  explorationScope='all'
+  explorationScope='all',
+  readinessTimeoutMs=6000,
+  getPolicy='observe'
 }){
+  if(!['observe','declared-only'].includes(getPolicy)) throw new Error('getPolicy must be "observe" or "declared-only".');
   if(!isHttp(url)) throw new Error('WITNESS supports http/https start URLs only.');
+  if(!Number.isFinite(Number(readinessTimeoutMs))||Number(readinessTimeoutMs)<0||Number(readinessTimeoutMs)>MAX_READINESS_TIMEOUT_MS) throw new Error('readinessTimeoutMs must be between 0 and '+MAX_READINESS_TIMEOUT_MS+'.');
   const writeAllowlistEntries=Array.isArray(writeAllowlist)?parseWriteAllowlist({schema:'witness-write-allowlist.v1',entries:writeAllowlist}):parseWriteAllowlist(writeAllowlist);
   const readOnlyBackends=writeAllowlist&&!Array.isArray(writeAllowlist)?parseReadOnlyBackends(writeAllowlist):[];
+  const declaredReads=writeAllowlist&&!Array.isArray(writeAllowlist)?parseDeclaredReads(writeAllowlist):[];
   // Everything WITNESS itself blocks, re-issues or causes, so it is never read as the target's behaviour.
   const ledger=new InterventionLedger();
   const unresolved=[];
   // Success claims no independent observation confirmed or contradicted (a request is not proof of an outcome).
   const unverifiedClaims=[];
+  // A GET counts as a declared read when WITNESS itself is making a business-truth read of it, or a declared backend authorizes it.
+  const isDeclaredRead=(method,u)=>ledger.forRequest(method,u).some(i=>i.kind==='observation')||Boolean(authorizeBackendRead({method,url:u},readOnlyBackends)?.authorized);
   // Enforce-mode network write guard: summary recorded in the result and evidence.
-  const writeGuard={mode:'enforce',installed:false,allowedOrigin:new URL(url).origin,allowlist:writeAllowlistEntries.map(e=>({method:e.method,path:e.path,graphql:e.graphql,reason:e.reason})),protection:'partial',coverage:null,blockedWrites:0,blockedSockets:0,blockedRealtime:0,refusedRealms:0,allowedReadPosts:0,readOnlyRewrites:0,readOnlyRefused:0,readOnlyBackends:readOnlyBackends.map(b=>({adapter:b.adapter,origin:b.origin,functions:b.functions,tables:b.tables,reason:b.reason})),samples:[]};
+  const writeGuard={mode:'enforce',getPolicy,blockedGets:0,unverifiedReads:0,declaredReads:declaredReads.map(d=>({path:d.path,reason:d.reason})),installed:false,allowedOrigin:new URL(url).origin,allowlist:writeAllowlistEntries.map(e=>({method:e.method,path:e.path,graphql:e.graphql,reason:e.reason})),protection:'partial',coverage:null,blockedWrites:0,blockedSockets:0,blockedRealtime:0,refusedRealms:0,allowedReadPosts:0,readOnlyRewrites:0,readOnlyRefused:0,readOnlyBackends:readOnlyBackends.map(b=>({adapter:b.adapter,origin:b.origin,functions:b.functions,tables:b.tables,reason:b.reason})),samples:[]};
   await fs.mkdir(output,{recursive:true});
   const runId=crypto.randomUUID();
   let repository=null, changedFiles=[];
@@ -202,12 +211,12 @@ export async function scanApplication({
   const playwright=await loadPlaywright();
   const browserRuntime = playwright?.__witnessNativeCdp ? 'native-cdp' : (playwright ? 'playwright' : 'unavailable');
   const browserSandbox = (await import('./browser-native.js')).chromiumSandboxEnabled();
-  const capabilities=buildCapabilityProfile({businessTruth:activeBusinessTruth,readOnlyBackends,writeAllowlist:writeAllowlistEntries,contracts:activeContracts.length,workflowConfig,allowSafeActions,explorationScope,repository:Boolean(repository),browserRuntime});
+  const capabilities=buildCapabilityProfile({businessTruth:activeBusinessTruth,readOnlyBackends,writeAllowlist:writeAllowlistEntries,getPolicy,declaredReads:declaredReads.length,contracts:activeContracts.length,workflowConfig,allowSafeActions,explorationScope,repository:Boolean(repository),browserRuntime});
   await evidence.append('capabilities.profiled',{strategy:capabilities.strategy,checks:capabilities.checks.map(c=>({checkId:c.checkId,status:c.status,reason:c.reason}))});
   if(!playwright){
     const coverage=buildCoverage({repository,pages:[],personas:personaMatrix,mode,focus,changedFiles,startUrl:url});
     const stateModel=buildStateModel({pages:[],repository,changedFiles});
-    const result={schema:'witness-scan.v5',runId,browserRuntime,browserSandbox,mode:'static-only-blocked',focus,personas:personaMatrix.map(p=>p.id),authorization:targetAuthorization,writeGuard,capabilities,investigation:{schema:'witness-investigation.v1',interventions:ledger.summary(),coverageLimitations:ledger.coverageLimitations(),unresolved,unverifiedClaims,outcomes:summarizeOutcomes({unverifiedClaims})},license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:[],businessTruthWarnings,summary:{pagesVisited:0,routesDiscovered:repository?.routes.length||0,personasExecuted:0,statesObserved:0,actionsInventoried:0,safeActionsExecuted:0,businessTruthChecks:0,businessTruthContradictions:0,confirmedFindings:0,high:0,medium:0,low:0,blocked:['PLAYWRIGHT_NOT_INSTALLED']},repository,changedFiles,pages:[],findings:[],contracts:[],graph:{nodes:[],edges:[]},stateModel,stateDiff:null,coverage,policy:defaultSafetyPolicy()};
+    const result={schema:'witness-scan.v5',runId,browserRuntime,browserSandbox,mode:'static-only-blocked',focus,personas:personaMatrix.map(p=>p.id),authorization:targetAuthorization,writeGuard,capabilities,investigation:{schema:'witness-investigation.v1',interventions:ledger.summary(),coverageLimitations:ledger.coverageLimitations(),unresolved,unverifiedClaims,unverifiedReads:ledger.unverifiedReads(),outcomes:summarizeOutcomes({unverifiedClaims})},license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:[],businessTruthWarnings,summary:{pagesVisited:0,routesDiscovered:repository?.routes.length||0,personasExecuted:0,statesObserved:0,actionsInventoried:0,safeActionsExecuted:0,businessTruthChecks:0,businessTruthContradictions:0,confirmedFindings:0,high:0,medium:0,low:0,blocked:['PLAYWRIGHT_NOT_INSTALLED']},repository,changedFiles,pages:[],findings:[],contracts:[],graph:{nodes:[],edges:[]},stateModel,stateDiff:null,coverage,policy:defaultSafetyPolicy()};
     result.sentinel=buildApplicationSentinel({result,stateModel,previousStateModel:null});
     result.deepBehavioral=buildDeepBehaviorScanSurface(result);
     await fs.writeFile(path.join(output,'deep-behavior.json'),JSON.stringify(redactUrlsDeep(result.deepBehavioral),null,2));
@@ -252,7 +261,8 @@ export async function scanApplication({
     const personaBlocked=[];
     let guard;
     try{
-      guard=await installWriteGuard(context,{allowedOrigin:writeGuard.allowedOrigin,allowlist:writeAllowlistEntries,readOnlyBackends,
+      guard=await installWriteGuard(context,{allowedOrigin:writeGuard.allowedOrigin,allowlist:writeAllowlistEntries,readOnlyBackends,getPolicy,declaredReads,isDeclaredRead,startUrl:url,
+        onUnverifiedRead:(r)=>{ writeGuard.unverifiedReads+=1; ledger.record({kind:'unverified-read',channel:'http',method:r.method,url:r.url,reason:'unverified-read',persona:persona.id}); },
         onIntervention:(r)=>{
           const refused=r.reason==='read-only-execution-refused';
           if(refused) writeGuard.readOnlyRefused+=1; else writeGuard.readOnlyRewrites+=1;
@@ -263,6 +273,7 @@ export async function scanApplication({
           if(r.channel==='websocket') writeGuard.blockedSockets+=1;
           else if(r.channel==='realtime') writeGuard.blockedRealtime+=1;
           else if(r.channel==='realm') writeGuard.refusedRealms+=1;
+          else if(['get-suspected-state-change','read-not-declared'].includes(r.reason)){ writeGuard.blockedGets+=1; blockedWriteKeys.add(r.method+'|'+r.url); }
           else { writeGuard.blockedWrites+=1; blockedWriteKeys.add(r.method+'|'+r.url); }
           const item={persona:persona.id,channel:r.channel||'http',method:r.method,url:r.url,resourceType:r.resourceType,reason:r.reason,...(r.redirectTo?{redirectTo:r.redirectTo}:{})};
           personaBlocked.push(item);if(writeGuard.samples.length<20)writeGuard.samples.push(item);
@@ -273,15 +284,21 @@ export async function scanApplication({
     }catch(e){await browser.close();throw e;}
     const queue=[...seededRoutes];
     const seen=new Set();
+    const notNavigated=new Set();
     const routeBudget=mode==='focus'&&focus?Math.max(6,Math.ceil(maxPages/2)):maxPages;
 
     while(queue.length && seen.size<routeBudget){
       const current=queue.shift();
-      if(!current || seen.has(current)) continue;
+      if(!current || seen.has(current) || notNavigated.has(current)) continue;
       if(mode==='focus' && focus && !focusMatch(current,focus) && current!==url) continue;
+      // A queued link that names a state-changing action (/logout) is not opened: GET is not proof of a read.
+      const navDecision=getOperationDecision({method:'GET',url:current,resourceType:'document'},{getPolicy,declaredReads,isDeclaredRead,allowedOrigin:writeGuard.allowedOrigin,startUrl:url});
+      if(!navDecision.allowed){ notNavigated.add(current); writeGuard.blockedGets+=1; ledger.record({kind:'blocked',channel:'http',method:'GET',url:current,reason:navDecision.reason,persona:persona.id}); await evidence.append('page.not-navigated',{url:current,persona:persona.id,reason:navDecision.reason,action:navDecision.action||null}); continue; }
       seen.add(current);
       const page=await context.newPage();
       await guard.preparePage(page);
+      // In-flight document, XHR and fetch requests, for readiness (attached before navigating).
+      const tracker=createRequestTracker(page);
       const pageErrors=[], consoleErrors=[], failedRequests=[], actionNetwork=[];
       const networkSeen=new Set();
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
@@ -313,8 +330,11 @@ export async function scanApplication({
       const record={url:current,title:'',browserRuntime,viewport:persona.viewport,persona:persona.id,locale:persona.locale,links:[],forms:[],buttons:[],actions:[],transitions:[],initialBusinessTruth:[],documentOverflow:{},state:'neutral',pageErrors,consoleErrors,failedRequests,artifacts:[],auth:{}};
       try{
         await page.goto(current,{waitUntil:'domcontentloaded',timeout:45000});
-        await page.waitForTimeout(350);
+        // Bounded readiness instead of a fixed sleep: until the applicable checks' claims show or the page settles.
+        const readiness=await waitForReadiness(page,{tracker,timeoutMs:Number(readinessTimeoutMs),expectations:claimExpectations(activeBusinessTruth.filter(c=>!c?.when?.actionTextPattern),{url:page.url(),persona:persona.id})});
+        await evidence.append('page.readiness',{url:page.url(),persona:persona.id,...readiness});
         const initial=await snapshotPage(page);
+        record.readiness=readiness;
         record.url=initial.url; record.title=initial.title; record.text=initial.text; record.textHash=initial.textHash; record.state=initial.state; record.viewport=initial.viewport; record.documentOverflow=initial.documentOverflow; record.documentLanguage=initial.documentLanguage; record.documentDirection=initial.documentDirection;
         record.links=await page.locator('a[href]').evaluateAll(nodes=>nodes.map(n=>({text:(n.textContent||'').trim().replace(/\s+/g,' ').slice(0,120),href:n.getAttribute('href')||''})).filter(x=>x.href));
         record.forms=await page.locator('form').evaluateAll(forms=>forms.map((form,index)=>{const inputs=[...form.querySelectorAll('input,textarea,select')];const accessibleLabels=inputs.filter(el=>el.labels?.length||el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')).length;return {index,action:form.getAttribute('action')||'',method:(form.getAttribute('method')||'get').toLowerCase(),inputs:inputs.length,accessibleLabels};}));
@@ -332,7 +352,7 @@ export async function scanApplication({
         const onAuthorizedOrigin=sameOrigin(url,initial.url);
         if(!onAuthorizedOrigin) await evidence.append('page.off-origin-skipped',{from:current,landedOrigin:(()=>{try{return new URL(initial.url).origin;}catch{return null;}})(),persona:persona.id});
         if(activeBusinessTruth.length&&onAuthorizedOrigin){
-          const initialBusinessTruth=await runInitialBusinessTruthChecks({page,browserSnapshot:initial,persona:persona.id,checks:activeBusinessTruth,readOnlyBackends,onObserve:observeRead});
+          const initialBusinessTruth=await runInitialBusinessTruthChecks({page,browserSnapshot:initial,persona:persona.id,checks:activeBusinessTruth,readOnlyBackends,onObserve:observeRead,readiness});
           record.initialBusinessTruth=initialBusinessTruth.observations;
           for(const observation of initialBusinessTruth.observations){
             await evidence.append('business-truth.initial-observed',observation);
@@ -384,7 +404,11 @@ export async function scanApplication({
               const allBehaviorFindings=mergeOverlappingFindings(contradictions,invariants,contractFindings);
               let businessTruth={observations:[],findings:[]};
               if(activeBusinessTruth.length){
-                businessTruth=await runBusinessTruthChecks({page,browserSnapshot:after,after,action,persona:persona.id,checks:activeBusinessTruth,readOnlyBackends,onObserve:observeRead});
+                // A claim that appears after the action settles (asynchronous UI) is waited for, within the same bound.
+                const expectations=claimExpectations(activeBusinessTruth,{url:after?.url||actionUrl,persona:persona.id,action});
+                let btAfter=after; let stepReadiness=null;
+                if(expectations.length){ stepReadiness=await waitForReadiness(page,{tracker,timeoutMs:Number(readinessTimeoutMs),expectations}); if(stepReadiness.elapsedMs>0) btAfter=await snapshotPage(page); }
+                businessTruth=await runBusinessTruthChecks({page,browserSnapshot:btAfter,after:btAfter,action,persona:persona.id,checks:activeBusinessTruth,readOnlyBackends,onObserve:observeRead,readiness:stepReadiness});
                 for(const observation of businessTruth.observations){ await evidence.append('business-truth.observed',observation); }
                 // Saved once, with the other transition findings below (screenshot, replay, evidence entry).
                 allBehaviorFindings.push(...businessTruth.findings);
@@ -437,8 +461,12 @@ export async function scanApplication({
         }
         if(pageFindings.some(f=>['high','medium'].includes(f.severity)) && record.artifacts.length===0){const screenshot=await saveScreenshot(page,output,`${persona.id}-page-${pages.length+1}`);if(screenshot)record.artifacts.push(screenshot);}
       }catch(e){
-        const f={code:'NAV-001',severity:'high',title:'Navigation failed',page:current,persona:persona.id,evidence:{error:safeError(e)},confidence:'confirmed',reproduction:{startUrl:current,persona:persona.id}};
-        findings.push(f); await evidence.append('page.failed',{page:current,finding:f});
+        // A navigation the guard itself refused (for example a redirect to a state-changing URL) is not a target failure.
+        if(isInterventionSignal(safeError(e))) await evidence.append('page.navigation-blocked',{page:current,persona:persona.id,error:safeError(e)});
+        else {
+          const f={code:'NAV-001',severity:'high',title:'Navigation failed',page:current,persona:persona.id,evidence:{error:safeError(e)},confidence:'confirmed',reproduction:{startUrl:current,persona:persona.id}};
+          findings.push(f); await evidence.append('page.failed',{page:current,finding:f});
+        }
       }
       record.guardBlockedConsoleErrors=guardBlockedConsoleErrors;
       record.interventionPageErrors=interventionPageErrors;
@@ -487,7 +515,7 @@ export async function scanApplication({
   }
   for(const f of uniqueFindings) if(!f.outcome) f.outcome=classifyFinding(f);
   const businessTruthObservations=pages.flatMap(p=>[...(p.initialBusinessTruth||[]),...(p.transitions||[]).flatMap(t=>t.businessTruth||[])]);
-  const result={schema:'witness-scan.v5',runId,browserRuntime,browserSandbox,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,writeGuard,capabilities,investigation:{schema:'witness-investigation.v1',interventions:ledger.summary(),coverageLimitations:ledger.coverageLimitations(),unresolved,unverifiedClaims,outcomes:summarizeOutcomes({unverifiedClaims})},license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:businessTruthObservations,businessTruthWarnings,personaCollisions,
+  const result={schema:'witness-scan.v5',runId,browserRuntime,browserSandbox,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,writeGuard,capabilities,investigation:{schema:'witness-investigation.v1',interventions:ledger.summary(),coverageLimitations:ledger.coverageLimitations(),unresolved,unverifiedClaims,unverifiedReads:ledger.unverifiedReads(),outcomes:summarizeOutcomes({unverifiedClaims})},license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:businessTruthObservations,businessTruthWarnings,personaCollisions,
     summary:{pagesVisited:pages.length,routesDiscovered:routeNodes.length,personasExecuted:personaMatrix.length,statesObserved:observedStateCount,actionsInventoried:pages.reduce((n,p)=>n+p.actions.length,0),safeActionsExecuted:pages.reduce((n,p)=>n+p.transitions.length,0),contractsObserved:observations.length,businessTruthChecks:pages.reduce((n,p)=>n+(p.initialBusinessTruth?.length||0)+p.transitions.reduce((m,t)=>m+(t.businessTruth?.length||0),0),0),businessTruthContradictions:uniqueFindings.filter(f=>f.code==='BUSINESS-TRUTH-001').length,confirmedFindings:uniqueFindings.filter(isConfirmedFinding).length,observedFindings:uniqueFindings.filter(f=>!isConfirmedFinding(f)).length,inconclusiveFindings:uniqueFindings.filter(f=>f.confidence==='inconclusive').length,unresolvedInvestigations:unresolved.length,high:uniqueFindings.filter(f=>f.severity==='high').length,medium:uniqueFindings.filter(f=>f.severity==='medium').length,low:uniqueFindings.filter(f=>f.severity==='low').length,blocked:[...blocked]},
     pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,workflowConfigApplied:Boolean(workflowConfig),safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
   };

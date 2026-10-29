@@ -115,6 +115,21 @@ export function checkApplies(check, { page=null, after=null, action=null } = {})
   return true;
 }
 
+/**
+ * The claims of the checks that apply here, as readiness expectations: {id, met(text)}. A claim is met when
+ * the text shows it the way evaluateBusinessTruthObservation reads it (successPattern, or every mustContain).
+ */
+export function claimExpectations(checks = [], { url = '', persona = null, action = null } = {}) {
+  return asArray(checks)
+    .filter(check => (check.browser?.successPattern || asArray(check.browser?.mustContain).length) && checkApplies(check, { page:{ url, persona }, after:{ url }, action }))
+    .map(check => ({
+      id: check.id,
+      met: check.browser?.successPattern
+        ? (text) => matches(text, check.browser.successPattern)
+        : (text) => asArray(check.browser.mustContain).every(v => String(text).toLowerCase().includes(String(v).toLowerCase()))
+    }));
+}
+
 // A check that makes a browser claim without when.pathPattern runs on every visited page,
 // so evaluateBusinessTruthObservation never confirms a contradiction for it.
 export function businessTruthScopeWarnings(checks = []) {
@@ -164,7 +179,7 @@ function claimNegation(text, patterns, isRegex) {
   return null;
 }
 
-export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
+export function evaluateBusinessTruthObservation(check, { browser, api, readiness = null } = {}) {
   const observationConfig = observationPolicy(check);
   const visibleText = String(browser?.text || '');
   const mustContain = asArray(check.browser?.mustContain);
@@ -209,7 +224,8 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
       : browserClaimedSuccess && visibleForbidden.length ? 'browser_claim_ambiguous_forbidden_text'
         : browserClaimedSuccess && claimNegatedBy ? 'browser_claim_negated'
         : disagreement && !scopeBounded ? 'check_scope_unbounded'
-          : 'browser_claim_not_observed';
+          // A claim not seen on a page that never became ready was not observed, not shown to be absent.
+          : readiness?.status === 'incomplete' ? 'browser_not_ready' : 'browser_claim_not_observed';
 
   const finding = contradiction ? {
     code: 'BUSINESS-TRUTH-001',
@@ -252,7 +268,7 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
     checkId: check.id,
     verdict,
     ...(inconclusiveReason ? { inconclusiveReason } : {}),
-    browser: { url: browser?.url || null, state: browser?.state || null, visibleClaim: browserClaimedSuccess, ...(claimNegatedBy ? { claimNegatedBy } : {}) },
+    browser: { url: browser?.url || null, state: browser?.state || null, visibleClaim: browserClaimedSuccess, ...(claimNegatedBy ? { claimNegatedBy } : {}), ...(readiness ? { readiness: { status: readiness.status, basis: readiness.basis, elapsedMs: readiness.elapsedMs } } : {}) },
     api: {
       url: api?.url || null,
       status: api?.status ?? null,
@@ -352,7 +368,7 @@ function verificationPolicy(check) {
 const CONTEXT_LOST = /Execution context was destroyed|Target (page, context or browser )?(has been )?closed|frame was detached/i;
 const withOutcome = (observation) => ({ ...observation, outcome:classifyObservation(observation) });
 
-export async function runBusinessTruthChecks({ page, browserSnapshot, after=null, action=null, persona=null, checks=[], readOnlyBackends=[], onObserve=()=>{} } = {}) {
+export async function runBusinessTruthChecks({ page, browserSnapshot, after=null, action=null, persona=null, checks=[], readOnlyBackends=[], onObserve=()=>{}, readiness=null } = {}) {
   const observations = [];
   const findings = [];
 
@@ -412,7 +428,7 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
           truncated:Boolean(raw.truncated),
           json
         };
-        evaluated = evaluateBusinessTruthObservation(check,{browser:{...(browserSnapshot||{}), ...(after||{}), persona},api});
+        evaluated = evaluateBusinessTruthObservation(check,{browser:{...(browserSnapshot||{}), ...(after||{}), persona},api,readiness});
         attempts.push({
           attempt,
           status:raw.status,

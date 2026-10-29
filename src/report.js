@@ -102,7 +102,7 @@ export async function buildReport(result,output){
   // The guard is partial protection; the report must never read as "no writes possible".
   const guard=result?.writeGuard;
   const writeGuardText=guard?.installed
-    ? `Partial protection: ${guard.blockedWrites||0} HTTP writes and ${guard.blockedSockets||0} WebSocket and ${guard.blockedRealtime||0} WebRTC/WebTransport connections refused, ${guard.allowedReadPosts||0} allowlisted read POSTs sent. GET requests are not blocked; see writeGuard.coverage.limitations.`
+    ? `Partial protection: ${guard.blockedWrites||0} HTTP writes and ${guard.blockedSockets||0} WebSocket and ${guard.blockedRealtime||0} WebRTC/WebTransport connections refused, ${guard.allowedReadPosts||0} allowlisted read POSTs sent. GET requests are not blocked unless their URL names a state-changing action (${guard.blockedGets||0} refused); ${guard.unverifiedReads||0} API reads were sent without operation-level evidence. See writeGuard.coverage.limitations.`
     : 'Not active for this run.';
   const licensePlan=result?.license?.plan || 'n/a';
   // A development license is never shown as a paid plan.

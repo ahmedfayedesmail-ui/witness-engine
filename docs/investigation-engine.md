@@ -5,7 +5,7 @@
 Most recent repairs had one of three root causes. Each was patched in a detector, one case at a time:
 
 1. **Safety was decided by HTTP method alone.** A read sent as POST (Supabase/PostgREST RPC) was blocked, so
-   Velora's catalog never loaded. GET with side effects was allowed, and still is.
+   Velora's catalog never loaded. GET with side effects was allowed (see the GET operation policy below).
 2. **WITNESS read its own intervention as the target's behaviour.** Guard aborts became `CONSOLE-001`, refused
    workers became `RUNTIME-001`, and a business-truth check after a blocked payment was confirmed even though
    WITNESS had stopped the payment from happening.
@@ -72,6 +72,33 @@ causes is recorded: blocked requests, refused sockets and workers, and read-only
 failed is not tried again from that route. When nothing untried is left, the journey records
 `journey.stalled`. `--exploration-scope workflow` restricts clicks to the controls the critical workflow names.
 
+**Readiness ([readiness.js](../src/readiness.js)).** A fixed 350 ms wait after load read Juice Shop's catalog
+as "0 of 0" before its API answer arrived. Each page is now read when it is ready, bounded by
+`--readiness-timeout` (default 6000 ms, at most 30000):
+- `expectations-met`: every claim an applicable business-truth check looks for is visible.
+- `settled`: no document/XHR/fetch request is in flight and the text has not changed for 500 ms (1500 ms when
+  an expected claim is still absent). A request open longer than 2 s (long polling, streams) stops counting, so
+  WITNESS never waits for the whole network to go idle.
+- Otherwise `incomplete` (`requests-in-flight` or `still-changing`). A claim not seen on an incomplete page is
+  `INCONCLUSIVE` with `browser_not_ready`, not `browser_claim_not_observed`. A visible claim is evaluated as before.
+The record (`witness-readiness.v1`) is on each page as `readiness` and in the observation as `browser.readiness`.
+
+**GET operation policy ([write-guard.js](../src/write-guard.js)).** A GET is a client expectation of safety, not a
+server guarantee (RFC 9110 §9.2.1). `getOperationDecision` classifies each GET the guard sees:
+- Sent: preflights, static assets (script, style, image, font, media), the operator's start URL, declared reads
+  (`declaredReads` in the write-allowlist file, a business-truth read, or a declared backend read), and document
+  navigation.
+- Not sent (`get-suspected-state-change`): a GET whose path segments or query keys name a state-changing action
+  as a whole word (`logout`, `delete`, `reset`, `save`, `add`, ...), for API calls and navigation alike. A
+  declared read wins over this heuristic. Search values (`?q=delete`) and words inside other words
+  (`confirmed`, `addresses`) do not match.
+- Otherwise an undeclared API read. With `--get-policy observe` (default) it is sent and listed in
+  `result.investigation.unverifiedReads`; with `--get-policy declared-only` it is not sent (`read-not-declared`)
+  and the page renders with reduced fidelity.
+`declaredReads` entries are `{method: "GET", path, reason}` with an absolute path (`*` for one segment). The
+heuristic is generic: it has no target-specific routes, and a GET that changes state under a neutral name is
+still reachable in `observe` mode. `writeGuard.blockedGets` counts GETs not sent.
+
 ## Confidence levels
 
 | Level | Meaning | Release gate |
@@ -99,4 +126,9 @@ inconclusive ones. `summary.inconclusiveFindings` and `summary.unresolvedInvesti
   mechanisms work; they are not external validation.
 - The PostgREST guarantee holds only if the declared origin really is PostgREST and runs GET read-only. WITNESS
   does not verify the backend's identity.
-- GET requests with side effects are still not blocked.
+- GET requests with side effects are blocked only when their URL names a state-changing action, or, with
+  `--get-policy declared-only`, when they are undeclared API reads. A state-changing GET under a neutral name
+  is sent in the default mode and recorded as an unverified read.
+- Readiness is a bounded heuristic: a page that renders its claim after the timeout is recorded as
+  `browser_not_ready`, not as a missing claim, and a page whose text settles before its data arrives can
+  still be read early (mitigated by the longer absence period when a check expects a claim).

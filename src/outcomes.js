@@ -31,6 +31,7 @@ const REASONS = {
   browser_claim_negated: ['inconclusive', null],
   browser_claim_ambiguous_forbidden_text: ['inconclusive', null],
   browser_claim_not_observed: ['inconclusive', null],
+  browser_not_ready: ['inconclusive', 'The page was still loading or changing when the readiness timeout ran out. Raise --readiness-timeout, or scope the check to a page whose claim appears within it.'],
   observer_precondition_failed: ['execution-failure', 'Fix the observation configuration (for example a missing environment variable for a header).'],
   observer_context_lost: ['execution-failure', 'The page navigated or closed while WITNESS was reading; re-run, or scope the check to a stable page.']
 };
@@ -83,6 +84,7 @@ function explainReason(o = {}) {
     case 'api_read_refused': return 'Inconclusive: the backend refused to run the read (405), so nothing was observed.';
     case 'check_scope_unbounded': return 'Not confirmable: the check has no when.pathPattern, so the claim may belong to another flow.';
     case 'browser_claim_not_observed': return 'Nothing to verify: the page did not show the claim this check verifies.';
+    case 'browser_not_ready': return 'Inconclusive: the page was still loading or changing when WITNESS stopped waiting, so whether it shows the claim was not observed.';
     case 'browser_claim_negated': return 'Inconclusive: the matched claim is negated on the page, so it is not a success claim.';
     case 'browser_claim_ambiguous_forbidden_text': return 'Inconclusive: the page shows text the check forbids next to the claim, so the claim is ambiguous.';
     case 'observer_precondition_failed': return `WITNESS could not run the read: ${o.error || 'an observation precondition failed'}.`;

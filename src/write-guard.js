@@ -18,7 +18,7 @@ export const GUARD_BINDING = '__witnessGuardBlocked';
 const MAX_ALLOWLIST_ENTRIES = 100;
 
 export const WRITE_GUARD_LIMITATIONS = Object.freeze([
-  'GET, HEAD and OPTIONS requests are never blocked, so an endpoint that changes state on GET (for example /logout) is reached unless the safe-action classifier skips the control that leads there.',
+  'GET, HEAD and OPTIONS requests are blocked only when the URL names a state-changing action (logout, delete, reset, add, ...) or, with --get-policy declared-only, when an API read was not declared. Other GET requests are sent (API reads are recorded as unverified), so an operation that changes state on GET without saying so in its URL is reached under the default observe policy.',
   'Allowlisted POST endpoints are trusted to be read-only. The guard checks method, origin, path, method-override markers and the GraphQL operation type, not what the server does.',
   'WebSockets are refused by replacing WebSocket and WebSocketStream in page and worker realms before page scripts run, not at the network layer. Chrome DevTools Protocol URL blocking does not cover WebSockets.',
   'WebRTC (RTCPeerConnection) and WebTransport are refused the same way, by replacing their constructors before page scripts run, not at the network layer. Apps that need them (calls, live media, data channels) are scanned with reduced fidelity.',
@@ -67,11 +67,11 @@ export async function readWriteAllowlist(file) {
 
 // The whole policy file: same-origin allowlist entries plus optional declared read-only backends.
 export async function readWritePolicy(file) {
-  if (!file) return Object.freeze({allowlist: Object.freeze([]), readOnlyBackends: Object.freeze([])});
+  if (!file) return Object.freeze({allowlist: Object.freeze([]), readOnlyBackends: Object.freeze([]), declaredReads: Object.freeze([])});
   const raw = await fs.readFile(file, 'utf8');
   if (Buffer.byteLength(raw) > 256 * 1024) throw guardError('WRITE_ALLOWLIST_INVALID', 'Write allowlist file is too large.');
   const value = JSON.parse(raw);
-  return Object.freeze({allowlist: parseWriteAllowlist(value), readOnlyBackends: parseReadOnlyBackends(value)});
+  return Object.freeze({allowlist: parseWriteAllowlist(value), readOnlyBackends: parseReadOnlyBackends(value), declaredReads: parseDeclaredReads(value)});
 }
 
 function pathMatches(entryPath, pathname) {
@@ -348,7 +348,7 @@ function requestBody(request) {
   return {text, unavailable: declared && text === null};
 }
 
-async function handleRoute(route, {allowedOrigin, allowlist, readOnlyBackends, onBlocked, onAllowed, onIntervention}) {
+async function handleRoute(route, {allowedOrigin, allowlist, readOnlyBackends, onBlocked, onAllowed, onIntervention, policy = {}, onUnverifiedRead = () => {}}) {
   const request = route.request();
   let decision;
   try {
@@ -366,6 +366,14 @@ async function handleRoute(route, {allowedOrigin, allowlist, readOnlyBackends, o
       return;
     }
     if (decision.reason === 'safe-method') {
+      // The method alone does not make an operation a read: decide it by what it is (getOperationDecision).
+      const operation = getOperationDecision({method: record.method, url: record.url, resourceType: record.resourceType}, {...policy, allowedOrigin});
+      if (!operation.allowed) {
+        onBlocked({...record, reason: operation.reason, ...(operation.action ? {action: operation.action} : {})});
+        await route.abort('blockedbyclient');
+        return;
+      }
+      if (operation.semantics === 'unverified-read') onUnverifiedRead(record);
       await route.continue();
       return;
     }
@@ -426,7 +434,9 @@ async function handleRoute(route, {allowedOrigin, allowlist, readOnlyBackends, o
 // Installs the guard on a browser context before any page is created. Without request
 // interception or WebSocket refusal the scan must not run. Returns the coverage to record and
 // preparePage(), which must be awaited for each page the scan opens before it navigates.
-export async function installWriteGuard(context, {allowedOrigin, allowlist = [], readOnlyBackends = [], onBlocked = () => {}, onAllowed = () => {}, onIntervention = () => {}} = {}) {
+export async function installWriteGuard(context, {allowedOrigin, allowlist = [], readOnlyBackends = [], getPolicy = 'observe', declaredReads = [], isDeclaredRead = () => false, startUrl = null, onBlocked = () => {}, onAllowed = () => {}, onIntervention = () => {}, onUnverifiedRead = () => {}} = {}) {
+  if (!GET_POLICIES.includes(getPolicy)) throw guardError('WRITE_GUARD_POLICY_INVALID', 'getPolicy must be one of ' + GET_POLICIES.join(', ') + '.');
+  const policy = {getPolicy, declaredReads, isDeclaredRead, startUrl};
   if (!context || typeof context.route !== 'function') {
     throw guardError('WRITE_GUARD_UNAVAILABLE', 'This browser runtime cannot intercept requests, so the network write guard cannot run. The scan was not started.');
   }
@@ -434,12 +444,14 @@ export async function installWriteGuard(context, {allowedOrigin, allowlist = [],
   if (!realmGuard) {
     throw guardError('WRITE_GUARD_UNAVAILABLE', 'This browser runtime cannot refuse WebSocket connections, so the network write guard cannot run. The scan was not started.');
   }
-  await context.route('**/*', (route) => handleRoute(route, {allowedOrigin, allowlist, readOnlyBackends, onBlocked, onAllowed, onIntervention}));
+  await context.route('**/*', (route) => handleRoute(route, {allowedOrigin, allowlist, readOnlyBackends, onBlocked, onAllowed, onIntervention, policy, onUnverifiedRead}));
   const realm = await realmGuard(realmReporter(onBlocked));
   return Object.freeze({
     coverage: Object.freeze({
       protection: 'partial',
       httpWrites: 'blocked-unless-allowlisted-read-post',
+      getRequests: getPolicy === 'declared-only' ? 'navigation-static-and-declared-reads-only' : 'sent-unless-url-names-state-change; api-reads-recorded-unverified',
+      declaredReads: declaredReads.length,
       methodPreservingRedirects: 'not-followed',
       // Declared read-only backends: POST calls re-issued as GET, kept read-only by the backend.
       readOnlyBackends: Object.freeze(readOnlyBackends.map(b => Object.freeze({adapter: b.adapter, origin: b.origin, functions: b.functions.length, tables: (b.tables || []).length, enforcement: 'postgrest-get-read-only-transaction'}))),
@@ -451,4 +463,98 @@ export async function installWriteGuard(context, {allowedOrigin, allowlist = [],
     }),
     preparePage: realm.preparePage
   });
+}
+
+// --- Operation-level GET policy -------------------------------------------------------------
+// GET, HEAD and OPTIONS are safe by convention (RFC 9110 9.2.1): a client expectation, not a
+// server guarantee. The method lets a request past the write rules above; what is then sent
+// depends on the operation:
+//   document navigations and static assets          sent (ordinary browsing)
+//   reads the owner declared (declaredReads, a declared read-only backend operation, or
+//   a business-truth read WITNESS is making)        sent as 'declared-read'
+//   a URL whose path or action parameter names a state-changing action
+//   (logout, delete, reset, add, save, ...)         not sent ('get-suspected-state-change')
+//   any other API read (xhr, fetch, ...)             observe: sent and recorded as 'unverified-read'
+//                                                    declared-only: not sent ('read-not-declared')
+// The action names are a backstop for URLs that say what they do; an operation that changes state
+// without saying so is only kept out by --get-policy declared-only.
+
+export const GET_POLICIES = Object.freeze(['observe', 'declared-only']);
+const STATIC_TYPES = new Set(['stylesheet', 'image', 'media', 'font', 'script', 'texttrack', 'manifest']);
+const STATE_CHANGING_ACTIONS = new Set([
+  'logout', 'signout', 'logoff', 'signoff', 'delete', 'remove', 'destroy', 'purge', 'erase', 'wipe', 'reset', 'revoke',
+  'cancel', 'unsubscribe', 'subscribe', 'deactivate', 'activate', 'disable', 'enable', 'approve', 'reject', 'confirm',
+  'accept', 'decline', 'submit', 'checkout', 'pay', 'purchase', 'buy', 'transfer', 'withdraw', 'refund', 'charge', 'add',
+  'insert', 'update', 'save', 'upload', 'toggle', 'vote', 'follow', 'unfollow', 'invite', 'ban', 'unban', 'restore',
+  'publish', 'unpublish', 'send', 'increment', 'decrement'
+]);
+// Query parameters that name the operation a URL performs (?action=delete, ?op=reset).
+const ACTION_KEYS = new Set(['action', 'op', 'operation', 'cmd', 'command', 'do', 'task', 'method']);
+
+function actionTokens(text) {
+  const words = String(text || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  // "log out", "sign-out": adjacent words also count joined.
+  return [...words, ...words.slice(1).map((w, i) => words[i] + w)];
+}
+
+/** The state-changing action a URL names in its path or action parameters, or null. */
+export function mutatingActionIn(url) {
+  let target;
+  try { target = url instanceof URL ? url : new URL(url); } catch { return null; }
+  let pathname = target.pathname;
+  try { pathname = decodeURIComponent(pathname); } catch {}
+  const tokens = actionTokens(pathname);
+  for (const [key, value] of target.searchParams) {
+    if (ACTION_KEYS.has(key.toLowerCase())) tokens.push(...actionTokens(value));
+    else if (value === '') tokens.push(...actionTokens(key));
+  }
+  return tokens.find(t => STATE_CHANGING_ACTIONS.has(t)) || null;
+}
+
+function sameDocument(target, other) {
+  if (!other) return false;
+  try { const o = new URL(other); return o.origin === target.origin && o.pathname === target.pathname && o.search === target.search; } catch { return false; }
+}
+
+/**
+ * Decide a GET, HEAD or OPTIONS request by its operation. Returns {allowed, semantics} or
+ * {allowed:false, reason, semantics, action?}. The start URL the operator chose is always opened.
+ */
+export function getOperationDecision({method = 'GET', url, resourceType = null} = {}, {getPolicy = 'observe', declaredReads = [], isDeclaredRead = () => false, allowedOrigin = null, startUrl = null} = {}) {
+  const verb = String(method || 'GET').toUpperCase();
+  if (verb === 'OPTIONS') return {allowed: true, semantics: 'preflight'};
+  let target;
+  try { target = new URL(url); } catch { return {allowed: true, semantics: 'unclassified'}; }
+  const type = String(resourceType || 'other').toLowerCase();
+  if (STATIC_TYPES.has(type)) return {allowed: true, semantics: 'static'};
+  const declared = (target.origin === allowedOrigin && !AMBIGUOUS_PATH.test(target.pathname) && declaredReads.some(d => pathMatches(d.path, target.pathname)))
+    || Boolean(isDeclaredRead(verb, target.href));
+  if (declared) return {allowed: true, semantics: 'declared-read'};
+  const action = mutatingActionIn(target);
+  if (action && !(type === 'document' && sameDocument(target, startUrl))) return {allowed: false, reason: 'get-suspected-state-change', action, semantics: 'suspected-state-change'};
+  if (type === 'document') return {allowed: true, semantics: 'navigation'};
+  if (getPolicy === 'declared-only') return {allowed: false, reason: 'read-not-declared', semantics: 'undeclared-read'};
+  return {allowed: true, semantics: 'unverified-read'};
+}
+
+const POLICY_PATH = /^\/[A-Za-z0-9._~!$&'()+,=:@%/-]*(\/\*)?$/;
+
+/**
+ * Optional `declaredReads` in a witness-write-allowlist.v1 file: same-origin GET paths the owner states
+ * are reads, each with a reason. Files without it parse to []; readers that only know `entries` ignore it.
+ */
+export function parseDeclaredReads(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value.declaredReads === undefined || value.declaredReads === null) return Object.freeze([]);
+  if (!Array.isArray(value.declaredReads) || value.declaredReads.length > MAX_ALLOWLIST_ENTRIES) throw guardError('WRITE_ALLOWLIST_INVALID', 'declaredReads must be a list of at most ' + MAX_ALLOWLIST_ENTRIES + ' entries.');
+  return Object.freeze(value.declaredReads.map((entry, index) => {
+    const where = 'declaredReads entry ' + index;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw guardError('WRITE_ALLOWLIST_INVALID', where + ' must be an object.');
+    if (entry.method !== 'GET') throw guardError('WRITE_ALLOWLIST_INVALID', where + ': only GET reads can be declared.');
+    const path = String(entry.path || '');
+    if (!POLICY_PATH.test(path) || path.includes('..') || (path.includes('*') && !path.endsWith('/*')) || AMBIGUOUS_PATH.test(path.replace(/\/\*$/, ''))) {
+      throw guardError('WRITE_ALLOWLIST_INVALID', where + ': path must be an absolute path without ";", "//" or encoded separators, optionally ending in /*.');
+    }
+    if (typeof entry.reason !== 'string' || !entry.reason.trim()) throw guardError('WRITE_ALLOWLIST_INVALID', where + ': a reason is required.');
+    return Object.freeze({method: 'GET', path, reason: entry.reason.trim().slice(0, 200)});
+  }));
 }

@@ -26,7 +26,8 @@ export class InterventionLedger {
   constructor() { this.items = []; this.byKey = new Map(); }
 
   // kind: 'blocked' (never sent), 'rewritten' (sent as a read-only GET), 'refused' (the backend refused it),
-  // 'observation' (WITNESS's own read, such as a business-truth check).
+  // 'observation' (WITNESS's own read, such as a business-truth check), 'unverified-read' (an API GET sent
+  // without evidence that it is a read; not an explanation of anything the page saw).
   record({kind, channel = 'http', method = null, url = null, reason, persona = null, functionName = null, status = null}) {
     const item = {id: `iv-${this.items.length + 1}`, kind, channel, method, url: url ? String(url).slice(0, 2048) : null, reason, persona, functionName, status};
     this.items.push(item);
@@ -67,7 +68,7 @@ export class InterventionLedger {
    */
   coverageLimitations() {
     const groups = new Map();
-    for (const i of this.items.filter(x => x.kind !== 'rewritten' && x.kind !== 'observation')) {
+    for (const i of this.items.filter(x => x.kind !== 'rewritten' && x.kind !== 'observation' && x.kind !== 'unverified-read')) {
       let origin = null; try { origin = new URL(i.url).origin; } catch {}
       const key = [i.reason, origin, i.channel].join('|');
       if (!groups.has(key)) groups.set(key, {reason: i.reason, channel: i.channel, origin, count: 0, examples: [], required: REQUIRED[i.reason] || REQUIRED.default});
@@ -77,6 +78,16 @@ export class InterventionLedger {
       if (g.examples.length < 5 && !g.examples.includes(example)) g.examples.push(example);
     }
     return [...groups.values()].sort((a, b) => b.count - a.count);
+  }
+
+  /** API reads that were sent without operation-level evidence that they are reads, grouped by path. */
+  unverifiedReads() {
+    const groups = new Map();
+    for (const i of this.items.filter(x => x.kind === 'unverified-read')) {
+      const key = (i.method || 'GET') + ' ' + pathOnly(i.url);
+      groups.set(key, (groups.get(key) || 0) + 1);
+    }
+    return [...groups].map(([operation, count]) => ({operation, count})).sort((a, b) => b.count - a.count).slice(0, 50);
   }
 }
 
@@ -104,6 +115,8 @@ const REQUIRED = {
   'method-override': 'A method-override header or _method parameter could turn the call into a write, so it was not sent.',
   'body-not-inspectable': 'The request body could not be read, so WITNESS could not decide that the call is a read.',
   'body-too-large': 'The request body was over the inspection limit, so the call was not re-issued.',
+  'get-suspected-state-change': 'A GET whose URL names a state-changing action (logout, delete, reset, ...) was not sent. If it is a read, declare it in declaredReads with a reason.',
+  'read-not-declared': 'With --get-policy declared-only, an API read that is not declared (declaredReads, readOnlyBackends or a business-truth check) is not sent.',
   'read-only-rewrite-unsupported-runtime': 'This browser runtime cannot re-issue a call as GET and read the answer; use the Playwright runtime.',
   'websocket-refused': 'WebSockets are refused in safe mode.',
   'worker-unguardable': 'Workers that the guard cannot reach are not started in safe mode.',

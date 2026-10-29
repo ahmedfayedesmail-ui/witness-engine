@@ -52,7 +52,7 @@ Usage:
   witness target probe --url <url> [--local|--allow-private-origin]
   witness auth --url <url> --persona <name> --grant <grant.json> --output <storage.json>
   witness scan --url <url> --grant <grant.json> [options]
-  witness capabilities [--truth <file>] [--write-allowlist <file>] [--contracts <file>] [--workflow <file>] [--explore] [--exploration-scope all|workflow]
+  witness capabilities [--truth <file>] [--write-allowlist <file>] [--contracts <file>] [--workflow <file>] [--explore] [--exploration-scope all|workflow] [--get-policy observe|declared-only]
   witness verify --bundle <dir> [--evidence-public-key <pem|json>] [--require-evidence-signature]
   witness license verify --license <file> [--repo <path> | --repo-url <url>] [--public-key <pem|json>]
   witness contracts init --repo <path> --output <contracts.json>
@@ -110,6 +110,8 @@ Scan options:
   --explore                   Explore safe non-destructive actions automatically
   --write-allowlist <file>    witness-write-allowlist.v1: read-style POST paths the write guard may allow
   --exploration-scope <s>     all (default) or workflow: click only the controls the critical workflow names
+  --get-policy <p>            observe (default): API GETs are sent and recorded as unverified; declared-only: only declared reads are sent
+  --readiness-timeout <ms>    Longest wait for a page to show its checks' claims or settle (default 6000, max 30000)
   --headed                     Show the browser
   --memory <file>              Persistent application behavior memory file
   --contracts <file>            JSON behavioral contract file
@@ -219,7 +221,7 @@ async function main(){
     const contractsFile=arg('--contracts',null); const contractList=contractsFile?await loadContracts(contractsFile):[];
     const workflowFile=arg('--workflow',null); const workflowConfig=workflowFile?JSON.parse(await fs.readFile(workflowFile,'utf8')):null;
     const explorationScope=arg('--exploration-scope','all'); if(!['all','workflow'].includes(explorationScope)) throw new Error('--exploration-scope must be "all" or "workflow"');
-    console.log(JSON.stringify(buildCapabilityProfile({businessTruth:checks,readOnlyBackends:writePolicy.readOnlyBackends,writeAllowlist:writePolicy.allowlist,contracts:contractList.length,workflowConfig,allowSafeActions:process.argv.includes('--explore'),explorationScope}),null,2));
+    console.log(JSON.stringify(buildCapabilityProfile({businessTruth:checks,readOnlyBackends:writePolicy.readOnlyBackends,writeAllowlist:writePolicy.allowlist,getPolicy:arg('--get-policy','observe'),declaredReads:writePolicy.declaredReads.length,contracts:contractList.length,workflowConfig,allowSafeActions:process.argv.includes('--explore'),explorationScope}),null,2));
     return 0;
   }
   if(command==='scan'){
@@ -242,9 +244,11 @@ async function main(){
     const { readWritePolicy }=await import('../src/write-guard.js');
     // Same-origin allowlist entries plus optional declared read-only backends (validated here, fail closed).
     const writePolicy=await readWritePolicy(arg('--write-allowlist',null));
-    const writeAllowlist={schema:'witness-write-allowlist.v1',entries:writePolicy.allowlist,readOnlyBackends:writePolicy.readOnlyBackends};
+    const writeAllowlist={schema:'witness-write-allowlist.v1',entries:writePolicy.allowlist,readOnlyBackends:writePolicy.readOnlyBackends,declaredReads:writePolicy.declaredReads};
     const explorationScope=arg('--exploration-scope','all'); if(!['all','workflow'].includes(explorationScope)) throw new Error('--exploration-scope must be "all" or "workflow"');
-    const result=await scanApplication({writeAllowlist,explorationScope,url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,workflowConfig,evidenceSigningKeyFile,evidenceSigningKeyId,licenseFile,licensePublicKeyFile,licenseRepoUrl});
+    const getPolicy=arg('--get-policy','observe'); if(!['observe','declared-only'].includes(getPolicy)) throw new Error('--get-policy must be "observe" or "declared-only"');
+    const readinessTimeoutMs=Number(arg('--readiness-timeout','6000'));
+    const result=await scanApplication({writeAllowlist,explorationScope,getPolicy,readinessTimeoutMs,url,output,repo,maxPages,focus,headed,mode,personas,allowSafeActions,maxActionsPerPage,changeBase,personaProfiles,baseline,authorization:grant,allowPrivate,memoryFile,contracts:activeContracts,businessTruth,workflowConfig,evidenceSigningKeyFile,evidenceSigningKeyId,licenseFile,licensePublicKeyFile,licenseRepoUrl});
     await buildReport(result,output);
     const sarifTarget=arg('--sarif',null); if(sarifTarget)await fs.copyFile(`${output}/results.sarif`,sarifTarget);
     console.log(JSON.stringify({schema:result.schema,runId:result.runId,summary:result.summary,coverage:result.coverage||null,sentinel:result.sentinel?{status:result.sentinel.gate?.status,riskBand:result.sentinel.risk?.riskBand,riskScore:result.sentinel.risk?.riskScore,unknowns:result.sentinel.unknowns?.length||0}:null,authorization:result.authorization||null,output,sarif:sarifTarget||`${output}/results.sarif`},null,2));
