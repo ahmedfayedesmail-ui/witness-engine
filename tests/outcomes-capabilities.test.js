@@ -12,7 +12,7 @@ const check = (api, when = {pathPattern: '/checkout'}) => ({id: 'c', when, brows
 test('observations: a contradiction says what the state showed; unavailable evidence is never a contradiction', () => {
   const contradiction = classifyObservation({verdict: 'CONTRADICTION', api: {operation: {table: 'orders'}}, state: {assertions: [{path: 'status', found: true, observed: 'pending', expected: {equals: 'paid'}, ok: false}]}});
   assert.equal(contradiction.class, 'confirmed-contradiction');
-  assert.equal(contradiction.explanation, 'The page claimed success, but the authorized read of table orders showed status was pending (expected paid).');
+  assert.equal(contradiction.explanation, 'The page showed the declared claim, but the authorized read of table orders showed status was pending (expected paid).');
   assert.equal(classifyObservation({verdict: 'CONSISTENT'}).class, 'verified-consistent');
   const nul = classifyObservation({verdict: 'INCONCLUSIVE', inconclusiveReason: 'backend_argument_not_representable', inconclusiveDetail: 'read-only-argument-null', inconclusiveArgument: 'p_region'});
   assert.equal(nul.class, 'unsupported');

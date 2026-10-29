@@ -32,7 +32,11 @@ const REASONS = {
   browser_claim_ambiguous_forbidden_text: ['inconclusive', null],
   browser_claim_not_observed: ['inconclusive', null],
   browser_not_ready: ['inconclusive', 'The page was still loading or changing when the readiness timeout ran out. Raise --readiness-timeout, or scope the check to a page whose claim appears within it.'],
-  observer_precondition_failed: ['execution-failure', 'Fix the observation configuration (for example a missing environment variable for a header).'],
+  claim_value_not_captured: ['inconclusive', 'The page showed the claim, but the equalsClaim group captured nothing; make the named group required in browser.successPattern.'],
+  claim_value_ambiguous: ['inconclusive', 'The page shows the claim with different values; narrow browser.successPattern to the one value this state read is about.'],
+  claim_value_not_numeric: ['inconclusive', 'Declare the shown number format in claimFormat (decimal and thousands separators), or capture only the digits.'],
+  state_value_not_numeric: ['inconclusive', 'equalsClaim compares numbers; point the assertion at a numeric state field.'],
+  observer_precondition_failed: ['execution-failure','Fix the observation configuration (for example a missing environment variable for a header).'],
   observer_context_lost: ['execution-failure', 'The page navigated or closed while WITNESS was reading; re-run, or scope the check to a stable page.']
 };
 
@@ -52,6 +56,7 @@ function disagreement(assertions = []) {
   const failed = assertions.find(a => !a.ok);
   if (!failed) return null;
   if (!failed.found) return `${failed.path} was not present`;
+  if (failed.expected?.equalsClaim !== undefined) return `${failed.path} was ${brief(failed.observed)} (the page showed ${brief(failed.expected.shown)})`;
   const expected = failed.expected?.equals !== undefined ? brief(failed.expected.equals) : failed.expected?.oneOf ? 'one of ' + brief(failed.expected.oneOf) : failed.expected?.notEquals !== undefined ? 'not ' + brief(failed.expected.notEquals) : 'the expected value';
   return `${failed.path} was ${brief(failed.observed)} (expected ${expected})`;
 }
@@ -62,7 +67,7 @@ export function classifyObservation(observation = {}) {
   const assertions = observation.state?.assertions || [];
   if (observation.verdict === 'CONTRADICTION') {
     const what = disagreement(assertions) || `the read returned status ${api.status}`;
-    return {class: 'confirmed-contradiction', reason: null, needs: null, explanation: `The page claimed success, but the authorized ${sourceOf(api)} showed ${what}.`};
+    return {class: 'confirmed-contradiction', reason: null, needs: null, explanation: `The page showed the declared claim, but the authorized ${sourceOf(api)} showed ${what}.`};
   }
   if (observation.verdict === 'CONSISTENT') return {class: 'verified-consistent', reason: null, needs: null, explanation: `The ${sourceOf(api)} agreed with what the page showed.`};
   const outcome = outcomeForReason(observation.inconclusiveReason);
@@ -87,6 +92,10 @@ function explainReason(o = {}) {
     case 'browser_not_ready': return 'Inconclusive: the page was still loading or changing when WITNESS stopped waiting, so whether it shows the claim was not observed.';
     case 'browser_claim_negated': return 'Inconclusive: the matched claim is negated on the page, so it is not a success claim.';
     case 'browser_claim_ambiguous_forbidden_text': return 'Inconclusive: the page shows text the check forbids next to the claim, so the claim is ambiguous.';
+    case 'claim_value_not_captured': return 'Inconclusive: the page showed the claim, but its named group captured no value to compare.';
+    case 'claim_value_ambiguous': return 'Inconclusive: the page shows the claim with different values, so which one the state should equal is ambiguous.';
+    case 'claim_value_not_numeric': return 'Inconclusive: the value the page showed is not a plain number in the declared format, so it was not compared.';
+    case 'state_value_not_numeric': return 'Inconclusive: the state field is not a number, so it was not compared with the value the page showed.';
     case 'observer_precondition_failed': return `WITNESS could not run the read: ${o.error || 'an observation precondition failed'}.`;
     case 'observer_context_lost': return 'WITNESS lost the page while reading, so nothing was observed.';
     case 'api_observation_failed': return 'Inconclusive: the read did not complete, so nothing was observed.';

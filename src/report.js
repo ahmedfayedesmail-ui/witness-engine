@@ -47,6 +47,7 @@ function findingCard(f){
 // One row per business-truth check: what the page was checked for, what the authorized read showed, the verdict,
 // why, and the evidence to reproduce it. The raw observations stay available below the table.
 function expectedText(e={}){
+  if(e.equalsClaim!==undefined) return 'the value the page showed'+(e.shown!==undefined?' ('+JSON.stringify(e.shown)+')':'');
   if(e.equals!==undefined) return JSON.stringify(e.equals);
   if(e.oneOf) return 'one of '+JSON.stringify(e.oneOf);
   if(e.notEquals!==undefined) return 'not '+JSON.stringify(e.notEquals);

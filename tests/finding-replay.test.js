@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createEvidenceStore, verifyEvidenceBundle } from '../src/evidence.js';
+import { loadEvidencePublisherSigner } from '../src/evidence-signing.js';
 import { compareReplay, readReplayInputs, replayExitCode, replayFinding, ReplayError } from '../src/finding-replay.js';
 
 const ORIGIN = 'http://127.0.0.1:4100';
@@ -149,5 +151,33 @@ test('replayFinding runs the recorded check and policy on one page, writes repla
   } finally {
     await fs.rm(dir, {recursive: true, force: true});
     await fs.rm(output, {recursive: true, force: true});
+  }
+});
+
+test('a replay signs its own evidence with the operator key it is given', async () => {
+  const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
+  const dir = await bundle();
+  const output = dir + '-replay';
+  const keyFile = dir + '-operator.pem';
+  await fs.writeFile(keyFile, privateKey.export({type: 'pkcs8', format: 'pem'}));
+  const publicKeys = {'operator-1': publicKey.export({type: 'spki', format: 'pem'})};
+  const calls = [];
+  const scan = async (options) => {
+    calls.push(options);
+    const signer = await loadEvidencePublisherSigner({filePath: options.evidenceSigningKeyFile, kid: options.evidenceSigningKeyId});
+    const store = await createEvidenceStore(options.output, {runId: 'run-replay'}, {publisherSigner: signer});
+    await store.append('replay.of', options.replayOf);
+    await store.finalize({status: 'completed'});
+    return {runId: 'run-replay', writeGuard: {}, businessTruth: [{checkId: 'price', verdict: 'CONTRADICTION', state: {assertions: failed(1.99)}}]};
+  };
+  try {
+    const record = await replayFinding({bundle: dir, output, scan, authorization: {}, publicKeys, evidenceSigningKeyFile: keyFile, evidenceSigningKeyId: 'operator-1'});
+    assert.equal(calls[0].evidenceSigningKeyFile, keyFile);
+    assert.equal(calls[0].evidenceSigningKeyId, 'operator-1');
+    assert.equal(record.replay.bundleValid, true);
+    assert.equal(record.replay.signed, true);
+    assert.equal((await verifyEvidenceBundle(output, {publicKeys, requireSignature: true})).authenticated, true);
+  } finally {
+    for (const p of [dir, output, keyFile]) await fs.rm(p, {recursive: true, force: true});
   }
 });

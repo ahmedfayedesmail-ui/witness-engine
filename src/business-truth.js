@@ -95,7 +95,83 @@ export function loadBusinessTruthContractsObject(doc) {
       }
     }
   }
+  for (const check of doc.checks) validateClaimAssertions(check);
   return doc.checks;
+}
+
+// equalsClaim: a state field must equal the number the page showed in a named group of browser.successPattern.
+// The number format is declared (claimFormat), never guessed.
+function validateClaimAssertions(check) {
+  for (const assertion of asArray(check.state?.assertions || check.api?.assertions)) {
+    if (assertion?.equalsClaim === undefined) {
+      if (assertion?.claimFormat !== undefined) throw new Error('Business-truth check ' + check.id + ': claimFormat applies only to an equalsClaim assertion.');
+      continue;
+    }
+    const name = String(assertion.equalsClaim);
+    const where = 'Business-truth check ' + check.id + ', assertion ' + assertion.path + ': ';
+    if (assertion.equals !== undefined || assertion.oneOf !== undefined || assertion.notEquals !== undefined) throw new Error(where + 'use equalsClaim or equals/oneOf/notEquals, not both.');
+    const pattern = String(check.browser?.successPattern || '');
+    try { new RegExp(pattern); } catch { throw new Error(where + 'browser.successPattern is not a valid regular expression.'); }
+    if (!/^[A-Za-z_$][\w$]*$/.test(name) || !pattern.includes('(?<' + name + '>')) throw new Error(where + 'equalsClaim must name a group of browser.successPattern, written (?<' + name + '>...).');
+    const problem = claimFormatProblem(assertion.claimFormat);
+    if (problem) throw new Error(where + problem + '.');
+  }
+}
+
+const CLAIM_DECIMALS = new Set(['.', ',']);
+const CLAIM_THOUSANDS = new Set(['', ',', '.', ' ', "'"]);
+function claimFormatProblem(format) {
+  if (format == null) return null;
+  if (typeof format !== 'object' || Array.isArray(format)) return 'claimFormat must be an object';
+  const decimal = format.decimal ?? '.';
+  const thousands = format.thousands ?? '';
+  if (!CLAIM_DECIMALS.has(decimal)) return 'claimFormat.decimal must be "." or ","';
+  if (!CLAIM_THOUSANDS.has(thousands) || thousands === decimal) return 'claimFormat.thousands must be "", ",", ".", " " or "\'" and differ from the decimal separator';
+  const minor = format.minorUnits ?? 0;
+  if (!Number.isInteger(minor) || minor < 0 || minor > 4) return 'claimFormat.minorUnits must be an integer from 0 to 4';
+  return null;
+}
+
+// The shown text as {value, decimals}, or null when it is not a plain number in the declared format.
+function claimNumber(raw, format = {}) {
+  const esc = (s) => s.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+  const decimal = format?.decimal ?? '.';
+  const thousands = format?.thousands ?? '';
+  const text = String(raw ?? '').replace(/\s+/g, ' ').trim().replace(/^[−–]/, '-');
+  const whole = thousands ? `\\d{1,3}(?:${esc(thousands)}\\d{3})+|\\d+` : '\\d+';
+  const m = new RegExp(`^(-?)(${whole})(?:${esc(decimal)}(\\d+))?$`).exec(text);
+  if (!m) return null;
+  const value = Number(m[1] + (thousands ? m[2].split(thousands).join('') : m[2]) + (m[3] ? '.' + m[3] : ''));
+  return Number.isFinite(value) ? { value, decimals: m[3] ? m[3].length : 0 } : null;
+}
+
+// Every value the page shows for the named groups of the claim pattern (first 50 matches).
+function claimGroupsOf(text, pattern) {
+  if (!pattern) return [];
+  let re;
+  try { re = new RegExp(pattern, 'gi'); } catch { return []; }
+  const out = [];
+  for (const m of String(text || '').matchAll(re)) { if (m.groups) out.push(m.groups); if (out.length >= 50) break; }
+  return out;
+}
+
+// {ok, shown, problem}: a problem means the values could not be compared exactly, which decides nothing.
+function compareWithClaim(observed, assertion, groups) {
+  const shownTexts = [...new Set(groups.map(g => g?.[String(assertion.equalsClaim)]).filter(v => v !== undefined && v !== null && v !== ''))];
+  if (!shownTexts.length) return { ok: false, problem: 'claim_value_not_captured' };
+  const parsed = shownTexts.map(v => claimNumber(v, assertion.claimFormat));
+  if (parsed.some(p => !p)) return { ok: false, problem: 'claim_value_not_numeric' };
+  const values = [...new Set(parsed.map(p => p.value))];
+  if (values.length > 1) return { ok: false, problem: 'claim_value_ambiguous' };
+  const shown = values[0];
+  if (!observed.found) return { ok: false, shown };
+  const raw = typeof observed.value === 'string' && /^\s*-?\d+(?:\.\d+)?\s*$/.test(observed.value) ? Number(observed.value) : observed.value;
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return { ok: false, shown, problem: 'state_value_not_numeric' };
+  const state = raw / 10 ** (assertion.claimFormat?.minorUnits ?? 0);
+  // They agree when the state value rounds to the shown number at the precision the page shows it.
+  const decimals = Math.min(...parsed.map(p => p.decimals));
+  const tolerance = 0.5 * 10 ** -decimals + 8 * Number.EPSILON * Math.max(1, Math.abs(state), Math.abs(shown));
+  return { ok: Math.abs(state - shown) <= tolerance, shown };
 }
 
 export async function loadBusinessTruthContracts(file) {
@@ -194,8 +270,21 @@ export function evaluateBusinessTruthObservation(check, { browser, api, readines
   const claimNegatedBy = browserClaimedSuccess ? claimNegation(visibleText, check.browser?.successPattern ? [check.browser.successPattern] : visibleContains, Boolean(check.browser?.successPattern), browser?.lineBreaks) : null;
 
   const apiAssertions = asArray(check.state?.assertions || check.api?.assertions);
+  // Values the page showed, for assertions that compare the state with them (equalsClaim).
+  const claimGroups = apiAssertions.some(a => a?.equalsClaim !== undefined) ? claimGroupsOf(visibleText, check.browser?.successPattern) : [];
   const assertionResults = apiAssertions.map(assertion => {
     const observed = getPath(api?.json, assertion.path);
+    if (assertion.equalsClaim !== undefined) {
+      const compared = compareWithClaim(observed, assertion, claimGroups);
+      return {
+        path: assertion.path,
+        expected: { equalsClaim: String(assertion.equalsClaim), ...(compared.shown !== undefined ? { shown: compared.shown } : {}), ...(assertion.claimFormat?.minorUnits ? { minorUnits: assertion.claimFormat.minorUnits } : {}) },
+        found: observed.found,
+        observed: observed.found ? redact(observed.value) : null,
+        ok: compared.ok === true,
+        ...(compared.problem ? { problem: compared.problem } : {})
+      };
+    }
     const ok = observed.found && (assertion.equals === undefined ? true : sameValue(observed.value, assertion.equals)) &&
       (assertion.oneOf ? assertion.oneOf.some(v => sameValue(observed.value, v)) : true) &&
       (assertion.notEquals === undefined ? true : !sameValue(observed.value, assertion.notEquals));
@@ -212,20 +301,23 @@ export function evaluateBusinessTruthObservation(check, { browser, api, readines
   const statusOk = observedStatus !== 0 && (expectedStatus == null ? observedStatus >= 200 && observedStatus < 300 : observedStatus === Number(expectedStatus));
   const evidenceProblem = apiEvidenceProblem(api, { expectedStatus, statusOk, needsBody: apiAssertions.length > 0 });
   const apiOk = !evidenceProblem && statusOk && assertionResults.every(r => r.ok);
+  // A shown value that cannot be compared exactly (ambiguous, not a number in the declared format) decides nothing.
+  const claimValueProblem = assertionResults.find(r => r.problem)?.problem || null;
 
   const findingRequested = Boolean(check.browser?.successPattern || mustContain.length);
   // Forbidden text next to the success claim makes the claim ambiguous, so it cannot be confirmed either way.
   const claimEstablished = browserClaimedSuccess && visibleForbidden.length === 0 && !claimNegatedBy;
   // An unscoped check runs on every visited page, so a matching claim may belong to a different flow or entity.
   const scopeBounded = Boolean(check.when?.pathPattern);
-  const disagreement = browserClaimedSuccess && !evidenceProblem && !apiOk;
+  const disagreement = browserClaimedSuccess && !evidenceProblem && !claimValueProblem && !apiOk;
   const contradiction = disagreement && claimEstablished && scopeBounded;
-  const consistent = !evidenceProblem && (findingRequested ? (claimEstablished && apiOk) : apiOk && visibleForbidden.length === 0);
+  const consistent = !evidenceProblem && !claimValueProblem && (findingRequested ? (claimEstablished && apiOk) : apiOk && visibleForbidden.length === 0);
   const verdict = contradiction ? 'CONTRADICTION' : consistent ? 'CONSISTENT' : 'INCONCLUSIVE';
   const inconclusiveReason = verdict !== 'INCONCLUSIVE' ? null
     : evidenceProblem ? evidenceProblem
       : browserClaimedSuccess && visibleForbidden.length ? 'browser_claim_ambiguous_forbidden_text'
         : browserClaimedSuccess && claimNegatedBy ? 'browser_claim_negated'
+        : browserClaimedSuccess && claimValueProblem ? claimValueProblem
         : disagreement && !scopeBounded ? 'check_scope_unbounded'
           // A claim not seen on a page that never became ready was not observed, not shown to be absent.
           : readiness?.status === 'incomplete' ? 'browser_not_ready' : 'browser_claim_not_observed';

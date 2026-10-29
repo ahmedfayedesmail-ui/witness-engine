@@ -22,8 +22,9 @@ Status: proposed by engineering, for owner review. Commercial terms are out of s
 application shows (a price, an order status, a balance, "payment successful") and the read-only state each must
 agree with. WITNESS opens the application in a guarded browser, waits until the claims render, reads the declared
 state, and returns per claim: confirmed contradiction, verified consistent, or a named reason it could not decide
-(not shown, not ready, negated, state unavailable, blocked by safe mode). Output: an HTML report, SARIF, and a
-hash-chained evidence bundle that `witness verify` checks.
+(not shown, not ready, negated, state unavailable, blocked by safe mode). Output: an HTML report, SARIF, a
+hash-chained evidence bundle that `witness verify` checks, and a customer-facing claim verification report
+(`witness claims report`, Markdown) built only from the verified chains of the scan and its replays.
 
 Inputs: a URL, a target authorization grant, a truth contract (`witness-business-truth.v1`), and a declared
 read-only state source (same-origin API, or a declared backend adapter). Optional: `declaredReads` and

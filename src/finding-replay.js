@@ -76,10 +76,11 @@ export const replayExitCode = (record) => EXIT[record?.status] ?? 21;
 /**
  * Re-run one finding's check against the target and write `replay.json` into a new output directory.
  * The target is contacted under the recorded write policy and GET policy; the authorization grant, licence and
- * browser runtime are the caller's, exactly as for a scan.
+ * browser runtime are the caller's, exactly as for a scan. With an evidence signing key the replay bundle is signed
+ * like a scan's; `publicKeys` verifies both the original bundle and the replay.
  */
 export async function replayFinding({bundle, output, checkId = null, persona = null, page = null, publicKeys = null, authorization = null, allowPrivate = false, repo = null,
-  licenseFile = null, licensePublicKeyFile = null, licenseRepoUrl = null, headed = false, profile = null, scan = null} = {}) {
+  licenseFile = null, licensePublicKeyFile = null, licenseRepoUrl = null, headed = false, profile = null, evidenceSigningKeyFile = null, evidenceSigningKeyId = null, scan = null} = {}) {
   if (!bundle) throw new ReplayError('REPLAY_BUNDLE_REQUIRED', 'A bundle directory is required.');
   if (!authorization) throw new ReplayError('REPLAY_GRANT_REQUIRED', 'Replay contacts the target again, so it needs the target authorization grant.');
   const inputs = await readReplayInputs(bundle, {checkId, persona, page, publicKeys});
@@ -95,18 +96,18 @@ export async function replayFinding({bundle, output, checkId = null, persona = n
   const result = await run({
     url: finding.page, output: target, repo, maxPages: 1, personas: [finding.persona], allowSafeActions: false, discoverRoutes: false, contracts: [],
     businessTruth: {schema: 'witness-business-truth.v1', checks: [inputs.check]}, writeAllowlist: configured.writePolicy, getPolicy: configured.getPolicy || 'observe',
-    readinessTimeoutMs: configured.readinessTimeoutMs ?? 6000, authorization, allowPrivate, headed, licenseFile, licensePublicKeyFile, licenseRepoUrl,
+    readinessTimeoutMs: configured.readinessTimeoutMs ?? 6000, authorization, allowPrivate, headed, licenseFile, licensePublicKeyFile, licenseRepoUrl, evidenceSigningKeyFile, evidenceSigningKeyId,
     personaProfiles: profile ? {[finding.persona]: profile} : {},
     replayOf: {schema: REPLAY_SCHEMA, runId: inputs.bundle.runId, headHash: inputs.bundle.headHash, evidenceSha256: inputs.bundle.evidenceSha256, code: CODE, checkId: finding.checkId, persona: finding.persona, page: finding.page}
   });
   const observation = (result.businessTruth || []).find(o => o.checkId === finding.checkId) || null;
   const comparison = compareReplay(finding.assertions, observation, {originalState: finding.browserState});
-  const replayBundle = await verifyEvidenceBundle(target).catch(e => ({valid: false, entries: 0, failures: [e.message]}));
+  const replayBundle = await verifyEvidenceBundle(target, {publicKeys}).catch(e => ({valid: false, entries: 0, failures: [e.message]}));
   const wg = result.writeGuard || {};
   const record = {
     schema: REPLAY_SCHEMA, ...comparison, startedAt, completedAt: new Date().toISOString(),
     original: {...comparison.original, bundle: inputs.bundle, code: CODE, checkId: finding.checkId, persona: finding.persona, page: finding.page},
-    replay: {runId: result.runId || null, output: target, bundleValid: Boolean(replayBundle.valid), entries: replayBundle.entries || 0, getPolicy: configured.getPolicy || 'observe', profileProvided: Boolean(profile),
+    replay: {runId: result.runId || null, output: target, bundleValid: Boolean(replayBundle.valid), signed: Boolean(replayBundle.authenticated), entries: replayBundle.entries || 0, getPolicy: configured.getPolicy || 'observe', profileProvided: Boolean(profile),
       writeGuard: {blockedWrites: wg.blockedWrites || 0, blockedGets: wg.blockedGets || 0, blockedSockets: wg.blockedSockets || 0, unverifiedReads: wg.unverifiedReads || 0},
       readiness: observation?.browser?.readiness || null}
   };
