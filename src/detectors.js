@@ -1,4 +1,5 @@
 import { classifyUiClaim } from './ui-claims.js';
+import { relatedFailedRequests } from './contradictions.js';
 
 const finding = (code,severity,title,page,evidence,confidence='confirmed')=>({code,severity,title,page,evidence,confidence});
 
@@ -12,7 +13,7 @@ export function detectPageIssues(page){
   for(const button of page.buttons||[]) if(!button.label?.trim()) findings.push(finding('UX-001','low','Interactive button has no accessible label',page.url,{buttonIndex:button.index}));
   // The page label is keyword-based ("No errors found" reads as error, "Payment unsuccessful" as success), so the
   // visible text is re-read with negation before reporting an error the network did not show.
-  if(['error','success'].includes(page.state) && !(page.failedRequests||[]).length){
+  if(['error','success'].includes(page.state) && !relatedFailedRequests(page.failedRequests||[],page.url).length){
     const uiClaim=classifyUiClaim(page.text);
     if(uiClaim.kind==='error'||uiClaim.kind==='mixed') findings.push(finding('TRUTH-003','medium','Visible application error without an observed failed network request',page.url,{state:page.state,title:page.title,excerpt:page.text?.slice(0,1000),uiClaim},'observed'));
   }

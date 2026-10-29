@@ -17,3 +17,18 @@ test('baseline comparison detects behavior and defect changes', async () => {
   assert.deepEqual(diff.changes.resolvedFindings, ['RUNTIME-001|/|guest']);
   assert.equal(diff.summary.newDefects, 1);
 });
+
+test('baseline comparison keeps different checks and controls on one page apart', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-baseline-identity-'));
+  const bt = (checkId, selector) => ({ code: 'BUSINESS-TRUTH-001', page: '/checkout', persona: 'guest', evidence: { checkId, action: { selector } } });
+  const baseline = { runId: 'old', summary: {}, graph: { nodes: [] }, findings: [bt('order-status', '#pay')] };
+  const current = { runId: 'new', summary: {}, graph: { nodes: [] }, findings: [bt('order-status', '#pay'), bt('order-payment', '#pay'), bt('order-status', '#next')] };
+  const file = path.join(dir, 'result.json');
+  await fs.writeFile(file, JSON.stringify(baseline));
+  const diff = await compareToBaseline(current, file);
+  // Previously all three collapsed to BUSINESS-TRUTH-001|/checkout|guest and nothing new was reported.
+  assert.deepEqual(diff.changes.newFindings, ['BUSINESS-TRUTH-001|/checkout|guest|#next|||order-status', 'BUSINESS-TRUTH-001|/checkout|guest|#pay|||order-payment']);
+  assert.deepEqual(diff.changes.resolvedFindings, []);
+  assert.equal(diff.summary.newDefects, 2);
+  await fs.rm(dir, { recursive: true, force: true });
+});

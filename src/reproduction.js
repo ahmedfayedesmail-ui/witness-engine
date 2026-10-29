@@ -12,11 +12,16 @@ export async function saveScreenshot(page,output,label){
   try{await page.screenshot({path:file,fullPage:true}); return path.relative(output,file).replaceAll(path.sep,'/');}catch{return null;}
 }
 
-// One finding per code, page, persona, control and business-truth check; repeats of the same occurrence merge.
-export function findingDedupeKey(f){
+// What separates two findings with the same code, page and persona: the control, destination, re-entry status and business-truth check.
+export function findingIdentityExtras(f){
   const e=f?.evidence||{};
   const action=e.action||f?.action||{};
-  return [f?.code||'unknown',f?.page||'',f?.persona||'',action.selector||action.href||action.text||'',e.destination||'',e.reentryStatus||'',e.checkId||''].join('|');
+  return [action.selector||action.href||action.text||'',e.destination||'',e.reentryStatus||'',e.checkId||''];
+}
+
+// One finding per code, page, persona, control and business-truth check; repeats of the same occurrence merge.
+export function findingDedupeKey(f){
+  return [f?.code||'unknown',f?.page||'',f?.persona||'',...findingIdentityExtras(f)].join('|');
 }
 
 export async function writeReplayScript(output,finding){

@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { classifyUiClaim } from './ui-claims.js';
+import { relatedFailedRequests } from './contradictions.js';
 
 function pathOf(url='') { try { return new URL(url).pathname; } catch { return String(url || ''); } }
 function matches(value, pattern) {
@@ -78,10 +80,12 @@ export function evaluateContracts({ contracts=[], page, after=null, network=[] }
     }
 
     if (contract.type==='no-success-on-network-error') {
-      const failed=network.filter(r=>Number(r.status)>=400 || r.error);
+      const failed=relatedFailedRequests(network,target.url);
       const text=String(target.text || '');
-      if (failed.length && /(success|successful|saved|completed|paid|created|thank you)/i.test(text) && !/(error|failed|forbidden|unauthorized|invalid)/i.test(text)) {
-        findings.push(finding(contract,page,{failedRequests:failed.slice(0,12),visibleTextExcerpt:text.slice(0,1200)},'confirmed'));
+      // Same negation-aware reading as CONTRADICTION-001: "Payment unsuccessful" or "Not saved" is not a success claim.
+      const uiClaim=classifyUiClaim(text,{extraSuccessCues:['paid']});
+      if (failed.length && uiClaim.kind==='success') {
+        findings.push(finding(contract,page,{failedRequests:failed.slice(0,12),visibleTextExcerpt:text.slice(0,1200),uiClaim},'confirmed'));
       }
     }
 

@@ -1,5 +1,6 @@
 import { BLOCKED_ACTION_TERMS, SAFE_ACTION_TERMS } from './personas.js';
 import { defaultSafetyPolicy } from './policy.js';
+import { classifyUiClaim } from './ui-claims.js';
 
 function normalize(value='') { return String(value).trim().replace(/\s+/g,' ').slice(0,160); }
 function escCss(value='') { return String(value).replaceAll('\\','\\\\').replaceAll('"','\\"'); }
@@ -134,8 +135,19 @@ export function selectSafeActions(inventory, limit=12, {blockedTerms=DEFAULT_POL
   return scored.slice(0,limit).map(({_sourceIndex,...item})=>item);
 }
 
+// The in-page label is keyword-based: "No errors found" reads as an error and "Payment unsuccessful" as
+// success. Error, success and neutral labels are re-read with the negation-aware classifier; access and
+// not-found labels are kept. Text is capped at 5000 characters, so a cue past the cap keeps the in-page label.
+export function refinedPageState(state, text) {
+  if (!['error', 'success', 'neutral'].includes(state) || typeof text !== 'string') return state;
+  const claim = classifyUiClaim(text, { extraSuccessCues: ['welcome'] });
+  if (claim.errorSignal) return 'error';
+  if (claim.affirmedSuccess) return state === 'error' ? 'success' : state;
+  return text.length >= 5000 ? state : 'neutral';
+}
+
 export async function snapshotPage(page) {
-  return page.evaluate(() => {
+  const snapshot = await page.evaluate(() => {
     const text=(document.body?.innerText || '').replace(/\s+/g,' ').trim();
     let hash=0; for(let i=0;i<text.length;i+=1) hash=((hash<<5)-hash+text.charCodeAt(i))|0;
     const visibleButtons=[...document.querySelectorAll('a[href],button,[role="button"]')].filter(el=>{const r=el.getBoundingClientRect(); return r.width>0 && r.height>0;});
@@ -164,6 +176,7 @@ export async function snapshotPage(page) {
       documentOverflow:{scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,overflowX:document.documentElement.scrollWidth-document.documentElement.clientWidth}
     };
   });
+  return snapshot && typeof snapshot === 'object' ? { ...snapshot, state: refinedPageState(snapshot.state, snapshot.text) } : snapshot;
 }
 
 

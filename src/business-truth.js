@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { negationOfMatch } from './ui-claims.js';
 
 const SAFE_METHODS = new Set(['GET','HEAD']);
 const MAX_RESPONSE_BYTES = 128 * 1024;
@@ -131,6 +132,22 @@ function apiEvidenceProblem(api, { expectedStatus, statusOk, needsBody }) {
   return null;
 }
 
+// What negates a matched success claim ("unsuccessful", "was not completed"), or null. Any negated match
+// makes the claim ambiguous, so it can be neither confirmed nor contradicted.
+function claimNegation(text, patterns, isRegex) {
+  const literal = value => new RegExp(String(value).replace(/[.*+?^$()|[\]\\{}]/g, '\\$&'), 'gi');
+  for (const pattern of patterns) {
+    let re;
+    try { re = isRegex ? new RegExp(pattern, 'gi') : literal(pattern); } catch { re = literal(pattern); }
+    for (const m of String(text).matchAll(re)) {
+      if (!m[0]) continue;
+      const by = negationOfMatch(text, m.index);
+      if (by) return by;
+    }
+  }
+  return null;
+}
+
 export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
   const observationConfig = observationPolicy(check);
   const visibleText = String(browser?.text || '');
@@ -140,6 +157,7 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
   const visibleMissing = mustContain.filter(v => !visibleText.toLowerCase().includes(String(v).toLowerCase()));
   const visibleForbidden = mustNotContain.filter(v => visibleText.toLowerCase().includes(String(v).toLowerCase()));
   const browserClaimedSuccess = check.browser?.successPattern ? matches(visibleText, check.browser.successPattern) : Boolean(visibleContains.length && !visibleMissing.length);
+  const claimNegatedBy = browserClaimedSuccess ? claimNegation(visibleText, check.browser?.successPattern ? [check.browser.successPattern] : visibleContains, Boolean(check.browser?.successPattern)) : null;
 
   const apiAssertions = asArray(check.state?.assertions || check.api?.assertions);
   const assertionResults = apiAssertions.map(assertion => {
@@ -163,7 +181,7 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
 
   const findingRequested = Boolean(check.browser?.successPattern || mustContain.length);
   // Forbidden text next to the success claim makes the claim ambiguous, so it cannot be confirmed either way.
-  const claimEstablished = browserClaimedSuccess && visibleForbidden.length === 0;
+  const claimEstablished = browserClaimedSuccess && visibleForbidden.length === 0 && !claimNegatedBy;
   // An unscoped check runs on every visited page, so a matching claim may belong to a different flow or entity.
   const scopeBounded = Boolean(check.when?.pathPattern);
   const disagreement = browserClaimedSuccess && !evidenceProblem && !apiOk;
@@ -173,6 +191,7 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
   const inconclusiveReason = verdict !== 'INCONCLUSIVE' ? null
     : evidenceProblem ? evidenceProblem
       : browserClaimedSuccess && visibleForbidden.length ? 'browser_claim_ambiguous_forbidden_text'
+        : browserClaimedSuccess && claimNegatedBy ? 'browser_claim_negated'
         : disagreement && !scopeBounded ? 'check_scope_unbounded'
           : 'browser_claim_not_observed';
 
@@ -217,7 +236,7 @@ export function evaluateBusinessTruthObservation(check, { browser, api } = {}) {
     checkId: check.id,
     verdict,
     ...(inconclusiveReason ? { inconclusiveReason } : {}),
-    browser: { url: browser?.url || null, state: browser?.state || null, visibleClaim: browserClaimedSuccess },
+    browser: { url: browser?.url || null, state: browser?.state || null, visibleClaim: browserClaimedSuccess, ...(claimNegatedBy ? { claimNegatedBy } : {}) },
     api: {
       url: api?.url || null,
       status: api?.status ?? null,

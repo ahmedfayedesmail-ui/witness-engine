@@ -1,8 +1,45 @@
 import { classifyUiClaim } from './ui-claims.js';
 
+// Resource types that cannot carry the outcome of a user action (a failed image or font is not a failed save).
+const STATIC_RESOURCE_TYPES = new Set(['image', 'font', 'stylesheet', 'media', 'manifest', 'texttrack', 'script']);
+
+function siteOf(url, base) {
+  try {
+    const host = new URL(String(url || ''), base || undefined).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (!host) return null;
+    if (/^[\d.]+$/.test(host) || host.includes(':')) return host;
+    return host.split('.').filter(Boolean).slice(-2).join('.');
+  } catch { return null; }
+}
+
+/**
+ * Failed requests that can bear on what the page shows: same-site requests and any write. A failed
+ * third-party read (analytics, ads) or a static asset says nothing about the user's action.
+ */
+export function relatedFailedRequests(network = [], pageUrl = null) {
+  const pageSite = siteOf(pageUrl);
+  return (network || []).filter(r => Number(r?.status) >= 400 || r?.error).filter(r => {
+    if (STATIC_RESOURCE_TYPES.has(String(r.resourceType || '').toLowerCase())) return false;
+    const method = String(r.method || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD') return true;
+    const site = siteOf(r.url, pageUrl || undefined);
+    return !pageSite || !site || site === pageSite;
+  });
+}
+
+// CONTRADICTION-001 and TRUTH-001 describe the same occurrence (success shown, related request failed):
+// keep CONTRADICTION-001 and record the overlap instead of counting it twice.
+export function mergeOverlappingFindings(contradictions = [], invariants = []) {
+  const primary = contradictions.find(f => f.code === 'CONTRADICTION-001');
+  const overlapping = primary ? invariants.filter(f => f.code === 'TRUTH-001') : [];
+  if (!overlapping.length) return [...contradictions, ...invariants];
+  primary.evidence = { ...primary.evidence, alsoMatched: overlapping.map(f => f.code) };
+  return [...contradictions, ...invariants.filter(f => f.code !== 'TRUTH-001')];
+}
+
 export function detectContradictions({ before, after, network = [] }) {
   const findings = [];
-  const failed = network.filter(r => Number(r.status) >= 400 || r.error);
+  const failed = relatedFailedRequests(network, after?.url || before?.url);
   const afterText = String(after?.text || '');
   const uiClaim = classifyUiClaim(afterText);
   // Only an unambiguous success claim contradicts a failed request; negated ("unsuccessful", "not saved")

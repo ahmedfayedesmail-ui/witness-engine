@@ -1,4 +1,5 @@
 import { semanticStatus } from './behavior.js';
+import { relatedFailedRequests } from './contradictions.js';
 
 function finding(code, severity, title, page, evidence, confidence = 'confirmed') {
   return { code, severity, title, page, evidence, confidence };
@@ -11,10 +12,11 @@ export function detectBehaviorInvariants({ page, before, after, action, network 
   const failed = network.filter(r => Number(r.status) >= 400 || r.error);
   const succeeded = network.filter(r => Number(r.status) >= 200 && Number(r.status) < 400);
 
-  if (failed.length && afterState.signals.success && !afterState.signals.error) {
+  const related = relatedFailedRequests(network, after?.url || before?.url || page);
+  if (related.length && afterState.signals.success && !afterState.signals.error) {
     findings.push(finding('TRUTH-001', 'high', 'The interface reports success while a related network operation failed', page, {
       action,
-      failedRequests: failed.slice(0, 12),
+      failedRequests: related.slice(0, 12),
       beforeState,
       afterState
     }));
@@ -29,7 +31,9 @@ export function detectBehaviorInvariants({ page, before, after, action, network 
     }));
   }
 
-  if (!failed.length && !succeeded.length && action && before?.url === after?.url && before?.textHash === after?.textHash) {
+  // Any request the action started counts as a change, including one the write guard blocked (no status):
+  // WITNESS suppressed its outcome, so "no observable change" would describe the scan, not the application.
+  if (!network.length && action && before?.url === after?.url && before?.textHash === after?.textHash) {
     findings.push(finding('BEHAVIOR-001', 'low', 'A safe interactive action produced no observable browser or network change', page, {
       action,
       beforeUrl: before?.url,

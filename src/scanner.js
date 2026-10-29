@@ -10,7 +10,7 @@ import { inspectRepository, getChangedFiles } from './repository.js';
 import { redactUrlsDeep } from './url-redaction.js';
 import { installWriteGuard, parseWriteAllowlist } from './write-guard.js';
 import { collectActionInventory, selectSafeActions, snapshotPage } from './exploration.js';
-import { detectContradictions } from './contradictions.js';
+import { detectContradictions, mergeOverlappingFindings } from './contradictions.js';
 import { detectBehaviorInvariants } from './invariants.js';
 import { contractObservation } from './behavior.js';
 import { findingDedupeKey, normalizeReproduction, saveScreenshot, writeReplayScript } from './reproduction.js';
@@ -344,7 +344,7 @@ export async function scanApplication({
               const contradictions=detectContradictions({before,after,network:visibleNetwork});
               const invariants=detectBehaviorInvariants({page:actionUrl,before,after,action,network:visibleNetwork});
               const contractFindings=evaluateContracts({contracts:activeContracts,page:{...record,url:actionUrl,text:after.text,state:after.state,persona:persona.id,locale:persona.locale,documentLanguage:after.documentLanguage,documentDirection:after.documentDirection},after,network:visibleNetwork});
-              const allBehaviorFindings=[...contradictions,...invariants,...contractFindings];
+              const allBehaviorFindings=[...mergeOverlappingFindings(contradictions,invariants),...contractFindings];
               let businessTruth={observations:[],findings:[]};
               if(activeBusinessTruth.length){
                 businessTruth=await runBusinessTruthChecks({page,browserSnapshot:after,after,action,persona:persona.id,checks:activeBusinessTruth});

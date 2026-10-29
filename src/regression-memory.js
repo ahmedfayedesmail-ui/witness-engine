@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import { semanticStatus } from './behavior.js';
+import { findingDedupeKey } from './reproduction.js';
 
 export const REGRESSION_MEMORY_SCHEMA = 'witness-regression-memory.v1';
 
@@ -48,7 +50,9 @@ function compactFinding(finding = {}) {
     code: String(finding.code || 'unknown'),
     severity: String(finding.severity || 'unknown'),
     page: String(finding.page || ''),
-    persona: String(finding.persona || '')
+    persona: String(finding.persona || ''),
+    // Stable per occurrence, so different checks or controls on one page stay separate.
+    identity: crypto.createHash('sha256').update(findingDedupeKey(finding)).digest('hex').slice(0, 16)
   };
 }
 
@@ -286,7 +290,20 @@ function compareCriticalWorkflows(previous, current, workflows) {
   return regressions;
 }
 
+// Snapshots written before findings carried an identity are compared by code, page and persona only.
 function compareFindings(previous, current) {
+  const all = [...(previous.findings || []), ...(current.findings || [])];
+  if (all.some(f => !f.identity)) return compareFindingsByPage(previous, current);
+  const label = f => [f.code, f.page, f.persona, f.identity].join('|');
+  const oldSet = new Set((previous.findings || []).map(label));
+  const newSet = new Set((current.findings || []).map(label));
+  return {
+    newFindings: [...newSet].filter(value => !oldSet.has(value)).sort(),
+    resolvedFindings: [...oldSet].filter(value => !newSet.has(value)).sort()
+  };
+}
+
+function compareFindingsByPage(previous, current) {
   const key = finding => `${finding.code}|${finding.page}|${finding.persona}`;
   const oldSet = new Set((previous.findings || []).map(key));
   const newSet = new Set((current.findings || []).map(key));
