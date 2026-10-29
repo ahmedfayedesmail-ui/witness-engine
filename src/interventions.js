@@ -25,7 +25,8 @@ const pathOnly = (url) => { try { const u = new URL(url); return u.origin + u.pa
 export class InterventionLedger {
   constructor() { this.items = []; this.byKey = new Map(); }
 
-  // kind: 'blocked' (never sent), 'rewritten' (sent as a read-only GET), 'refused' (the backend refused it).
+  // kind: 'blocked' (never sent), 'rewritten' (sent as a read-only GET), 'refused' (the backend refused it),
+  // 'observation' (WITNESS's own read, such as a business-truth check).
   record({kind, channel = 'http', method = null, url = null, reason, persona = null, functionName = null, status = null}) {
     const item = {id: `iv-${this.items.length + 1}`, kind, channel, method, url: url ? String(url).slice(0, 2048) : null, reason, persona, functionName, status};
     this.items.push(item);
@@ -42,7 +43,7 @@ export class InterventionLedger {
   // The intervention, if any, that explains a request the page saw (most decisive kind first).
   explains(method, url) {
     const found = this.forRequest(method, url);
-    return found.find(i => i.kind === 'refused') || found.find(i => i.kind === 'blocked') || found.find(i => i.kind === 'rewritten') || null;
+    return found.find(i => i.kind === 'refused') || found.find(i => i.kind === 'blocked') || found.find(i => i.kind === 'rewritten') || found.find(i => i.kind === 'observation') || null;
   }
 
   /** Network items annotated with the intervention behind them; blocked or refused ones are not target failures. */
@@ -66,7 +67,7 @@ export class InterventionLedger {
    */
   coverageLimitations() {
     const groups = new Map();
-    for (const i of this.items.filter(x => x.kind !== 'rewritten')) {
+    for (const i of this.items.filter(x => x.kind !== 'rewritten' && x.kind !== 'observation')) {
       let origin = null; try { origin = new URL(i.url).origin; } catch {}
       const key = [i.reason, origin, i.channel].join('|');
       if (!groups.has(key)) groups.set(key, {reason: i.reason, channel: i.channel, origin, count: 0, examples: [], required: REQUIRED[i.reason] || REQUIRED.default});
@@ -85,7 +86,11 @@ const REQUIRED = {
   'write-method': 'PUT, PATCH and DELETE are never sent in safe mode.',
   'read-only-function-not-declared': 'The backend is declared read-only, but this function is not listed. Add it to readOnlyBackends.functions only if it is a read.',
   'read-only-execution-refused': 'The backend refused to run this function in a read-only transaction: it writes. Not observable in safe mode.',
-  'read-only-argument-null': 'A null argument has no unambiguous GET form, so the call was not re-issued.',
+  'read-only-argument-null': 'A null argument was not re-issued: PostgREST documents no query-string form for SQL NULL, and omitting it would apply the function default instead. Not observable in safe mode (see ADAPTER_CAPABILITIES in operation-safety.js).',
+  'read-only-argument-null-text': 'The text "null" has no documented plain-text meaning in a PostgREST query string, so the call was not re-issued.',
+  'read-only-argument-number-inexact': 'A number that cannot be forwarded as the exact text the page sent (exponent form or beyond safe integer range) was not re-issued.',
+  'read-only-argument-name-reserved': 'An argument named like a PostgREST query keyword (select, order, limit, ...) could be read as a modifier, so the call was not re-issued.',
+  'read-only-body-duplicate-key': 'A JSON body with a duplicated key has no single meaning, so the call was not re-issued.',
   'read-only-argument-not-scalar': 'An object argument has no unambiguous GET form, so the call was not re-issued.',
   'read-only-rewrite-unsupported-runtime': 'This browser runtime cannot re-issue a call as GET and read the answer; use the Playwright runtime.',
   'websocket-refused': 'WebSockets are refused in safe mode.',

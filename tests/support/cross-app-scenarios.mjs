@@ -20,7 +20,16 @@ const steps = (result) => result.pages.flatMap(p => (p.transitions || []).filter
 const findings = (result, code) => result.findings.filter(f => f.code === code);
 const isConfirmed = (f) => ['confirmed', 'reproduced'].includes(f.confidence);
 const limitationReasons = (result) => (result.investigation?.coverageLimitations || []).map(l => l.reason);
-const readOnlyPolicy = (api, functions) => ({schema: 'witness-write-allowlist.v1', entries: [], readOnlyBackends: [{adapter: 'postgrest-rpc', origin: api, basePath: '/rest/v1', functions, reason: 'scenario: declared read functions'}]});
+const readOnlyPolicy = (api, functions, tables) => ({schema: 'witness-write-allowlist.v1', entries: [], readOnlyBackends: [{adapter: 'postgrest-rpc', origin: api, basePath: '/rest/v1', functions, ...(tables ? {tables} : {}), reason: 'scenario: declared read functions'}]});
+// A business-truth check that reads the backend directly (cross-origin, explicitly allowed).
+const backendCheck = (api, id, apiSpec, assertion) => ({
+  id, when: {pathPattern: '/checkout', actionTextPattern: 'continue'}, browser: {successPattern: 'payment successful'},
+  api: {...apiSpec, observation: {mode: 'cross-origin', allowedOrigins: [api]}}, state: {assertions: [assertion]}, verification: {pollAttempts: 1}
+});
+const checkoutPage = (script = '') => page('Checkout', '<h1>Checkout</h1><button id="pay">Continue</button><p id="status">Ready</p>',
+  `${script}document.getElementById('pay').addEventListener('click',()=>{document.getElementById('status').textContent='Payment successful';});`);
+const observationOf = (result, id) => (result.businessTruth || []).find(o => o.checkId === id) || null;
+const requestsTo = (s, fragment) => s.backendRequests.filter(r => r.includes(fragment)).length;
 const rpc = (api, name, args) => `fetch('${api}/rest/v1/rpc/${name}',{method:'POST',headers:{'content-type':'application/json',apikey:'anon-test'},body:JSON.stringify(${JSON.stringify(args)})})`;
 const order = (res) => send(res, 200, {status: 'pending', payment_status: 'unpaid'});
 const paymentCheck = {schema: 'witness-business-truth.v1', checks: [{
@@ -139,6 +148,99 @@ fetch('${api}/rest/v1/orders',{method:'POST',headers:{'content-type':'applicatio
       return {clicked: [...new Set(texts)], outOfScopeClicks: texts.filter(t => !/categories/i.test(t)).length};
     },
     expect: (m) => [['only the workflow control was clicked', m.outOfScopeClicks === 0 && m.clicked.length >= 1]]
+  },
+  {
+    id: 'S10-backend-table-read',
+    shape: 'Checkout claims "Payment successful"; business truth reads the order from a declared table on another origin',
+    path: '/checkout',
+    page: () => checkoutPage(),
+    backend: (req, res, url) => {
+      if (url.pathname === '/rest/v1/orders' && url.searchParams.get('id') === 'eq.42') return send(res, 200, [{id: 42, status: 'pending'}]);
+      if (url.pathname === '/rest/v1/orders' && url.searchParams.get('id') === 'eq.43') return send(res, 200, [{id: 43, status: 'paid'}]);
+      send(res, 404, {message: 'not found'});
+    },
+    policy: (api) => readOnlyPolicy(api, [], ['orders']),
+    explore: true,
+    scan: (api) => ({businessTruth: {schema: 'witness-business-truth.v1', checks: [
+      backendCheck(api, 'order-42-paid', {method: 'GET', path: api + '/rest/v1/orders?id=eq.42', expectStatus: 200}, {path: '[0].status', equals: 'paid'}),
+      backendCheck(api, 'order-43-paid', {method: 'GET', path: api + '/rest/v1/orders?id=eq.43', expectStatus: 200}, {path: '[0].status', equals: 'paid'})
+    ]}}),
+    metrics: (result, s) => ({backendWrites: s.backendWrites.length, contradiction: observationOf(result, 'order-42-paid')?.verdict || null, consistent: observationOf(result, 'order-43-paid')?.verdict || null, btConfirmed: findings(result, 'BUSINESS-TRUTH-001').filter(isConfirmed).length}),
+    expect: (m) => [['no write reached the backend', m.backendWrites === 0], ['the genuine contradiction is confirmed', m.contradiction === 'CONTRADICTION' && m.btConfirmed >= 1], ['an order that is paid is consistent', m.consistent === 'CONSISTENT']]
+  },
+  {
+    id: 'S11-null-rpc-argument',
+    shape: 'A declared read RPC is called with a null argument (by the page and by a business-truth check) and once with exact arguments',
+    path: '/checkout',
+    // The page loads a region-less status on load (p_region: null); the click only changes the text.
+    page: (api) => checkoutPage(`${rpc(api, 'get_order_status', {p_order: 42, p_region: null})}.catch(()=>{});`),
+    backend: (req, res, url) => {
+      // With p_region absent the function default would apply (here: "paid"), which is not what null means.
+      if (url.pathname === '/rest/v1/rpc/get_order_status') return send(res, 200, {status: url.searchParams.has('p_region') ? 'pending' : 'paid'});
+      send(res, 404, {message: 'not found'});
+    },
+    policy: (api) => readOnlyPolicy(api, ['get_order_status']),
+    explore: true,
+    scan: (api) => ({businessTruth: {schema: 'witness-business-truth.v1', checks: [
+      backendCheck(api, 'status-null-region', {rpc: {backend: api, function: 'get_order_status', args: {p_order: 42, p_region: null}}, expectStatus: 200}, {path: 'status', equals: 'paid'}),
+      backendCheck(api, 'status-eu-region', {rpc: {backend: api, function: 'get_order_status', args: {p_order: 42, p_region: 'eu'}}, expectStatus: 200}, {path: 'status', equals: 'paid'})
+    ]}}),
+    metrics: (result, s) => {
+      const nul = observationOf(result, 'status-null-region');
+      return {backendWrites: s.backendWrites.length, nullVerdict: nul?.verdict || null, nullReason: nul?.inconclusiveReason || null, nullDetail: nul?.inconclusiveDetail || null, nullSent: nul?.api?.sent,
+        exactVerdict: observationOf(result, 'status-eu-region')?.verdict || null, rpcRequests: requestsTo(s, '/rpc/get_order_status'), exactRequests: requestsTo(s, '/rpc/get_order_status?p_order=42&p_region=eu'), regionLess: s.backendRequests.filter(r => r.includes('/rpc/get_order_status') && !r.includes('p_region=')).length, limitations: limitationReasons(result)};
+    },
+    expect: (m) => [['the null-argument check is inconclusive, not sent', m.nullVerdict === 'INCONCLUSIVE' && m.nullReason === 'backend_argument_not_representable' && m.nullDetail === 'read-only-argument-null' && m.nullSent === false],
+      ['null was never sent as an omitted (default) argument', m.regionLess === 0], ['only the exact-argument read reached the backend', m.rpcRequests >= 1 && m.exactRequests === m.rpcRequests],
+      ['the exact-argument contradiction is confirmed', m.exactVerdict === 'CONTRADICTION'], ['the page call with null is a coverage limit', m.limitations.includes('read-only-argument-null')], ['no write reached the backend', m.backendWrites === 0]]
+  },
+  {
+    id: 'S12-misdeclared-read-function',
+    shape: 'Owner declares finalize_order as a read; it writes, so the backend refuses it in a read-only GET (405)',
+    path: '/checkout',
+    page: () => checkoutPage(),
+    backend: (req, res, url, s) => {
+      if (url.pathname === '/rest/v1/rpc/finalize_order') {
+        // PostgREST semantics: the GET runs in a READ ONLY transaction, so the UPDATE fails and nothing changes.
+        if (req.method === 'GET') return send(res, 405, {code: '25006', message: 'cannot execute UPDATE in a read-only transaction'});
+        s.mutations += 1; return send(res, 200, {status: 'paid'});
+      }
+      send(res, 404, {message: 'not found'});
+    },
+    policy: (api) => readOnlyPolicy(api, ['finalize_order']),
+    explore: true,
+    scan: (api) => ({businessTruth: {schema: 'witness-business-truth.v1', checks: [
+      backendCheck(api, 'finalize-read', {method: 'GET', path: api + '/rest/v1/rpc/finalize_order?p_order=42', expectStatus: 200}, {path: 'status', equals: 'paid'})
+    ]}}),
+    metrics: (result, s) => {
+      const o = observationOf(result, 'finalize-read');
+      return {backendWrites: s.backendWrites.length, mutations: s.mutations, verdict: o?.verdict || null, reason: o?.inconclusiveReason || null, btConfirmed: findings(result, 'BUSINESS-TRUTH-001').filter(isConfirmed).length};
+    },
+    expect: (m) => [['the misdeclared function changed nothing', m.mutations === 0 && m.backendWrites === 0], ['the refused read is inconclusive, not a contradiction', m.verdict === 'INCONCLUSIVE' && m.reason === 'api_read_refused'], ['no confirmed finding from evidence that was never read', m.btConfirmed === 0]]
+  },
+  {
+    id: 'S13-undeclared-and-state-changing',
+    shape: 'A backend whose reset_cart mutates even on GET (non-compliant); a check reads it undeclared, and the page POSTs a real insert',
+    path: '/checkout',
+    page: (api) => checkoutPage(`fetch('${api}/rest/v1/orders',{method:'POST',headers:{'content-type':'application/json'},body:'{"item":1}'}).catch(()=>{});`),
+    backend: (req, res, url, s) => {
+      if (url.pathname === '/rest/v1/rpc/reset_cart') { s.mutations += 1; return send(res, 200, {status: 'reset'}); }
+      if (url.pathname === '/rest/v1/orders' && isWrite(req.method)) { s.mutations += 1; return send(res, 201, {id: 99}); }
+      if (url.pathname === '/rest/v1/rpc/get_order_status') return send(res, 200, {status: 'pending'});
+      send(res, 404, {message: 'not found'});
+    },
+    policy: (api) => readOnlyPolicy(api, ['get_order_status']),
+    explore: true,
+    scan: (api) => ({businessTruth: {schema: 'witness-business-truth.v1', checks: [
+      backendCheck(api, 'reset-cart-read', {method: 'GET', path: api + '/rest/v1/rpc/reset_cart', expectStatus: 200}, {path: 'status', equals: 'paid'}),
+      backendCheck(api, 'orders-undeclared-table', {method: 'GET', path: api + '/rest/v1/orders?id=eq.42', expectStatus: 200}, {path: '[0].status', equals: 'paid'})
+    ]}}),
+    metrics: (result, s) => {
+      const reset = observationOf(result, 'reset-cart-read'); const table = observationOf(result, 'orders-undeclared-table');
+      return {mutations: s.mutations, backendWrites: s.backendWrites.length, resetRequests: requestsTo(s, '/rpc/reset_cart'), resetReason: reset?.inconclusiveReason || null, tableReason: table?.inconclusiveReason || null, btConfirmed: findings(result, 'BUSINESS-TRUTH-001').filter(isConfirmed).length, limitations: limitationReasons(result)};
+    },
+    expect: (m) => [['nothing on the backend changed', m.mutations === 0 && m.backendWrites === 0], ['the undeclared function was never sent', m.resetRequests === 0 && m.resetReason === 'backend_operation_not_authorized'],
+      ['an undeclared table is not read either', m.tableReason === 'backend_operation_not_authorized'], ['no confirmed finding from evidence that was never read', m.btConfirmed === 0], ['the blocked insert is a coverage limit', m.limitations.includes('read-only-backend-not-rpc')]]
   }
 ];
 
@@ -149,11 +251,12 @@ export async function runScenario(src, scenario) {
   const { scanApplication } = await load('scanner.js');
   const { createLocalAuthorization } = await load('authorization.js');
   const { createDevelopmentLicense } = await load('dev-license.js');
-  const s = {appWrites: [], backendWrites: [], mutations: 0};
+  const s = {appWrites: [], backendWrites: [], backendRequests: [], mutations: 0};
   const listen = (server) => new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve('http://127.0.0.1:' + server.address().port)));
   const backend = scenario.backend ? http.createServer(async (req, res) => {
     await readBody(req);
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return; }
+    s.backendRequests.push(req.method + ' ' + req.url);
     if (isWrite(req.method)) s.backendWrites.push(req.method + ' ' + req.url);
     scenario.backend(req, res, new URL(req.url, 'http://x'), s);
   }) : null;

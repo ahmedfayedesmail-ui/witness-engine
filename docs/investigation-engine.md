@@ -31,6 +31,28 @@ objects, arrays with separators), `Prefer: tx=`/`params=`, method overrides and 
 refused. The native CDP runtime cannot read the rewritten answer, so it fails closed. Readers that only know
 `entries` ignore the new field.
 
+Arguments are re-issued exactly or not at all. Numbers are forwarded as the text the page sent (exponent
+forms and integers beyond 2^53 without source text are refused); arrays only hold elements without separators
+and never the text `NULL`; duplicated keys and names PostgREST reads as modifiers (`select`, `order`, `limit`,
+`offset`, `on_conflict`, `columns`, `and`, `or`) are refused. **Null arguments stay unobservable, by design.**
+PostgREST reads GET arguments from the query string, where every value is text, and documents no form for SQL
+NULL. Omitting the argument applies the function's `DEFAULT`, which the client cannot see. Sending the POST
+instead runs `VOLATILE` functions in a read-write transaction, and `Prefer: tx=rollback` only works when the
+server sets `db-tx-end` (otherwise it is ignored without error). No exact, verifiable form exists, so
+`ADAPTER_CAPABILITIES['postgrest-rpc'].nullArguments` is `"unsupported"` and such a call is a coverage limit
+(`read-only-argument-null`). An adapter for a protocol with a documented null form could declare it there.
+
+**Backend observations ([business-truth.js](../src/business-truth.js)).** A business-truth check can read a
+declared backend directly, with `api.path` as an absolute URL or `api.rpc: {backend, function, args}`. Both
+need `observation.mode: "cross-origin"` with that origin in `allowedOrigins` (the operation grant) and the
+origin in `readOnlyBackends` (the backend grant). On a declared backend only GET/HEAD on a declared function or
+table (new `tables` field) is sent; anything else is not sent and the observation is `INCONCLUSIVE` with
+`backend_operation_not_authorized`, `backend_method_not_read_only` or `backend_argument_not_representable`
+(`api.sent: false`). A 405 answer is `INCONCLUSIVE` (`api_read_refused`): the backend refused to run the read,
+so nothing was observed. Unavailable evidence is never a contradiction; a usable answer that disagrees with the
+page still is. WITNESS's own reads are recorded in the ledger (kind `observation`) so they are not taken for
+target traffic. Origins that are not declared backends keep the existing cross-origin rules.
+
 **Intervention ledger ([interventions.js](../src/interventions.js)).** Everything WITNESS blocks, rewrites or
 causes is recorded: blocked requests, refused sockets and workers, and read-only rewrites (kind `rewritten`, or
 `refused` when the backend answered 405).

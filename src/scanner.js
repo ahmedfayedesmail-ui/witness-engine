@@ -105,7 +105,7 @@ export function buildSeededRoutes({url,repository,changedFiles=[],mode='full',fo
   return uniqueBy(routes.filter(v=>v===url || focusMatch(v,focus)),v=>v);
 }
 
-export async function runInitialBusinessTruthChecks({page,browserSnapshot,persona,checks=[]}={}){
+export async function runInitialBusinessTruthChecks({page,browserSnapshot,persona,checks=[],readOnlyBackends=[],onObserve=()=>{}}={}){
   const initialChecks=(Array.isArray(checks)?checks:[]).filter(check=>!check?.when?.actionTextPattern);
   if(initialChecks.length===0) return {observations:[],findings:[]};
   return runBusinessTruthChecks({
@@ -114,7 +114,9 @@ export async function runInitialBusinessTruthChecks({page,browserSnapshot,person
     after:browserSnapshot,
     action:null,
     persona,
-    checks:initialChecks
+    checks:initialChecks,
+    readOnlyBackends,
+    onObserve
   });
 }
 
@@ -137,7 +139,7 @@ export async function scanApplication({
   const ledger=new InterventionLedger();
   const unresolved=[];
   // Enforce-mode network write guard: summary recorded in the result and evidence.
-  const writeGuard={mode:'enforce',installed:false,allowedOrigin:new URL(url).origin,allowlist:writeAllowlistEntries.map(e=>({method:e.method,path:e.path,graphql:e.graphql,reason:e.reason})),protection:'partial',coverage:null,blockedWrites:0,blockedSockets:0,blockedRealtime:0,refusedRealms:0,allowedReadPosts:0,readOnlyRewrites:0,readOnlyRefused:0,readOnlyBackends:readOnlyBackends.map(b=>({adapter:b.adapter,origin:b.origin,functions:b.functions,reason:b.reason})),samples:[]};
+  const writeGuard={mode:'enforce',installed:false,allowedOrigin:new URL(url).origin,allowlist:writeAllowlistEntries.map(e=>({method:e.method,path:e.path,graphql:e.graphql,reason:e.reason})),protection:'partial',coverage:null,blockedWrites:0,blockedSockets:0,blockedRealtime:0,refusedRealms:0,allowedReadPosts:0,readOnlyRewrites:0,readOnlyRefused:0,readOnlyBackends:readOnlyBackends.map(b=>({adapter:b.adapter,origin:b.origin,functions:b.functions,tables:b.tables,reason:b.reason})),samples:[]};
   await fs.mkdir(output,{recursive:true});
   const runId=crypto.randomUUID();
   let repository=null, changedFiles=[];
@@ -277,6 +279,8 @@ export async function scanApplication({
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
       // An error the guard caused in the page (a refused worker or socket) is WITNESS's, not the application's.
       let interventionPageErrors=0;
+      // Business-truth reads are WITNESS's own requests: recorded so they are never read as the target's traffic.
+      const observeRead=({method,url})=>ledger.record({kind:'observation',channel:'http',method,url,reason:'business-truth-read',persona:persona.id});
       page.on('pageerror',e=>{const message=safeError(e); if(isInterventionSignal(message)){interventionPageErrors+=1; return;} pageErrors.push(message);});
       // A request the write guard aborted makes Chromium log net::ERR_BLOCKED_BY_CLIENT. That is WITNESS's own
       // doing, not an application error, so it is counted on the page record instead of becoming CONSOLE-001.
@@ -285,7 +289,7 @@ export async function scanApplication({
       // Sec-Fetch-Site, where the runtime exposes request headers, tells relatedFailedRequests whether a read is first-party.
       const withFetchSite=(req,item)=>{ try{ Promise.resolve(req.allHeaders?.()).then(h=>{ if(h?.['sec-fetch-site']) item.fetchSite=h['sec-fetch-site']; }).catch(()=>{}); }catch{} return item; };
       page.on('request',req=>{if(['xhr','fetch','document'].includes(req.resourceType())) actionNetwork.push({url:req.url(),status:null,error:null,method:req.method(),resourceType:req.resourceType()});});
-      page.on('requestfailed',req=>blockedWriteKeys.has(req.method()+'|'+req.url())||addNetwork(withFetchSite(req,{url:req.url(),status:null,error:req.failure()?.errorText||'requestfailed',method:req.method(),resourceType:req.resourceType()})));
+      page.on('requestfailed',req=>blockedWriteKeys.has(req.method()+'|'+req.url())||ledger.explains(req.method(),req.url())||addNetwork(withFetchSite(req,{url:req.url(),status:null,error:req.failure()?.errorText||'requestfailed',method:req.method(),resourceType:req.resourceType()})));
       page.on('response',response=>{
         const req=response.request();
         if(['xhr','fetch','document'].includes(req.resourceType())){
@@ -318,12 +322,7 @@ export async function scanApplication({
         const onAuthorizedOrigin=sameOrigin(url,initial.url);
         if(!onAuthorizedOrigin) await evidence.append('page.off-origin-skipped',{from:current,landedOrigin:(()=>{try{return new URL(initial.url).origin;}catch{return null;}})(),persona:persona.id});
         if(activeBusinessTruth.length&&onAuthorizedOrigin){
-          const initialBusinessTruth=await runInitialBusinessTruthChecks({
-            page,
-            browserSnapshot:initial,
-            persona:persona.id,
-            checks:activeBusinessTruth
-          });
+          const initialBusinessTruth=await runInitialBusinessTruthChecks({page,browserSnapshot:initial,persona:persona.id,checks:activeBusinessTruth,readOnlyBackends,onObserve:observeRead});
           record.initialBusinessTruth=initialBusinessTruth.observations;
           for(const observation of initialBusinessTruth.observations){
             await evidence.append('business-truth.initial-observed',observation);
@@ -374,7 +373,7 @@ export async function scanApplication({
               const allBehaviorFindings=mergeOverlappingFindings(contradictions,invariants,contractFindings);
               let businessTruth={observations:[],findings:[]};
               if(activeBusinessTruth.length){
-                businessTruth=await runBusinessTruthChecks({page,browserSnapshot:after,after,action,persona:persona.id,checks:activeBusinessTruth});
+                businessTruth=await runBusinessTruthChecks({page,browserSnapshot:after,after,action,persona:persona.id,checks:activeBusinessTruth,readOnlyBackends,onObserve:observeRead});
                 for(const observation of businessTruth.observations){ await evidence.append('business-truth.observed',observation); }
                 // Saved once, with the other transition findings below (screenshot, replay, evidence entry).
                 allBehaviorFindings.push(...businessTruth.findings);

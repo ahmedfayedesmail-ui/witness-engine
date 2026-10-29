@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { negationOfMatch } from './ui-claims.js';
+import { authorizeBackendRead, backendRpcUrl } from './operation-safety.js';
 
 const SAFE_METHODS = new Set(['GET','HEAD']);
 const MAX_RESPONSE_BYTES = 128 * 1024;
@@ -76,10 +77,22 @@ export function loadBusinessTruthContractsObject(doc) {
   if (!doc || doc.schema !== 'witness-business-truth.v1') throw new Error('Unsupported WITNESS business-truth schema.');
   if (!Array.isArray(doc.checks)) throw new Error('Business-truth file must contain a checks array.');
   for (const check of doc.checks) {
-    if (!check?.id || !check?.api?.path) throw new Error('Each business-truth check requires id and api.path.');
+    if (!check?.id || !(check?.api?.path || check?.api?.rpc)) throw new Error('Each business-truth check requires id and api.path (or api.rpc).');
     const method = String(check.api.method || 'GET').toUpperCase();
     if (!SAFE_METHODS.has(method)) throw new Error('Business-truth check ' + check.id + ' uses a non-read-only method: ' + method + '.');
-    observationPolicy(check);
+    const policy = observationPolicy(check);
+    // api.rpc reads a function on a declared read-only backend. The check must name that origin itself as an
+    // allowed cross-origin observation; the backend declaration (write policy) must also list the function.
+    if (check.api.rpc) {
+      const rpc = check.api.rpc;
+      if (check.api.path) throw new Error('Business-truth check ' + check.id + ' must use either api.path or api.rpc, not both.');
+      if (!rpc || typeof rpc !== 'object' || typeof rpc.function !== 'string' || (rpc.args !== undefined && (typeof rpc.args !== 'object' || rpc.args === null || Array.isArray(rpc.args)))) {
+        throw new Error('Business-truth check ' + check.id + ': api.rpc needs backend, function and an optional args object.');
+      }
+      if (policy.mode !== 'cross-origin' || !policy.allowedOrigins.includes(originOf(rpc.backend))) {
+        throw new Error('Business-truth check ' + check.id + ': api.rpc requires observation.mode=cross-origin with the backend origin in allowedOrigins.');
+      }
+    }
   }
   return doc.checks;
 }
@@ -124,6 +137,8 @@ function apiEvidenceProblem(api, { expectedStatus, statusOk, needsBody }) {
   if (!statusOk) {
     if (status >= 300 && status < 400) return 'api_redirected';
     if (AUTH_FAILURE_STATUSES.has(status)) return 'api_auth_failure';
+    // 405: the read was refused (a read-only backend refusing a function that writes). Nothing was read.
+    if (status === 405) return 'api_read_refused';
     if (UNAVAILABLE_STATUSES.has(status) || status >= 500) return 'api_unavailable';
     return null;
   }
@@ -331,18 +346,40 @@ function verificationPolicy(check) {
   return { pollAttempts, intervalMs };
 }
 
-export async function runBusinessTruthChecks({ page, browserSnapshot, after=null, action=null, persona=null, checks=[] } = {}) {
+export async function runBusinessTruthChecks({ page, browserSnapshot, after=null, action=null, persona=null, checks=[], readOnlyBackends=[], onObserve=()=>{} } = {}) {
   const observations = [];
   const findings = [];
 
   for (const check of checks) {
     if (!checkApplies(check, { page:{...(browserSnapshot||{}), persona}, after, action })) continue;
     const observationConfig = observationPolicy(check);
-    const apiUrl = resolveReadOnlyApiUrl(
-      browserSnapshot?.url || after?.url || page.url(),
-      check.api.path,
-      { allowedOrigins: observationConfig.allowedOrigins }
-    );
+    const browserUrl = browserSnapshot?.url || after?.url || page.url();
+    // A read on a declared read-only backend (write policy readOnlyBackends) must name a declared function or
+    // table. Anything else is not sent, and the observation is INCONCLUSIVE: the evidence is unavailable,
+    // which is never a contradiction. Origins that are not declared backends keep the existing rules.
+    let apiUrl = null; let refusal = null;
+    if (check.api.rpc) {
+      const built = backendRpcUrl(check.api.rpc, readOnlyBackends);
+      if (built.reason) refusal = { reason: built.reason, detail: built.detail || null };
+      else apiUrl = built.url;
+    } else {
+      apiUrl = resolveReadOnlyApiUrl(browserUrl, check.api.path, { allowedOrigins: observationConfig.allowedOrigins });
+    }
+    const backendRead = apiUrl ? authorizeBackendRead({ method: check.api.method || 'GET', url: apiUrl }, readOnlyBackends) : null;
+    if (backendRead && !backendRead.authorized) refusal = { reason: backendRead.reason, detail: null };
+    if (refusal) {
+      observations.push({
+        schema:'witness-business-truth-observation.v1',
+        checkId:check.id,
+        verdict:'INCONCLUSIVE',
+        inconclusiveReason:refusal.reason,
+        ...(refusal.detail ? { inconclusiveDetail:refusal.detail } : {}),
+        browser:{url:browserUrl,state:after?.state || browserSnapshot?.state || null},
+        api:{url:apiUrl,status:null,bodyHash:null,jsonValid:false,sent:false,operation:backendRead?.operation || null},
+        state:{assertions:[],consistent:false}
+      });
+      continue;
+    }
     const policy = verificationPolicy(check);
     const attempts = [];
     let evaluated = null;
@@ -351,6 +388,8 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
 
     for (let attempt = 1; attempt <= policy.pollAttempts; attempt += 1) {
       try {
+        // Recorded before it is sent, so the observer's own read is never mistaken for the target's traffic.
+        onObserve({ method:String(check.api.method || 'GET').toUpperCase(), url:apiUrl });
         const raw = await readOnlyApiFromPage(page, apiUrl, check.api.method || 'GET', observationConfig);
         finalRaw = raw;
         const jsonValid = /json/i.test(raw.contentType || '') || raw.body.trim().startsWith('{') || raw.body.trim().startsWith('[');
@@ -393,6 +432,7 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
         schema:'witness-business-truth-observation.v1',
         checkId:check.id,
         verdict:'INCONCLUSIVE',
+        inconclusiveReason:'api_observation_failed',
         error:lastError || 'No usable read-only API observation was produced.',
         browser:{url:browserSnapshot?.url || page.url(),state:after?.state || browserSnapshot?.state || null},
         api:{url:apiUrl,status:null,bodyHash:null,jsonValid:false},
@@ -410,13 +450,14 @@ export async function runBusinessTruthChecks({ page, browserSnapshot, after=null
     };
     const observation = {
       ...evaluated.observation,
-      api:{...evaluated.observation.api, truncated:Boolean(finalRaw?.truncated)},
+      api:{...evaluated.observation.api, truncated:Boolean(finalRaw?.truncated), ...(backendRead ? { operation:backendRead.operation } : {})},
       verification
     };
     observations.push(observation);
 
     if (evaluated.finding) {
       evaluated.finding.evidence.verification = verification;
+      if (backendRead) evaluated.finding.evidence.api.operation = backendRead.operation;
       findings.push(evaluated.finding);
     }
   }

@@ -442,7 +442,7 @@ export async function installWriteGuard(context, {allowedOrigin, allowlist = [],
       httpWrites: 'blocked-unless-allowlisted-read-post',
       methodPreservingRedirects: 'not-followed',
       // Declared read-only backends: POST calls re-issued as GET, kept read-only by the backend.
-      readOnlyBackends: Object.freeze(readOnlyBackends.map(b => Object.freeze({adapter: b.adapter, origin: b.origin, functions: b.functions.length, enforcement: 'postgrest-get-read-only-transaction'}))),
+      readOnlyBackends: Object.freeze(readOnlyBackends.map(b => Object.freeze({adapter: b.adapter, origin: b.origin, functions: b.functions.length, tables: (b.tables || []).length, enforcement: 'postgrest-get-read-only-transaction'}))),
       webSockets: 'refused-before-page-scripts',
       webTransport: 'refused-before-page-scripts',
       webRtc: 'refused-before-page-scripts',
