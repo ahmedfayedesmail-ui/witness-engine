@@ -165,6 +165,19 @@ export function classifyUiChange(beforeText, afterText, { extraSuccessCues = [] 
 }
 
 /**
+ * `text` with a line break at each offset in `lineBreaks` (from snapshotPage). Offsets and length are
+ * unchanged, so a match found in `text` is at the same place; only a space can become a break.
+ */
+export function withLineBreaks(text, lineBreaks) {
+  const value = String(text || '');
+  if (!Array.isArray(lineBreaks) || !lineBreaks.length) return value;
+  const chars = [...value];
+  if (chars.length !== value.length) return value;
+  for (const i of lineBreaks) if (Number.isInteger(i) && chars[i] === ' ') chars[i] = '\n';
+  return chars.join('');
+}
+
+/**
  * For a match of a contract's own pattern at text[start..end), return what negates it, or null:
  * a negating prefix fused to the matched word ("un" in "unsuccessful") or a negation trigger up to
  * three words before it in the same clause ("was not completed").

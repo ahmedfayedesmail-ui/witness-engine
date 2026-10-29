@@ -148,7 +148,12 @@ export function refinedPageState(state, text) {
 
 export async function snapshotPage(page) {
   const snapshot = await page.evaluate(() => {
-    const text=(document.body?.innerText || '').replace(/\s+/g,' ').trim();
+    const raw=document.body?.innerText || '';
+    const text=raw.replace(/\s+/g,' ').trim();
+    // Each whitespace run collapses to one character either way, so offsets match `text`: a run that held a
+    // line break is recorded, so a reader can keep rendered lines apart (a toolbar badge, the next card).
+    const lined=raw.replace(/\s+/g,ws=>ws.includes('\n')?'\n':' ').trim();
+    const lineBreaks=[]; for(let i=0;i<lined.length&&i<5000&&lineBreaks.length<2000;i+=1) if(lined[i]==='\n') lineBreaks.push(i);
     let hash=0; for(let i=0;i<text.length;i+=1) hash=((hash<<5)-hash+text.charCodeAt(i))|0;
     const visibleButtons=[...document.querySelectorAll('a[href],button,[role="button"]')].filter(el=>{const r=el.getBoundingClientRect(); return r.width>0 && r.height>0;});
     const formCount=document.querySelectorAll('form').length;
@@ -164,6 +169,7 @@ export async function snapshotPage(page) {
       url:location.href,
       title:document.title,
       text:text.slice(0,5000),
+      lineBreaks,
       textHash:String(hash>>>0),
       state,
       viewport:{width:innerWidth,height:innerHeight},

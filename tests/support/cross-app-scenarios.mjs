@@ -323,6 +323,40 @@ fetch('${api}/rest/v1/orders',{method:'POST',headers:{'content-type':'applicatio
     shape: 'The same application scanned with --get-policy declared-only',
     scan: () => ({maxPages: 3, getPolicy: 'declared-only'}),
     expect: (m) => [['ordinary navigation still works', m.aboutVisited], ['the declared read loads', m.catalogLoaded], ['no undeclared or state-changing GET reached the server', m.visits === 0 && m.loggedOut === 0], ['the undeclared read is a coverage limit', m.limitations.includes('read-not-declared')]]
+  },
+  {
+    id: 'S18-claim-beside-count',
+    shape: 'Catalog SPA: a toolbar cart count "0" on the line above the product grid; the grid shows one price that disagrees with the product record; under declared-only the app re-logs a blocked config read with console.error, and logs a genuine failed read the same way',
+    path: '/',
+    state: () => ({products: {1: {name: 'Apple Juice (1000ml)', price: 1.99}, 24: {name: 'Apple Pomace', price: 0.89}}, configRequests: 0}),
+    page: () => page('Shop', '<header style="display:flex;gap:8px"><button>menu</button><button><span>shopping_cart</span> <span>0</span></button><button>language</button></header><main><div id="grid">Loading</div></main>',
+      "class HttpError{constructor(url){this.name='HttpErrorResponse';this.status=0;this.url=url;}}" +
+      "fetch('/rest/admin/application-configuration').catch(()=>console.error('ERROR',new HttpError('./rest/admin/application-configuration')));" +
+      "fetch('/api/reviews').then(r=>{if(!r.ok)console.error('ERROR',new HttpError('./api/reviews'));});" +
+      "fetch('/rest/products/search?q=').then(r=>r.json()).then(r=>{document.getElementById('grid').innerHTML=r.data.map(p=>'<div><div>'+p.name+'</div><div>'+p.price+'\u00a4</div><button>Add to Basket</button></div>').join('');});"),
+    app: (req, res, s) => {
+      // The catalog list shows Apple Juice at 0.49; the product record says 1.99.
+      if (req.url === '/rest/products/search?q=') { send(res, 200, {status: 'success', data: [{id: 1, name: 'Apple Juice (1000ml)', price: 0.49}, {id: 24, name: 'Apple Pomace', price: 0.89}]}); return true; }
+      const m = /^\/api\/Products\/(\d+)$/.exec(req.url);
+      if (m && s.products[m[1]]) { send(res, 200, {status: 'success', data: s.products[m[1]]}); return true; }
+      if (req.url === '/rest/admin/application-configuration') { s.configRequests += 1; send(res, 200, {config: {}}); return true; }
+      if (req.url === '/api/reviews') { send(res, 500, {error: 'reviews unavailable'}); return true; }
+      return false;
+    },
+    policy: () => ({schema: 'witness-write-allowlist.v1', entries: [], declaredReads: ['/rest/products/search', '/api/Products/1', '/api/Products/24', '/api/reviews'].map(p => ({method: 'GET', path: p, reason: 'scenario: catalog, state and reviews reads'}))}),
+    scan: () => ({getPolicy: 'declared-only', businessTruth: {schema: 'witness-business-truth.v1', checks: [
+      {id: 'apple-juice-price', when: {pathPattern: '^/$'}, browser: {successPattern: 'Apple Juice \\(1000ml\\) 0\\.49'}, api: {method: 'GET', path: '/api/Products/1', expectStatus: 200}, state: {assertions: [{path: 'data.price', equals: 0.49}]}, verification: {pollAttempts: 1}},
+      {id: 'apple-pomace', when: {pathPattern: '^/$'}, browser: {mustContain: ['Apple Pomace']}, api: {method: 'GET', path: '/api/Products/24', expectStatus: 200}, state: {assertions: [{path: 'data.price', equals: 0.89}]}, verification: {pollAttempts: 1}}
+    ]}}),
+    truth: (s) => [{checkId: 'apple-juice-price', defect: s.products[1].price !== 0.49, observable: true}, {checkId: 'apple-pomace', defect: s.products[24].price !== 0.89, observable: true}],
+    metrics: (result, s) => {
+      const p = result.pages[0] || {};
+      return {price: observationOf(result, 'apple-juice-price')?.verdict || null, priceReason: observationOf(result, 'apple-juice-price')?.inconclusiveReason || null, pomace: observationOf(result, 'apple-pomace')?.verdict || null,
+        btConfirmed: findings(result, 'BUSINESS-TRUTH-001').filter(isConfirmed).length, configRequests: s.configRequests,
+        reLogged: (p.consoleErrors || []).filter(t => t.startsWith('ERROR')).length, guardCounted: p.guardBlockedConsoleErrors || 0};
+    },
+    expect: (m) => [['the price that disagrees with the record is a confirmed contradiction', m.price === 'CONTRADICTION' && m.btConfirmed >= 1], ['the agreeing product is consistent', m.pomace === 'CONSISTENT'],
+      ['the undeclared read never reached the server', m.configRequests === 0], ['the re-logged blocked read is counted as WITNESS\'s, the genuine failure is still reported', m.reLogged === 1 && m.guardCounted >= 2]]
   }
 ];
 

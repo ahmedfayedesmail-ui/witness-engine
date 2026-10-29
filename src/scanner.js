@@ -126,6 +126,17 @@ export async function runInitialBusinessTruthChecks({page,browserSnapshot,person
   });
 }
 
+// URLs named by the objects a console message logged (an HTTP client's error: url, config.url, request.url),
+// resolved against the page. Empty when the runtime gives no arguments or they cannot be read in time.
+async function consoleUrls(message,base){
+  const args=typeof message?.args==='function'?message.args():[];
+  if(!args.length) return [];
+  const read=Promise.all(args.slice(0,4).map(a=>a.evaluate(v=>{ if(!v||typeof v!=='object') return []; return [v.url,v.config?.url,v.request?.url].filter(u=>typeof u==='string'&&u); }).catch(()=>[])));
+  let timer; const timeout=new Promise(resolve=>{ timer=setTimeout(()=>resolve([]),1000); timer.unref?.(); });
+  const found=(await Promise.race([read,timeout])).flat(); clearTimeout(timer);
+  return found.map(u=>{ try{ return new URL(u,base).href; }catch{ return null; } }).filter(Boolean);
+}
+
 // Same rule as the release gate: only confirmed or reproduced findings are confirmed; the rest are for review.
 const isConfirmedFinding=f=>['confirmed','reproduced'].includes(String(f?.confidence||'').toLowerCase());
 
@@ -311,7 +322,11 @@ export async function scanApplication({
       // A request the write guard aborted makes Chromium log net::ERR_BLOCKED_BY_CLIENT. That is WITNESS's own
       // doing, not an application error, so it is counted on the page record instead of becoming CONSOLE-001.
       let guardBlockedConsoleErrors=0;
-      page.on('console',m=>{if(m.type()!=='error') return; const text=String(m.text()); if(isInterventionSignal(text)){guardBlockedConsoleErrors+=1; return;} consoleErrors.push(text.slice(0,1200));});
+      // An application that re-logs a request the guard aborted (console.error('ERROR', httpError)) names the
+      // request only in the logged object. When that URL is one WITNESS blocked, the message is counted the same way.
+      const pendingConsole=[];
+      page.on('console',m=>{if(m.type()!=='error') return; const text=String(m.text()); if(isInterventionSignal(text)){guardBlockedConsoleErrors+=1; return;} pendingConsole.push({text:text.slice(0,1200),urls:consoleUrls(m,page.url())});});
+      const settleConsole=async()=>{ while(pendingConsole.length){ const item=pendingConsole.shift(); const urls=await item.urls; if(urls.some(u=>ledger.blockedUrl(u))) guardBlockedConsoleErrors+=1; else consoleErrors.push(item.text); } };
       // Sec-Fetch-Site, where the runtime exposes request headers, tells relatedFailedRequests whether a read is first-party.
       const withFetchSite=(req,item)=>{ try{ Promise.resolve(req.allHeaders?.()).then(h=>{ if(h?.['sec-fetch-site']) item.fetchSite=h['sec-fetch-site']; }).catch(()=>{}); }catch{} return item; };
       page.on('request',req=>{if(['xhr','fetch','document'].includes(req.resourceType())) actionNetwork.push({url:req.url(),status:null,error:null,method:req.method(),resourceType:req.resourceType()});});
@@ -342,6 +357,7 @@ export async function scanApplication({
         record.actions=await collectActionInventory(page);
         record.auth={required:initial.state==='auth-required',forbidden:initial.state==='forbidden',profileProvided:Boolean(contextOptions.storageState)};
         for(const link of record.links){const next=absUrl(current,link.href);if(next&&sameOrigin(url,next)&&!seen.has(next)&&focusMatch(next,focus))queue.push(next);}
+        await settleConsole();
         const pageFindings=detectPageIssues({...record,text:initial.text});
         const pageContractFindings=evaluateContracts({contracts:activeContracts,page:{...record,text:initial.text,state:initial.state,url:initial.url,documentLanguage:initial.documentLanguage,documentDirection:initial.documentDirection},network:failedRequests});
         const initialFindings=[...pageFindings,...pageContractFindings];
@@ -468,6 +484,7 @@ export async function scanApplication({
           findings.push(f); await evidence.append('page.failed',{page:current,finding:f});
         }
       }
+      await settleConsole();
       record.guardBlockedConsoleErrors=guardBlockedConsoleErrors;
       record.interventionPageErrors=interventionPageErrors;
       pages.push(record); await page.close();

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { negationOfMatch } from './ui-claims.js';
+import { negationOfMatch, withLineBreaks } from './ui-claims.js';
 import { authorizeBackendRead, backendRpcUrl } from './operation-safety.js';
 import { classifyObservation } from './outcomes.js';
 
@@ -164,15 +164,18 @@ function apiEvidenceProblem(api, { expectedStatus, statusOk, needsBody }) {
 }
 
 // What negates a matched success claim ("unsuccessful", "was not completed"), or null. Any negated match
-// makes the claim ambiguous, so it can be neither confirmed nor contradicted.
-function claimNegation(text, patterns, isRegex) {
+// makes the claim ambiguous, so it can be neither confirmed nor contradicted. Matches are found in the flat
+// text; negation is read in the same text with its rendered line breaks, so a word on another line (a cart
+// count "0" in the toolbar above a product card) does not negate the claim.
+function claimNegation(text, patterns, isRegex, lineBreaks) {
+  const lined = withLineBreaks(text, lineBreaks);
   const literal = value => new RegExp(String(value).replace(/[.*+?^$()|[\]\\{}]/g, '\\$&'), 'gi');
   for (const pattern of patterns) {
     let re;
     try { re = isRegex ? new RegExp(pattern, 'gi') : literal(pattern); } catch { re = literal(pattern); }
     for (const m of String(text).matchAll(re)) {
       if (!m[0]) continue;
-      const by = negationOfMatch(text, m.index);
+      const by = negationOfMatch(lined, m.index);
       if (by) return by;
     }
   }
@@ -188,7 +191,7 @@ export function evaluateBusinessTruthObservation(check, { browser, api, readines
   const visibleMissing = mustContain.filter(v => !visibleText.toLowerCase().includes(String(v).toLowerCase()));
   const visibleForbidden = mustNotContain.filter(v => visibleText.toLowerCase().includes(String(v).toLowerCase()));
   const browserClaimedSuccess = check.browser?.successPattern ? matches(visibleText, check.browser.successPattern) : Boolean(visibleContains.length && !visibleMissing.length);
-  const claimNegatedBy = browserClaimedSuccess ? claimNegation(visibleText, check.browser?.successPattern ? [check.browser.successPattern] : visibleContains, Boolean(check.browser?.successPattern)) : null;
+  const claimNegatedBy = browserClaimedSuccess ? claimNegation(visibleText, check.browser?.successPattern ? [check.browser.successPattern] : visibleContains, Boolean(check.browser?.successPattern), browser?.lineBreaks) : null;
 
   const apiAssertions = asArray(check.state?.assertions || check.api?.assertions);
   const assertionResults = apiAssertions.map(assertion => {

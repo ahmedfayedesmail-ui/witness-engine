@@ -41,6 +41,12 @@ export class InterventionLedger {
 
   forRequest(method, url) { return this.byKey.get(keyOf(method, url)) || []; }
 
+  /** Whether WITNESS blocked or refused a request to exactly this URL (any method). */
+  blockedUrl(url) {
+    const target = String(url || '').slice(0, 2048);
+    return Boolean(target) && this.items.some(i => OUTCOME_SUPPRESSING.has(i.kind) && i.url === target);
+  }
+
   // The intervention, if any, that explains a request the page saw (most decisive kind first).
   explains(method, url) {
     const found = this.forRequest(method, url);
