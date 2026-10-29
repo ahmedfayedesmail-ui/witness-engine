@@ -149,7 +149,10 @@ export async function scanApplication({
   writeAllowlist=null,
   explorationScope='all',
   readinessTimeoutMs=6000,
-  getPolicy='observe'
+  getPolicy='observe',
+  // A replay opens one known page: no robots.txt or sitemap requests.
+  discoverRoutes=true,
+  replayOf=null
 }){
   if(!['observe','declared-only'].includes(getPolicy)) throw new Error('getPolicy must be "observe" or "declared-only".');
   if(!isHttp(url)) throw new Error('WITNESS supports http/https start URLs only.');
@@ -200,7 +203,8 @@ export async function scanApplication({
   printLicenseExpiryWarning(license.expiresAt);
   const targetAuthorization=await assertScanTarget({url,authorization,repo,mode,allowPrivate,discoveryOnly:false});
   let webDiscovery={schema:'witness-web-discovery.v1',origin:new URL(url).origin,robotsFound:false,sitemapsChecked:[],routes:[]};
-  try{webDiscovery=await discoverWebRoutes(url,{maxRoutes:250,allowPrivate:Boolean(allowPrivate || authorization?.authorizationType==='local-repository')});}catch(e){webDiscovery={...webDiscovery,error:safeError(e)};}
+  if(!discoverRoutes) webDiscovery={...webDiscovery,skipped:'not-requested'};
+  else try{webDiscovery=await discoverWebRoutes(url,{maxRoutes:250,allowPrivate:Boolean(allowPrivate || authorization?.authorizationType==='local-repository')});}catch(e){webDiscovery={...webDiscovery,error:safeError(e)};}
   const evidencePublisherSigner = evidenceSigningKeyFile || evidenceSigningKeyId
     ? await loadEvidencePublisherSigner({filePath:evidenceSigningKeyFile,kid:evidenceSigningKeyId})
     : null;
@@ -224,6 +228,11 @@ export async function scanApplication({
   const browserSandbox = (await import('./browser-native.js')).chromiumSandboxEnabled();
   const capabilities=buildCapabilityProfile({businessTruth:activeBusinessTruth,readOnlyBackends,writeAllowlist:writeAllowlistEntries,getPolicy,declaredReads:declaredReads.length,contracts:activeContracts.length,workflowConfig,allowSafeActions,explorationScope,repository:Boolean(repository),browserRuntime});
   await evidence.append('capabilities.profiled',{strategy:capabilities.strategy,checks:capabilities.checks.map(c=>({checkId:c.checkId,status:c.status,reason:c.reason}))});
+  // The checks and safe-mode policy in the hash chain, so a replay reads them from verified evidence
+  // (result.json and the *-applied.json files are not covered by the chain).
+  if(replayOf) await evidence.append('replay.of',replayOf);
+  await evidence.append('scan.configured',{schema:'witness-scan-configuration.v1',startUrl:url,maxPages,personas:personaMatrix.map(p=>p.id),allowSafeActions,getPolicy,readinessTimeoutMs:Number(readinessTimeoutMs),
+    writePolicy:{schema:'witness-write-allowlist.v1',entries:writeAllowlistEntries,readOnlyBackends,declaredReads},businessTruth:activeBusinessTruth});
   if(!playwright){
     const coverage=buildCoverage({repository,pages:[],personas:personaMatrix,mode,focus,changedFiles,startUrl:url});
     const stateModel=buildStateModel({pages:[],repository,changedFiles});

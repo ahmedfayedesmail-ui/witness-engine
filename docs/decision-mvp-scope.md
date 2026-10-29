@@ -78,6 +78,6 @@ kept with the assessment (outside the repository).
 - Console attribution needs the logged object to name the exact URL WITNESS blocked; a bare
   `TypeError: Failed to fetch` is still reported as CONSOLE-001.
 - `--get-policy declared-only` blocks XHR-loaded static files (translation JSON), which reduces page fidelity.
-- The per-finding replay script opens the page only; it does not re-check the claim or state and runs without
-  the write guard.
+- `witness replay` re-runs a page-load business-truth finding under the guard from the bundle's verified chain;
+  findings that depend on an action, and other finding codes, still get only a page-open script.
 - Production licence trust roots are empty; real runs use development licences.

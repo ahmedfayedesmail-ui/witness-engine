@@ -105,6 +105,15 @@ server guarantee (RFC 9110 §9.2.1). `getOperationDecision` classifies each GET 
 heuristic is generic: it has no target-specific routes, and a GET that changes state under a neutral name is
 still reachable in `observe` mode. `writeGuard.blockedGets` counts GETs not sent.
 
+**Replay ([finding-replay.js](../src/finding-replay.js)).** `witness replay --bundle <run> --grant <grant.json>`
+re-runs one `BUSINESS-TRUTH-001` finding read on page load, and the finding's replay script calls it. The scan
+records its checks and safe-mode policy in the hash chain (`scan.configured`); replay verifies the bundle and reads
+only the chain, never `result.json`, so an edited check or a loosened policy cannot reach the target through it.
+It opens the one recorded page as the recorded persona, under the recorded write and GET policy, with no
+exploration and no route discovery, into a new bundle whose chain starts with `replay.of`. Same failing
+assertions: `reproduced`. State agrees, or the settled page no longer shows the claim: `not-reproduced`. Page not
+ready, read failed, other assertions failed: `undecided`. Action-scoped checks are refused.
+
 ## Confidence levels
 
 | Level | Meaning | Release gate |
