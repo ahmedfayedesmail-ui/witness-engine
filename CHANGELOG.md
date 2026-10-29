@@ -1,5 +1,7 @@
 ## Unreleased
 
+- **No CONSOLE-001 from the write guard's own aborts (false finding).** A request the guard aborts makes Chromium log `net::ERR_BLOCKED_BY_CLIENT`; that message was reported as a confirmed `CONSOLE-001` about the application. Seen in a bounded Velora scan, where blocked read-style Supabase RPC POSTs produced it in one of two identical runs. These messages are now counted in `pages[].guardBlockedConsoleErrors` instead; the application's own console errors are still reported.
+
 - **Write guard: WebRTC and WebTransport refused (HD-08).** `RTCPeerConnection` (and `webkitRTCPeerConnection`) throws `NotSupportedError` and `WebTransport` rejects with `NetworkError` in page and worker realms before page scripts run, in both runtimes. Like the WebSocket refusal this is JavaScript-level, not network-level. Refusals are reported on channel `realtime` and counted in `writeGuard.blockedRealtime`; coverage gains `webRtc` and `webTransport`. Apps that need calls, live media or data channels are scanned with reduced fidelity. GET side effects are still not blocked; Reporting/NEL uploads were not tested.
 - **Chromium sandbox (HD-11).** On Windows, both runtimes now launch Chromium with its sandbox (the native runtime no longer passes `--no-sandbox`; Playwright gets `chromiumSandbox: true`). Linux and macOS keep the previous behaviour unless `WITNESS_CHROMIUM_SANDBOX=1`; `WITNESS_CHROMIUM_SANDBOX=0` turns it off everywhere. The result records `browserSandbox`.
 

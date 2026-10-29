@@ -263,7 +263,10 @@ export async function scanApplication({
       const networkSeen=new Set();
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
       page.on('pageerror',e=>pageErrors.push(safeError(e)));
-      page.on('console',m=>{if(m.type()==='error') consoleErrors.push(String(m.text()).slice(0,1200));});
+      // A request the write guard aborted makes Chromium log net::ERR_BLOCKED_BY_CLIENT. That is WITNESS's own
+      // doing, not an application error, so it is counted on the page record instead of becoming CONSOLE-001.
+      let guardBlockedConsoleErrors=0;
+      page.on('console',m=>{if(m.type()!=='error') return; const text=String(m.text()); if(/net::ERR_BLOCKED_BY_CLIENT/.test(text)){guardBlockedConsoleErrors+=1; return;} consoleErrors.push(text.slice(0,1200));});
       // Sec-Fetch-Site, where the runtime exposes request headers, tells relatedFailedRequests whether a read is first-party.
       const withFetchSite=(req,item)=>{ try{ Promise.resolve(req.allHeaders?.()).then(h=>{ if(h?.['sec-fetch-site']) item.fetchSite=h['sec-fetch-site']; }).catch(()=>{}); }catch{} return item; };
       page.on('request',req=>{if(['xhr','fetch','document'].includes(req.resourceType())) actionNetwork.push({url:req.url(),status:null,error:null,method:req.method(),resourceType:req.resourceType()});});
@@ -390,6 +393,7 @@ export async function scanApplication({
         const f={code:'NAV-001',severity:'high',title:'Navigation failed',page:current,persona:persona.id,evidence:{error:safeError(e)},confidence:'confirmed',reproduction:{startUrl:current,persona:persona.id}};
         findings.push(f); await evidence.append('page.failed',{page:current,finding:f});
       }
+      record.guardBlockedConsoleErrors=guardBlockedConsoleErrors;
       pages.push(record); await page.close();
     }
     for (const pageRecord of pages) {
