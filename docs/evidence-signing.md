@@ -9,6 +9,7 @@ The final `manifest.json` contains:
 - `headHash` — the final hash in the evidence chain;
 - `entries` — the number of evidence entries;
 - `evidenceSha256` — SHA-256 of the complete `evidence.jsonl` byte stream;
+- `resultSha256` — SHA-256 of `result.json`, which a scan writes before it finalizes the manifest (see "Result binding");
 - `publisherSignature` — an Ed25519 signature over the complete manifest excluding `publisherSignature` itself.
 
 The resulting verification path is:
@@ -56,6 +57,18 @@ npx witness verify --bundle ./witness-run
 ```
 
 The verifier reports both the evidence-chain status and publisher signature status. Signed bundles require the corresponding public key for publisher authentication.
+
+## Result binding
+
+`result.json` is not part of the hash chain. A scan writes it before it finalizes the manifest and records its SHA-256 as `resultSha256`, which the publisher signature covers. `witness verify` reports `resultDigestValid`: `true` when the file matches, `false` when it was edited or is missing (the bundle then fails verification), and `null` for manifests written before scans recorded the digest. Editing `result.json` and `resultSha256` together breaks the publisher signature. An unsigned bundle can be rewritten consistently, `result.json` and manifest together, so only a signed bundle authenticates the result.
+
+Commands that read `result.json`:
+
+- `witness protect` requires `resultSha256` and refuses a bundle whose `result.json` does not match it.
+- `witness proof publish`, `proof workflow` and `proof repeatability` require an authenticated bundle, so they refuse a bound bundle whose `result.json` was edited; a manifest without `resultSha256` is still accepted.
+- `witness gate --result` and `witness value proof` read the file they are given without verifying a bundle.
+
+`witness replay` and `witness claims report` read the verified hash chain, not `result.json`.
 
 ## Compatibility
 

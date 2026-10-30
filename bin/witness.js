@@ -20,7 +20,7 @@ import { getGitRevisionHistory } from '../src/repository.js';
 import { planHistoricalReplay } from '../src/historical-replay-planner.js';
 import { buildDeepBehaviorCaseFromFiles } from '../src/deep-behavior-case.js';
 import { compareHistoricalReplay } from '../src/historical-replay-comparison.js';
-import { createLicenseSupportAuditTuple, WITNESS_SUPPORT_EMAIL } from '../src/license-support.js';
+import { createLicenseSupportAuditTuple, entitlementNotice, WITNESS_SUPPORT_EMAIL } from '../src/license-support.js';
 import { publishPublicProofFromBundle, readPublicProof, verifyPublicProof, writePublicProof } from '../src/public-proof-feed.js';
 import { loadEvidencePublisherPublicKeys } from '../src/evidence-signing.js';
 import { buildCriticalWorkflowProof, publishCriticalWorkflowProof, readCriticalWorkflowProof, verifyCriticalWorkflowProof, writeCriticalWorkflowProof } from '../src/critical-workflow-proof.js';
@@ -41,6 +41,7 @@ import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import { runProcessCommand } from '../src/process-cli.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 function help(){console.log(`
 WITNESS Engine v0.9.1 — Application Truth & Business Evidence Control Plane
@@ -56,8 +57,8 @@ Usage:
   witness verify --bundle <dir> [--evidence-public-key <pem|json>] [--require-evidence-signature]
   witness replay --bundle <dir> --grant <grant.json> [--check <id>] [--persona <id>] [--page <url>] [--output <dir>] [--local] [--repo <path>] [--repo-url <url>] [--license <file> --license-public-key <file>] [--evidence-public-key <pem|json>] [--evidence-signing-key <file> --evidence-signing-key-id <kid>] [--profile <storageState.json>] [--headed]
   witness replay re-runs one BUSINESS-TRUTH-001 finding under the write guard; exit 0 reproduced, 20 not reproduced, 21 undecided, 11 invalid bundle, 22 refused.
-  witness claims report --bundle <scan-dir> [--replay <replay-dir>]... [--evidence-public-key <pem|json>] [--output <report.md>]
-  witness claims report writes the claim verification report (Markdown) from verified evidence chains only; exit 0 written, 11 invalid bundle or replay, 22 refused.
+  witness claims report --bundle <scan-dir> [--replay <replay-dir>]... [--evidence-public-key <pem|json>] [--output <report.md>] [--fail-on contradiction|not-decided]
+  witness claims report writes the claim verification report (Markdown) from verified evidence chains only; exit 0 written, 11 invalid bundle or replay, 22 refused. With --fail-on: 10 a claim is CONTRADICTION; 21 (not-decided only) a claim is NOT DECIDED or was not checked.
   witness license verify --license <file> [--repo <path> | --repo-url <url>] [--public-key <pem|json>]
   witness contracts init --repo <path> --output <contracts.json>
   witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>] [--strict --license <file> --license-public-key <file>] [--decision-proof <file>] [--decision-signing-key <file> --decision-signing-key-id <kid>]
@@ -106,7 +107,7 @@ Scan options:
   --mode <full|focus|change>   Scan planning mode (default: full)
   --focus <area>               Route/area keyword for Focus Scan
   --base <ref>                 Git base ref for Change Scan (default: HEAD~1)
-  --personas <csv>             Personas, e.g. auto,guest,customer,seller,admin,rtl
+  --personas <csv>             Personas, e.g. auto,guest,customer,seller,admin,rtl (default auto: one persona unless the plan includes collision analysis)
   --profiles <file>            JSON map of persona -> Playwright storageState path
   --baseline <result.json>     Compare this run with a previous WITNESS result
   --max-pages <n>              Same-origin page limit (default: 30)
@@ -312,17 +313,18 @@ async function main(){
     const action=process.argv[3];
     if(action==='report'){
       const bundle=arg('--bundle'); if(!bundle)throw new Error('claims report requires --bundle');
-      const { buildClaimsReport, ClaimsReportError }=await import('../src/claims-report.js');
+      const { buildClaimsReport, ClaimsReportError, CLAIMS_FAIL_ON, claimsExitCode }=await import('../src/claims-report.js');
+      const failOn=arg('--fail-on',null); if(failOn!==null&&!CLAIMS_FAIL_ON.includes(failOn)) throw new Error('--fail-on must be "contradiction" or "not-decided"');
       const publicKeyFile=arg('--evidence-public-key',null); const publicKeys=publicKeyFile?await (async()=>{const raw=(await fs.readFile(publicKeyFile,'utf8')).trim(); if(raw.startsWith('{')) return JSON.parse(raw); return raw;})():null;
       const replays=process.argv.flatMap((v,i)=>v==='--replay'&&process.argv[i+1]?[process.argv[i+1]]:[]);
       const output=arg('--output',null);
       try{
         const {markdown,summary}=await buildClaimsReport({bundle,replays,publicKeys});
-        if(!output){ await new Promise(resolve=>process.stdout.write(markdown,resolve)); return 0; }
+        if(!output){ await new Promise(resolve=>process.stdout.write(markdown,resolve)); return claimsExitCode(summary,failOn); }
         // A report goes to a customer: it is never written over an earlier one.
         try{ await fs.writeFile(output,markdown,{flag:'wx'}); }catch(e){ if(e.code!=='EEXIST') throw e; console.log(JSON.stringify({schema:summary.schema,status:'refused',code:'REPORT_OUTPUT_EXISTS',message:'The output file exists; a report is never written over an earlier one.'},null,2)); return 22; }
         console.log(JSON.stringify({...summary,output},null,2));
-        return 0;
+        return claimsExitCode(summary,failOn);
       }catch(e){
         if(!(e instanceof ClaimsReportError)) throw e;
         console.log(JSON.stringify({schema:'witness-claims-report.v1',status:'refused',code:e.code,message:e.message,details:e.details},null,2));
@@ -519,10 +521,19 @@ async function main(){
       : await loadEvidencePublisherPublicKeys({kid:evidenceManifest.publisherSignature?.kid});
     const evidenceVerification=await verifyEvidenceBundle(resolvedBundle,{publicKeys:evidencePublicKeys,requireSignature:true});
     if(!evidenceVerification.authenticated){
-      throw new Error('Protection Engine source evidence is not publisher-authenticated.');
+      throw new Error('Protection Engine source evidence is not publisher-authenticated'+(evidenceVerification.failures?.length?': '+evidenceVerification.failures.join('; '):'.'));
     }
 
-    const result=JSON.parse(await fs.readFile(path.join(resolvedBundle,'result.json'),'utf8'));
+    // The decision is read from result.json, which is outside the hash chain: it must be the file whose digest the
+    // signed manifest names. Bundles written before scans recorded that digest are refused.
+    const resultRaw=await fs.readFile(path.join(resolvedBundle,'result.json'));
+    if(typeof evidenceManifest.resultSha256!=='string'){
+      throw new Error('Protection Engine source evidence does not bind result.json (the manifest has no resultSha256); re-run the scan with this WITNESS version.');
+    }
+    if(crypto.createHash('sha256').update(resultRaw).digest('hex')!==evidenceManifest.resultSha256){
+      throw new Error('Protection Engine source result.json does not match the digest in the signed manifest.');
+    }
+    const result=JSON.parse(resultRaw.toString('utf8'));
     const workflowConfig=JSON.parse(await fs.readFile(workflowFile,'utf8'));
 
     const licenseFile=arg('--license',null);
@@ -1032,15 +1043,8 @@ async function main(){
 main().then(code=>process.exit(code)).catch(error=>{
   if (error instanceof WitnessLicenseError) {
     if (error.code === 'LICENSE_FEATURE_NOT_ENTITLED') {
-      const missing = new Set(Array.isArray(error.details?.missingFeatures) ? error.details.missingFeatures : []);
-      const subject = missing.has('strict-release-gate')
-        ? 'Enterprise Strict Release Gate'
-        : missing.has('evidence-dashboard') && missing.has('multi-persona-collision')
-          ? 'The Evidence Dashboard/Collision detection'
-          : missing.has('evidence-dashboard')
-            ? 'The Evidence Dashboard'
-            : 'Collision detection';
-      console.error(`[WITNESS NOTICE]: ${subject} is exclusive to the Enterprise Shield plan. Upgrade your shield at witness-engine.com to unlock full visibility.`);
+      // Names the missing features and the plans that include them.
+      console.error(entitlementNotice(error));
     } else {
       console.error(`[WITNESS ERROR]: License validation failure (Code ${LICENSE_EXIT_CODE}). For urgent manual override or technical support, contact the owner at ${WITNESS_SUPPORT_EMAIL}.`);
       console.error(`WITNESS LICENSE DETAIL [${error.code}]: ${error.message}`);

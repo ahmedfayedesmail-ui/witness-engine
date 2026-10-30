@@ -121,11 +121,21 @@ export async function verifyEvidenceBundle(dir, { publicKeys = null, requireSign
 
   const evidenceDigestValid = evidenceDigestPresent && manifest.evidenceSha256 === evidenceSha256;
 
+  // result.json is outside the chain. A manifest that names its digest binds it, so an edited result.json fails
+  // verification; manifests written before scans recorded the digest name none, and resultDigestValid is null.
+  let resultDigestValid = null;
+  if (manifest.resultSha256 !== undefined) {
+    const resultRaw = await fs.readFile(path.join(dir, 'result.json')).catch(() => null);
+    resultDigestValid = resultRaw !== null && typeof manifest.resultSha256 === 'string' && manifest.resultSha256 === sha256(resultRaw);
+    if (!resultDigestValid) failures.push(resultRaw === null ? 'result.json missing' : 'manifest resultSha256 mismatch');
+  }
+
   return {
     valid: failures.length === 0,
-    authenticated: publisherSignature.present && publisherSignature.valid && evidenceDigestValid,
+    authenticated: publisherSignature.present && publisherSignature.valid && evidenceDigestValid && resultDigestValid !== false,
     chainValid: !failures.some((failure) => /^(sequence |manifest entry count|manifest head hash)/.test(failure)),
     evidenceDigestValid,
+    resultDigestValid,
     publisherSignature,
     entries: lines.length,
     failures

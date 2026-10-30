@@ -39,7 +39,7 @@ The Protection Engine proof combines:
 - the add-on entitlement;
 - a signed defense decision.
 
-The engine is fail-closed: missing or invalid source evidence, missing add-on entitlement, failing release enforcement, or failing critical workflow evidence prevents an `ALLOW_RELEASE` decision.
+The engine is fail-closed: missing or invalid source evidence, missing add-on entitlement, failing release enforcement, or failing critical workflow evidence prevents an `ALLOW_RELEASE` decision. The decision is computed from `result.json`, which is outside the evidence hash chain, so `witness protect` requires the signed manifest to name that file's digest (`resultSha256`) and refuses a bundle whose `result.json` does not match it or whose manifest names none. Before scans recorded that digest, an edited `result.json` in an authenticated bundle produced a signed `ALLOW_RELEASE`.
 
 ## CLI
 
@@ -64,6 +64,14 @@ The command requires both:
 2. the signed `protection-engine` add-on entitlement.
 
 It also requires the source evidence bundle to be publisher-authenticated.
+
+## What it does not do
+
+- It enforces nothing by itself. `witness protect` writes a signed proof and exits 0 (`ALLOW_RELEASE`) or 10 (`BLOCK_RELEASE`); a pipeline has to act on that.
+- The decision is signed with the operator's own decision key (`--decision-signing-key`), and the command verifies it with the matching public key before it exits. It is not a third-party attestation. Verification is a library function (`verifyProtectionEngineProof`); there is no separate CLI command for it.
+- It adds no detection. It combines the Enterprise strict release gate and the critical-workflow check over a completed scan.
+- It needs a scan of a git working copy (`--repo`): the proof binds the run id and the repository head, and a bundle without them is refused.
+- The workflow check matches each step's persona, route, state, action and destination against what the scan recorded. A step the scan did not reach is `NOT_OBSERVED`, which keeps the workflow at `REVIEW` and the decision at `BLOCK_RELEASE`. The write guard blocks state-changing requests by default, so the scan sees what a page shows when such a request is refused, not when it succeeds: a workflow step that depends on a real order or payment is not verified by this add-on.
 
 ## License representation
 

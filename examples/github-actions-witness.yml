@@ -1,4 +1,12 @@
-name: WITNESS Behavioral Gate
+# WITNESS claim check: fail the job when a claim the page shows is contradicted by the application's own state.
+#
+# - Needs a signed WITNESS licence bound to this repository, stored as the WITNESS_LICENSE secret. Licences are
+#   verified against the WITNESS production Authority keys built into the CLI; until a release ships those keys,
+#   only development mode accepts a licence.
+# - `witness claims report --fail-on` is newer than the published @witness-engine/cli 0.9.1.
+# - The same commands were run locally against a fixture application, with a development licence and
+#   --license-public-key/--repo-url added. This workflow file has not been run in GitHub Actions.
+name: WITNESS Claim Check
 
 on:
   pull_request:
@@ -12,16 +20,34 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm install
       - run: npx playwright install --with-deps chromium
-      # Provide the staging URL and authorization grant through repository/environment secrets.
-      # The grant must be origin-scoped and time-limited; never commit it to the repository.
-      - run: node ./bin/witness.js scan --url "$WITNESS_URL" --grant "$WITNESS_GRANT_FILE" --repo . --mode change --base "${{ github.event.pull_request.base.sha || 'HEAD~1' }}" --explore --output ./witness-run --memory ./witness-memory.json --gate
+      # Start the application inside the job, so the scan targets a loopback address. Replace the start command
+      # and the port with your own.
+      - run: npm start &
+      - run: |
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3000/ >/dev/null && exit 0; sleep 1; done
+          echo "the application did not start" >&2; exit 1
+      # A local-repository grant: it needs this git checkout and accepts only local or private hosts.
+      - run: npx witness target authorize-local --url http://127.0.0.1:3000/ --repo . --output ./witness-grant.json
+      - run: printf '%s' "$WITNESS_LICENSE" > "$RUNNER_TEMP/witness-license.json"
         env:
-          WITNESS_URL: ${{ secrets.WITNESS_URL }}
-          WITNESS_GRANT_FILE: ./witness-grant.json
+          WITNESS_LICENSE: ${{ secrets.WITNESS_LICENSE }}
+      # witness/truth.json holds the reviewed claims (witness-business-truth.v1, see examples/business-truth.example.json);
+      # witness/declared-reads.json lists the GET requests the scan may send (witness-write-allowlist.v1 declaredReads).
+      # Exit 10 means the scan recorded findings; the claims report decides the job. Any other non-zero exit fails it.
+      - run: |
+          set +e
+          npx witness scan --url http://127.0.0.1:3000/ --local --grant ./witness-grant.json --repo . \
+            --license "$RUNNER_TEMP/witness-license.json" --personas guest --max-pages 1 \
+            --truth ./witness/truth.json --write-allowlist ./witness/declared-reads.json --get-policy declared-only \
+            --output ./witness-run
+          code=$?
+          if [ "$code" -ne 0 ] && [ "$code" -ne 10 ]; then exit "$code"; fi
+      # 10 when a claim is CONTRADICTION. Use --fail-on not-decided to also fail (21) when a claim is NOT DECIDED.
+      - run: npx witness claims report --bundle ./witness-run --fail-on contradiction
       - uses: actions/upload-artifact@v4
         if: always()
         with:

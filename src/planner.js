@@ -17,6 +17,19 @@ export function choosePersonas({ requested = ['guest'], repository = null } = {}
   return [...new Set(names)].map(resolvePersona);
 }
 
+// `auto` proposes guest, the roles the repository names, mobile and rtl. Running more than one persona needs the
+// Enterprise multi-persona-collision feature, so on other plans `auto` runs the first persona only. An explicit
+// persona list is never reduced: naming several personas still needs that feature.
+export function fitAutoPersonasToPlan({ requested = ['guest'], personas = [], features = [] } = {}) {
+  const names = requested.flatMap(v => String(v).split(',').map(s => s.trim()).filter(Boolean));
+  const auto = !names.length || names.includes('auto');
+  if (!auto || personas.length <= 1 || (features || []).includes('multi-persona-collision')) return { personas, reduction: null };
+  return {
+    personas: personas.slice(0, 1),
+    reduction: { requested: 'auto', proposed: personas.map(p => p.id), selected: [personas[0].id], reason: 'plan-without-multi-persona-collision' }
+  };
+}
+
 export function actionMatchesPreferred(action, preferred) {
   if (!preferred) return false;
   const text = String(action.text || action.aria || action.href || '').trim().toLowerCase();

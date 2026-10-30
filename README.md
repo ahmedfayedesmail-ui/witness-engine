@@ -364,11 +364,21 @@ witness gate --result ./witness-run/result.json
 witness gate --result ./witness-run/result.json --fail-on-medium --min-route-coverage 0.80
 ```
 
-Or run a scan and use the computed Sentinel gate as the exit policy:
+Or evaluate the gate at the end of a scan:
 
 ```bash
 witness scan --url https://staging.example --grant ./grant.json --repo . --explore --gate
 ```
+
+Without `--strict` the gate only reports. `witness gate` exits 0 whatever the gate status, and `scan --gate` exits 0 unless the scan was blocked (12); a scan without `--gate` exits 10 when it has any confirmed or observed finding. Failing a pipeline on the gate status is Strict mode, an Enterprise Shield feature (below). `witness gate --result` reads the `result.json` it is given without verifying the evidence bundle, so run `witness verify --bundle ./witness-run` first.
+
+To fail a CI step on the claims a scan checked, use the claims report, which reads the verified hash chain:
+
+```bash
+witness claims report --bundle ./witness-run --fail-on contradiction
+```
+
+It exits 10 when a claim is CONTRADICTION. With `--fail-on not-decided` it also exits 21 when a claim is NOT DECIDED, a declared claim was not checked, or no claim was checked. `examples/github-actions-witness.yml` runs it against an application started inside the CI job.
 
 ### Phase 2: Signed Release Decision + Fail-Closed Recovery
 

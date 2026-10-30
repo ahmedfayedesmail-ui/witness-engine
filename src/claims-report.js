@@ -17,6 +17,21 @@ export class ClaimsReportError extends Error {
   constructor(code, message, details = {}) { super(message); this.name = 'ClaimsReportError'; this.code = code; this.details = details; }
 }
 
+// `claims report --fail-on`: an exit code CI can gate on, from the report's own verdicts (a scan's exit code counts
+// every finding). contradiction: 10 when a claim is CONTRADICTION. not-decided: that, or 21 when a claim is NOT DECIDED,
+// a declared claim was not checked, or no claim was checked. A replay does not change a claim's verdict.
+export const CLAIMS_FAIL_ON = Object.freeze(['contradiction', 'not-decided']);
+export const CLAIMS_EXIT_CONTRADICTION = 10;
+export const CLAIMS_EXIT_NOT_DECIDED = 21;
+
+export function claimsExitCode(summary, failOn = null) {
+  if (failOn === null || failOn === undefined) return 0;
+  if (!CLAIMS_FAIL_ON.includes(failOn)) throw new ClaimsReportError('REPORT_FAIL_ON_INVALID', '--fail-on must be one of: ' + CLAIMS_FAIL_ON.join(', ') + '.');
+  if (Number(summary?.contradictions) > 0) return CLAIMS_EXIT_CONTRADICTION;
+  if (failOn === 'not-decided' && (Number(summary?.notDecided) > 0 || (summary?.unchecked || []).length > 0 || !Number(summary?.claims))) return CLAIMS_EXIT_NOT_DECIDED;
+  return 0;
+}
+
 async function readChain(dir, publicKeys) {
   let verification;
   try { verification = await verifyEvidenceBundle(dir, {publicKeys}); } catch (e) { throw new ClaimsReportError('REPORT_BUNDLE_INVALID', 'The bundle could not be read: ' + e.message, {bundle: dir}); }

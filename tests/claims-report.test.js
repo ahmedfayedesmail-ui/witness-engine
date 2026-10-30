@@ -6,7 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { createEvidenceStore } from '../src/evidence.js';
 import { loadEvidencePublisherSigner } from '../src/evidence-signing.js';
-import { buildClaimsReport, ClaimsReportError } from '../src/claims-report.js';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { buildClaimsReport, ClaimsReportError, claimsExitCode } from '../src/claims-report.js';
 
 const ORIGIN = 'http://127.0.0.1:4100';
 const PAGE = ORIGIN + '/#/';
@@ -136,4 +138,42 @@ test('a signed bundle is reported as signed only when its publisher key verifies
     assert.equal(summary.signed, true);
     await assert.rejects(buildClaimsReport({bundle: scan}), e => e instanceof ClaimsReportError && e.code === 'REPORT_BUNDLE_INVALID' && /publisher key was not supplied/.test(e.message));
   } finally { for (const d of [scan, keyDir]) await fs.rm(d, {recursive: true, force: true}); }
+});
+
+const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'witness.js');
+
+test('--fail-on gives CI an exit code from the verdicts; under not-decided, NOT DECIDED is never a pass', () => {
+  const summary = (claims, contradictions, notDecided, unchecked = []) => ({claims, contradictions, notDecided, unchecked});
+  assert.equal(claimsExitCode(summary(3, 1, 1)), 0, 'without --fail-on the exit code does not change');
+  assert.equal(claimsExitCode(summary(3, 1, 1), 'contradiction'), 10);
+  assert.equal(claimsExitCode(summary(3, 1, 1), 'not-decided'), 10, 'a contradiction wins');
+  assert.equal(claimsExitCode(summary(2, 0, 1), 'contradiction'), 0);
+  assert.equal(claimsExitCode(summary(2, 0, 1), 'not-decided'), 21);
+  assert.equal(claimsExitCode(summary(2, 0, 0, ['admin']), 'not-decided'), 21, 'a declared claim that was not checked is not decided');
+  assert.equal(claimsExitCode(summary(0, 0, 0), 'not-decided'), 21, 'no claim checked is not a pass');
+  assert.equal(claimsExitCode(summary(2, 0, 0), 'not-decided'), 0);
+  assert.throws(() => claimsExitCode(summary(1, 0, 0), 'everything'), e => e instanceof ClaimsReportError && e.code === 'REPORT_FAIL_ON_INVALID');
+});
+
+test('witness claims report --fail-on: 10 for a contradiction, 21 for a claim not decided, 2 for an unknown value', async () => {
+  const scan = await scanBundle();
+  const adjudicated = await scanBundle({adjudicate: true});
+  const run = (bundle, ...extra) => {
+    const r = spawnSync(process.execPath, [BIN, 'claims', 'report', '--bundle', bundle, ...extra], {encoding: 'utf8', timeout: 30_000});
+    if (r.error) throw r.error;
+    return r;
+  };
+  try {
+    const plain = run(scan);
+    assert.equal(plain.status, 0, plain.stderr);
+    assert.match(plain.stdout, /3 claim check\(s\): 1 contradiction\(s\), 1 consistent, 1 not decided\./);
+    assert.equal(run(scan, '--fail-on', 'contradiction').status, 10);
+    assert.equal(run(scan, '--fail-on', 'not-decided').status, 10);
+    // The contradiction WITNESS caused itself is not decided: no contradiction, two claims not decided.
+    assert.equal(run(adjudicated, '--fail-on', 'contradiction').status, 0);
+    assert.equal(run(adjudicated, '--fail-on', 'not-decided').status, 21);
+    const bad = run(scan, '--fail-on', 'everything');
+    assert.equal(bad.status, 2);
+    assert.match(bad.stderr, /--fail-on must be "contradiction" or "not-decided"/);
+  } finally { for (const d of [scan, adjudicated]) await fs.rm(d, {recursive: true, force: true}); }
 });

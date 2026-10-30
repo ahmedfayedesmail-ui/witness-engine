@@ -5,7 +5,7 @@ import { createObservationSequenceAllocator, sortObservedTransitionsBySequence }
 import { createEvidenceStore } from './evidence.js';
 import { buildBehaviorGraph } from './graph.js';
 import { detectPageIssues } from './detectors.js';
-import { choosePersonas, prioritizeActions } from './planner.js';
+import { choosePersonas, fitAutoPersonasToPlan, prioritizeActions } from './planner.js';
 import { inspectRepository, getChangedFiles } from './repository.js';
 import { redactUrlsDeep } from './url-redaction.js';
 import { getOperationDecision, installWriteGuard, parseDeclaredReads, parseWriteAllowlist } from './write-guard.js';
@@ -176,7 +176,7 @@ export async function scanApplication({
     repository=await inspectRepository(repo);
     if(mode==='change') changedFiles=await getChangedFiles(repo,changeBase);
   }
-  const personaMatrix=choosePersonas({requested:personas,repository});
+  let personaMatrix=choosePersonas({requested:personas,repository});
   const activeContracts = Array.isArray(contracts) ? contracts : defaultContracts({repository});
   const activeBusinessTruth = Array.isArray(businessTruth) ? loadBusinessTruthContractsObject({schema:'witness-business-truth.v1',checks:businessTruth}) : (businessTruth?.checks ? loadBusinessTruthContractsObject(businessTruth) : []);
   const businessTruthWarnings = businessTruthScopeWarnings(activeBusinessTruth);
@@ -188,6 +188,12 @@ export async function scanApplication({
     repoPath: repo || process.cwd(),
     repoUrl: licenseRepoUrl
   });
+  // `auto` runs one persona on a plan without collision analysis instead of refusing the scan.
+  const personaFit = fitAutoPersonasToPlan({requested: personas, personas: personaMatrix, features: coreLicense.features});
+  if (personaFit.reduction) {
+    personaMatrix = personaFit.personas;
+    process.stderr.write(`WITNESS notice: --personas auto proposed ${personaFit.reduction.proposed.join(', ')}; this plan runs one persona without multi-persona collision analysis, so only "${personaFit.reduction.selected[0]}" runs. Name a persona with --personas to choose another.\n`);
+  }
   const requiredCommercialFeatures = requiredFeaturesForScan({
     plan: coreLicense.plan,
     personas: personaMatrix.map(p => p.id),
@@ -220,6 +226,7 @@ export async function scanApplication({
     }
   }
   await evidence.append('personas.selected',personaMatrix.map(p=>({id:p.id,label:p.label,locale:p.locale,viewport:p.viewport,profile:personaProfiles?.[p.id] ? 'provided' : 'not-provided'})));
+  if(personaFit.reduction) await evidence.append('personas.reduced',personaFit.reduction);
   await fs.writeFile(path.join(output,'web-discovery.json'),JSON.stringify(redactUrlsDeep(webDiscovery),null,2));
   await evidence.append('web.discovery',webDiscovery);
 
@@ -229,7 +236,7 @@ export async function scanApplication({
   const capabilities=buildCapabilityProfile({businessTruth:activeBusinessTruth,readOnlyBackends,writeAllowlist:writeAllowlistEntries,getPolicy,declaredReads:declaredReads.length,contracts:activeContracts.length,workflowConfig,allowSafeActions,explorationScope,repository:Boolean(repository),browserRuntime});
   await evidence.append('capabilities.profiled',{strategy:capabilities.strategy,checks:capabilities.checks.map(c=>({checkId:c.checkId,status:c.status,reason:c.reason}))});
   // The checks and safe-mode policy in the hash chain, so a replay reads them from verified evidence
-  // (result.json and the *-applied.json files are not covered by the chain).
+  // (the *-applied.json files are not covered by the chain; result.json is bound to the signed manifest by its digest).
   if(replayOf) await evidence.append('replay.of',replayOf);
   await evidence.append('scan.configured',{schema:'witness-scan-configuration.v1',startUrl:url,maxPages,personas:personaMatrix.map(p=>p.id),allowSafeActions,getPolicy,readinessTimeoutMs:Number(readinessTimeoutMs),
     // Personas that ran with a saved session (names only, never the file): a replay of their findings needs one too.
@@ -243,9 +250,12 @@ export async function scanApplication({
     result.deepBehavioral=buildDeepBehaviorScanSurface(result);
     await fs.writeFile(path.join(output,'deep-behavior.json'),JSON.stringify(redactUrlsDeep(result.deepBehavioral),null,2));
     await evidence.append('deep.behavior.timeline',result.deepBehavioral.summary);
-    await evidence.append('run.blocked',result); await evidence.append('sentinel.evaluated',{status:result.sentinel.gate.status,riskBand:result.sentinel.risk.riskBand}); await evidence.finalize({status:'blocked',summary:result.summary});
+    await evidence.append('run.blocked',result); await evidence.append('sentinel.evaluated',{status:result.sentinel.gate.status,riskBand:result.sentinel.risk.riskBand});
     if(memoryFile){ try { result.memory=await updateBehaviorMemory(memoryFile,redactUrlsDeep({result,stateModel,sentinel:result.sentinel})); } catch(e) { result.memory={enabled:false,error:safeError(e),file:memoryFile}; } }
-    await fs.writeFile(path.join(output,'result.json'),JSON.stringify(redactUrlsDeep(result),null,2));
+    // result.json is written before the manifest is finalized, so the signed manifest carries its digest.
+    const resultJson=JSON.stringify(redactUrlsDeep(result),null,2);
+    await fs.writeFile(path.join(output,'result.json'),resultJson);
+    await evidence.finalize({status:'blocked',summary:result.summary,resultSha256:crypto.createHash('sha256').update(resultJson).digest('hex')});
     await fs.writeFile(path.join(output,'behavior.json'),JSON.stringify(redactUrlsDeep({schema:'witness-behavior.v2',runId,contracts:[],graph:result.graph,coverage,stateModel,stateDiff:null}),null,2));
     await fs.writeFile(path.join(output,'state-model.json'),JSON.stringify(redactUrlsDeep(stateModel),null,2));
     await fs.writeFile(path.join(output,'persona-simulation.json'),JSON.stringify(redactUrlsDeep(result.sentinel.simulation),null,2));
@@ -545,7 +555,7 @@ export async function scanApplication({
   const businessTruthObservations=pages.flatMap(p=>[...(p.initialBusinessTruth||[]),...(p.transitions||[]).flatMap(t=>t.businessTruth||[])]);
   const result={schema:'witness-scan.v5',runId,browserRuntime,browserSandbox,mode,focus,personas:personaMatrix.map(p=>p.id),repository,changedFiles,baseline:null,authorization:targetAuthorization,writeGuard,capabilities,investigation:{schema:'witness-investigation.v1',interventions:ledger.summary(),coverageLimitations:ledger.coverageLimitations(),unresolved,unverifiedClaims,unverifiedReads:ledger.unverifiedReads(),outcomes:summarizeOutcomes({unverifiedClaims})},license:{plan:license.plan,features:license.features,expiresAt:license.expiresAt,kid:license.kid,trust:license.trust||null,unlicensedDev:license.unlicensedDev===true,requiredFeatures:requiredCommercialFeatures},businessTruth:businessTruthObservations,businessTruthWarnings,personaCollisions,
     summary:{pagesVisited:pages.length,routesDiscovered:routeNodes.length,personasExecuted:personaMatrix.length,statesObserved:observedStateCount,actionsInventoried:pages.reduce((n,p)=>n+p.actions.length,0),safeActionsExecuted:pages.reduce((n,p)=>n+p.transitions.length,0),contractsObserved:observations.length,businessTruthChecks:pages.reduce((n,p)=>n+(p.initialBusinessTruth?.length||0)+p.transitions.reduce((m,t)=>m+(t.businessTruth?.length||0),0),0),businessTruthContradictions:uniqueFindings.filter(f=>f.code==='BUSINESS-TRUTH-001').length,confirmedFindings:uniqueFindings.filter(isConfirmedFinding).length,observedFindings:uniqueFindings.filter(f=>!isConfirmedFinding(f)).length,inconclusiveFindings:uniqueFindings.filter(f=>f.confidence==='inconclusive').length,unresolvedInvestigations:unresolved.length,high:uniqueFindings.filter(f=>f.severity==='high').length,medium:uniqueFindings.filter(f=>f.severity==='medium').length,low:uniqueFindings.filter(f=>f.severity==='low').length,blocked:[...blocked]},
-    pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,workflowConfigApplied:Boolean(workflowConfig),safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
+    pages,findings:uniqueFindings,contracts:observations,graph:{nodes:uniqueNodes,edges:uniqueEdges},stateModel,stateDiff,meta:{seededRoutes:seededRoutes.length,...(personaFit.reduction?{personaSelection:personaFit.reduction}:{}),authProfilesProvided:personaMatrix.filter(p=>Boolean(personaProfiles?.[p.id])).length,workflowConfigApplied:Boolean(workflowConfig),safety:'destructive actions denied by policy',contractsApplied:activeContracts.map(c=>c.id)},coverage,policy:defaultSafetyPolicy()
   };
   if(baseline){try{result.baseline=await compareToBaseline(redactUrlsDeep(result),baseline);await fs.writeFile(path.join(output,'baseline-diff.json'),JSON.stringify(redactUrlsDeep(result.baseline),null,2));await evidence.append('baseline.compared',result.baseline);}catch(e){result.baseline={schema:'witness-baseline-diff.v1',error:safeError(e),path:baseline};await evidence.append('baseline.failed',result.baseline);}}
   for(const o of businessTruthObservations) if(!o.outcome) o.outcome=classifyObservation(o);
@@ -575,7 +585,10 @@ export async function scanApplication({
   await evidence.append('state.modelled',stateModel.summary);
   await evidence.append('sentinel.evaluated',{status:result.sentinel.gate.status,riskBand:result.sentinel.risk.riskBand,stateCount:stateModel.summary.states,divergentActions:stateModel.summary.divergentActions});
   await evidence.append('run.completed',{summary:result.summary,findingCount:uniqueFindings.length,baseline:result.baseline?.summary||null,gate:result.sentinel.gate.status});
-  await evidence.finalize({status:'complete',summary:result.summary});
-  await fs.writeFile(path.join(output,'result.json'),JSON.stringify(redactUrlsDeep(result),null,2));
+  // result.json is written before the manifest is finalized, so the signed manifest carries its digest:
+  // `witness verify` and `witness protect` refuse a result.json edited after the scan.
+  const resultJson=JSON.stringify(redactUrlsDeep(result),null,2);
+  await fs.writeFile(path.join(output,'result.json'),resultJson);
+  await evidence.finalize({status:'complete',summary:result.summary,resultSha256:crypto.createHash('sha256').update(resultJson).digest('hex')});
   return redactUrlsDeep(result);
 }
