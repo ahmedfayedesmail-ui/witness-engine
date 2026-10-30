@@ -14,7 +14,9 @@ Configured plans:
 
 The EGP values in code are display approximations supplied by product configuration. They are not an FX engine and are not billing authority.
 
-The Free plan requires a signed license and declares a public-repository policy with configured usage limits of one repository, one scan and one generated draft. Collision and Evidence Dashboard are disabled by entitlement. There is no automatic telemetry or hidden lead-collection path in the local engine.
+The Free plan requires a signed license, which names one repository. Free runs signed-out personas only; a saved session (signed-in personas) needs Pro. Collision and Evidence Dashboard are disabled by entitlement. There is no automatic telemetry or hidden lead-collection path in the local engine.
+
+Each plan and add-on also says whether it is on sale (`availability`): Free and Pro `available`, Enterprise Shield `deferred`, the Protection Engine add-on `withdrawn` (not sold separately; `witness protect` is part of Enterprise Shield). A purchase of an offer that is not on sale is refused before any license exists.
 
 A signed license remains mandatory. Missing license is fail-closed.
 
@@ -48,6 +50,8 @@ Required scopes for manual issuance are:
 A perpetual developer Enterprise Shield license additionally requires:
 
 - `perpetual-license`
+
+The owner console (below) reads with a grant whose only scope is `owner:read`. A read grant cannot issue, and an issuance grant is refused for a read.
 
 ## Manual override
 
@@ -107,6 +111,14 @@ The deployment must provide:
 
 Owner public key configuration may use `WITNESS_OWNER_PUBLIC_KEY` or `WITNESS_OWNER_PUBLIC_KEYS`.
 
+An Owner grant is signed on the owner's machine with the owner's private key:
+
+~~~bash
+witness-auth grant   --owner-key ./owner-private.pem   --kid owner-default   --subject owner:<id>   --scope owner:read   --ttl 300   --output ./read-grant.json
+~~~
+
+Issuance grants take `--scope license:issue --scope manual-override`. Validity is at most 900 seconds (default 300). The file is written once, mode 600, and never overwritten; the command prints the grant id, scopes and expiry, not the grant.
+
 ## Web Control Panel
 
 The existing loopback-only WITNESS Control Plane exposes:
@@ -118,6 +130,17 @@ The existing loopback-only WITNESS Control Plane exposes:
 The browser provides the signed Owner authorization grant. The server verifies it against its configured Owner public key and calls the Authority Core.
 
 The license download contains only the signed license envelope. Private signing material never enters the response or browser bundle.
+
+This panel does not run in production today. `witness serve` needs an Enterprise Shield license with `evidence-dashboard` before it starts; with no production license key pinned (`src/trust-roots.js`) such a license verifies only with `WITNESS_UNLICENSED_DEV=1`, and the production Authority runtime refuses to start beside that flag. With no license `witness serve` exits 13 (`LICENSE_REQUIRED`); with development mode and the Authority configured it exits 2. Use the owner console instead.
+
+## Owner console
+
+`witness-auth console [--host 127.0.0.1] [--port 4318]` starts a loopback-only page. It needs the production Authority configuration (`WITNESS_AUTHORITY_*`) and the Owner public key, and no customer license. It reads activations from the fulfillment table on the same database. Every request carries its own signed Owner grant, verified on the server:
+
+- `POST /api/owner/overview` needs a grant whose only scope is `owner:read`. It returns the latest 100 licenses, activations and Authority audit entries, the last 50 console log entries, offer availability and health checks (production license key, development mode, live billing gate, offers not on sale, failed license deliveries, sources that could not be read). It returns identifiers, states, amounts and dates. It never returns a signed license, a lease, a key, a nonce, an event hash, a buyer's email or a provider secret; the server refuses to send an overview containing such a field.
+- `POST /api/owner/issue` is the manual override above, bounded to at most 366 days. Open-ended licenses are issued only from the CLI with `perpetual-license`.
+
+A read grant is spent the first time the console accepts it, and a second use is refused with 409 `OWNER_AUTH_REPLAYED`; issuance grants are spent in the Authority as before. Every request to these routes is appended to `owner-console-log.jsonl` in the WITNESS home (mode 600), naming the grant only when it verified. Requests the loopback guard refuses (foreign Host or Origin, cross-site, not JSON) are not logged. Run one console process per log file; an unreadable log line stops grant checks rather than being skipped. There is no delete, refund or revoke control.
 
 ## Billing boundary
 
@@ -157,6 +180,9 @@ Every manual issuance is associated with the Authority audit event chain for the
 - Reused Owner grant id: fail closed with `OWNER_AUTH_REPLAYED`.
 - Missing scope: fail closed.
 - Perpetual issuance without `perpetual-license`: fail closed.
+- Owner console read with any scope besides `owner:read`: fail closed.
+- Reused owner console read grant: fail closed with `OWNER_AUTH_REPLAYED`.
+- Owner console bound to anything but loopback: refused at startup.
 - Pro/Free/Enterprise features are exact and deterministic.
 - No production DB migration executes automatically.
 - No provider credentials are committed.

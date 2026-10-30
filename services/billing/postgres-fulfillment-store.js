@@ -74,6 +74,14 @@ SET license_id = EXCLUDED.license_id,
 RETURNING record
 `;
 
+// Read-only view for the owner console: the most recently updated activations, bounded.
+const LIST_SQL = `
+SELECT record
+FROM ${POSTGRES_FULFILLMENT_TABLE}
+ORDER BY updated_at DESC, activation_id
+LIMIT $1
+`;
+
 function txApi(client) {
   const locked = new Set();
   const lock = async (activationId) => {
@@ -133,6 +141,11 @@ export function createPostgresLicenseFulfillmentStore({pool} = {}) {
         record.updatedAt
       ]);
       return clone(result.rows[0]?.record || record);
+    },
+    async list({limit} = {}) {
+      const bounded = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 500) : 200;
+      const result = await pool.query(LIST_SQL, [bounded]);
+      return result.rows.map((row) => clone(row.record));
     },
     async transaction(work) {
       if (typeof work !== 'function') {

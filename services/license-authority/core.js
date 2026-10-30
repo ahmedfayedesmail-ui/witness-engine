@@ -364,6 +364,12 @@ async function issueSignedAuthorityArtifact(authority, licenseId, options) {
   });
 }
 
+const MAX_LIST_ROWS = 500;
+
+function boundedListLimit(limit) {
+  return Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, MAX_LIST_ROWS) : 100;
+}
+
 export class LicenseAuthority {
   constructor({
     store = createMemoryAuthorityStore(),
@@ -608,6 +614,25 @@ export class LicenseAuthority {
   async getLicense(licenseId) {
     assertString(licenseId, 'licenseId');
     return this.store.getLicense(licenseId);
+  }
+
+  // Read-only views for the owner console (src/owner-console.js). A store that cannot list says so.
+  async listLicenses({limit = 100} = {}) {
+    if (typeof this.store.listLicenses !== 'function') {
+      throw new LicenseAuthorityError('AUTHORITY_STORE_LIST_UNSUPPORTED', 'This Authority store cannot list licenses.');
+    }
+    const records = await this.store.listLicenses({limit});
+    return [...records]
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
+      .slice(0, boundedListLimit(limit));
+  }
+
+  async listAudit({limit = 50} = {}) {
+    if (typeof this.store.listAudit !== 'function') {
+      throw new LicenseAuthorityError('AUTHORITY_STORE_LIST_UNSUPPORTED', 'This Authority store cannot list audit entries.');
+    }
+    const entries = await this.store.listAudit({limit});
+    return entries.slice(-boundedListLimit(limit));
   }
 
   async applyEvent(licenseId, event, { metadata = {} } = {}) {

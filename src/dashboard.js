@@ -12,24 +12,12 @@ import { listEvidenceRuns, getEvidenceRun, readEvidenceTimeline, verifyEvidenceR
 import { authorizeFeatures } from './entitlements.js';
 import { COMMERCIAL_PLANS } from './commercial-config.js';
 import { issueManualOverride } from '../services/license-authority/manual-override.js';
+import { loopbackHosts, requestGuard } from './loopback-guard.js';
 
 function json(res,status,payload){const body=JSON.stringify(payload);res.writeHead(status,{'content-type':'application/json; charset=utf-8'});res.end(body);}
 const MAX_BODY_BYTES=1_000_000;
 const JOB_ID=/^[a-z0-9]{1,64}$/;
 async function readBody(req){let raw='';let size=0;for await(const chunk of req){size+=chunk.length;if(size>MAX_BODY_BYTES)throw new Error('Request body too large.');raw+=chunk;}return raw?JSON.parse(raw):{};}
-// Loopback binding alone does not stop other web pages: DNS rebinding sends a foreign Host,
-// and "simple" cross-site POSTs (text/plain, no preflight) send a foreign or missing Origin.
-function requestGuard(req,allowedHosts){
-  const reqHost=String(req.headers.host||'').toLowerCase();
-  if(!allowedHosts.has(reqHost)) return {status:421,error:'Host not allowed for the local control plane.'};
-  if(req.method!=='GET'&&req.method!=='HEAD'){
-    const origin=req.headers.origin;
-    if(origin!==undefined&&!allowedHosts.has(String(origin).toLowerCase().replace(/^http:\/\//,''))) return {status:403,error:'Cross-origin requests are not allowed.'};
-    if(String(req.headers['sec-fetch-site']||'').toLowerCase()==='cross-site') return {status:403,error:'Cross-origin requests are not allowed.'};
-    if(!/^application\/json(\s*;|$)/i.test(String(req.headers['content-type']||''))) return {status:415,error:'Requests must use Content-Type: application/json.'};
-  }
-  return null;
-}
 function safeName(value){return String(value||'run').replace(/[^a-z0-9_-]+/gi,'-').slice(0,80)||'run';}
 // The plan card is rendered from the commercial config, the same source /api/commercial-config
 // serves, so the control plane cannot show prices that differ from the recorded ones.
@@ -123,7 +111,7 @@ export async function startDashboard({host='127.0.0.1',port=4317,workspace=path.
   });
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,host,resolve);});
   const boundPort=server.address().port;
-  allowedHosts=new Set([`127.0.0.1:${boundPort}`,`localhost:${boundPort}`,`[::1]:${boundPort}`]);
+  allowedHosts=loopbackHosts(boundPort);
   return {server,url:`http://${host}:${boundPort}`};
 }
 
