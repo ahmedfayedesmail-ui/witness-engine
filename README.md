@@ -382,7 +382,7 @@ It exits 10 when a claim is CONTRADICTION. With `--fail-on not-decided` it also 
 
 ### Phase 2: Signed Release Decision + Fail-Closed Recovery
 
-Enterprise Strict mode can now emit a signed `witness-release-decision.v1` audit artifact. The artifact binds the decision to the exact WITNESS `runId`, `repositoryHead`, release-gate policy digest, gate status/metrics, and observed authorization/critical-workflow/behavior-drift regressions.
+Enterprise Strict mode can now emit a signed `witness-release-decision.v1` audit artifact. The artifact binds the decision to the exact WITNESS `runId`, `repositoryHead`, the evidence bundle it was made over (its `evidenceSha256` and `resultSha256`), release-gate policy digest, gate status/metrics, and observed authorization/critical-workflow/behavior-drift regressions.
 
 Generate an authenticated decision artifact during a strict gate:
 
@@ -405,6 +405,8 @@ witness proof decision-verify \
   --input ./witness-release-decision.json \
   --decision-public-key ./decision-publisher-public.pem
 ```
+
+`decision-verify` checks the decision's signature. To confirm the decision was made over a bundle you hold, authenticate the bundle with `witness verify` and compare the `evidenceSha256` and `resultSha256` in its `manifest.json` with the decision's `source`.
 
 Strict enforcement is fail-closed: `PASS` remains allowed; every non-`PASS` gate state produces a signed `BLOCK` decision when a decision artifact is requested. The existing PostgreSQL Lease Orchestrator is covered by concurrent replay and crash-window simulations proving that the durable operation key returns the original lease without creating a second lease generation.
 

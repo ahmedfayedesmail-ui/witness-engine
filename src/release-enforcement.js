@@ -14,7 +14,8 @@ export async function evaluateReleaseEnforcement(result, {
   repoPath = process.cwd(),
   repoUrl = null,
   decisionProofFile = null,
-  decisionSigner = null
+  decisionSigner = null,
+  evidence = null
 } = {}) {
   const gate = evaluateReleaseGate(result, {
     mode: strict ? 'strict' : 'reporting',
@@ -62,6 +63,10 @@ export async function evaluateReleaseEnforcement(result, {
   if (decisionProofFile && !decisionSigner) {
     throw new Error('Release decision proof output requires an Ed25519 decision signer.');
   }
+  // A signed decision names the evidence bundle it was made over, not only the run id and repository head.
+  if ((decisionProofFile || decisionSigner) && !evidence) {
+    throw new Error('A signed release decision must name the evidence bundle it decided on (evidenceSha256 and resultSha256).');
+  }
 
   const decisionProof = decisionProofFile || decisionSigner
     ? await signReleaseDecisionProof(
@@ -70,7 +75,8 @@ export async function evaluateReleaseEnforcement(result, {
         gate,
         enforcement,
         license: entitlement,
-        strict: true
+        strict: true,
+        evidence
       }),
       {signer: decisionSigner}
     )

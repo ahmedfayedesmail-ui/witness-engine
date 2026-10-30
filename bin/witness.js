@@ -1001,9 +1001,9 @@ async function main(){
     // A strict decision, and any gate given --bundle, reads result.json only from a publisher-authenticated bundle whose
     // signed manifest names its digest, so an edited, re-pointed, unsigned or unbound result.json is refused before the gate decides.
     if(strict&&resultFile&&path.basename(resultFile)!=='result.json') throw new Error('gate --strict reads a bundle: pass --bundle <dir>, or --result with the bundle\'s result.json');
-    const {result}=strict||bundle
+    const {result,manifest}=strict||bundle
       ? await readAuthenticatedResult(bundle||path.dirname(resultFile),{publicKeyFile:arg('--evidence-public-key',null),subject:'Release gate'})
-      : {result:JSON.parse(await fs.readFile(resultFile,'utf8'))};
+      : {result:JSON.parse(await fs.readFile(resultFile,'utf8')),manifest:null};
     const minRaw=arg('--min-route-coverage',null); const minRouteCoverage=minRaw===null?null:Number(minRaw);
     const decisionProofPath=arg('--decision-proof',null);
     const decisionSigner=decisionProofPath
@@ -1021,7 +1021,9 @@ async function main(){
       repoPath:arg('--repo',process.cwd()),
       repoUrl:arg('--repo-url',null),
       decisionProofFile:decisionProofPath,
-      decisionSigner
+      decisionSigner,
+      // A signed decision names the bundle it was made over: the digests readAuthenticatedResult has just verified.
+      evidence:manifest?{evidenceSha256:manifest.evidenceSha256,resultSha256:manifest.resultSha256}:null
     });
     console.log(JSON.stringify(enforcement,null,2));
     return releaseEnforcementExitCode(enforcement,{strict});

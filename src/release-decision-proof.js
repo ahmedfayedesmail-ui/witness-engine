@@ -62,12 +62,21 @@ function normalizeArray(value) {
   return Array.isArray(value) ? value : [];
 }
 
-function normalizeSource(result) {
+function isSha256Hex(value) {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+}
+
+function normalizeSource(result, evidence = null) {
   const runId = String(result?.runId || result?.repository?.runId || '').trim();
   const repositoryHead = String(result?.repository?.git?.head || result?.repositoryHead || '').trim();
   if (!runId) throw new Error('Release decision source runId is required.');
   if (!repositoryHead) throw new Error('Release decision source repositoryHead is required.');
-  return {runId, repositoryHead};
+  if (evidence === null || evidence === undefined) return {runId, repositoryHead};
+  // The evidence bundle the decision was made over, named by the digests of its evidence chain and of its result.json.
+  if (!isSha256Hex(evidence.evidenceSha256) || !isSha256Hex(evidence.resultSha256)) {
+    throw new Error('Release decision evidence must name the bundle\'s evidenceSha256 and resultSha256 as SHA-256 hex digests.');
+  }
+  return {runId, repositoryHead, evidenceSha256: evidence.evidenceSha256, resultSha256: evidence.resultSha256};
 }
 
 export function buildReleaseDecisionProof({
@@ -76,12 +85,13 @@ export function buildReleaseDecisionProof({
   enforcement = {},
   license = null,
   strict = Boolean(enforcement?.mode === 'strict'),
+  evidence = null,
   generatedAt = new Date().toISOString()
 } = {}) {
   if (!isPlainObject(result)) throw new Error('Release decision proof requires the scan result.');
   if (!isPlainObject(gate)) throw new Error('Release decision proof requires the evaluated release gate.');
 
-  const source = normalizeSource(result);
+  const source = normalizeSource(result, evidence);
   const regressions = {
     authorization: normalizeArray(result.regressionMemory?.authorizationRegressions),
     criticalWorkflow: normalizeArray(result.regressionMemory?.criticalWorkflowRegressions),
@@ -159,6 +169,11 @@ export function validateReleaseDecisionProof(proof) {
   if (!isPlainObject(proof.source) ||
       typeof proof.source.runId !== 'string' || !proof.source.runId.trim() ||
       typeof proof.source.repositoryHead !== 'string' || !proof.source.repositoryHead.trim()) {
+    return {valid:false, reason:'schema-invalid'};
+  }
+  // Decisions written before the bundle digests were recorded name neither; one that names either must name both.
+  if ((proof.source.evidenceSha256 !== undefined || proof.source.resultSha256 !== undefined) &&
+      !(isSha256Hex(proof.source.evidenceSha256) && isSha256Hex(proof.source.resultSha256))) {
     return {valid:false, reason:'schema-invalid'};
   }
   if (!isPlainObject(proof.policy) ||

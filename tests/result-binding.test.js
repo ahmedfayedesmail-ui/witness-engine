@@ -133,10 +133,16 @@ test('witness gate --strict decides only on the result.json a signed manifest na
     assert.equal(await fs.access(r.proof).then(() => true, () => false), false, 'a refused gate signs no decision');
   };
 
+  // The signed decision names the bundle it decided on: the digests of its evidence chain and of its result.json.
+  const digests = async (bundleDir) => ({evidenceSha256: sha256(await fs.readFile(path.join(bundleDir, 'evidence.jsonl'))),
+    resultSha256: sha256(await fs.readFile(path.join(bundleDir, 'result.json')))});
+  const recorded = async (r) => { const {evidenceSha256, resultSha256} = JSON.parse(await fs.readFile(r.proof, 'utf8')).source; return {evidenceSha256, resultSha256}; };
+
   const failing = await bundle(path.join(dir, 'failing'), scanResult([contradiction]), {signer});
   for (const source of [['--bundle', failing], ['--result', path.join(failing, 'result.json')]]) {
     const r = gate(source, 'failing');
     assert.deepEqual([r.code, r.output?.status, r.output?.decision], [10, 'FAIL', 'BLOCK'], r.stderr);
+    assert.deepEqual(await recorded(r), await digests(failing));
   }
   const clean = await bundle(path.join(dir, 'clean'), scanResult([]), {signer});
   let r = gate(['--bundle', clean], 'clean');
@@ -144,6 +150,7 @@ test('witness gate --strict decides only on the result.json a signed manifest na
   const proof = JSON.parse(await fs.readFile(r.proof, 'utf8'));
   assert.equal(verifyReleaseDecisionProof(proof, {publicKeys: {'decision-test': await fs.readFile(path.join(dir, 'decision.pub.pem'), 'utf8')}}).valid, true);
   assert.equal(proof.source.runId, JSON.parse(await fs.readFile(path.join(clean, 'result.json'), 'utf8')).runId);
+  assert.deepEqual(await recorded(r), await digests(clean));
 
   // Hide the contradiction after the scan: the signed manifest still names the original digest, so the gate decides nothing.
   const file = path.join(failing, 'result.json');

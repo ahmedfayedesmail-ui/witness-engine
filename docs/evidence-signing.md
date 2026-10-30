@@ -66,7 +66,7 @@ Commands that read `result.json`:
 
 - `witness protect` requires `resultSha256` and refuses a bundle whose `result.json` does not match it.
 - `witness proof publish`, `proof workflow` and `proof repeatability` require an authenticated bundle, so they refuse a bound bundle whose `result.json` was edited; a manifest without `resultSha256` is still accepted.
-- `witness gate --strict`, and `witness gate --bundle` in either mode, make the same check as `witness protect` before the gate decides, and refuse anything else (exit 2).
+- `witness gate --strict`, and `witness gate --bundle` in either mode, make the same check as `witness protect` before the gate decides, and refuse anything else (exit 2). A decision the strict gate signs (`--decision-proof`) records the bundle's `evidenceSha256` and `resultSha256` in its `source`, under the decision's signature.
 - `witness gate --result` without `--strict`, and `witness value proof`, read the file they are given without verifying a bundle.
 
 `witness replay` and `witness claims report` read the verified hash chain, not `result.json`.

@@ -156,7 +156,9 @@ test('strict enforcement emits a signed decision artifact and blocks REVIEW fail
           sign(bytes) {
             return crypto.sign(null, bytes, signing.privateKey).toString('base64url');
           }
-        }
+        },
+        // A signed decision names the evidence bundle it was made over.
+        evidence: {evidenceSha256: 'e'.repeat(64), resultSha256: 'f'.repeat(64)}
       }
     );
 
@@ -167,12 +169,39 @@ test('strict enforcement emits a signed decision artifact and blocks REVIEW fail
     assert.equal(report.decisionProof.decision, 'BLOCK');
     assert.equal(report.decisionProof.source.runId, 'run-enforcement-proof');
     assert.equal(report.decisionProof.source.repositoryHead, 'head-enforcement-proof');
+    assert.equal(report.decisionProof.source.evidenceSha256, 'e'.repeat(64));
+    assert.equal(report.decisionProof.source.resultSha256, 'f'.repeat(64));
 
     const verification = verifyReleaseDecisionProof(report.decisionProof, {
       publicKeys: {'decision-enforcement-test': signing.publicKey.export({type:'spki',format:'pem'})}
     });
     assert.equal(verification.valid, true);
     assert.equal(verification.authenticated, true);
+  } finally {
+    await fs.rm(fixture.dir, { recursive: true, force: true });
+  }
+});
+
+test('strict enforcement refuses to sign a decision that does not name its evidence bundle', async () => {
+  const fixture = await licenseFiles();
+  try {
+    const signing = crypto.generateKeyPairSync('ed25519');
+    await assert.rejects(
+      evaluateReleaseEnforcement(
+        {...resultWithRegression(), runId: 'run-unnamed-evidence', repository: {git: {head: 'head-unnamed-evidence'}}},
+        {
+          strict: true,
+          licenseFile: fixture.licenseFile,
+          publicKeyFile: fixture.publicKeyFile,
+          repoUrl: 'https://github.com/example/acme-app',
+          decisionSigner: {
+            kid: 'decision-enforcement-test',
+            sign: (bytes) => crypto.sign(null, bytes, signing.privateKey).toString('base64url')
+          }
+        }
+      ),
+      /must name the evidence bundle it decided on/
+    );
   } finally {
     await fs.rm(fixture.dir, { recursive: true, force: true });
   }
