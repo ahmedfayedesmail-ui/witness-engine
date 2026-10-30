@@ -61,7 +61,7 @@ The full suite with the fixes ran 958 tests: 950 pass, 1 skip and 7 fail. The 7 
 
 Commit `989e6c2` makes the strict gate verify the bundle and its `result.json` before it decides (S2), and tests the blocked-run path's `resultSha256` (R15). The full suite then ran 960 tests: 952 pass, 1 skip and 7 fail, the same 7.
 
-Commit `fd178f2` makes the signed release decision name the bundle it was made over, by its `evidenceSha256` and `resultSha256` (part of R13). The full suite then ran 962 tests: 954 pass, 1 skip and 7 fail, the same 7. Six more tests fail once their test licences expire on 2026-10-31 (section 7).
+Commit `fd178f2` makes the signed release decision name the bundle it was made over, by its `evidenceSha256` and `resultSha256` (part of R13). The full suite then ran 962 tests: 954 pass, 1 skip and 7 fail, the same 7. Six more tests would have failed from 2026-10-31, when their fixed-date test licences expire; `86e6da5` issues those licences from the real clock. Five other tests still fail from 2026-11-01 (section 7).
 
 Decisions (prices and details in the packaging document, section 6):
 
@@ -369,8 +369,12 @@ They do not show:
 | Focused run at `fd178f2` (8 files) | 43/43 |
 | Full suite at `fd178f2` (14:03:00Z to 14:06:15Z) | 962 tests: 954 pass, 7 fail, 1 skip |
 | Full suite at `fd178f2`, clock moved to 2026-10-31T01:00Z (14:11:41Z to 14:15:00Z) | 962 tests: 948 pass, 13 fail, 1 skip: the same 7, and 6 whose test licence has expired (`LICENSE_EXPIRED`, section 7) |
+| The three files `86e6da5` changes, at the real clock | 21/21 |
+| Those three and the 10 other test files containing a fixed `2026-10-01T00:00:00`, at `86e6da5`, clock moved to 2027-10-31T01:00Z | 97 tests: 92 pass, 5 fail, the 5 that fail from 2026-11-01; none in the three files (section 7) |
+| Full suite at `86e6da5`, clock moved to 2026-10-31T01:00Z (14:47:21Z to 14:50:44Z) | 962 tests: 954 pass, 7 fail, 1 skip: the same 7 |
+| Full suite at `86e6da5`, clock moved to 2026-11-01T01:00Z (14:50:44Z to 14:54:00Z) | 962 tests: 949 pass, 12 fail, 1 skip: the same 7, and 5 in `tests/license.test.js` and `tests/owner-auth-manual-override.test.js` (section 7) |
 
-The moved-clock run shifts `Date` in the test runner, in each test file and in the CLI processes the tests start (`gate-check/run-suite-at.mjs` and `gate-check/fake-clock.mjs` in the raw outputs).
+The moved-clock runs shift `Date` in the test runner, in each test file and in the CLI processes the tests start (`gate-check/run-suite-at.mjs` and `gate-check/fake-clock.mjs` in the raw outputs). In the first run each process moved its clock from its own start; the later runs compute one offset when they start, so every process agrees on the time.
 
 The 7 failures are the same in every full run:
 - 2 dashboard tests fail with `LICENSE_REPO_BINDING_UNAVAILABLE`, because this checkout's origin is a `file://` URL;
@@ -390,7 +394,10 @@ Not run:
 - The blocked-run path, which also writes `resultSha256`, had no test; `989e6c2` adds one (R15, done).
 - EXP-01: an `--explore` crash or timeout on 2026-10-23 was never root-caused.
 - Free's declared limits (1 repository, 1 scan, 1 draft) are not enforced. `repositoryVisibility` is never passed to `assertCommercialPolicy`, so the public-repository rule never fires (COM-02, R16).
-- Licence expiry was not tested in this audit. The moved-clock run in section 6 shows that six tests will fail from 2026-10-31: `tests/release-enforcement.test.js`, `tests/cli-commercial-contract.test.js` and `tests/deep-behavior-case.test.js` sign their test licences for 30 days from a fixed 2026-10-01 and verify them against the real clock, so after 2026-10-31T00:00Z, plus the 30-second clock skew, licence verification refuses them with `LICENSE_EXPIRED`. A full run then shows 13 failures, not 7. Not fixed.
+- Licence expiry was not tested in this audit. The moved-clock runs in section 6 found tests that sign licences with fixed dates and check them against the real clock:
+  - `tests/release-enforcement.test.js`, `tests/cli-commercial-contract.test.js` and `tests/deep-behavior-case.test.js` signed their test licences for 30 days from a fixed 2026-10-01, so from 2026-10-31T00:00Z, plus the 30-second clock skew, six tests would fail with `LICENSE_EXPIRED`. Fixed in `86e6da5`: the licences are issued at the current time.
+  - Not fixed: `tests/license.test.js` signs a licence that expires on 2026-11-01 (three tests fail with `LICENSE_EXPIRED`), and two tests in `tests/owner-auth-manual-override.test.js` ask a `LicenseAuthority` on the real clock for a 2026-11-01 expiry, which the authority refuses once it is earlier than the issue time (`LICENSE_EXPIRY_INVALID`). From 2026-11-01 a full run shows 12 failures, not 7.
+  - The full suite was run with the clock at 2026-10-31T01:00Z and 2026-11-01T01:00Z, and the files with a fixed 2026-10-01 date also at 2027-10-31T01:00Z. Later dates were not checked for the other files.
 - Lemon Squeezy: the adapter requires the webhook's customer id to equal the Authority licence's `customerId`. The documentation read does not say whether a checkout can be bound to a pre-created customer, so how a first purchase passes this check is open. R5 settles it.
 - The setup-fee statement in `docs/protection-engine-addon.md` was not checked against Lemon Squeezy's documentation.
 - The deployed website was not compared with `site/index.html`.
@@ -571,12 +578,12 @@ P3, hygiene:
 
 ## 17. Environment changes
 
-- Local commits on `feature/phase-e-process-mining`, none pushed: `22c5959`, `fa91764` (adds this directory), `989e6c2`, `d51bf50` (records `989e6c2` here), `fd178f2`, and the commit that records `fd178f2` here.
+- Local commits on `feature/phase-e-process-mining`, none pushed: `22c5959`, `fa91764` (adds this directory), `989e6c2`, `d51bf50` (records `989e6c2` here), `fd178f2`, `5b8ab7c` (records `fd178f2` here), `86e6da5` (test licences from the real clock), and the commit that records `86e6da5` here.
 - Outside the repository, in `D:\tmp\witness-master-audit-20261030\`:
   - throwaway development licences, each with its own key;
   - evidence and decision key pairs (key ids `audit-evidence-20261030` and `audit-decision-20261030`);
   - a throwaway fixture git repository and a copy of it. Its commit identity was set per command; the global git config is unchanged;
-  - scripts, logs and scan outputs, among them `gate-check`, which holds the gate runs, decisions and test logs for `989e6c2` and `fd178f2`, and the moved-clock run with its two scripts.
+  - scripts, logs and scan outputs, among them `gate-check`, which holds the gate runs, decisions and test logs for `989e6c2`, `fd178f2` and `86e6da5`, and the moved-clock runs with their two scripts.
 - A fixture server on 127.0.0.1:9611, stopped after each run.
 - Read-only requests to registry.npmjs.org and docs.lemonsqueezy.com.
 - Of the operator's keys, only the evidence public key was read, to verify the Juice Shop bundles.
@@ -584,6 +591,6 @@ P3, hygiene:
 
 ## 18. Continuation
 
-- Commits: `22c5959` (fixes), `fa91764` (adds this directory), `989e6c2` (the strict gate verifies its input; the blocked-run test), `d51bf50` (records it here), `fd178f2` (the signed decision names its bundle) and the commit that records it here. None is pushed.
+- Commits: `22c5959` (fixes), `fa91764` (adds this directory), `989e6c2` (the strict gate verifies its input; the blocked-run test), `d51bf50` (records it here), `fd178f2` (the signed decision names its bundle), `5b8ab7c` (records it here), `86e6da5` (test licences from the real clock) and the commit that records it here. None is pushed.
 - Next: the owner decides R1 and R2, then R3 to R10 follow in order.
-- Raw outputs are in `D:\tmp\witness-master-audit-20261030\`. The register is `MASTER_EXECUTION_STATUS.md`, entries 42 to 44.
+- Raw outputs are in `D:\tmp\witness-master-audit-20261030\`. The register is `MASTER_EXECUTION_STATUS.md`, entries 42 to 45.
