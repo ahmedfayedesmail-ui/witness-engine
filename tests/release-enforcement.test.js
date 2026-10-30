@@ -35,7 +35,8 @@ function signedLicense(privateKey, {
   repoUrl = 'https://github.com/example/acme-app',
   features = PLAN_FEATURES[plan]
 } = {}) {
-  const now = new Date('2026-10-01T00:00:00.000Z');
+  // Issued now, not on a fixed date: license verification checks expiry against the real clock.
+  const now = new Date();
   const payload = {
     licenseId: 'lic_enforcement_test',
     customerId: 'customer_enforcement_test',

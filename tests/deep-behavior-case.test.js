@@ -27,7 +27,8 @@ const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function signedEnterpriseLicense(privateKey) {
-  const now = new Date('2026-10-01T00:00:00.000Z');
+  // Issued now, not on a fixed date: license verification checks expiry against the real clock.
+  const now = new Date();
   const payload = {
     licenseId: 'lic_deep_case_cli_contract',
     customerId: 'customer_deep_case_cli_contract',

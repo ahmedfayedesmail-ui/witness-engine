@@ -60,7 +60,8 @@ test('commercial pricing and Deep Behavioral tier contract match the current pro
 });
 
 function signedLicense({privateKey, repoUrl, plan='pro', expiresAt, features=PLAN_FEATURES[plan]}) {
-  const now = new Date('2026-10-01T00:00:00.000Z');
+  // Issued now, not on a fixed date: license verification checks expiry against the real clock.
+  const now = new Date();
   const payload = {
     licenseId: 'lic_cli_contract_test',
     customerId: 'customer_cli_contract_test',
