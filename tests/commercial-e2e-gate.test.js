@@ -83,7 +83,9 @@ function createFixture(deliveryProvider = null) {
       assert.equal(provider, 'lemon-squeezy');
       return plan === 'pro' ? '101' : '202';
     },
-    clock
+    clock,
+    // Enterprise Shield is not on sale (commercial-config availability); this gate still exercises its frozen path.
+    allowUnavailableOffers: true
   });
 
   return {authority, service, publicKey, store};

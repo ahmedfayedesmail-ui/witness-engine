@@ -1,5 +1,14 @@
 ## Unreleased
 
+- **Commercial scope: what is on sale, in code (prices unchanged).**
+  - **Availability:** each plan and add-on in `src/commercial-config.js` says whether it is on sale: Free and Pro `available`, Enterprise Shield `deferred` (nothing only it includes has been shown end to end on an application WITNESS did not write), the Protection Engine add-on `withdrawn`. Prices are unchanged: Pro $499/month, Enterprise Shield $1,499/month; the add-on's $999 one-time entry is kept for licences that carry it.
+  - **Purchases:** `prepareActivation` refuses an offer that is not on sale (`FULFILLMENT_OFFER_UNAVAILABLE`) before any Authority licence or checkout metadata exists. Renewals of existing activations do not pass through it. Tests of the frozen Enterprise paths opt in with `allowUnavailableOffers`; the live runtime does not.
+  - **Free and Pro:** a saved session (signed-in personas: `--profiles`, `--profile`) needs Pro. With a Free licence, `scan` and `replay` are refused (exit 13) after the licence check and before the target is contacted. Free's `maxScans`, `maxDrafts` and public-repository rule are removed from the configuration: nothing enforced them. A licence names one repository, which keeps Free to one. Evidence signing stays on every plan.
+  - **Protection Engine:** `witness protect` is part of Enterprise Shield release governance and needs only its `strict-release-gate` entitlement. A licence that also carries the add-on is accepted as before, and the proof keeps its shape.
+  - **Notice:** the entitlement notice offers an upgrade only when a plan that includes the missing feature is on sale; for Enterprise Shield-only features it says that plan is not on sale yet.
+  - **Docs:** the quick start, README, `docs/protection-engine-addon.md` and `docs/claim-check.md` say the same.
+  - **Evaluation:** `tests/commercial-scope.test.js` covers availability, the purchase refusal and the policy, and through the CLI: Free with a saved session refused before any request reaches the target, for a scan and a replay; Free signed out and Pro with the session run. `tests/protection-engine.test.js`: Enterprise with and without the add-on authorized, Pro refused. `tests/entitlement-notice.test.js`: the notices.
+  - **Not covered:** signing in, a real session, the website, and the live activation gate, which still requires the Enterprise and Enterprise + Protection Engine variant ids.
 - **Claim check: the customer workflow, tested end to end through the CLI (docs, example and tests; no behavior change).**
   - **Workflow:** `docs/claim-check.md`: requirements, supported targets, a walkthrough, exit codes, CI, signed-in personas, outputs, limits and recovery.
   - **Demo:** `examples/claim-check` holds a one-page account application with a planted display fault (`fault`), the fixed page (`consistent`) and a page and state that agree on a wrong value (`both-wrong`), and the truth and declared-reads files the walkthrough uses.

@@ -151,9 +151,9 @@ npx --yes @witness-engine/cli --help
 
 The repository remains the source-of-truth development path.
 
-### Protection Engine Add-on
+### Protection Engine
 
-Enterprise Shield can be extended with the **Protection Engine Add-on ($999 one-time per repository)**. It adds a signed protection surface that combines publisher-authenticated evidence, the strict release gate, and critical-workflow proof into a deterministic `ALLOW_RELEASE` / `BLOCK_RELEASE` decision. The implementation is documented in [docs/protection-engine-addon.md](docs/protection-engine-addon.md). Live provider checkout remains gated until provider SKU/variant and entitlement fulfillment are verified.
+`witness protect` combines publisher-authenticated evidence, the strict release gate, and a critical-workflow check into a signed `ALLOW_RELEASE` / `BLOCK_RELEASE` decision. It is part of Enterprise Shield release governance and needs that plan's `strict-release-gate` entitlement; it is not sold separately, and Enterprise Shield is not on sale yet. The implementation is documented in [docs/protection-engine-addon.md](docs/protection-engine-addon.md).
 
 ### Fastest setup
 

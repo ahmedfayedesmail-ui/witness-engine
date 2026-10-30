@@ -4,7 +4,7 @@ A claim check compares what a page tells the user with what the application's ow
 
 This page is the operator workflow: setup, a walkthrough on the bundled demo, exit codes for CI, limits and recovery. The contract format is in [v0.8-business-truth.md](v0.8-business-truth.md), signing in [evidence-signing.md](evidence-signing.md).
 
-**What is tested.** `tests/claim-check-e2e.test.js` runs the commands of the walkthrough, each as its own CLI process, against the demo in `examples/claim-check`, and checks their exit codes and output: a consistent run, a planted contradiction, a replay before and after the fix, the report and its refusal to overwrite an earlier one, a page and state that agree on a wrong value, an edited bundle, and the licence refusals. The demo's faults are planted, so this shows that the workflow behaves as documented, not how often it finds defects in a real application. Not run end to end: signed-in personas, hosts other than loopback, the GitHub Actions example, a production licence, and any real application.
+**What is tested.** `tests/claim-check-e2e.test.js` runs the commands of the walkthrough, each as its own CLI process, against the demo in `examples/claim-check`, and checks their exit codes and output: a consistent run, a planted contradiction, a replay before and after the fix, the report and its refusal to overwrite an earlier one, a page and state that agree on a wrong value, an edited bundle, and the licence refusals. The demo's faults are planted, so this shows that the workflow behaves as documented, not how often it finds defects in a real application. Not run end to end: signing in and a real saved session, hosts other than loopback, the GitHub Actions example, a production licence, and any real application. `tests/commercial-scope.test.js` runs the licence boundary for saved sessions through the CLI, with an empty session file.
 
 ## Verdicts
 
@@ -20,7 +20,7 @@ This page is the operator workflow: setup, a walkthrough on the bundled demo, ex
 - The application running where WITNESS can reach it (see Targets), and a git working copy of it for `--repo`: a local grant is bound to that working copy.
 - A truth file (`witness-business-truth.v1`). Each check names the page (`when.pathPattern`), the personas, the claim the page shows (`browser.successPattern`), one GET for the state (`api`) and the assertions on its response (`state.assertions`; `equalsClaim` compares a value the page shows).
 - A declared-reads file (`witness-write-allowlist.v1`, `declaredReads`) listing the GET requests the scan may send. With `--get-policy declared-only` no other API read is sent.
-- A licence. The production Authority keys are not in the CLI yet, so today a claim check runs only in development mode: `WITNESS_UNLICENSED_DEV=1` and a licence from `witness license dev-create`. Every output is stamped UNLICENSED-DEV. `scan` and `replay` check the licence; `verify`, `claims report` and `gate --bundle` read evidence and need none.
+- A licence. The production Authority keys are not in the CLI yet, so today a claim check runs only in development mode: `WITNESS_UNLICENSED_DEV=1` and a licence from `witness license dev-create`. Every output is stamped UNLICENSED-DEV. `scan` and `replay` check the licence; `verify`, `claims report` and `gate --bundle` read evidence and need none. Signed-in personas (a saved session) need a Pro licence; with a Free licence they are refused (exit 13) before the target is contacted.
 - Recommended: an Ed25519 key pair to sign the evidence. Unsigned, the hash chain shows that the evidence was not changed after it was written, not who wrote it.
 
 ## Targets
@@ -188,7 +188,7 @@ rm -rf "$W"
 
 ## Signed-in personas
 
-Not run end to end through the CLI; the replay of a signed-in finding is covered at library level by `tests/finding-replay-session.test.js`.
+Needs a Pro licence: with a Free licence, a scan given `--profiles` or a replay given `--profile` is refused (exit 13) before the target is contacted. Signing in is not run end to end through the CLI: `tests/commercial-scope.test.js` runs the licence boundary with an empty session file, and the replay of a signed-in finding is covered at library level by `tests/finding-replay-session.test.js`.
 
 ```bash
 node bin/witness.js auth --url http://127.0.0.1:3000/ --grant ./grant.json --persona customer --output ./customer.storage.json
@@ -217,6 +217,7 @@ opens a visible browser: sign in, return to the terminal and press Enter. The fi
 | Symptom | Cause | What to do |
 |---|---|---|
 | Exit 13, `License validation failure` | No licence, an expired one, one bound to another repository, or a development licence without `WITNESS_UNLICENSED_DEV=1` | Read the `WITNESS LICENSE DETAIL` line. `witness license verify --license <file> --public-key <pem> --repo-url <url>` checks a licence on its own. |
+| Exit 13, `Scanning with a saved session (signed-in personas) needs the Pro plan` | A Free licence given a saved session (`--profiles`, `--profile`) | Scan signed out, or use a Pro licence. |
 | `Local-repository authorization is restricted to local/private development targets` | The URL is a public host | Run the application on loopback or a private address. |
 | `Local authorization requires a git repository` | `--repo` is not a git working copy | Point `--repo` at the application's checkout. |
 | `WITNESS authorization grant has expired`, or `This local grant was not issued by this WITNESS installation` | Local grants last 24 hours (`--ttl-hours`) and belong to the installation (`WITNESS_HOME`) that created them | Run `target authorize-local` again where the scan runs. |

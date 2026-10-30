@@ -94,7 +94,7 @@ export async function authorizeDeepCapability({
   };
 }
 
-export function assertCommercialPolicy(verifiedLicense, { operation = 'scan', repositoryVisibility = null } = {}) {
+export function assertCommercialPolicy(verifiedLicense, { operation = 'scan' } = {}) {
   const config = ownEntry(COMMERCIAL_PLANS, verifiedLicense?.plan);
   if (!config) {
     throw new WitnessLicenseError(
@@ -103,11 +103,10 @@ export function assertCommercialPolicy(verifiedLicense, { operation = 'scan', re
     );
   }
 
-  if (config.policy.repositoryVisibility === 'public' && repositoryVisibility === 'private') {
-    throw new WitnessLicenseError(
-      'LICENSE_REPOSITORY_VISIBILITY_UNSUPPORTED',
-      'The free plan requires a public repository.'
-    );
+  // A saved session shows what a signed-in user sees; Free runs signed-out personas only.
+  if (operation === 'signed-in-persona' && !config.policy.signedInPersonas) {
+    const plans = Object.values(COMMERCIAL_PLANS).filter((plan) => plan.policy.signedInPersonas && plan.availability === 'available').map((plan) => plan.displayName);
+    throw new WitnessLicenseError('LICENSE_FEATURE_NOT_ENTITLED', 'Scanning with a saved session (signed-in personas) needs the ' + plans.join(' or ') + ' plan; the ' + config.displayName + ' plan runs signed-out personas only.');
   }
 
   if (operation === 'collision' && !config.policy.collision) {
@@ -163,6 +162,24 @@ export function assertCommercialAddOnEntitlement(verifiedLicense, addOnId) {
   }
 
   return addOn;
+}
+
+// `witness protect` is part of Enterprise Shield release governance: the strict-release-gate entitlement authorizes it.
+// The Protection Engine add-on is no longer sold; a licence that carries it is an Enterprise Shield licence and passes
+// the same check. The returned shape is the one buildProtectionEngineProof records.
+export async function authorizeProtectionEngine({
+  licenseFile = null,
+  publicKeyFile = null,
+  repoPath = process.cwd(),
+  repoUrl = null
+} = {}) {
+  const verified = await authorizeFeatures({features: ['strict-release-gate'], licenseFile, publicKeyFile, repoPath, repoUrl});
+  return {
+    ...verified,
+    addOnId: 'protection-engine',
+    addOn: COMMERCIAL_ADDONS['protection-engine'],
+    commercialAddOns: verified.extensions?.commercial?.addOns || []
+  };
 }
 
 export async function authorizeAddOn({

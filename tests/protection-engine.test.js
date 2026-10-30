@@ -8,6 +8,7 @@ import path from 'node:path';
 import {
   COMMERCIAL_ADDONS,
   authorizeAddOn,
+  authorizeProtectionEngine,
   assertCommercialAddOnEntitlement
 } from '../src/entitlements.js';
 import {
@@ -26,20 +27,20 @@ import {
 // These tests sign licenses with keys they generate, which only development mode accepts.
 process.env.WITNESS_UNLICENSED_DEV = '1';
 
-function signedLicense(privateKey, {addOns = []} = {}) {
+function signedLicense(privateKey, {addOns = [], plan = 'enterprise-shield'} = {}) {
   const envelope = {
     schema:'witness-license.v1',
     kid:'protection-test-key',
     payload:{
       licenseId:'lic_protection_test',
       customerId:'customer_protection_test',
-      plan:'enterprise-shield',
+      plan,
       repoUrl:'https://github.com/example/protection-app',
       // authorizeAddOn verifies on the real clock, so the licence is valid around it.
       issuedAt:new Date(Date.now()-86_400_000).toISOString(),
       notBefore:new Date(Date.now()-86_400_000).toISOString(),
       expiresAt:new Date(Date.now()+30*86_400_000).toISOString(),
-      features:[...PLAN_FEATURES['enterprise-shield']],
+      features:[...PLAN_FEATURES[plan]],
       status:'active',
       extensions:{
         commercial:{
@@ -94,6 +95,33 @@ test('signed Enterprise license can carry and verify the Protection Engine add-o
       plan:authorized.plan,
       extensions:{commercial:{addOns:authorized.commercialAddOns}}
     },PROTECTION_ENGINE_ADDON_ID);
+  } finally {
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});
+
+test('witness protect is authorized by Enterprise Shield, with or without the withdrawn add-on, and refused on Pro', async () => {
+  const {privateKey, publicKey}=crypto.generateKeyPairSync('ed25519');
+  const addOn={id:PROTECTION_ENGINE_ADDON_ID,features:[...COMMERCIAL_ADDONS[PROTECTION_ENGINE_ADDON_ID].features],billingType:'one-time',issuance:'manual-override'};
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'witness-protection-governance-'));
+  try{
+    const publicKeyFile=path.join(dir,'public.pem');
+    await fs.writeFile(publicKeyFile,publicKey.export({type:'spki',format:'pem'}),{mode:0o600});
+    const authorize=async(name,license)=>{
+      const licenseFile=path.join(dir,name+'.json');
+      await fs.writeFile(licenseFile,JSON.stringify(license,null,2),{mode:0o600});
+      return authorizeProtectionEngine({licenseFile,publicKeyFile,repoUrl:'https://github.com/example/protection-app'});
+    };
+    for (const [name,license] of [['enterprise',signedLicense(privateKey)],['enterprise-with-add-on',signedLicense(privateKey,{addOns:[addOn]})]]) {
+      const authorized=await authorize(name,license);
+      // The shape buildProtectionEngineProof records is unchanged.
+      assert.deepEqual([authorized.plan,authorized.addOnId],['enterprise-shield',PROTECTION_ENGINE_ADDON_ID],name);
+      assert.deepEqual([...authorized.addOn.features].sort(),[...COMMERCIAL_ADDONS[PROTECTION_ENGINE_ADDON_ID].features].sort(),name);
+    }
+    await assert.rejects(
+      authorize('pro',signedLicense(privateKey,{plan:'pro'})),
+      error => error.code==='LICENSE_FEATURE_NOT_ENTITLED' && error.details?.missingFeatures?.includes('strict-release-gate')
+    );
   } finally {
     await fs.rm(dir,{recursive:true,force:true});
   }

@@ -83,9 +83,12 @@ export function entitlementNotice(error) {
   const order = Object.keys(FEATURE_LABELS);
   const rank = (feature) => order.includes(feature) ? order.indexOf(feature) : order.length;
   const subject = [...missing].sort((a, b) => rank(a) - rank(b)).map((feature) => FEATURE_LABELS[feature] || feature).join('/');
-  const plans = Object.values(COMMERCIAL_PLANS).filter((plan) => missing.every((feature) => plan.features.includes(feature))).map((plan) => plan.displayName);
+  const including = Object.values(COMMERCIAL_PLANS).filter((plan) => missing.every((feature) => plan.features.includes(feature)));
+  const plans = including.map((plan) => plan.displayName);
   if (!plans.length) return '[WITNESS NOTICE]: ' + subject + ' is not included in any current WITNESS plan.';
   const where = plans.length === 1 ? 'is exclusive to the ' + plans[0] + ' plan' : 'is included in the ' + listNames(plans) + ' plans';
+  // No upgrade is offered when no plan that includes the feature is on sale.
+  if (!including.some((plan) => plan.availability === 'available')) return '[WITNESS NOTICE]: ' + subject + ' ' + where + ', which is not on sale yet.';
   return '[WITNESS NOTICE]: ' + subject + ' ' + where + '.' + UPGRADE_HINT;
 }
 

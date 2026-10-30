@@ -17,12 +17,14 @@ const REPO_URL = 'https://github.com/example-owner/entitlement-notice';
 const notEntitled = (missingFeatures) => new WitnessLicenseError('LICENSE_FEATURE_NOT_ENTITLED', 'License does not include all required features.', {missingFeatures});
 
 test('the entitlement notice names the missing features and the plans that include them', () => {
+  // Enterprise Shield is not on sale (commercial-config availability), so its notices offer no upgrade.
   assert.equal(entitlementNotice(notEntitled(['multi-persona-collision'])),
-    '[WITNESS NOTICE]: Collision detection is exclusive to the Enterprise Shield plan. Upgrade your shield at witness-engine.com to unlock full visibility.');
-  assert.match(entitlementNotice(notEntitled(['cross-origin-observation'])), /^\[WITNESS NOTICE\]: Cross-origin observation is exclusive to the Enterprise Shield plan\./);
-  assert.match(entitlementNotice(notEntitled(['strict-release-gate'])), /^\[WITNESS NOTICE\]: Enterprise Strict Release Gate is exclusive to the Enterprise Shield plan\./);
-  assert.match(entitlementNotice(notEntitled(['multi-persona-collision', 'evidence-dashboard'])), /^\[WITNESS NOTICE\]: The Evidence Dashboard\/Collision detection is exclusive to the Enterprise Shield plan\./);
-  assert.match(entitlementNotice(notEntitled(['full-scan'])), /Full Scan is included in the Free, Pro and Enterprise Shield plans\./);
+    '[WITNESS NOTICE]: Collision detection is exclusive to the Enterprise Shield plan, which is not on sale yet.');
+  assert.match(entitlementNotice(notEntitled(['cross-origin-observation'])), /^\[WITNESS NOTICE\]: Cross-origin observation is exclusive to the Enterprise Shield plan, which is not on sale yet\.$/);
+  assert.match(entitlementNotice(notEntitled(['strict-release-gate'])), /^\[WITNESS NOTICE\]: Enterprise Strict Release Gate is exclusive to the Enterprise Shield plan, which is not on sale yet\.$/);
+  assert.match(entitlementNotice(notEntitled(['multi-persona-collision', 'evidence-dashboard'])), /^\[WITNESS NOTICE\]: The Evidence Dashboard\/Collision detection is exclusive to the Enterprise Shield plan, which is not on sale yet\.$/);
+  assert.equal(entitlementNotice(notEntitled(['full-scan'])),
+    '[WITNESS NOTICE]: Full Scan is included in the Free, Pro and Enterprise Shield plans. Upgrade your shield at witness-engine.com to unlock full visibility.');
   assert.equal(entitlementNotice(notEntitled(['not-a-feature'])), '[WITNESS NOTICE]: not-a-feature is not included in any current WITNESS plan.');
   // Without missingFeatures the notice repeats the error instead of naming a feature it did not check.
   const deep = new WitnessLicenseError('LICENSE_FEATURE_NOT_ENTITLED', 'The selected plan does not include Deep Behavioral Intelligence.');

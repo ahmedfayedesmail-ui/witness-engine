@@ -14,7 +14,7 @@ import { inferContractCandidates, writeContractCandidates, loadContracts } from 
 import { generateBusinessTruthDrafts, writeBusinessTruthDrafts, promoteBusinessTruthDrafts } from '../src/business-truth-drafts.js';
 import { analyzePersonaCollisions } from '../src/persona-collision.js';
 import { buildBehavioralArchaeologyFromMemory } from '../src/deep-behavioral.js';
-import { authorizeFeatures, authorizeAddOn, authorizeDeepCapability } from '../src/entitlements.js';
+import { authorizeFeatures, authorizeProtectionEngine, authorizeDeepCapability } from '../src/entitlements.js';
 import { readLicenseFile, loadTrustedLicensePublicKeys, assertLicenseTrust, resolveRepositoryUrl, assertValidLicense, LICENSE_EXIT_CODE, WitnessLicenseError } from '../src/license.js';
 import { getGitRevisionHistory } from '../src/repository.js';
 import { planHistoricalReplay } from '../src/historical-replay-planner.js';
@@ -85,6 +85,7 @@ Usage:
   witness proof report build --application-card <application-card.json> --engagement <engagement.json> [--value-proof <value-proof.json>] [--friction <friction.json>] [--summary <summary.json>] --output <proof-report.json>
   witness proof report verify --input <proof-report.json>
   witness protect --bundle <witness-run-dir> --workflow <workflow-config.json> --license <file> --license-public-key <file> --decision-signing-key <file> --decision-signing-key-id <kid> --decision-public-key <pem> [--repo <path> | --repo-url <url>] [--output <protection-proof.json>]
+  witness protect is part of Enterprise Shield release governance and needs its strict-release-gate entitlement; the Protection Engine add-on is not sold separately.
   witness billing live-preflight --confirm-live
   witness value proof --bundle <witness-run-dir> --outcome <value-proof-input.json> [--evidence-public-key <pem|json>] [--plan pro|enterprise-shield] [--price-usd <amount>] [--baseline <witness-run-dir>] [--output <value-proof.json>]
   witness value proof reads the run, and the baseline, only from publisher-authenticated bundles whose signed manifests name their result.json, and records both bundles' digests.
@@ -531,8 +532,8 @@ async function main(){
     const repoPath=arg('--repo',process.cwd());
     const repoUrl=arg('--repo-url',null);
 
-    const entitlement=await authorizeAddOn({
-      addOnId:'protection-engine',
+    // Part of Enterprise Shield release governance: the strict-release-gate entitlement authorizes it.
+    const entitlement=await authorizeProtectionEngine({
       licenseFile,
       publicKeyFile:licensePublicKeyFile,
       repoPath,

@@ -134,7 +134,9 @@ function fixture() {
       }
       return ENV.WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID;
     },
-    clock: () => new Date(NOW)
+    clock: () => new Date(NOW),
+    // Enterprise Shield and the Protection Engine are not on sale; E2E-03, -04, -06 and -08 exercise their frozen paths.
+    allowUnavailableOffers: true
   });
   const resolver = createLemonSqueezySubscriptionResolver({
     apiKey: 'fixture-api-key',

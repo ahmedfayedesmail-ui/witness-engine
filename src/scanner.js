@@ -35,7 +35,7 @@ import { defaultContracts, evaluateContracts } from './contracts.js';
 import { businessTruthScopeWarnings, claimExpectations, loadBusinessTruthContractsObject, runBusinessTruthChecks } from './business-truth.js';
 import { ensurePlaywrightChromium } from './browser-setup.js';
 import { analyzePersonaCollisions } from './persona-collision.js';
-import { authorizeFeatures, requiredFeaturesForScan } from './entitlements.js';
+import { authorizeFeatures, requiredFeaturesForScan, assertCommercialPolicy } from './entitlements.js';
 import { printLicenseExpiryWarning } from './license-support.js';
 import { behaviorDigest, buildBehaviorTimelineFromScan, deriveSequenceEdges } from './deep-behavioral.js';
 import { planCounterfactualExploration } from './counterfactual-planner.js';
@@ -207,6 +207,8 @@ export async function scanApplication({
     repoUrl: licenseRepoUrl
   });
   printLicenseExpiryWarning(license.expiresAt);
+  // A saved session is a paid-plan capability; refused here, before the target is contacted.
+  if (personaMatrix.some(p => Boolean(personaProfiles?.[p.id]))) assertCommercialPolicy(license, {operation: 'signed-in-persona'});
   const targetAuthorization=await assertScanTarget({url,authorization,repo,mode,allowPrivate,discoveryOnly:false});
   let webDiscovery={schema:'witness-web-discovery.v1',origin:new URL(url).origin,robotsFound:false,sitemapsChecked:[],routes:[]};
   if(!discoverRoutes) webDiscovery={...webDiscovery,skipped:'not-requested'};

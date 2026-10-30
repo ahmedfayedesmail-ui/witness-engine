@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS, ownEntry } from '../../src/commercial-config.js';
+import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS, ownEntry, unavailableOffers } from '../../src/commercial-config.js';
 import { normalizeRepositoryUrl } from '../../src/license.js';
 import { LicenseAuthorityError } from '../../src/license-authority.js';
 
@@ -420,7 +420,9 @@ export function createLicenseFulfillmentService({
   deliveryProvider = null,
   variantResolver = null,
   clock = () => new Date(),
-  deliverySendingStaleMs = DEFAULT_DELIVERY_SENDING_STALE_MS
+  deliverySendingStaleMs = DEFAULT_DELIVERY_SENDING_STALE_MS,
+  // Only the tests of the frozen Enterprise Shield and Protection Engine purchase paths set this; the live runtime does not.
+  allowUnavailableOffers = false
 } = {}) {
   if (!authority ||
       typeof authority.createLicense !== 'function' ||
@@ -467,6 +469,12 @@ export function createLicenseFulfillmentService({
     const email = assertEmail(customerEmail);
     const config = assertPlan(plan);
     const normalizedAddOnIds = normalizeAddOnIds(addOnIds, config.plan);
+    // A purchase starts here, so an offer that is not on sale (commercial-config availability) is refused before any
+    // Authority licence or checkout metadata exists. Renewals of activations prepared earlier do not pass through here.
+    const closed = unavailableOffers({plan: config.plan, addOnIds: normalizedAddOnIds});
+    if (closed.length && allowUnavailableOffers !== true) {
+      fail('FULFILLMENT_OFFER_UNAVAILABLE', closed.map((offer) => offer.displayName + ' is not on sale: ' + (offer.reason || offer.availability)).join(' '), {offers: closed});
+    }
 
     let normalizedRepo;
     try {
