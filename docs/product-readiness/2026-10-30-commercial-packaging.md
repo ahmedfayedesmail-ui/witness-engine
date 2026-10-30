@@ -111,7 +111,7 @@ The deliverable above is achievable with that work. Whether $499 is the right nu
 Nothing that only Enterprise Shield has is L4 today. To justify three times Pro, it has to deliver:
 
 - An answer to "is the value correct?", not only "does the page agree with the application's own read?". That takes a check against an independent system of record (R12).
-- A release decision that can be trusted. That takes an authenticated decision that verifies the bundle and its `result.json` (the strict gate does since `989e6c2`) and names them, includes the critical-workflow check (the Protection Engine folded in), and offers Warn mode and audited exceptions (R13).
+- A release decision that can be trusted. That takes an authenticated decision that verifies the bundle and its `result.json` and names them (the strict gate does both, since `989e6c2` and `fd178f2`), includes the critical-workflow check (the Protection Engine folded in), and offers Warn mode and audited exceptions (R13).
 - Claim checks per role, on a real application with two or more signed-in roles (R14).
 
 Defer these until each reaches L4 and a customer asks for it:

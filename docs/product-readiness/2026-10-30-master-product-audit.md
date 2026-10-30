@@ -4,7 +4,7 @@
 
 - Repository: `D:\witness-workspace\phase-e-integration-review-20261023`.
 - Branch: `feature/phase-e-process-mining`.
-- Audited at `9f991b8`; fixes in `22c5959` and `989e6c2`.
+- Audited at `9f991b8`; fixes in `22c5959`, `989e6c2` and `fd178f2`.
 
 Companion files:
 - [2026-10-30-feature-evidence-matrix.csv](2026-10-30-feature-evidence-matrix.csv): 43 capabilities (F01 to F43). Each row gives the evidence, the maturity and a recommendation.
@@ -48,7 +48,7 @@ Nothing can be bought or delivered today:
 The plans do not match the evidence:
 - Free and Pro run the same claim check.
 - Pro's listed extras are fixture-level engines whose inputs no command produces.
-- Enterprise Shield's extras are shown only on fixtures or in unit tests. Its strict gate (on the Juice Shop results it was seen only to pass) signed a decision over a `result.json` it did not verify; since `989e6c2` it verifies the bundle first.
+- Enterprise Shield's extras are shown only on fixtures or in unit tests. Its strict gate (on the Juice Shop results it was seen only to pass) signed a decision over a `result.json` it did not verify; since `989e6c2` it verifies the bundle first, and since `fd178f2` its decision names that bundle.
 - The Protection Engine signs ALLOW or BLOCK and enforces nothing. Before this audit it signed ALLOW_RELEASE over a `result.json` from which a contradiction had been deleted.
 
 Commit `22c5959`:
@@ -60,6 +60,8 @@ Commit `22c5959`:
 The full suite with the fixes ran 958 tests: 950 pass, 1 skip and 7 fail. The 7 are the same environment-only failures as before.
 
 Commit `989e6c2` makes the strict gate verify the bundle and its `result.json` before it decides (S2), and tests the blocked-run path's `resultSha256` (R15). The full suite then ran 960 tests: 952 pass, 1 skip and 7 fail, the same 7.
+
+Commit `fd178f2` makes the signed release decision name the bundle it was made over, by its `evidenceSha256` and `resultSha256` (part of R13). The full suite then ran 962 tests: 954 pass, 1 skip and 7 fail, the same 7. Six more tests fail once their test licences expire on 2026-10-31 (section 7).
 
 Decisions (prices and details in the packaging document, section 6):
 
@@ -311,6 +313,8 @@ After `989e6c2`, `gate --bundle --strict`:
 | Juice Shop catalog-scan | Pro | 2 | Refused: the manifest predates `resultSha256` ("does not bind result.json") |
 | Juice Shop wallet-scan | Enterprise Shield | 2 | Refused, the same |
 
+After `fd178f2`, the consistent (exit 0, PASS) and fault (exit 10, BLOCK) decisions name the bundle's `evidenceSha256` and `resultSha256`. Both equal the manifest's values and the SHA-256 of the bundle's `evidence.jsonl` and `result.json`, and both decisions verify. The `989e6c2` decisions, which name no digests, still verify. A copy re-pointed at the fault bundle's `resultSha256` fails verification (exit 11, `publisher-signature-invalid`), and so does a copy that names only one digest (exit 11, `schema-invalid`).
+
 ### G. The CI example's commands
 
 The commands of `examples/github-actions-witness.yml` were run locally, in a copy of the fixture repository:
@@ -361,8 +365,14 @@ They do not show:
 | Full suite at `9f991b8` (08:31:10Z to 08:33:19Z) | 947 tests: 939 pass, 7 fail, 1 skip |
 | Focused runs during the fixes | 42/42, 16/16, 32/32 |
 | Full suite after the fixes (10:20:11Z to 10:22:14Z) | 958 tests: 950 pass, 7 fail, 1 skip; the 11 new tests pass |
+| Full suite at `989e6c2` | 960 tests: 952 pass, 7 fail, 1 skip |
+| Focused run at `fd178f2` (8 files) | 43/43 |
+| Full suite at `fd178f2` (14:03:00Z to 14:06:15Z) | 962 tests: 954 pass, 7 fail, 1 skip |
+| Full suite at `fd178f2`, clock moved to 2026-10-31T01:00Z (14:11:41Z to 14:15:00Z) | 962 tests: 948 pass, 13 fail, 1 skip: the same 7, and 6 whose test licence has expired (`LICENSE_EXPIRED`, section 7) |
 
-The 7 failures are the same in both full runs:
+The moved-clock run shifts `Date` in the test runner, in each test file and in the CLI processes the tests start (`gate-check/run-suite-at.mjs` and `gate-check/fake-clock.mjs` in the raw outputs).
+
+The 7 failures are the same in every full run:
 - 2 dashboard tests fail with `LICENSE_REPO_BINDING_UNAVAILABLE`, because this checkout's origin is a `file://` URL;
 - 5 symlink-rejection tests fail with EPERM, because this Windows account cannot create symlinks (PLAT-01).
 
@@ -375,12 +385,12 @@ Not run:
 
 ## 7. Known failures and open questions
 
-- `witness gate --result` in reporting mode and `witness value proof` read `result.json` without verifying a bundle. The strict gate verifies its input since `989e6c2` (S2), but its signed decision names the run id and repository head, not the bundle's digests (R13).
+- `witness gate --result` in reporting mode and `witness value proof` read `result.json` without verifying a bundle. The strict gate verifies its input since `989e6c2` (S2), and its signed decision names the bundle's digests since `fd178f2`. `proof decision-verify` checks the decision's signature, not that a bundle you hold is the one it names. The Protection Engine's proof names only the run id and repository head.
 - `proof publish`, `proof workflow` and `proof repeatability` require an authenticated bundle, but still accept a manifest without `resultSha256`.
 - The blocked-run path, which also writes `resultSha256`, had no test; `989e6c2` adds one (R15, done).
 - EXP-01: an `--explore` crash or timeout on 2026-10-23 was never root-caused.
 - Free's declared limits (1 repository, 1 scan, 1 draft) are not enforced. `repositoryVisibility` is never passed to `assertCommercialPolicy`, so the public-repository rule never fires (COM-02, R16).
-- Licence expiry was not exercised in this audit.
+- Licence expiry was not tested in this audit. The moved-clock run in section 6 shows that six tests will fail from 2026-10-31: `tests/release-enforcement.test.js`, `tests/cli-commercial-contract.test.js` and `tests/deep-behavior-case.test.js` sign their test licences for 30 days from a fixed 2026-10-01 and verify them against the real clock, so after 2026-10-31T00:00Z, plus the 30-second clock skew, licence verification refuses them with `LICENSE_EXPIRED`. A full run then shows 13 failures, not 7. Not fixed.
 - Lemon Squeezy: the adapter requires the webhook's customer id to equal the Authority licence's `customerId`. The documentation read does not say whether a checkout can be bound to a pre-created customer, so how a first purchase passes this check is open. R5 settles it.
 - The setup-fee statement in `docs/protection-engine-addon.md` was not checked against Lemon Squeezy's documentation.
 - The deployed website was not compared with `site/index.html`.
@@ -391,7 +401,7 @@ Not run:
 | # | Finding | Status |
 |---|---|---|
 | S1 | `result.json` sat outside the hash chain, so an edited file could feed `protect` | Fixed in `22c5959` for new bundles; older manifests stay unbound |
-| S2 | `gate --strict --result` signed a decision over a file it did not verify | Fixed in `989e6c2`: the strict gate verifies the bundle and its `result.json` first. The decision does not yet name the bundle's digests (R13) |
+| S2 | `gate --strict --result` signed a decision over a file it did not verify | Fixed in `989e6c2`: the strict gate verifies the bundle and its `result.json` first. Since `fd178f2` the signed decision names the bundle's digests |
 | S3 | The production licence key sets are empty | Open (SEC-01, R1) |
 | S4 | The write guard is partial: under the default GET policy, a GET that changes state without saying so in its URL is sent | Documented; use `--get-policy declared-only` for customer runs |
 | S5 | `witness auth` storage-state files are session credentials | Handle them as secrets. Scans and replays record persona names, never the session file |
@@ -459,7 +469,7 @@ The commands work (audit G, F40). What is missing is R1 to R10 and the boundary 
 | Differentiator | State | Worth paying for today |
 |---|---|---|
 | Cross-origin observation (F21) | PostgREST adapter only; fixtures; Velora could not be observed | Not yet. It is the strongest reason for the tier |
-| Strict release gate (F14) | Works on fixtures (blocking shown there only); verifies its input since `989e6c2`, but its decision does not name the bundle it decided on | Not yet: the decision should name its evidence, and Warn mode and audited exceptions are missing (R13) |
+| Strict release gate (F14) | Works on fixtures (blocking shown there only); verifies its input since `989e6c2`, and its decision names the bundle it decided on since `fd178f2` | Not yet: Warn mode and audited exceptions are missing (R13) |
 | Multi-persona collision (F20) | Fixture tests only | No |
 | Evidence dashboard (F22) | Unit tests, 2 of which fail here; hosts the owner licence issuance | No |
 | Full deep features (F23 to F25) | Inputs not producible; executor unreachable | No |
@@ -535,7 +545,7 @@ P2, to justify Enterprise Shield:
 | ID | Capability | Task | Why | Done when |
 |---|---|---|---|---|
 | R12 | Independent source (F21) | Build a read-only adapter beyond PostgREST for a separate system of record | The both-wrong fixture is CONSISTENT | With the ledger on a separate origin read through the new adapter, the both-wrong fixture is a CONTRADICTION |
-| R13 | Release decision (F14, F15) | Done in `989e6c2`: `witness gate --bundle`, and the strict gate whatever its input flag, verify the bundle and its `resultSha256` before deciding. Still to do: record the bundle's digests in the signed decision, fold in the critical-workflow check, and add Warn mode and audited exceptions | The strict gate attested an unverified result (fixed); its decision does not name its evidence | The edited fixture bundle is refused (met in `989e6c2`), the decision names the bundle's digests, Warn never blocks, and an exception records actor, reason, scope and expiry |
+| R13 | Release decision (F14, F15) | Done in `989e6c2`: `witness gate --bundle`, and the strict gate whatever its input flag, verify the bundle and its `resultSha256` before deciding. Done in `fd178f2`: the signed decision records the bundle's `evidenceSha256` and `resultSha256`. Still to do: fold in the critical-workflow check, and add Warn mode and audited exceptions | The strict gate attested an unverified result, and its decision did not name its evidence (both fixed) | The edited fixture bundle is refused (met in `989e6c2`), the decision names the bundle's digests (met in `fd178f2`), Warn never blocks, and an exception records actor, reason, scope and expiry |
 | R14 | Multi-role claims (F18, F19) | Run role-specific claim checks on a real application with two or more signed-in roles | The multi-persona value is unproven | Per-role verdicts on a real application are checked against independent values |
 
 P3, hygiene:
@@ -561,12 +571,12 @@ P3, hygiene:
 
 ## 17. Environment changes
 
-- Local commits on `feature/phase-e-process-mining`, none pushed: `22c5959`, the commit that adds this directory, `989e6c2`, and the commit that records `989e6c2` here.
+- Local commits on `feature/phase-e-process-mining`, none pushed: `22c5959`, `fa91764` (adds this directory), `989e6c2`, `d51bf50` (records `989e6c2` here), `fd178f2`, and the commit that records `fd178f2` here.
 - Outside the repository, in `D:\tmp\witness-master-audit-20261030\`:
   - throwaway development licences, each with its own key;
   - evidence and decision key pairs (key ids `audit-evidence-20261030` and `audit-decision-20261030`);
   - a throwaway fixture git repository and a copy of it. Its commit identity was set per command; the global git config is unchanged;
-  - scripts, logs and scan outputs, among them `gate-check`, which holds the gate runs, decisions and test logs for `989e6c2`.
+  - scripts, logs and scan outputs, among them `gate-check`, which holds the gate runs, decisions and test logs for `989e6c2` and `fd178f2`, and the moved-clock run with its two scripts.
 - A fixture server on 127.0.0.1:9611, stopped after each run.
 - Read-only requests to registry.npmjs.org and docs.lemonsqueezy.com.
 - Of the operator's keys, only the evidence public key was read, to verify the Juice Shop bundles.
@@ -574,6 +584,6 @@ P3, hygiene:
 
 ## 18. Continuation
 
-- Commits: `22c5959` (fixes), the commit that adds this directory, `989e6c2` (the strict gate verifies its input; the blocked-run test) and the commit that records it here. None is pushed.
+- Commits: `22c5959` (fixes), `fa91764` (adds this directory), `989e6c2` (the strict gate verifies its input; the blocked-run test), `d51bf50` (records it here), `fd178f2` (the signed decision names its bundle) and the commit that records it here. None is pushed.
 - Next: the owner decides R1 and R2, then R3 to R10 follow in order.
-- Raw outputs are in `D:\tmp\witness-master-audit-20261030\`. The register is `MASTER_EXECUTION_STATUS.md`, entries 42 and 43.
+- Raw outputs are in `D:\tmp\witness-master-audit-20261030\`. The register is `MASTER_EXECUTION_STATUS.md`, entries 42 to 44.
