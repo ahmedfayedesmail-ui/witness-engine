@@ -4,7 +4,7 @@
 
 - Repository: `D:\witness-workspace\phase-e-integration-review-20261023`.
 - Branch: `feature/phase-e-process-mining`.
-- Audited at `9f991b8`; fixes in `22c5959`.
+- Audited at `9f991b8`; fixes in `22c5959` and `989e6c2`.
 
 Companion files:
 - [2026-10-30-feature-evidence-matrix.csv](2026-10-30-feature-evidence-matrix.csv): 43 capabilities (F01 to F43). Each row gives the evidence, the maturity and a recommendation.
@@ -48,7 +48,7 @@ Nothing can be bought or delivered today:
 The plans do not match the evidence:
 - Free and Pro run the same claim check.
 - Pro's listed extras are fixture-level engines whose inputs no command produces.
-- Enterprise Shield's extras are shown only on fixtures or in unit tests. Its strict gate (on the Juice Shop results it was seen only to pass) signs a decision over a `result.json` it does not verify.
+- Enterprise Shield's extras are shown only on fixtures or in unit tests. Its strict gate (on the Juice Shop results it was seen only to pass) signed a decision over a `result.json` it did not verify; since `989e6c2` it verifies the bundle first.
 - The Protection Engine signs ALLOW or BLOCK and enforces nothing. Before this audit it signed ALLOW_RELEASE over a `result.json` from which a contradiction had been deleted.
 
 Commit `22c5959`:
@@ -58,6 +58,8 @@ Commit `22c5959`:
 - adds a CI exit code for claim verdicts.
 
 The full suite with the fixes ran 958 tests: 950 pass, 1 skip and 7 fail. The 7 are the same environment-only failures as before.
+
+Commit `989e6c2` makes the strict gate verify the bundle and its `result.json` before it decides (S2), and tests the blocked-run path's `resultSha256` (R15). The full suite then ran 960 tests: 952 pass, 1 skip and 7 fail, the same 7.
 
 Decisions (prices and details in the packaging document, section 6):
 
@@ -207,8 +209,8 @@ Before `22c5959`:
   - `doctor` reported productionLicenseKeys 0, productionVerification unconfirmed and publicSiteGrants unavailable.
 - The gate on the Juice Shop results:
   - reporting mode, catalog: status FAIL, exit 0;
-  - strict, wallet, Enterprise licence: PASS, exit 0;
-  - strict with a Pro licence: exit 13.
+  - strict, wallet, Enterprise licence: PASS, exit 0 (refused since `989e6c2`, see F);
+  - strict with a Pro licence: exit 13 (exit 2 since `989e6c2`, see F).
 
 After `22c5959`:
 - A Pro default scan runs guest (exit 0) and prints: "--personas auto proposed guest, mobile, rtl; this plan runs one persona without multi-persona collision analysis, so only "guest" runs."
@@ -267,14 +269,15 @@ A second copy also had its manifest's `resultSha256` re-pointed at the edited fi
 | `witness protect` | Exit 2, not publisher-authenticated (resultSha256 mismatch) | Exit 2, not publisher-authenticated (publisher-signature-invalid) |
 | `witness claims report` | Exit 11, `REPORT_BUNDLE_INVALID` | Not run |
 | `witness replay` | Exit 11, `REPLAY_BUNDLE_INVALID` | Not run |
-| `witness gate --result --strict` | Exit 0, PASS, ALLOW: still open | Not run |
+| `witness gate --result --strict` | At `22c5959`: exit 0, PASS, ALLOW. Since `989e6c2`: exit 2, not publisher-authenticated (resultSha256 mismatch), no decision | Since `989e6c2`: exit 2, not publisher-authenticated (publisher-signature-invalid), no decision |
+| `witness gate --bundle --strict` (since `989e6c2`) | Exit 2, resultSha256 mismatch, no decision | Exit 2, publisher-signature-invalid, no decision |
 
 Before `22c5959`, a similar edit on the fixture (BUSINESS-TRUTH-001 removed from `result.json`) went through every check:
 - `verify` passed the edited bundle (exit 0, valid and authenticated);
 - `protect` signed ALLOW_RELEASE over it (exit 0);
 - `gate --strict` allowed it (exit 0).
 
-`witness gate --result` still reads the file it is given without verifying a bundle. A strict decision therefore attests an edited result, and its signed decision proof verifies (`proof decision-verify` exit 0). This is S2, fixed by R13.
+At `22c5959`, `witness gate --result` still read the file it was given without verifying a bundle, so a strict decision attested an edited result and its signed decision proof verified (`proof decision-verify` exit 0). This is S2. Since `989e6c2`, `gate --strict` and `gate --bundle` read `result.json` only from a publisher-authenticated bundle whose signed manifest names its digest: both edited copies are refused, through `--bundle` and through `--result`, and no decision is written.
 
 ### F. Protection Engine and strict gate on the fixture
 
@@ -296,6 +299,17 @@ Seen before `22c5959` (not re-run after it):
 | No development mode | Exit 13, `LICENSE_KEY_NOT_TRUSTED` |
 | A decision proof edited from BLOCK to ALLOW, or verified with another key | Signature invalid |
 | The Juice Shop bundles | Exit 2, "Protection Engine source runId and repositoryHead are required" |
+
+After `989e6c2`, `gate --bundle --strict`:
+
+| Input | Licence | Exit | Result |
+|---|---|---|---|
+| consistent | Enterprise Shield, decision key | 0 | PASS, ALLOW; the signed decision verifies (`proof decision-verify` exit 0) |
+| fault | Enterprise Shield, decision key | 10 | FAIL, BLOCK; the signed decision verifies |
+| edited or re-pointed | Enterprise Shield, decision key | 2 | Refused (see E); no decision written |
+| consistent | Pro | 13 | `LICENSE_FEATURE_NOT_ENTITLED` |
+| Juice Shop catalog-scan | Pro | 2 | Refused: the manifest predates `resultSha256` ("does not bind result.json") |
+| Juice Shop wallet-scan | Enterprise Shield | 2 | Refused, the same |
 
 ### G. The CI example's commands
 
@@ -361,9 +375,9 @@ Not run:
 
 ## 7. Known failures and open questions
 
-- `witness gate --result` and `witness value proof` read `result.json` without verifying a bundle (S2, R13).
+- `witness gate --result` in reporting mode and `witness value proof` read `result.json` without verifying a bundle. The strict gate verifies its input since `989e6c2` (S2), but its signed decision names the run id and repository head, not the bundle's digests (R13).
 - `proof publish`, `proof workflow` and `proof repeatability` require an authenticated bundle, but still accept a manifest without `resultSha256`.
-- No test covers the blocked-run path, which also writes `resultSha256` (R15).
+- The blocked-run path, which also writes `resultSha256`, had no test; `989e6c2` adds one (R15, done).
 - EXP-01: an `--explore` crash or timeout on 2026-10-23 was never root-caused.
 - Free's declared limits (1 repository, 1 scan, 1 draft) are not enforced. `repositoryVisibility` is never passed to `assertCommercialPolicy`, so the public-repository rule never fires (COM-02, R16).
 - Licence expiry was not exercised in this audit.
@@ -377,7 +391,7 @@ Not run:
 | # | Finding | Status |
 |---|---|---|
 | S1 | `result.json` sat outside the hash chain, so an edited file could feed `protect` | Fixed in `22c5959` for new bundles; older manifests stay unbound |
-| S2 | `gate --strict --result` signs a decision over a file it does not verify | Open (R13) |
+| S2 | `gate --strict --result` signed a decision over a file it did not verify | Fixed in `989e6c2`: the strict gate verifies the bundle and its `result.json` first. The decision does not yet name the bundle's digests (R13) |
 | S3 | The production licence key sets are empty | Open (SEC-01, R1) |
 | S4 | The write guard is partial: under the default GET policy, a GET that changes state without saying so in its URL is sent | Documented; use `--get-policy declared-only` for customer runs |
 | S5 | `witness auth` storage-state files are session credentials | Handle them as secrets. Scans and replays record persona names, never the session file |
@@ -445,7 +459,7 @@ The commands work (audit G, F40). What is missing is R1 to R10 and the boundary 
 | Differentiator | State | Worth paying for today |
 |---|---|---|
 | Cross-origin observation (F21) | PostgREST adapter only; fixtures; Velora could not be observed | Not yet. It is the strongest reason for the tier |
-| Strict release gate (F14) | Works on fixtures (blocking shown there only); signs over an unverified result | Not until it verifies its input (R13) |
+| Strict release gate (F14) | Works on fixtures (blocking shown there only); verifies its input since `989e6c2`, but its decision does not name the bundle it decided on | Not yet: the decision should name its evidence, and Warn mode and audited exceptions are missing (R13) |
 | Multi-persona collision (F20) | Fixture tests only | No |
 | Evidence dashboard (F22) | Unit tests, 2 of which fail here; hosts the owner licence issuance | No |
 | Full deep features (F23 to F25) | Inputs not producible; executor unreachable | No |
@@ -521,14 +535,14 @@ P2, to justify Enterprise Shield:
 | ID | Capability | Task | Why | Done when |
 |---|---|---|---|---|
 | R12 | Independent source (F21) | Build a read-only adapter beyond PostgREST for a separate system of record | The both-wrong fixture is CONSISTENT | With the ledger on a separate origin read through the new adapter, the both-wrong fixture is a CONTRADICTION |
-| R13 | Release decision (F14, F15) | Add `witness gate --bundle`, which verifies the bundle and its `resultSha256` before deciding. Fold in the critical-workflow check, and add Warn mode and audited exceptions | The strict gate attests an unverified result | The edited fixture bundle is refused, Warn never blocks, and an exception records actor, reason, scope and expiry |
+| R13 | Release decision (F14, F15) | Done in `989e6c2`: `witness gate --bundle`, and the strict gate whatever its input flag, verify the bundle and its `resultSha256` before deciding. Still to do: record the bundle's digests in the signed decision, fold in the critical-workflow check, and add Warn mode and audited exceptions | The strict gate attested an unverified result (fixed); its decision does not name its evidence | The edited fixture bundle is refused (met in `989e6c2`), the decision names the bundle's digests, Warn never blocks, and an exception records actor, reason, scope and expiry |
 | R14 | Multi-role claims (F18, F19) | Run role-specific claim checks on a real application with two or more signed-in roles | The multi-persona value is unproven | Per-role verdicts on a real application are checked against independent values |
 
 P3, hygiene:
 
 | ID | Task | Done when |
 |---|---|---|
-| R15 | Test the blocked-run path's `resultSha256` | The test passes |
+| R15 | Test the blocked-run path's `resultSha256` | The test passes. Done in `989e6c2` |
 | R16 | Free limits: enforce them, or remove them from the configuration and the copy. Wire up `repositoryVisibility`, or drop the rule | Configuration, copy and code agree |
 | R17 | Root-cause EXP-01; test licence expiry | The cause is recorded, and a test shows an expired licence is refused |
 | R18 | Review `src/replay.js`, `src/provider-webhook-defense.js` and the Stripe adapter for removal | An owner decision is recorded |
@@ -547,12 +561,12 @@ P3, hygiene:
 
 ## 17. Environment changes
 
-- Two local commits on `feature/phase-e-process-mining`, not pushed.
+- Local commits on `feature/phase-e-process-mining`, none pushed: `22c5959`, the commit that adds this directory, `989e6c2`, and the commit that records `989e6c2` here.
 - Outside the repository, in `D:\tmp\witness-master-audit-20261030\`:
   - throwaway development licences, each with its own key;
   - evidence and decision key pairs (key ids `audit-evidence-20261030` and `audit-decision-20261030`);
   - a throwaway fixture git repository and a copy of it. Its commit identity was set per command; the global git config is unchanged;
-  - scripts, logs and scan outputs.
+  - scripts, logs and scan outputs, among them `gate-check`, which holds the gate runs, decisions and test logs for `989e6c2`.
 - A fixture server on 127.0.0.1:9611, stopped after each run.
 - Read-only requests to registry.npmjs.org and docs.lemonsqueezy.com.
 - Of the operator's keys, only the evidence public key was read, to verify the Juice Shop bundles.
@@ -560,6 +574,6 @@ P3, hygiene:
 
 ## 18. Continuation
 
-- Commits: `22c5959` (fixes) and the commit that adds this directory. Neither is pushed.
+- Commits: `22c5959` (fixes), the commit that adds this directory, `989e6c2` (the strict gate verifies its input; the blocked-run test) and the commit that records it here. None is pushed.
 - Next: the owner decides R1 and R2, then R3 to R10 follow in order.
-- Raw outputs are in `D:\tmp\witness-master-audit-20261030\`. The register is `MASTER_EXECUTION_STATUS.md`, entry 42.
+- Raw outputs are in `D:\tmp\witness-master-audit-20261030\`. The register is `MASTER_EXECUTION_STATUS.md`, entries 42 and 43.
