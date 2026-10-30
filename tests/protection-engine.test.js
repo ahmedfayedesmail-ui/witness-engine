@@ -35,9 +35,10 @@ function signedLicense(privateKey, {addOns = []} = {}) {
       customerId:'customer_protection_test',
       plan:'enterprise-shield',
       repoUrl:'https://github.com/example/protection-app',
-      issuedAt:'2026-10-04T00:00:00.000Z',
-      notBefore:'2026-10-04T00:00:00.000Z',
-      expiresAt:'2026-11-04T20:00:00.000Z',
+      // authorizeAddOn verifies on the real clock, so the licence is valid around it.
+      issuedAt:new Date(Date.now()-86_400_000).toISOString(),
+      notBefore:new Date(Date.now()-86_400_000).toISOString(),
+      expiresAt:new Date(Date.now()+30*86_400_000).toISOString(),
       features:[...PLAN_FEATURES['enterprise-shield']],
       status:'active',
       extensions:{

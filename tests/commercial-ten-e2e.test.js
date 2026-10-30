@@ -29,7 +29,13 @@ import {writeSignedBundle} from './support/signed-bundle.mjs';
 process.env.WITNESS_UNLICENSED_DEV = '1';
 
 const execFileAsync = promisify(execFile);
-const NOW = new Date('2026-10-06T00:00:00.000Z');
+// The CLI verifies licences on the real clock, so the fixture clock starts at the real time and every date is derived from it.
+const DAY = 86_400_000;
+const NOW = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+const at = (ms) => new Date(NOW.getTime() + ms).toISOString();
+const RENEWS_AT = at(31.5 * DAY);
+const NEXT_PERIOD_AT = at(61 * DAY);
+const LATE_RENEWAL_AT = at(61.5 * DAY);
 const REPO = 'https://github.com/example/customer-app';
 const ENV = Object.freeze({
   WITNESS_LEMONSQUEEZY_STORE_ID: '1',
@@ -51,7 +57,7 @@ function binding(repoUrl=REPO) {
     repoUrl,
     method: 'customer-control-proof',
     proofId: 'commercial-10-e2e',
-    verifiedAt: '2026-10-05T23:59:00.000Z'
+    verifiedAt: at(-60_000)
   };
 }
 
@@ -173,7 +179,7 @@ function adapterFor(fx) {
               customer_id: fx.customerId,
               variant_id: Number(variantId),
               status: 'active',
-              renews_at: fx.renewalAt || '2026-11-06T12:00:00.000Z',
+              renews_at: fx.renewalAt || RENEWS_AT,
               test_mode: false
             }
           }};
@@ -335,7 +341,7 @@ test('E2E-05 Pro underpayment and overpayment both fail before Authority mutatio
     await assert.rejects(
       () => fx.fulfillment.fulfillPayment({
         activationId,
-        payment:{authenticated:true,provider:'lemon-squeezy',eventId:'evt_'+name,eventHash:'a'.repeat(64),billingReason:'initial',status:'paid',plan:'pro',customerId:'e2e05',repository:REPO,currency:'USD',amountMinor:49900+delta,variantId:'101',subscriptionId:'sub_'+name,entitlementExpiresAt:'2026-11-06T12:00:00.000Z'}
+        payment:{authenticated:true,provider:'lemon-squeezy',eventId:'evt_'+name,eventHash:'a'.repeat(64),billingReason:'initial',status:'paid',plan:'pro',customerId:'e2e05',repository:REPO,currency:'USD',amountMinor:49900+delta,variantId:'101',subscriptionId:'sub_'+name,entitlementExpiresAt:RENEWS_AT}
       }),
       e => e.code === 'FULFILLMENT_AMOUNT_MISMATCH'
     );
@@ -353,7 +359,7 @@ test('E2E-06 Enterprise + one-time add-on price is exact: low/high payments are 
     await assert.rejects(
       () => fx.fulfillment.fulfillPayment({
         activationId,
-        payment:{authenticated:true,provider:'lemon-squeezy',eventId:'evt_'+activationId,eventHash:'b'.repeat(64),billingReason:'initial',status:'paid',plan:'enterprise-shield',customerId:'e2e06',repository:REPO,currency:'USD',amountMinor:249800+delta,variantId:'303',subscriptionId:'sub_'+activationId,addOnIds:['protection-engine'],entitlementExpiresAt:'2026-11-06T12:00:00.000Z'}
+        payment:{authenticated:true,provider:'lemon-squeezy',eventId:'evt_'+activationId,eventHash:'b'.repeat(64),billingReason:'initial',status:'paid',plan:'enterprise-shield',customerId:'e2e06',repository:REPO,currency:'USD',amountMinor:249800+delta,variantId:'303',subscriptionId:'sub_'+activationId,addOnIds:['protection-engine'],entitlementExpiresAt:RENEWS_AT}
       }),
       e => e.code === 'FULFILLMENT_AMOUNT_MISMATCH'
     );
@@ -366,7 +372,7 @@ test('E2E-07 Pro renewal charges the monthly plan price, extends expiry and issu
   await buy(fx,{plan:'pro',activationId:'e2e07',customerId:'e2e07',eventId:'evt_e2e07_initial'});
   const renewed=await buy(fx,{plan:'pro',activationId:'e2e07',customerId:'e2e07',eventId:'evt_e2e07_renewal',billingReason:'renewal',total:49900});
   assert.equal(renewed.result.status,'processed');
-  assert.equal(renewed.result.license.payload.expiresAt,'2026-11-06T12:00:00.000Z');
+  assert.equal(renewed.result.license.payload.expiresAt,RENEWS_AT);
   assert.equal(renewed.result.license.payload.plan,'pro');
   assert.equal((await fx.authority.getLicense('lic_e2e07')).leaseGeneration,2);
   assert.equal((await fx.delivery.list()).length,2);
@@ -412,7 +418,7 @@ test('E2E-09 exact replay, concurrent renewal idempotency and delivery idempoten
     amountMinor:49900,
     variantId:'101',
     subscriptionId:'sub_e2e09',
-    entitlementExpiresAt:'2026-12-06T00:00:00.000Z'
+    entitlementExpiresAt:NEXT_PERIOD_AT
   };
   const results=await Promise.all(Array.from({length:16},()=>fx.fulfillment.fulfillPayment({
     activationId:'e2e09',
@@ -433,7 +439,7 @@ test('E2E-10 security/cancellation lifecycle: wrong correlation is blocked, canc
   const fx=fixture();
   await fx.fulfillment.prepareActivation({activationId:'e2e10',customerId:'8010',customerEmail:'8010@example.com',plan:'pro',repoUrl:REPO,repositoryBinding:binding()});
   await assert.rejects(
-    () => fx.fulfillment.fulfillPayment({activationId:'e2e10',payment:{authenticated:true,provider:'lemon-squeezy',eventId:'wrong',eventHash:'c'.repeat(64),billingReason:'initial',status:'paid',plan:'pro',customerId:'other',repository:REPO,currency:'USD',amountMinor:49900,variantId:'101',subscriptionId:'sub_wrong',entitlementExpiresAt:'2026-11-06T12:00:00.000Z'}}),
+    () => fx.fulfillment.fulfillPayment({activationId:'e2e10',payment:{authenticated:true,provider:'lemon-squeezy',eventId:'wrong',eventHash:'c'.repeat(64),billingReason:'initial',status:'paid',plan:'pro',customerId:'other',repository:REPO,currency:'USD',amountMinor:49900,variantId:'101',subscriptionId:'sub_wrong',entitlementExpiresAt:RENEWS_AT}}),
     e => e.code === 'FULFILLMENT_CUSTOMER_MISMATCH'
   );
   assert.equal((await fx.authority.getLicense('lic_e2e10')).state,'pending');
@@ -442,7 +448,7 @@ test('E2E-10 security/cancellation lifecycle: wrong correlation is blocked, canc
   assert.equal(cancelled.status,'processed');
   assert.equal((await fx.authority.getLicense('lic_e2e10')).state,'cancelled');
   await assert.rejects(
-    () => fx.fulfillment.fulfillPayment({activationId:'e2e10',payment:{authenticated:true,provider:'lemon-squeezy',eventId:'late',eventHash:'d'.repeat(64),billingReason:'renewal',status:'paid',plan:'pro',customerId:'8010',repository:REPO,currency:'USD',amountMinor:49900,variantId:'101',subscriptionId:'sub_e2e10',entitlementExpiresAt:'2026-12-06T12:00:00.000Z'}}),
+    () => fx.fulfillment.fulfillPayment({activationId:'e2e10',payment:{authenticated:true,provider:'lemon-squeezy',eventId:'late',eventHash:'d'.repeat(64),billingReason:'renewal',status:'paid',plan:'pro',customerId:'8010',repository:REPO,currency:'USD',amountMinor:49900,variantId:'101',subscriptionId:'sub_e2e10',entitlementExpiresAt:LATE_RENEWAL_AT}}),
     e => e.code === 'FULFILLMENT_ACTIVATION_CANCELLED'
   );
   await assert.rejects(() => fx.fulfillment.deliverLicense({activationId:'e2e10'}), e => e.code === 'FULFILLMENT_DELIVERY_CANCELLED');

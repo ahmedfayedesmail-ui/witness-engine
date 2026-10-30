@@ -14,14 +14,16 @@ function assertString(value, name, max = 256) {
 // cannot stand in for perpetual issuance.
 export const MANUAL_OVERRIDE_MAX_TERM_DAYS = 366;
 
-function parseExpiry(expiresAt) {
+// A relative expiry (+N[m|h|d]) counts from the Authority clock, the same clock that
+// stamps issuance and bounds the term, so all three agree on what "now" is.
+function parseExpiry(expiresAt, now) {
   const relative = /^\+(\d+)([mhd])$/.exec(String(expiresAt || ''));
   let ms;
   if (relative) {
     const count = Number(relative[1]);
     const unit = relative[2];
     const milliseconds = unit === 'm' ? count * 60_000 : unit === 'h' ? count * 3_600_000 : count * 86_400_000;
-    ms = Date.now() + milliseconds;
+    ms = now.getTime() + milliseconds;
   } else {
     ms = Date.parse(expiresAt);
   }
@@ -91,11 +93,10 @@ export async function issueManualOverride({
     throw new WitnessLicenseError('PERPETUAL_PLAN_INVALID', 'Perpetual licenses are restricted to enterprise-shield.');
   }
 
-  const normalizedExpiry = perpetual
-    ? PERPETUAL_LICENSE_EXPIRES_AT
-    : parseExpiry(expiresAt || '');
+  let normalizedExpiry = PERPETUAL_LICENSE_EXPIRES_AT;
   if (!perpetual) {
     const now = typeof authority.clock === 'function' ? authority.clock() : new Date();
+    normalizedExpiry = parseExpiry(expiresAt || '', now);
     assertBoundedTerm(normalizedExpiry, now);
   }
 

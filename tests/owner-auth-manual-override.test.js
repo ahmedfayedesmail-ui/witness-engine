@@ -243,7 +243,7 @@ test('Concurrent manual overrides with the same Owner grant serialize to one iss
   const ownerPair = crypto.generateKeyPairSync('ed25519');
   const grant = createOwnerGrant(ownerPair.privateKey);
   const ownerKeys = {'owner-test-key': ownerPair.publicKey.export({format:'pem',type:'spki'})};
-  const authority = new LicenseAuthority({store:createMemoryAuthorityStore(),keyProvider:provider});
+  const authority = new LicenseAuthority({store:createMemoryAuthorityStore(),keyProvider:provider,clock:()=>new Date('2026-10-01T12:00:00.000Z')});
   const results = await Promise.allSettled(Array.from({length:8}, (_, index) => issueManualOverride({
     authority,
     ownerAuthorization:grant,
@@ -303,7 +303,7 @@ test('Owner authorization use marker rolls back when signing fails', async () =>
   const ownerGrant = createOwnerGrant(ownerPair.privateKey);
   const store = createMemoryAuthorityStore();
   const failingProvider = Object.freeze({async getSigner(){return Object.freeze({kid:'authority-failure-key',async sign(){throw new Error('forced authority signing failure');}});}});
-  const authority = new LicenseAuthority({store,keyProvider:failingProvider});
+  const authority = new LicenseAuthority({store,keyProvider:failingProvider,clock:()=>new Date('2026-10-01T12:00:00.000Z')});
   const ownerKeys={'owner-test-key':ownerPair.publicKey.export({format:'pem',type:'spki'})};
   await assert.rejects(issueManualOverride({authority,ownerAuthorization:ownerGrant,ownerPublicKeys:ownerKeys,customerId:'customer_replay_rollback',repoUrl:'https://github.com/example/replay-rollback-app',plan:'enterprise-shield',expiresAt:'2026-11-01T00:00:00.000Z'}),/forced authority signing failure/);
   assert.deepEqual(await store.listLicenses(),[]); assert.deepEqual(await store.listAudit(),[]);

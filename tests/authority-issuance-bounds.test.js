@@ -166,3 +166,13 @@ test('issueLicense and lease-anchored issuance enforce the record binding too', 
     }
   }
 });
+
+test('a relative manual override expiry counts from the Authority clock, not the wall clock', async () => {
+  const { grant, ownerPublicKeys } = ownerSetup(['license:issue', 'manual-override']);
+  const result = await issueManualOverride({
+    authority: authority(), ownerAuthorization: grant, ownerPublicKeys,
+    customerId: 'customer_relative_expiry', repoUrl: REPO, plan: 'pro', expiresAt: '+30d'
+  });
+  assert.equal(result.license.payload.issuedAt, '2026-10-01T12:00:00.000Z');
+  assert.equal(result.expiresAt, '2026-10-31T12:00:00.000Z');
+});
