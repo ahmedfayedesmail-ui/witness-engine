@@ -103,19 +103,6 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 .price-features li:before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--gold);margin:0 7px 1px 0}
 .price-cta{margin-top:17px}.price-cta .btn{width:100%}
 .price-note{margin-top:9px;text-align:center;color:#838992;font-size:9px;line-height:1.45}
-.enterprise-addon{margin-top:16px;padding:14px;border:1px solid #dfdbd3;border-radius:14px;background:#f8f6f1;transition:border-color .15s,box-shadow .15s,background .15s}
-.enterprise-addon:has(input:checked){border-color:#bca16d;box-shadow:0 12px 30px rgba(17,18,20,.08);background:#fcfaf5}
-.enterprise-addon-trigger{display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:10px;cursor:pointer}
-.enterprise-addon-trigger input{width:18px;height:18px;margin-top:2px;accent-color:#15171a}
-.enterprise-addon-copy strong{display:block;font-size:12px}
-.enterprise-addon-copy small{display:block;margin-top:5px;color:#727983;font-size:10px;line-height:1.5}
-.enterprise-addon-tag{font-style:normal;font-size:9px;font-weight:900;letter-spacing:.1em;color:#7d7464}
-.enterprise-addon-total{margin-top:13px;padding-top:12px;border-top:1px solid #e4e0d8;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.enterprise-addon-total span{display:block;color:#767d86;font-size:9px}
-.enterprise-addon-total strong{display:block;margin-top:3px;font-size:16px;letter-spacing:-.02em}
-.enterprise-addon-total .btn{white-space:nowrap}
-.enterprise-addon-note{margin-top:8px;color:#7b8189;font-size:9px;line-height:1.5}
-.enterprise-addon-note b{color:#555b63}
 .enterprise-buy-note{margin-top:9px;text-align:center;color:#7a818a;font-size:9px;line-height:1.45}
 .final-cta{padding:60px 0}
 .final-shell{border-radius:24px;padding:29px;background:linear-gradient(135deg,#17191c,#26292e);color:#fff;display:flex;justify-content:space-between;align-items:flex-end;gap:20px;box-shadow:var(--shadow)}
@@ -157,7 +144,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
     </div>
   </div>
   <div class="container mobile-links" id="mobileLinks">
-    <a href="#product">Product</a><a href="#deep-behavior">Deep Behavior</a><a href="#proof">Proof</a><a href="#pricing">Pricing</a><a href="#addons">Add-ons</a>
+    <a href="#product">Product</a><a href="#claim-checks">Claim checks</a><a href="#proof">Proof</a><a href="#pricing">Pricing</a>
     <div class="legal-group" aria-label="Legal"><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/refund-policy.html">Refunds</a><a href="mailto:support@witness-engine.com">Support</a></div>
   </div>
 </header>
@@ -211,20 +198,20 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
   </div>
 </section>
 
-<section class="section" id="deep-behavior">
+<section class="section" id="claim-checks">
   <div class="container">
     <div class="section-head">
-      <div class="section-kicker">Deep Behavioral Intelligence</div>
-      <h2 class="section-title">Go from “changed” to evidence-backed explanation.</h2>
-      <p class="section-copy">WITNESS now exposes a bounded behavioral analysis chain that separates observation, intervention support, replay evidence, reachable invalid state, historical localization, and verified proof.</p>
+      <div class="section-kicker">Claim checks</div>
+      <h2 class="section-title">Check what a page claims against what the application holds.</h2>
+      <p class="section-copy">You declare a claim a page makes, such as a balance, a plan or a limit, and the read of the application's state it should match. WITNESS reads both under a write guard and reports each claim as CONSISTENT, CONTRADICTION or NOT DECIDED.</p>
     </div>
     <div class="deep-grid">
-      <article class="deep-card"><div class="deep-no">01 / COUNTERFACTUAL</div><h3>Test safe alternatives.</h3><p>Plan bounded timing, ordering, retry, concurrency, and replay interventions. Unknown or production execution stays blocked by default.</p></article>
-      <article class="deep-card"><div class="deep-no">02 / REACHABILITY</div><h3>Show the bad state was reachable.</h3><p>Preserve the initial state, violating transition, invariant, evidence, and a bounded replayable path instead of only reporting a bad final output.</p></article>
-      <article class="deep-card"><div class="deep-no">03 / CAUSALITY</div><h3>Keep the claim at the evidence level.</h3><p>E0–E5 separates hypothesis, observation, repetition, intervention support, replay-proven evidence, and full causal proof. The verifier controls causal wording.</p></article>
-      <article class="deep-card"><div class="deep-no">04 / ARCHAEOLOGY</div><h3>Trace behavior through history.</h3><p>Connect behavior memory, Git revisions, known-good/known-bad windows, and historical replay without confusing localization with commit causality.</p></article>
+      <article class="deep-card"><div class="deep-no">01 / CHECK</div><h3>Compare the page with the state.</h3><p>Each check names the page, the personas, the value the page shows and the read it must agree with. By default only GET and HEAD requests reach the application.</p></article>
+      <article class="deep-card"><div class="deep-no">02 / GATE</div><h3>Fail the build on a contradiction.</h3><p>The claims report gives CI an exit code: <b>--fail-on contradiction</b> fails the job when a page and the state disagree.</p></article>
+      <article class="deep-card"><div class="deep-no">03 / REPLAY</div><h3>Show it reproduces, then that it is fixed.</h3><p>Replay a contradiction under the same write guard: REPRODUCED while the fault is there, NOT REPRODUCED once it is fixed.</p></article>
+      <article class="deep-card"><div class="deep-no">04 / EVIDENCE</div><h3>Hand over evidence a reviewer can verify.</h3><p>Every run writes a hash-chained evidence bundle. Signed with your own Ed25519 key, it shows which key signed it and that nothing changed afterwards.</p></article>
     </div>
-    <div class="deep-note"><b>Trust boundary:</b> Deep case analysis is fail-closed and evidence-driven. Historical replay is isolated; counterfactual execution is fixture-only; no feature claim here means arbitrary production root-cause automation.</div>
+    <div class="deep-note"><b>Limits:</b> only declared claims are checked. CONSISTENT means the page agrees with the application's own read, not that the value is right. NOT DECIDED is not a pass. Targets run on loopback or a private address today. The claims report and replay are not in a published release yet.</div>
   </div>
 </section>
 
@@ -254,10 +241,10 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
         <ul class="provenance-list">
           <li>Authorized local-repository run</li>
           <li>Evidence chain valid</li>
-          <li>Ed25519 publisher signature verified</li>
+          <li>Ed25519 signature verified (the publisher's own key)</li>
           <li>SHA-256 evidence digest verified</li>
         </ul>
-        <div class="provenance-foot">Publisher signature verification occurs during the Vercel build before the public artifact is deployed.</div>
+        <div class="provenance-foot">The Vercel build verifies the signature before the page is deployed. The key is the publisher's own: it shows who signed the run and that it was not changed afterwards. It is not a third-party attestation.</div>
       </aside>
     </div>
   </div>
@@ -272,7 +259,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
     </div>
     <div class="trust-grid">
       <a class="trust-card" href="https://github.com/ahmedfayedesmail-ui/witness-engine" target="_blank" rel="noopener"><strong>Repository access</strong><span>Source and history are available to visitors with repository permission.</span></a>
-      <a class="trust-card" href="https://www.npmjs.com/package/@witness-engine/cli" target="_blank" rel="noopener"><strong>Published CLI</strong><span>Install the current WITNESS Engine package.</span></a>
+      <a class="trust-card" href="https://www.npmjs.com/package/@witness-engine/cli" target="_blank" rel="noopener"><strong>Published CLI</strong><span>Install the published package (0.9.1). It predates the claims report and replay.</span></a>
       <a class="trust-card" href="/terms.html"><strong>Terms & policies</strong><span>Review commercial, use, refund, and privacy terms.</span></a>
       <a class="trust-card" href="mailto:support@witness-engine.com"><strong>Direct support</strong><span>Ask about activation, technical use, or enterprise scope.</span></a>
     </div>
@@ -289,8 +276,8 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
     </div>
     <div class="value-row">
       <article class="value-card"><div class="value-no">01 / BASELINE</div><h3>Measure the old way.</h3><p>Record the real engineering time and evidence your team needs to investigate the chosen behavior problem.</p></article>
-      <article class="value-card"><div class="value-no">02 / WITNESS</div><h3>Prove one thing better.</h3><p>Use authorized exploration, replay, deep behavior analysis, or release evidence to answer the exact question.</p></article>
-      <article class="value-card"><div class="value-no">03 / DECIDE</div><h3>Pay only when the proof is useful.</h3><p>Customer outcomes stay separate from WITNESS run metrics. No fabricated ROI, no universal compatibility claim.</p></article>
+      <article class="value-card"><div class="value-no">02 / WITNESS</div><h3>Prove one thing better.</h3><p>Use a claim check, its replay and the signed evidence to answer the exact question.</p></article>
+      <article class="value-card"><div class="value-no">03 / DECIDE</div><h3>Decide from the evidence.</h3><p>Customer outcomes stay separate from WITNESS run metrics. No fabricated ROI, no universal compatibility claim.</p></article>
     </div>
     <div class="deep-note"><b>Our commercial promise:</b> WITNESS is designed to earn its price through measurable investigation, risk, or governance value—not through a longer feature list.</div>
     <div class="actions" style="margin-top:18px"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Proof%20of%20Value">Request a Proof of Value</a><a class="btn btn-secondary" href="#pricing">Compare plans</a></div>
@@ -299,44 +286,27 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 
 <section class="pricing" id="pricing">
   <div class="container">
-    <div class="section-head"><div class="section-kicker">Plans</div><h2 class="section-title">Start free. Upgrade when the control surface matters.</h2><p class="section-copy">Prices match the current WITNESS commercial configuration. Payment buttons open a real activation state until the live Lemon Squeezy checkout URLs are connected.</p></div>
+    <div class="section-head"><div class="section-kicker">Plans</div><h2 class="section-title">Start with one repository. Add signed-in users with Pro.</h2><p class="section-copy">Nothing on this page can be bought yet: there is no checkout. The plans describe the next release; the published package (0.9.1) predates the claims report and replay. Prices are the current list prices. To start, request access or a Proof of Value.</p></div>
     <div class="pricing-grid">
       <article class="price-card">
         <div class="price-name">Free</div><div class="price-amount">$0</div><div class="price-period">one repository</div>
-        <p class="price-description">A bounded evaluation path for public repositories.</p>
-        <ul class="price-features"><li>Full Scan</li><li>Auto-generation</li><li>1 repository</li><li>1 scan</li></ul>
+        <p class="price-description">Claim checks on one repository, as a signed-out visitor.</p>
+        <ul class="price-features"><li>Claim checks under the write guard, signed-out personas</li><li>Claims report</li><li>Replay of a contradiction, before and after a fix</li><li>Hash-chained evidence, signed with your own key</li></ul>
         <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="free">Start free</button></div>
       </article>
       <article class="price-card featured">
         <div class="price-name">Pro</div><div class="price-amount">$499</div><div class="price-period">per repository / month</div>
-        <p class="price-description">Behavioral intelligence for engineers and growing product teams.</p>
-        <ul class="price-features"><li>Full Scan</li><li>Auto-generation</li><li>Behavioral Causality / Time-Travel Diagnosis</li><li>Behavioral Archaeology + historical replay</li><li>Bounded Counterfactual Analysis</li><li>Reachable Invalid-State Analysis</li><li>Any repository visibility</li></ul>
-        <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="pro" style="background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.18);color:#fff">Get Pro · $499/mo</button></div>
-        <div class="price-note">Checkout activates when the verified Lemon Squeezy product URL is connected.</div>
+        <p class="price-description">Claim checks for a team with one critical web application and a CI pipeline.</p>
+        <ul class="price-features"><li>Everything in Free</li><li>Signed-in personas: the claims a user sees after signing in</li></ul>
+        <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="pro" style="background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.18);color:#fff">Request Pro access</button></div>
+        <div class="price-note">No checkout yet. Pro starts with a request by email.</div>
       </article>
-      <article class="price-card" id="addons">
-        <div class="price-name">Enterprise Shield</div><div class="price-amount">$1,499</div><div class="price-period">per repository / month</div>
-        <p class="price-description">Full Behavioral Governance for teams that must prove, replay, govern, and protect critical behavior.</p>
-        <ul class="price-features"><li>Everything in Pro</li><li>Full Causal Proof path</li><li>Deep Behavioral Archaeology + replay window</li><li>Full Counterfactual intervention model</li><li>Full Reachable Invalid-State proof path</li><li>Multi-persona collision analysis</li><li>Evidence Dashboard</li><li>Cross-origin observation</li><li>Strict release gate</li></ul>
-
-        <div class="enterprise-addon" aria-label="Optional Protection Engine Add-on">
-          <label class="enterprise-addon-trigger">
-            <input type="checkbox" id="enterpriseAddonToggle" aria-describedby="enterpriseAddonDescription">
-            <span class="enterprise-addon-copy">
-              <strong>Protection Engine Add-on · $999 one-time</strong>
-              <small id="enterpriseAddonDescription">Critical Workflow Protection, protection checks, signed defense proof, protection-specific verification, and regression prevention around protected workflows.</small>
-            </span>
-            <em class="enterprise-addon-tag">OPTIONAL</em>
-          </label>
-          <div class="enterprise-addon-total">
-            <div><span id="addonCount">Add-on not selected</span><strong id="addonFormula">$1,499 / repository / month</strong></div>
-            <button class="btn btn-primary" type="button" data-modal="enterprise-quote">Configure Enterprise</button>
-          </div>
-          <div class="enterprise-addon-note">Selected on a new Enterprise activation: <b>$2,498 initial payment</b> ($1,499 first month + $999 one-time), then $1,499 / repository / month.</div>
-        </div>
-
-        <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="enterprise">Get Enterprise</button></div>
-        <div class="enterprise-buy-note">Checkout is shown only after the live provider and entitlement mapping are verified.</div>
+      <article class="price-card" id="enterprise">
+        <div class="price-name">Enterprise Shield</div><div class="price-amount">$1,499</div><div class="price-period">per repository / month · not on sale yet</div>
+        <p class="price-description">In development. Not on sale until what only it includes has been shown end to end on an application WITNESS did not write.</p>
+        <ul class="price-features"><li>Everything in Pro</li><li>Multi-persona collision analysis</li><li>Evidence Dashboard</li><li>Cross-origin observation</li><li>Strict release gate, with a signed release decision</li></ul>
+        <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="enterprise">About Enterprise Shield</button></div>
+        <div class="enterprise-buy-note">The Protection Engine is not sold separately: its signed release decision is part of Enterprise Shield.</div>
       </article>
     </div>
   </div>
@@ -421,28 +391,18 @@ function openModal(type){
   const configs={
     free:{
       title:'Start with the Free path',
-      copy:'The website does not pretend to run a local scan inside the browser. It gives you the real CLI start path and opens the official project resources.',
-      body:'<div class="command">npm install @witness-engine/cli</div><div class="modal-actions"><button class="btn btn-primary" data-copy="npm install @witness-engine/cli" data-copy-label="Copy install command">Copy install command</button><a class="btn btn-secondary" href="https://www.npmjs.com/package/@witness-engine/cli" target="_blank" rel="noopener">Open npm</a><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine/blob/main/docs/quick-start-guide.md" target="_blank" rel="noopener">Open quickstart</a></div><div class="small-note">Next: install → prove control of an authorized target → run a bounded scan → inspect and verify the evidence.</div>'
+      copy:'The published package is 0.9.1. It predates the claims report and replay described on this page; the release that has them is not published yet.',
+      body:'<div class="command">npm install @witness-engine/cli</div><div class="modal-actions"><button class="btn btn-primary" data-copy="npm install @witness-engine/cli" data-copy-label="Copy install command">Copy install command</button><a class="btn btn-secondary" href="https://www.npmjs.com/package/@witness-engine/cli" target="_blank" rel="noopener">Open npm</a><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine/blob/main/docs/quick-start-guide.md" target="_blank" rel="noopener">Open quickstart</a><a class="btn btn-secondary" href="mailto:support@witness-engine.com?subject=WITNESS%20access&body=I%20would%20like%20access%20to%20the%20WITNESS%20claim%20check." data-mail>Request access</a></div><div class="small-note">Next: install → prove control of an authorized target → run a bounded scan → inspect and verify the evidence.</div>'
     },
     pro:{
-      title:'Pro activation',
-      copy:'The Pro button is now a real activation state instead of a dead anchor. Payment is deliberately blocked until the verified Lemon Squeezy checkout URL is connected.',
-      body:'<div class="option"><strong>Pro · $499 / repository / month</strong><span>Ready for checkout URL</span></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Pro%20activation&body=I%20want%20to%20activate%20WITNESS%20Pro." data-mail>Contact support</a><button class="btn btn-secondary" data-copy="WITNESS Pro — $499/month per repository" data-copy-label="Copy plan details">Copy plan details</button><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine" target="_blank" rel="noopener">Review product</a></div><div class="small-note">No fake payment flow. Once the live Lemon Squeezy variant is verified, this exact CTA can become the checkout link without changing the page structure.</div>'
+      title:'Pro access',
+      copy:'There is no checkout yet. Pro starts with a request by email.',
+      body:'<div class="option"><strong>Pro · $499 / repository / month</strong><span>No checkout yet</span></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Pro%20access&body=I%20would%20like%20access%20to%20WITNESS%20Pro." data-mail>Request Pro access</a><button class="btn btn-secondary" data-copy="WITNESS Pro — $499/month per repository" data-copy-label="Copy plan details">Copy plan details</button></div><div class="small-note">Pro adds signed-in personas to the Free claim check. The claims report and replay are not in a published release yet.</div>'
     },
     enterprise:{
       title:'Enterprise Shield',
-      copy:'Enterprise is a sales-led activation. The page exposes the actual product scope without inventing a public email address or a fake checkout.',
-      body:'<div class="option-grid"><div class="option"><strong>Multi-persona collision</strong><span>Included</span></div><div class="option"><strong>Evidence Dashboard</strong><span>Included</span></div><div class="option"><strong>Cross-origin observation</strong><span>Included</span></div><div class="option"><strong>Strict release gate</strong><span>Included</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20Shield&body=I%20want%20to%20discuss%20Enterprise%20Shield." data-mail>Contact support</a><button class="btn btn-secondary" data-copy="Enterprise Shield — $1,499/month per repository" data-copy-label="Copy plan details">Copy plan details</button><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine" target="_blank" rel="noopener">Review product</a></div><div class="small-note">When the sales channel is confirmed, this CTA can be wired to it without inventing a destination.</div>'
-    },
-    addons:{
-      title:'Enterprise Add-on',
-      copy:'The optional Protection Engine Add-on is $999 one-time per repository on top of Enterprise Shield. It is presented as one clear extension pack rather than a cluster of vague fake SKUs.',
-      body:'<div class="option-grid"><div class="option"><strong>Protection Engine Add-on</strong><span>$999 one-time / repository</span></div><div class="option"><strong>Critical Workflow Protection</strong><span>Included</span></div><div class="option"><strong>Signed Defense Proof</strong><span>Included</span></div><div class="option"><strong>Protection-specific verification</strong><span>Included</span></div></div><div class="small-note">Planning total on a new Enterprise activation: <strong>$1,499 first month + $999 one-time Add-on = $2,498 initial payment</strong>, then $1,499 / repository / month. Checkout remains blocked until the provider SKU/variant and WITNESS entitlement mapping are verified.</div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20Add-on&body=I%20would%20like%20to%20configure%20Enterprise%20Shield%20with%20the%20$999%20Enterprise%20Add-on." data-mail>Request configuration</a><button class="btn btn-secondary" data-copy="Enterprise Shield $1,499/month + Protection Engine Add-on $999 one-time = $2,498 initial payment" data-copy-label="Copy pricing summary">Copy summary</button></div>'
-    },
-    'enterprise-quote':{
-      title:'Configure Enterprise',
-      copy:'Enterprise Shield is $1,499 per repository / month. The optional Protection Engine Add-on is $999 one-time per repository.',
-      body:'<div class="option-grid"><div class="option"><strong>Enterprise Shield</strong><span>$1,499 / repository / month</span></div><div class="option"><strong>Protection Engine Add-on</strong><span>$999 one-time / repository</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20configuration&body=Please%20send%20me%20an%20Enterprise%20Shield%20configuration." data-mail>Request configuration</a><button class="btn btn-secondary" data-copy="Enterprise Shield $1,499/month + Protection Engine Add-on $999 one-time = $2,498 initial payment" data-copy-label="Copy pricing formula">Copy pricing formula</button></div><div class="small-note">New activation planning total = <strong>$2,498 initial payment</strong> ($1,499 first month + $999 one-time Add-on), then $1,499 / repository / month. Live checkout is still gated behind verified provider SKU/variant and entitlement mapping.</div>'
+      copy:'Enterprise Shield is in development and not on sale: what only it includes has not yet been shown end to end on an application WITNESS did not write.',
+      body:'<div class="option-grid"><div class="option"><strong>Multi-persona collision</strong><span>In development</span></div><div class="option"><strong>Evidence Dashboard</strong><span>In development</span></div><div class="option"><strong>Cross-origin observation</strong><span>In development</span></div><div class="option"><strong>Strict release gate</strong><span>In development</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20Shield&body=I%20want%20to%20discuss%20Enterprise%20Shield." data-mail>Contact support</a></div><div class="small-note">The Protection Engine is not sold separately: its signed release decision is part of Enterprise Shield.</div>'
     }
   };
   const c=configs[type]; if(!c)return;
@@ -450,7 +410,7 @@ function openModal(type){
   modalTitle.textContent=c.title; modalCopy.textContent=c.copy; modalBody.innerHTML=c.body;
   modalBackdrop.classList.add('open');
   document.body.style.overflow='hidden';
-  modal.querySelector('[data-copy]')?.focus();
+  modalBody.querySelector('[data-copy], a, button')?.focus();
 }
 function closeModal(){modalBackdrop.classList.remove('open');document.body.style.overflow='';}
 document.addEventListener('click',event=>{
@@ -468,12 +428,6 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape')closeModal()
 const menuButton=document.querySelector('#menuButton'); const mobileLinks=document.querySelector('#mobileLinks');
 menuButton.addEventListener('click',()=>{const open=mobileLinks.classList.toggle('open');menuButton.setAttribute('aria-expanded',String(open));});
 mobileLinks.addEventListener('click',event=>{if(event.target.closest('a')){mobileLinks.classList.remove('open');menuButton.setAttribute('aria-expanded','false');}});
-const enterpriseAddonToggle=document.querySelector('#enterpriseAddonToggle');
-enterpriseAddonToggle?.addEventListener('change',()=>{
-  const selected=Boolean(enterpriseAddonToggle.checked);
-  document.querySelector('#addonCount').textContent=selected?'Add-on selected':'Add-on not selected';
-  document.querySelector('#addonFormula').textContent=selected?'$2,498 initial payment':'$1,499 / repository / month';
-});
 loadProof();
 </script>
 </body>
