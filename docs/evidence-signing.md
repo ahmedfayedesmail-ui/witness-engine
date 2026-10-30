@@ -62,14 +62,24 @@ The verifier reports both the evidence-chain status and publisher signature stat
 
 `result.json` is not part of the hash chain. A scan writes it before it finalizes the manifest and records its SHA-256 as `resultSha256`, which the publisher signature covers. `witness verify` reports `resultDigestValid`: `true` when the file matches, `false` when it was edited or is missing (the bundle then fails verification), and `null` for manifests written before scans recorded the digest. Editing `result.json` and `resultSha256` together breaks the publisher signature. An unsigned bundle can be rewritten consistently, `result.json` and manifest together, so only a signed bundle authenticates the result.
 
-Commands that read `result.json`:
+Commands that decide on `result.json` read it only from a publisher-authenticated bundle whose signed manifest names its digest, and refuse anything else (exit 2) before they decide or write anything:
 
-- `witness protect` requires `resultSha256` and refuses a bundle whose `result.json` does not match it.
-- `witness proof publish`, `proof workflow` and `proof repeatability` require an authenticated bundle, so they refuse a bound bundle whose `result.json` was edited; a manifest without `resultSha256` is still accepted.
-- `witness gate --strict`, and `witness gate --bundle` in either mode, make the same check as `witness protect` before the gate decides, and refuse anything else (exit 2). A decision the strict gate signs (`--decision-proof`) records the bundle's `evidenceSha256` and `resultSha256` in its `source`, under the decision's signature.
-- `witness gate --result` without `--strict`, and `witness value proof`, read the file they are given without verifying a bundle.
+- `witness protect`, `witness gate --strict`, and `witness gate --bundle` in either mode.
+- `witness proof publish`, `proof workflow` and `proof repeatability`.
+- `witness value proof`, for the run and for `--baseline`, each given as its bundle directory or as that bundle's `result.json`. The value proof records both bundles' `evidenceSha256` and `resultSha256`.
 
-`witness replay` and `witness claims report` read the verified hash chain, not `result.json`.
+Each reads the manifest and `result.json` once and decides on the bytes that verified (`readAuthenticatedResult`, `src/evidence.js`). A bundle from a scan that stopped before it finished has no `evidenceSha256`, `resultSha256` or publisher signature, so all of them refuse it.
+
+`witness gate --result` without `--strict` reads the file it is given without verifying a bundle and decides nothing (exit 0). Its output says so: `evidenceSource.bundleVerified` is `false`, and `true`, with the bundle's digests, when it read a verified bundle. `witness replay` and `witness claims report` read the verified hash chain, not `result.json`.
+
+## What each signature shows
+
+- The evidence publisher signature (`witness verify --bundle`) shows that the operator's evidence key signed the manifest: the hash-chain head, `evidenceSha256` and `resultSha256`.
+- A release decision (`witness gate --strict --decision-proof`) and a Protection Engine decision (`witness protect`) are signed with the operator's decision key. The decision's `source` names the bundle it was made over by that bundle's `evidenceSha256` and `resultSha256`, under the decision's signature. `witness protect` checks its decision with `--decision-public-key` before writing it, and writes nothing if it does not verify.
+- `witness proof decision-verify --input <decision> --decision-public-key <pem>` checks the signature only (`"scope": "signature"`). That shows the decision key signed the decision. It does not show that a bundle you hold is the one the decision names.
+- With `--bundle <dir>` (and `--evidence-public-key`), `decision-verify` also verifies that bundle and compares its digests and run id with the ones the decision names (`"scope": "signature-and-bundle"`). It exits 11 when the bundle does not verify (`bundle-not-verified`), is another bundle (`bundle-digest-mismatch`), carries another run id (`run-id-mismatch`), or the decision names no bundle (`source-names-no-bundle`). Decisions signed before the digests were recorded name no bundle; their signature still verifies on its own.
+
+Both keys are the operator's own. None of these is a third-party attestation.
 
 ## Compatibility
 

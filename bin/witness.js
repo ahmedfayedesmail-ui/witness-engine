@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { scanApplication } from '../src/scanner.js';
 import { buildReport } from '../src/report.js';
-import { verifyEvidenceBundle, readAuthenticatedResult } from '../src/evidence.js';
+import { verifyEvidenceBundle, readAuthenticatedResult, compareBundleBinding } from '../src/evidence.js';
 import { listPersonas } from '../src/personas.js';
 import { generateChallenge, verifyTargetOwnership, writeAuthorization, readAuthorization, createLocalAuthorization } from '../src/authorization.js';
 import { startDashboard } from '../src/dashboard.js';
@@ -27,7 +27,7 @@ import { buildCriticalWorkflowProof, publishCriticalWorkflowProof, readCriticalW
 import { verifyRealWorldExecutionRecord } from '../src/real-world-corpus.js';
 import { createSafeLiveActivationSummary, loadLiveBillingConfig, assertNoLiveSecretsReturned } from '../services/billing/live-activation-gate.js';
 import { buildFirstRunOnboarding } from '../src/onboarding.js';
-import { buildProtectionEngineProof, signProtectionEngineProof, verifyProtectionEngineProof } from '../src/protection-engine.js';
+import { buildProtectionEngineProof, signProtectionEngineProof, verifyProtectionEngineProof, PROTECTION_ENGINE_SCHEMA } from '../src/protection-engine.js';
 import { buildValueProof, VALUE_PROOF_SCHEMA } from '../src/value-proof.js';
 import { buildApplicationCard, buildProofEngagement, verifyApplicationCard, verifyProofEngagement, APPLICATION_CARD_SCHEMA, PROOF_ENGAGEMENT_SCHEMA } from '../src/proof-engagement.js';
 import { buildProofFriction, verifyProofFriction, PROOF_FRICTION_SCHEMA } from '../src/proof-friction.js';
@@ -70,7 +70,8 @@ Usage:
   witness proof workflow --bundle <witness-run-dir> --workflow <workflow-config.json> --evidence-public-key <pem|json> --evidence-signing-key <pem> --evidence-signing-key-id <kid> --output <critical-workflow-proof.json>
   witness proof repeatability --baseline-dir <run-dir> --repeat-dir <run-dir> --evidence-public-key <pem|json> --output <repeatability.json> [--max-pages <n>] [--max-actions <n>] [--personas <csv>] [--stable-finding-severity <high|critical>]
   witness proof workflow-verify --input <critical-workflow-proof.json> [--evidence-public-key <pem|json>]
-  witness proof decision-verify --input <release-decision.json> [--decision-public-key <pem|json>]
+  witness proof decision-verify --input <release-decision.json|protection-proof.json> --decision-public-key <pem> [--bundle <witness-run-dir> [--evidence-public-key <pem|json>]]
+  witness proof decision-verify checks a gate --strict or protect decision's signature (scope "signature"). With --bundle it also checks that the bundle verifies and is the one the decision names (scope "signature-and-bundle"); exit 11 if not, including for decisions that name no bundle.
   witness proof verify --input <public-proof.json> [--evidence-public-key <pem|json>]
   witness proof application init --input <application-card-input.json> --output <application-card.json>
   witness proof init --name <name> --domain <domain> --target-url <url> --environment <type> --grant <grant.json> --authorized-by <principal> --authorization-reference <ref> --workflow-name <name> --workflow-persona <persona> --workflow-route <route> [--workflow-action <text>] [--workflow-destination <route>] [--output-dir <dir>]
@@ -85,7 +86,8 @@ Usage:
   witness proof report verify --input <proof-report.json>
   witness protect --bundle <witness-run-dir> --workflow <workflow-config.json> --license <file> --license-public-key <file> --decision-signing-key <file> --decision-signing-key-id <kid> --decision-public-key <pem> [--repo <path> | --repo-url <url>] [--output <protection-proof.json>]
   witness billing live-preflight --confirm-live
-  witness value proof --bundle <witness-run-dir> --outcome <value-proof-input.json> [--plan pro|enterprise-shield] [--price-usd <amount>] [--baseline <result.json>] [--output <value-proof.json>]
+  witness value proof --bundle <witness-run-dir> --outcome <value-proof-input.json> [--evidence-public-key <pem|json>] [--plan pro|enterprise-shield] [--price-usd <amount>] [--baseline <witness-run-dir>] [--output <value-proof.json>]
+  witness value proof reads the run, and the baseline, only from publisher-authenticated bundles whose signed manifests name their result.json, and records both bundles' digests.
   witness doctor
   witness onboarding --url <url> [--repo <path>] [--grant <grant.json>] [--local]
   witness setup [--no-browser-install]
@@ -372,18 +374,25 @@ async function main(){
       const baselineFile=arg('--baseline',null);
       const output=arg('--output','./witness-value-proof.json');
       if(!bundle||!outcomeFile) throw new Error('value proof requires --bundle <witness-run-dir> and --outcome <value-proof-input.json>');
-      const resolvedBundle=path.resolve(bundle);
-      const result=JSON.parse(await fs.readFile(path.join(resolvedBundle,'result.json'),'utf8'));
-      const outcome=JSON.parse(await fs.readFile(path.resolve(outcomeFile),'utf8'));
-      const baseline=baselineFile?JSON.parse(await fs.readFile(path.resolve(baselineFile),'utf8')):null;
       const plan=arg('--plan','pro');
       if(plan==='free') throw new Error('value proof is intended for paid plans; use --plan pro or --plan enterprise-shield.');
+      // Run observations come only from the result.json a publisher-authenticated bundle's signed manifest names, for the run
+      // and for the baseline (each given as its bundle directory, or as that bundle's result.json).
+      const evidencePublicKeyFile=arg('--evidence-public-key',null);
+      const readRun=async(source,subject)=>{
+        const dir=path.basename(source)==='result.json'?path.dirname(path.resolve(source)):path.resolve(source);
+        const {result,manifest}=await readAuthenticatedResult(dir,{publicKeyFile:evidencePublicKeyFile,subject});
+        return {result,bundle:{evidenceSha256:manifest.evidenceSha256,resultSha256:manifest.resultSha256}};
+      };
+      const run=await readRun(bundle,'Value proof');
+      const baseline=baselineFile?await readRun(baselineFile,'Value proof baseline'):null;
+      const outcome=JSON.parse(await fs.readFile(path.resolve(outcomeFile),'utf8'));
       const configuredPrice=arg('--price-usd',null);
       const monthlyPriceUsd=configuredPrice===null ? getCommercialPlan(plan).priceUsd : Number(configuredPrice);
       if(!Number.isFinite(monthlyPriceUsd)||monthlyPriceUsd<0) throw new Error('price must be a non-negative number');
-      const proof=buildValueProof({result,baselineResult:baseline,customerOutcome:outcome,monthlyPriceUsd});
+      const proof=buildValueProof({result:run.result,baselineResult:baseline?.result||null,customerOutcome:outcome,monthlyPriceUsd,bundle:run.bundle,baselineBundle:baseline?.bundle||null});
       await fs.writeFile(output,JSON.stringify(proof,null,2)+'\n',{mode:0o644});
-      console.log(JSON.stringify({output,schema:VALUE_PROOF_SCHEMA,status:proof.status,runId:proof.evidence.runId,measurableValueUsd:proof.economics.measurableValueUsd,monthlyNetValueUsd:proof.economics.monthlyNetValueUsd,customerConfirmed:proof.status==='CUSTOMER_CONFIRMED',fingerprint:proof.fingerprint},null,2));
+      console.log(JSON.stringify({output,schema:VALUE_PROOF_SCHEMA,status:proof.status,runId:proof.evidence.runId,bundle:proof.evidence.bundle,measurableValueUsd:proof.economics.measurableValueUsd,monthlyNetValueUsd:proof.economics.monthlyNetValueUsd,customerConfirmed:proof.status==='CUSTOMER_CONFIRMED',fingerprint:proof.fingerprint},null,2));
       return 0;
     }
     help(); return 2;
@@ -514,7 +523,7 @@ async function main(){
 
     // The decision is read from result.json, which is outside the hash chain: only from a publisher-authenticated bundle
     // whose signed manifest names its digest (readAuthenticatedResult, shared with the strict gate).
-    const {result,verification:evidenceVerification}=await readAuthenticatedResult(bundle,{publicKeyFile:arg('--evidence-public-key',null),subject:'Protection Engine'});
+    const {result,manifest,verification:evidenceVerification}=await readAuthenticatedResult(bundle,{publicKeyFile:arg('--evidence-public-key',null),subject:'Protection Engine'});
     const workflowConfig=JSON.parse(await fs.readFile(workflowFile,'utf8'));
 
     const licenseFile=arg('--license',null);
@@ -558,12 +567,14 @@ async function main(){
         evidenceVerification,
         releaseEnforcement,
         criticalWorkflowProof,
-        entitlement
+        entitlement,
+        // The decision names the bundle it was made over: the digests readAuthenticatedResult has just verified.
+        evidence:{evidenceSha256:manifest.evidenceSha256,resultSha256:manifest.resultSha256}
       }),
       {signer}
     );
 
-    await fs.writeFile(output,JSON.stringify(signed,null,2)+'\n',{mode:0o644});
+    // The decision is checked with the decision public key before it is written, so one that does not verify is never left behind.
     const verification=verifyProtectionEngineProof(signed,{
       publicKeys:await (async()=>{
         const keyFile=arg('--decision-public-key',null);
@@ -571,6 +582,8 @@ async function main(){
         throw new Error('protect requires --decision-public-key <pem> for immediate proof verification.');
       })()
     });
+    if(!verification.valid) throw new Error('Protection Engine decision does not verify with --decision-public-key ('+(verification.reason||'invalid')+'); no decision was written.');
+    await fs.writeFile(output,JSON.stringify(signed,null,2)+'\n',{mode:0o644});
 
     console.log(JSON.stringify({
       output,
@@ -578,6 +591,8 @@ async function main(){
       runId:signed.source.runId,
       decision:signed.decision,
       evidenceAuthenticated:signed.source.evidenceAuthenticated,
+      evidenceSha256:signed.source.evidenceSha256,
+      resultSha256:signed.source.resultSha256,
       releaseGate:signed.protection.releaseGate,
       criticalWorkflow:signed.protection.criticalWorkflow,
       verification
@@ -868,13 +883,12 @@ async function main(){
       async function loadProofRun(dir){
         const resolved=path.resolve(dir);
         const record=JSON.parse(await fs.readFile(path.join(resolved,'witness-real-world-execution.v1.json'),'utf8'));
-        const result=JSON.parse(await fs.readFile(path.join(resolved,'result.json'),'utf8'));
         const keyRaw=(await fs.readFile(path.resolve(evidencePublicKeyFile),'utf8')).trim();
         const evidencePublicKeys=keyRaw.startsWith('{')
           ? await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile,kid:record.evidence?.publisherSignature?.kid || null})
           : keyRaw;
-        const evidence=await verifyEvidenceBundle(resolved,{publicKeys:evidencePublicKeys,requireSignature:true});
-        if(!evidence.valid||!evidence.authenticated) throw new Error('proof repeatability requires independently verified authenticated evidence bundles.');
+        // The run's result is read only from the result.json its bundle's signed manifest names.
+        const {result}=await readAuthenticatedResult(resolved,{publicKeys:evidencePublicKeys,subject:'proof repeatability'});
         return {record,result};
       }
 
@@ -980,16 +994,34 @@ async function main(){
     }
     if(action==='decision-verify'){
       const input=arg('--input');
-      if(!input) throw new Error('proof decision-verify requires --input <release-decision.json>');
+      if(!input) throw new Error('proof decision-verify requires --input <release-decision.json|protection-proof.json>');
       const decisionPublicKeyFile=arg('--decision-public-key',null);
       const proof=await readReleaseDecisionProof(input);
       if (!decisionPublicKeyFile) {
         throw new Error('proof decision-verify requires --decision-public-key <pem>');
       }
-      const decisionPublicKey=await fs.readFile(decisionPublicKeyFile,'utf8');
-      const verification=verifyReleaseDecisionProof(proof,{publicKeys:decisionPublicKey.trim()});
-      console.log(JSON.stringify(verification,null,2));
-      return verification.valid?0:11;
+      const decisionPublicKey=(await fs.readFile(decisionPublicKeyFile,'utf8')).trim();
+      // A release decision (gate --strict) or a Protection Engine decision (protect), each signed with the decision key.
+      const signature=proof?.schema===PROTECTION_ENGINE_SCHEMA
+        ? verifyProtectionEngineProof(proof,{publicKeys:decisionPublicKey})
+        : verifyReleaseDecisionProof(proof,{publicKeys:decisionPublicKey});
+      const bundle=arg('--bundle',null);
+      if(!bundle){
+        // The signature shows the decision key signed this record. It does not show that a bundle you hold is the one it names.
+        console.log(JSON.stringify({...signature,scope:'signature'},null,2));
+        return signature.valid?0:11;
+      }
+      // With --bundle the bundle must verify, and its digests must be the ones the signed decision names.
+      let binding;
+      try {
+        const {result,manifest}=await readAuthenticatedResult(bundle,{publicKeyFile:arg('--evidence-public-key',null),subject:'Decision bundle'});
+        binding=compareBundleBinding(proof?.source,manifest,result);
+      } catch (error) {
+        binding={bound:false,reason:'bundle-not-verified',error:String(error?.message||error).slice(0,500)};
+      }
+      const valid=signature.valid===true&&binding.bound===true;
+      console.log(JSON.stringify({valid,authenticated:signature.authenticated===true,scope:'signature-and-bundle',signature,binding},null,2));
+      return valid?0:11;
     }
     help(); return 2;
   }
@@ -1025,7 +1057,11 @@ async function main(){
       // A signed decision names the bundle it was made over: the digests readAuthenticatedResult has just verified.
       evidence:manifest?{evidenceSha256:manifest.evidenceSha256,resultSha256:manifest.resultSha256}:null
     });
-    console.log(JSON.stringify(enforcement,null,2));
+    // Reporting mode given --result reads the file without verifying a bundle; the output says which source the gate read.
+    const evidenceSource=manifest
+      ? {bundleVerified:true,evidenceSha256:manifest.evidenceSha256,resultSha256:manifest.resultSha256}
+      : {bundleVerified:false,reason:'result-read-without-bundle-verification'};
+    console.log(JSON.stringify({...enforcement,evidenceSource},null,2));
     return releaseEnforcementExitCode(enforcement,{strict});
   }
   help(); return 2;

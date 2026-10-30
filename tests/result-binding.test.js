@@ -72,14 +72,14 @@ test('witness protect decides on the result.json the signed manifest names, and 
   await fs.writeFile(path.join(dir, 'license.pem'), dev.publicKeyPem);
   const workflow = path.join(dir, 'workflow.json');
   await fs.writeFile(workflow, JSON.stringify({schema: 'witness-critical-workflows.v1', workflows: [{id: 'home', label: 'Home renders', steps: [{id: 'home', label: 'Home', persona: 'guest', route: '/'}]}]}));
-  const protect = (bundleDir, name) => {
+  const protect = (bundleDir, name, {decisionPublicKey = path.join(dir, 'decision.pub.pem')} = {}) => {
     const r = spawnSync(process.execPath, [BIN, 'protect', '--bundle', bundleDir, '--workflow', workflow,
       '--license', path.join(dir, 'license.json'), '--license-public-key', path.join(dir, 'license.pem'), '--repo-url', REPO_URL,
       '--evidence-public-key', path.join(dir, 'evidence.pub.pem'), '--decision-signing-key', decisionKey, '--decision-signing-key-id', 'decision-test',
-      '--decision-public-key', path.join(dir, 'decision.pub.pem'), '--output', path.join(dir, name + '.json')],
+      '--decision-public-key', decisionPublicKey, '--output', path.join(dir, name + '.json')],
       {cwd: dir, encoding: 'utf8', timeout: 30_000, env: {...process.env, WITNESS_LICENSE_FILE: '', WITNESS_LICENSE_PUBLIC_KEY: '', WITNESS_LICENSE_PUBLIC_KEYS: ''}});
     if (r.error) throw r.error;
-    return {code: r.status, stderr: r.stderr, decision: [0, 10].includes(r.status) ? JSON.parse(r.stdout).decision : null};
+    return {code: r.status, stderr: r.stderr, decision: [0, 10].includes(r.status) ? JSON.parse(r.stdout).decision : null, output: path.join(dir, name + '.json')};
   };
 
   const failing = await bundle(path.join(dir, 'failing'), scanResult([contradiction]), {signer});
@@ -103,6 +103,28 @@ test('witness protect decides on the result.json the signed manifest names, and 
   assert.match(r.stderr, /not publisher-authenticated/);
   r = protect(await bundle(path.join(dir, 'clean'), scanResult([]), {signer}), 'clean');
   assert.deepEqual([r.code, r.decision], [0, 'ALLOW_RELEASE'], r.stderr);
+  // The signed decision names the bundle it was made over, and decision-verify --bundle checks it against a bundle you hold.
+  const clean = path.join(dir, 'clean');
+  const decision = JSON.parse(await fs.readFile(r.output, 'utf8'));
+  assert.deepEqual([decision.source.evidenceSha256, decision.source.resultSha256],
+    [sha256(await fs.readFile(path.join(clean, 'evidence.jsonl'))), sha256(await fs.readFile(path.join(clean, 'result.json')))]);
+  const decisionVerify = (input, bundleDir) => {
+    const v = spawnSync(process.execPath, [BIN, 'proof', 'decision-verify', '--input', input, '--decision-public-key', path.join(dir, 'decision.pub.pem'),
+      '--bundle', bundleDir, '--evidence-public-key', path.join(dir, 'evidence.pub.pem')], {cwd: dir, encoding: 'utf8', timeout: 30_000});
+    if (v.error) throw v.error;
+    return {code: v.status, stderr: v.stderr, output: JSON.parse(v.stdout)};
+  };
+  let v = decisionVerify(r.output, clean);
+  assert.deepEqual([v.code, v.output.valid, v.output.signature.valid, v.output.binding.bound], [0, true, true, true], v.stderr);
+  // The failing bundle's decision does not name the clean bundle.
+  v = decisionVerify(path.join(dir, 'failing.json'), clean);
+  assert.deepEqual([v.code, v.output.valid, v.output.signature.valid, v.output.binding.reason], [11, false, true, 'bundle-digest-mismatch'], v.stderr);
+  // A decision that does not verify with --decision-public-key is refused before it is written.
+  await keyPair(dir, 'other-decision');
+  r = protect(clean, 'wrong-key', {decisionPublicKey: path.join(dir, 'other-decision.pub.pem')});
+  assert.equal(r.code, 2, r.stderr);
+  assert.match(r.stderr, /does not verify with --decision-public-key/);
+  assert.equal(await fs.access(r.output).then(() => true, () => false), false, 'no decision is written');
   r = protect(await bundle(path.join(dir, 'unbound'), scanResult([]), {signer, bind: false}), 'unbound');
   assert.equal(r.code, 2, r.stderr);
   assert.match(r.stderr, /does not bind result\.json/);

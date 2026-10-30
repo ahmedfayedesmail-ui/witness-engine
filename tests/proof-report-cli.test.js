@@ -6,6 +6,7 @@ import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
+import {writeSignedBundle} from './support/signed-bundle.mjs';
 
 const execFileAsync=promisify(execFile);
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -44,7 +45,6 @@ test('proof report CLI builds and verifies a complete PoV report',async()=>{
     const valueProof=path.join(dir,'value-proof.json');
     const report=path.join(dir,'report.json');
 
-    await fs.mkdir(bundle,{recursive:true});
     await fs.writeFile(input,JSON.stringify(appInput(),null,2));
     await fs.writeFile(engagementInput,JSON.stringify({
       engagementId:'pov-report-cli-001',
@@ -55,12 +55,12 @@ test('proof report CLI builds and verifies a complete PoV report',async()=>{
       outcome:{status:'PENDING',customerConfirmed:false,evidenceReferences:['run-001/result.json']},
       commercial:{plan:'pro',priceUsd:499,decision:'PENDING'}
     },null,2));
-    await fs.writeFile(path.join(bundle,'result.json'),JSON.stringify({
+    const {publicKeyFile:evidencePublicKey}=await writeSignedBundle(bundle,{
       schema:'witness-scan.v5',
       runId:'run-report-cli-001',
       repository:{head:'abc123'},
       summary:{confirmedFindings:1,high:0,medium:1,low:0,pagesVisited:10,actionsInventoried:20,safeActionsExecuted:8,businessTruthChecks:0,businessTruthContradictions:0}
-    },null,2));
+    });
     await fs.writeFile(valueInput,JSON.stringify({
       customerConfirmed:false,
       outcomeType:'regression-investigation',
@@ -72,7 +72,7 @@ test('proof report CLI builds and verifies a complete PoV report',async()=>{
 
     await execFileAsync(process.execPath,[CLI,'proof','application','init','--input',input,'--output',card],{cwd:ROOT});
     await execFileAsync(process.execPath,[CLI,'proof','engagement','init','--application-card',card,'--input',engagementInput,'--output',engagement],{cwd:ROOT});
-    await execFileAsync(process.execPath,[CLI,'value','proof','--bundle',bundle,'--outcome',valueInput,'--plan','pro','--output',valueProof],{cwd:ROOT});
+    await execFileAsync(process.execPath,[CLI,'value','proof','--bundle',bundle,'--evidence-public-key',evidencePublicKey,'--outcome',valueInput,'--plan','pro','--output',valueProof],{cwd:ROOT});
     await execFileAsync(process.execPath,[CLI,'proof','report','build','--application-card',card,'--engagement',engagement,'--value-proof',valueProof,'--output',report],{cwd:ROOT});
 
     const verification=JSON.parse((await execFileAsync(process.execPath,[CLI,'proof','report','verify','--input',report],{cwd:ROOT})).stdout);

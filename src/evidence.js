@@ -77,7 +77,8 @@ export async function createEvidenceStore(dir, meta, { publisherSigner = null, r
   };
 }
 
-export async function verifyEvidenceBundle(dir, { publicKeys = null, requireSignature = false } = {}) {
+// Reads the bundle once and verifies it. The manifest and result.json bytes it returns are the bytes it verified.
+async function inspectEvidenceBundle(dir, { publicKeys = null, requireSignature = false } = {}) {
   const manifest = JSON.parse(await fs.readFile(path.join(dir, 'manifest.json'), 'utf8'));
   const raw = await fs.readFile(path.join(dir, 'evidence.jsonl'), 'utf8').catch(() => '');
   const lines = raw.split('\n').filter(Boolean);
@@ -124,13 +125,14 @@ export async function verifyEvidenceBundle(dir, { publicKeys = null, requireSign
   // result.json is outside the chain. A manifest that names its digest binds it, so an edited result.json fails
   // verification; manifests written before scans recorded the digest name none, and resultDigestValid is null.
   let resultDigestValid = null;
+  let resultRaw = null;
   if (manifest.resultSha256 !== undefined) {
-    const resultRaw = await fs.readFile(path.join(dir, 'result.json')).catch(() => null);
+    resultRaw = await fs.readFile(path.join(dir, 'result.json')).catch(() => null);
     resultDigestValid = resultRaw !== null && typeof manifest.resultSha256 === 'string' && manifest.resultSha256 === sha256(resultRaw);
     if (!resultDigestValid) failures.push(resultRaw === null ? 'result.json missing' : 'manifest resultSha256 mismatch');
   }
 
-  return {
+  const report = {
     valid: failures.length === 0,
     authenticated: publisherSignature.present && publisherSignature.valid && evidenceDigestValid && resultDigestValid !== false,
     chainValid: !failures.some((failure) => /^(sequence |manifest entry count|manifest head hash)/.test(failure)),
@@ -140,31 +142,52 @@ export async function verifyEvidenceBundle(dir, { publicKeys = null, requireSign
     entries: lines.length,
     failures
   };
+  return {report, manifest, resultRaw};
+}
+
+export async function verifyEvidenceBundle(dir, options = {}) {
+  return (await inspectEvidenceBundle(dir, options)).report;
 }
 
 // result.json is outside the hash chain. A command that decides on it reads it only from a publisher-authenticated bundle
-// whose signed manifest names its digest; bundles written before scans recorded that digest are refused.
-export async function readAuthenticatedResult(bundle, { publicKeyFile = null, subject = 'WITNESS' } = {}) {
+// whose signed manifest names its digest; bundles written before scans recorded that digest are refused. The manifest and
+// result it returns are the bytes that verified, not a second read. `publicKeys`, when given, replaces loading `publicKeyFile`.
+export async function readAuthenticatedResult(bundle, { publicKeyFile = null, publicKeys = null, subject = 'WITNESS' } = {}) {
   const dir = path.resolve(bundle);
   const manifestRaw = await fs.readFile(path.join(dir, 'manifest.json'), 'utf8').catch((error) => {
-    if (error.code === 'ENOENT') throw new Error(subject + ' needs an evidence bundle: there is no manifest.json in ' + dir + '.');
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') throw new Error(subject + ' needs an evidence bundle: there is no manifest.json in ' + dir + '.');
     throw error;
   });
-  const manifest = JSON.parse(manifestRaw);
+  const signature = JSON.parse(manifestRaw).publisherSignature;
   // Keys are needed only to check a signature; an unsigned bundle is refused below as not publisher-authenticated.
-  const publicKeys = manifest.publisherSignature
-    ? await loadEvidencePublisherPublicKeys({filePath: publicKeyFile, kid: manifest.publisherSignature.kid})
+  const keys = signature
+    ? publicKeys || await loadEvidencePublisherPublicKeys({filePath: publicKeyFile, kid: signature.kid})
     : null;
-  const verification = await verifyEvidenceBundle(dir, {publicKeys, requireSignature: true});
+  const {report: verification, manifest, resultRaw} = await inspectEvidenceBundle(dir, {publicKeys: keys, requireSignature: true});
   if (!verification.authenticated) {
     throw new Error(subject + ' source evidence is not publisher-authenticated' + (verification.failures?.length ? ': ' + verification.failures.join('; ') : '.'));
   }
   if (typeof manifest.resultSha256 !== 'string') {
     throw new Error(subject + ' source evidence does not bind result.json (the manifest has no resultSha256); re-run the scan with this WITNESS version.');
   }
-  const raw = await fs.readFile(path.join(dir, 'result.json'));
-  if (sha256(raw) !== manifest.resultSha256) {
+  if (resultRaw === null || sha256(resultRaw) !== manifest.resultSha256) {
     throw new Error(subject + ' source result.json does not match the digest in the signed manifest.');
   }
-  return {result: JSON.parse(raw.toString('utf8')), manifest, verification};
+  return {result: JSON.parse(resultRaw.toString('utf8')), manifest, verification};
+}
+
+const SHA256_HEX = /^[a-f0-9]{64}$/;
+
+// A signature on a release decision or proof shows who signed it, not that the bundle you hold is the one it was made over.
+// The signed record names that bundle by the digests of its evidence chain and of its result.json. This compares them with
+// the digests in the manifest of a bundle readAuthenticatedResult has verified, and the record's run id with the result's.
+export function compareBundleBinding(source, manifest, result = null) {
+  const named = {evidenceSha256: source?.evidenceSha256 ?? null, resultSha256: source?.resultSha256 ?? null};
+  const bundle = {evidenceSha256: manifest?.evidenceSha256 ?? null, resultSha256: manifest?.resultSha256 ?? null};
+  let reason = null;
+  if (named.evidenceSha256 === null && named.resultSha256 === null) reason = 'source-names-no-bundle';
+  else if (!SHA256_HEX.test(String(named.evidenceSha256)) || !SHA256_HEX.test(String(named.resultSha256))) reason = 'source-digest-invalid';
+  else if (named.evidenceSha256 !== bundle.evidenceSha256 || named.resultSha256 !== bundle.resultSha256) reason = 'bundle-digest-mismatch';
+  else if (result && source?.runId !== undefined && String(source.runId) !== String(result.runId ?? result.repository?.runId ?? '')) reason = 'run-id-mismatch';
+  return {bound: reason === null, reason, named, bundle};
 }

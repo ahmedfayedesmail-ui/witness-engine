@@ -406,7 +406,7 @@ witness proof decision-verify \
   --decision-public-key ./decision-publisher-public.pem
 ```
 
-`decision-verify` checks the decision's signature. To confirm the decision was made over a bundle you hold, authenticate the bundle with `witness verify` and compare the `evidenceSha256` and `resultSha256` in its `manifest.json` with the decision's `source`.
+`decision-verify` checks the decision's signature. To check that the decision was made over a bundle you hold, add `--bundle ./witness-run --evidence-public-key ./evidence-publisher-public.pem`: the bundle must verify, and its digests and run id must be the ones the decision names (exit 11 otherwise). The same command verifies a `witness protect` decision.
 
 Strict enforcement is fail-closed: `PASS` remains allowed; every non-`PASS` gate state produces a signed `BLOCK` decision when a decision artifact is requested. The existing PostgreSQL Lease Orchestrator is covered by concurrent replay and crash-window simulations proving that the durable operation key returns the original lease without creating a second lease generation.
 

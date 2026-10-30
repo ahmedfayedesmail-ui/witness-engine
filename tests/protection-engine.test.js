@@ -134,10 +134,12 @@ test('Protection Engine produces a signed composite defense proof', () => {
     evidenceVerification:{authenticated:true},
     releaseEnforcement,
     criticalWorkflowProof,
-    entitlement
+    entitlement,
+    evidence:{evidenceSha256:'e'.repeat(64),resultSha256:'f'.repeat(64)}
   });
 
   assert.equal(proof.schema,'witness-protection-engine-proof.v1');
+  assert.deepEqual([proof.source.evidenceSha256,proof.source.resultSha256],['e'.repeat(64),'f'.repeat(64)]);
   assert.equal(proof.decision,'ALLOW_RELEASE');
   assert.deepEqual(proof.protection.controls,[
     'critical-workflow-protection',
@@ -189,7 +191,32 @@ test('Protection Engine blocks when release or workflow evidence is not PASS', (
       licenseId:'lic_2',
       repoUrl:'https://github.com/example/protection-app',
       addOn:COMMERCIAL_ADDONS[PROTECTION_ENGINE_ADDON_ID]
-    }
+    },
+    evidence:{evidenceSha256:'e'.repeat(64),resultSha256:'f'.repeat(64)}
   });
   assert.equal(proof.decision,'BLOCK_RELEASE');
+});
+
+test('a Protection Engine proof names the bundle it decided on; one naming half of it is refused, a legacy one still verifies', () => {
+  const pair=crypto.generateKeyPairSync('ed25519');
+  const keys={'pe-key':pair.publicKey.export({type:'spki',format:'pem'})};
+  const sign=(proof)=>signProtectionEngineProof(proof,{signer:{kid:'pe-key',sign:(bytes)=>crypto.sign(null,bytes,pair.privateKey).toString('base64url')}});
+  const inputs={
+    result:{runId:'run-protection-003',repository:{git:{head:'abc789protection'}},summary:{blocked:[]}},
+    evidenceVerification:{authenticated:true},
+    releaseEnforcement:{status:'PASS',enforcement:{decision:'ALLOW',blocked:false}},
+    criticalWorkflowProof:{source:{runId:'run-protection-003',repositoryHead:'abc789protection'},policy:{workflowCount:1,stepCount:1},observation:{status:'PASS'}},
+    entitlement:{addOnId:PROTECTION_ENGINE_ADDON_ID,plan:'enterprise-shield',licenseId:'lic_3',repoUrl:'https://github.com/example/protection-app',addOn:COMMERCIAL_ADDONS[PROTECTION_ENGINE_ADDON_ID]}
+  };
+  for (const evidence of [undefined,null,{evidenceSha256:'e'.repeat(64)},{evidenceSha256:'E'.repeat(64),resultSha256:'f'.repeat(64)}]) {
+    assert.throws(()=>buildProtectionEngineProof({...inputs,evidence}),/must name the evidence bundle/);
+  }
+  const proof=buildProtectionEngineProof({...inputs,evidence:{evidenceSha256:'e'.repeat(64),resultSha256:'f'.repeat(64)}});
+  assert.equal(verifyProtectionEngineProof(sign(proof),{publicKeys:keys}).valid,true);
+  // A proof naming only one digest is refused even when it is correctly signed.
+  const half=verifyProtectionEngineProof(sign({...proof,source:{...proof.source,resultSha256:undefined}}),{publicKeys:keys});
+  assert.deepEqual([half.valid,half.reason],[false,'schema-invalid']);
+  // A proof signed before the digests were recorded names neither, and its signature still verifies.
+  const legacy={...proof,source:{runId:proof.source.runId,repositoryHead:proof.source.repositoryHead,evidenceAuthenticated:true}};
+  assert.equal(verifyProtectionEngineProof(sign(legacy),{publicKeys:keys}).valid,true);
 });

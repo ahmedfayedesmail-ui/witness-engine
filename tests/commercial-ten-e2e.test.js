@@ -326,7 +326,8 @@ test('E2E-04 Enterprise + Protection Engine purchase grants exact add-on entitle
     evidenceVerification:{authenticated:true},
     releaseEnforcement:{status:'PASS',enforcement:{decision:'ALLOW_RELEASE',blocked:false}},
     criticalWorkflowProof:{observation:{status:'PASS'},policy:{workflowCount:1,stepCount:4}},
-    entitlement:addonEntitlement
+    entitlement:addonEntitlement,
+    evidence:{evidenceSha256:'e'.repeat(64),resultSha256:'f'.repeat(64)}
   });
   const signed=signProtectionEngineProof(defense,{privateKey:decisionKey.privateKey,kid:'defense-e2e04'});
   assert.equal(verifyProtectionEngineProof(signed,{publicKeys:{'defense-e2e04':decisionKey.publicKey}}).valid,true);
