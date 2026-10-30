@@ -53,6 +53,8 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
 .proof-title{margin-top:6px;font-size:21px;font-weight:850;letter-spacing:-.03em}
 .live-pill{white-space:nowrap;display:inline-flex;align-items:center;gap:7px;padding:7px 9px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);font-size:9px;font-weight:850;color:#e2e5e8}
 .live-dot{width:7px;height:7px;border-radius:50%;background:#83d2a0}
+.live-pill.pending .live-dot{background:#9da3aa}
+.live-pill.bad .live-dot{background:#e08a8a}
 .hero-result{margin-top:2px}.hero-result-value{font-size:31px;font-weight:900;letter-spacing:-.045em}.hero-result-note{margin-top:7px;color:#b9bec4;font-size:11px;line-height:1.45}.hero-supporting{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:17px;color:#aeb5bd;font-size:10px}.hero-supporting b{color:#fff;font-size:12px}.result-summary{padding:17px 18px;margin-top:18px;border-radius:15px;background:#f5f2ec;border:1px solid #e7e1d7}.result-summary-main{display:flex;justify-content:space-between;align-items:baseline;gap:14px}.result-summary-main span{font-size:21px;font-weight:900;letter-spacing:-.03em}.result-summary-main small{font-size:9px;color:#777e87;font-weight:800;text-transform:uppercase;letter-spacing:.06em}.result-summary-support{display:flex;flex-wrap:wrap;gap:7px 14px;margin-top:9px;color:#6f767f;font-size:10px}.result-summary-support b{color:#30343a}.proof-meaning{margin-top:11px;padding-top:11px;border-top:1px solid #ece8e0;color:#6b727b;font-size:10px;line-height:1.55}.trust-section{padding:58px 0;background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.trust-shell{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:24px;align-items:start}.trust-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.trust-card{display:block;padding:17px 18px;border:1px solid #e2ddd4;border-radius:14px;background:#fbfaf7;text-decoration:none}.trust-card:hover{border-color:#c9c1b4}.trust-card strong{display:block;font-size:12px}.trust-card span{display:block;margin-top:6px;color:#707780;font-size:10px;line-height:1.5}.rule{height:1px;background:rgba(255,255,255,.1);margin:21px 0}
 .hero-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .hero-metric{padding:15px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.045);border-radius:14px;min-height:98px}
@@ -167,17 +169,17 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
     <aside class="proof-card" aria-label="Live WITNESS proof snapshot">
       <div class="proof-inner">
         <div class="proof-head">
-          <div><div class="proof-label">Verified WITNESS runtime</div><div class="proof-title">Behavioral audit snapshot</div></div>
-          <span class="live-pill"><span class="live-dot"></span>Authenticated</span>
+          <div><div class="proof-label">WITNESS public proof</div><div class="proof-title">Behavioral audit snapshot</div></div>
+          <span class="live-pill pending" id="proofPill"><span class="live-dot"></span><span id="proofPillText">Loading</span></span>
         </div>
         <div class="rule"></div>
         <div class="hero-result">
           <div class="hero-result-value"><span data-proof="confirmedFindings">—</span> <span id="findingLabel">confirmed finding</span></div>
-          <div class="hero-result-note" id="findingSeverity">Authenticated runtime result</div>
+          <div class="hero-result-note" id="findingSeverity">Waiting for the signed proof feed.</div>
         </div>
         <div class="hero-supporting"><span><b data-proof="pagesVisited">—</b> pages</span><span><b data-proof="actionsInventoried">—</b> business actions</span><span><b data-proof="safeActionsExecuted">—</b> safe transitions</span></div>
         <div class="goldline"></div>
-        <div class="proof-source"><strong id="runLabel">Loading authenticated proof…</strong><br>Read from the signed public proof feed. No marketing values are hard-coded.</div>
+        <div class="proof-source"><strong id="runLabel">Loading the signed proof feed…</strong><br>Read from the signed public proof feed. No marketing values are hard-coded.</div>
       </div>
     </aside>
   </div>
@@ -303,7 +305,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
       </article>
       <article class="price-card" id="enterprise">
         <div class="price-name">Enterprise Shield</div><div class="price-amount">$1,499</div><div class="price-period">per repository / month · not on sale yet</div>
-        <p class="price-description">In development. Not on sale until what only it includes has been shown end to end on an application WITNESS did not write.</p>
+        <p class="price-description">In development: what only Enterprise Shield includes has not yet been shown end to end on a third-party application.</p>
         <ul class="price-features"><li>Everything in Pro</li><li>Multi-persona collision analysis</li><li>Evidence Dashboard</li><li>Cross-origin observation</li><li>Strict release gate, with a signed release decision</li></ul>
         <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="enterprise">About Enterprise Shield</button></div>
         <div class="enterprise-buy-note">The Protection Engine is not sold separately: its signed release decision is part of Enterprise Shield.</div>
@@ -343,6 +345,8 @@ const modalCopy=document.querySelector('#modalCopy');
 const modalBody=document.querySelector('#modalBody');
 
 function setStatus(message,kind){const node=document.querySelector('#status');node.textContent=message;node.className='status '+(kind||'');}
+// The card claims an authenticated result only once the feed has loaded; the build verifies its signature before deploying it.
+function setProofState(text,kind){document.querySelector('#proofPill').className='live-pill '+(kind||'');document.querySelector('#proofPillText').textContent=text;}
 function writeProofValue(key,value){document.querySelectorAll('[data-proof="'+key+'"]').forEach(node=>node.textContent=value.toLocaleString());}
 function setResultCopy(proof){
   const metrics=proof.metrics||{};
@@ -383,8 +387,18 @@ async function loadProof(){
       : contradictions===0
         ? '0 business-truth contradictions were observed across the recorded business-truth checks.'
         : 'Business-truth observations are shown exactly as recorded in the authenticated proof feed.';
+    setProofState('Authenticated');
     setStatus('Authenticated proof feed loaded.','ok');
-  }catch(error){setStatus('Proof feed unavailable: '+error.message,'bad');}
+  }catch(error){
+    // No numbers from a feed that did not load or did not validate.
+    document.querySelectorAll('[data-proof]').forEach(node=>node.textContent='—');
+    setProofState('Unavailable','bad');
+    document.querySelector('#findingLabel').textContent='no proof loaded';
+    document.querySelector('#findingSeverity').textContent='The signed proof feed could not be loaded, so no result is shown.';
+    document.querySelector('#runLabel').textContent='Proof feed unavailable.';
+    document.querySelector('#proofResultHeadline').textContent='No proof loaded';
+    setStatus('Proof feed unavailable: '+error.message,'bad');
+  }
 }
 
 function openModal(type){
@@ -401,7 +415,7 @@ function openModal(type){
     },
     enterprise:{
       title:'Enterprise Shield',
-      copy:'Enterprise Shield is in development and not on sale: what only it includes has not yet been shown end to end on an application WITNESS did not write.',
+      copy:'Enterprise Shield is in development and not on sale yet: what only it includes has not yet been shown end to end on a third-party application.',
       body:'<div class="option-grid"><div class="option"><strong>Multi-persona collision</strong><span>In development</span></div><div class="option"><strong>Evidence Dashboard</strong><span>In development</span></div><div class="option"><strong>Cross-origin observation</strong><span>In development</span></div><div class="option"><strong>Strict release gate</strong><span>In development</span></div></div><div class="modal-actions"><a class="btn btn-primary" href="mailto:support@witness-engine.com?subject=WITNESS%20Enterprise%20Shield&body=I%20want%20to%20discuss%20Enterprise%20Shield." data-mail>Contact support</a></div><div class="small-note">The Protection Engine is not sold separately: its signed release decision is part of Enterprise Shield.</div>'
     }
   };

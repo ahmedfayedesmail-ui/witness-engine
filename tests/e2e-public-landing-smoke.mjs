@@ -67,6 +67,7 @@ test('public landing page has working navigation, proof, free start, pricing tha
     await expectText(page.locator('#runLabel'), 'Source run: landing-smoke');
     assert.equal(await page.locator('[data-proof="pagesVisited"]').first().textContent(), '12');
     assert.equal(await page.locator('#status').textContent(), 'Authenticated proof feed loaded.');
+    await expectText(page.locator('#proofPillText'), 'Authenticated');
 
     for (const href of ['#product','#claim-checks','#proof','#pricing']) {
       const link = page.locator('a[href="' + href + '"]').first();
@@ -113,6 +114,16 @@ test('public landing page has working navigation, proof, free start, pricing tha
 
     const desktopErrors = [...errors];
     assert.deepEqual(desktopErrors, [], 'landing page emitted browser errors: ' + desktopErrors.join(' | '));
+
+    // Without the proof feed the card says so, and shows no numbers and no authenticated result.
+    const offline = await browser.newPage({viewport:{width:1280,height:900}});
+    await offline.route('**/witness-public-proof.json', route => route.fulfill({status:404, body:'not found'}));
+    await offline.goto(site.url, {waitUntil:'networkidle'});
+    await expectText(offline.locator('#proofPillText'), 'Unavailable');
+    await expectText(offline.locator('#runLabel'), 'Proof feed unavailable.');
+    assert.equal(await offline.locator('[data-proof="pagesVisited"]').first().textContent(), '—');
+    assert.doesNotMatch(await offline.locator('.proof-card').textContent(), /Authenticated/);
+    await offline.close();
 
     await page.setViewportSize({width:390,height:844});
     await page.getByRole('button', {name:'Open navigation'}).click();
