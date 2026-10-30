@@ -275,6 +275,8 @@ witness scan --url <authorized-target> --grant grant.json --personas customer --
 
 The v0.8 core does not treat the API read as permission: the surrounding WITNESS authorization grant is still mandatory.
 
+The operator workflow for a claim check (setup, a walkthrough on the bundled demo, exit codes for CI, limits and recovery) is in [docs/claim-check.md](docs/claim-check.md).
+
 ## Safety contract
 
 WITNESS is designed for local or staging use first. Destructive actions remain blocked by default: payment, purchase, delete, refund, publish, approve/reject, account removal, transfer, charge and similar actions are not automatically executed.

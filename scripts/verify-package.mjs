@@ -10,7 +10,11 @@ if (pkg.publishConfig?.access !== 'public') errors.push('publishConfig.access mu
 if (!Array.isArray(pkg.files) || pkg.files.length === 0) errors.push('package.json must define an explicit files allowlist.');
 if (!pkg.bin?.witness) errors.push('package.json must expose the witness binary.');
 
-const raw = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {encoding:'utf8'});
+// Under `npm run`, npm_execpath names npm's own CLI: running it with this node avoids spawning npm.cmd, which
+// Windows refuses to start without a shell.
+const npmCli = /npm-cli\.js$/.test(process.env.npm_execpath || '') ? process.env.npm_execpath : null;
+const packArgs = ['pack', '--dry-run', '--json', '--ignore-scripts'];
+const raw = npmCli ? execFileSync(process.execPath, [npmCli, ...packArgs], {encoding:'utf8'}) : execFileSync('npm', packArgs, {encoding:'utf8'});
 const manifest = JSON.parse(raw)[0];
 const files = manifest.files.map(entry => entry.path).sort();
 
