@@ -1,0 +1,565 @@
+# WITNESS master product audit
+
+2026-10-30.
+
+- Repository: `D:\witness-workspace\phase-e-integration-review-20261023`.
+- Branch: `feature/phase-e-process-mining`.
+- Audited at `9f991b8`; fixes in `22c5959`.
+
+Companion files:
+- [2026-10-30-feature-evidence-matrix.csv](2026-10-30-feature-evidence-matrix.csv): 43 capabilities (F01 to F43). Each row gives the evidence, the maturity and a recommendation.
+- [2026-10-30-commercial-packaging.md](2026-10-30-commercial-packaging.md): what each plan must deliver, the pricing and readiness decisions, and the owner decisions.
+
+This audit builds on earlier records and does not repeat them:
+- In `D:\witness-workspace\e2e-validation-20261023\`:
+  - `MASTER_EXECUTION_STATUS.md`;
+  - `PRODUCT_PLAN_MATRIX.md`;
+  - `COMMERCIAL_READINESS_GAP_REGISTER.md`;
+  - `PROTECTION_ENGINE_DECISION.md`;
+  - `DEEP_BEHAVIOR_CAPABILITY_MATRIX.md`;
+  - `PROCESS_MINING_ACCEPTANCE_MATRIX.md`.
+- The pilot package, in `D:\witness-workspace\pilot-launch-20261029\`.
+
+This audit changed nothing in:
+- production;
+- Lemon Squeezy;
+- the billing configuration;
+- prices;
+- the website;
+- the trust roots.
+
+No CI run was triggered and no lab application was started.
+
+## 1. Summary
+
+One workflow works end to end on an application WITNESS did not write: the claim check.
+- WITNESS loads an authorized page under a network write guard.
+- It compares a value the page shows with the application's state.
+- It records each declared claim as CONSISTENT, CONTRADICTION or NOT DECIDED in a hash-chained, signed evidence bundle.
+- A contradiction can be replayed.
+
+The check was run on OWASP Juice Shop v20.2.0 in an isolated lab on 2026-10-29 and 2026-10-30. The faults were planted, so the runs show detection of a known fault, not discovery of an unknown one.
+
+Nothing can be bought or delivered today:
+- The built-in production licence key set is empty (SEC-01). No licence verifies outside development mode, and every output is stamped `UNLICENSED-DEV`.
+- No checkout path exists. Only tests have exercised the Lemon Squeezy integration, and its webhook refuses test-mode events, so no safe end-to-end rehearsal is possible yet.
+- The published npm package (0.9.1) predates the claims report, replay and this audit's fixes.
+
+The plans do not match the evidence:
+- Free and Pro run the same claim check.
+- Pro's listed extras are fixture-level engines whose inputs no command produces.
+- Enterprise Shield's extras are shown only on fixtures or in unit tests. Its strict gate (on the Juice Shop results it was seen only to pass) signs a decision over a `result.json` it does not verify.
+- The Protection Engine signs ALLOW or BLOCK and enforces nothing. Before this audit it signed ALLOW_RELEASE over a `result.json` from which a contradiction had been deleted.
+
+Commit `22c5959`:
+- binds `result.json` to the signed manifest;
+- fixes the default Free and Pro scan, which exited 13;
+- corrects the upgrade notices;
+- adds a CI exit code for claim verdicts.
+
+The full suite with the fixes ran 958 tests: 950 pass, 1 skip and 7 fail. The 7 are the same environment-only failures as before.
+
+Decisions (prices and details in the packaging document, section 6):
+
+| Offering | Decision |
+|---|---|
+| Pro | READY AFTER SPECIFIC FIXES |
+| Enterprise Shield | NOT READY |
+| Protection Engine | NOT READY |
+| Free | READY AFTER SPECIFIC FIXES |
+
+## 2. Repository and environment
+
+- HEAD at the start was `9f991b87fb914d574eeff7f38cca853cae38d260`. The tree was clean apart from two intentional untracked files (`docs/audits/` and `package-lock.json`), which this audit left alone.
+- This audit adds two local commits: `22c5959` and the one that adds this directory. Nothing was pushed.
+- `package.json` says 0.9.1. The npm registry has 0.9.0 and 0.9.1, both published on 2026-09-30, so the next release needs a new version number.
+- Environment: Windows 10, Node 24, Git Bash, Playwright Chromium.
+- The Juice Shop lab was down (Docker engine unreachable, port 3100 closed) and was not restarted.
+
+## 3. What the product contains
+
+Import graph at `9f991b8`, from `bin/witness.js` and the billing webhook:
+- 128 modules, 106 of them under `src/` (22,265 lines).
+- Reachability:
+  - 107 are reachable from the CLI;
+  - 11 are reachable only from the billing webhook;
+  - 10 are reachable from neither:
+    - `services/billing/adapter.js` and `services/billing/stripe-adapter.js`;
+    - `services/target-grant-authority/http-handler.js` and `service.js`;
+    - `src/historical-replay-executor.js`, `historical-replay-pipeline.js` and `historical-replay-window.js`;
+    - `src/process-csv-mapping-benchmark.js` (used by scripts only);
+    - `src/provider-webhook-defense.js`;
+    - `src/replay.js`.
+- These have no direct test:
+  - `api/webhooks/lemonsqueezy.js`;
+  - `services/billing/boundaries.js`;
+  - `src/discovery.js`;
+  - `src/personas.js`;
+  - `src/sentinel.js`.
+- Test files: 155 at `9f991b8` (29 spawn the CLI), 158 after this audit.
+
+The CLI has 24 top-level commands: archaeology, auth, billing, capabilities, claims, collisions, contracts, deep, doctor, gate, license, onboarding, personas, process, proof, protect, replay, scan, serve, setup, target, truth-drafts, value, verify.
+
+Licence gates:
+
+| Command | Needs |
+|---|---|
+| `scan`, `replay` | full-scan and the plan's deep features. More than one persona adds multi-persona-collision; a cross-origin check adds cross-origin-observation (`requiredFeaturesForScan`, `src/entitlements.js`) |
+| `deep`, `archaeology` | `authorizeDeepCapability` |
+| `truth-drafts generate` | auto-generation |
+| `collisions analyze` | multi-persona-collision |
+| `serve` | evidence-dashboard |
+| `gate --strict`, `scan --strict` | strict-release-gate |
+| `protect` | Enterprise Shield, the protection-engine add-on (`authorizeAddOn`) and strict-release-gate |
+| `verify`, `claims report`, `target authorize-local`, `proof decision-verify` | Ran without a licence in this audit |
+| `process`, `proof workflow` | Not gated |
+
+Implemented and easy to miss:
+- capability preflight (F30);
+- truth-contract drafting (F29);
+- the declared-only GET policy (F03);
+- a process-mining suite: 20 `src/process-*.js` modules and 31 test files (F26);
+- the proof programme (F35);
+- two unreachable services: a Stripe adapter (F13) and a Target-grant Authority service (F37).
+
+Maturity, by the first level in each row's maturity cell:
+
+| Level | Rows |
+|---|---|
+| L4, real-application verified | F01, F03, F04, F05, F06, F07, F19 |
+| L3 | F08, F09, F14, F15, F18, F26, F40 |
+| L2 | F02, F10, F11, F12, F16, F17, F20, F21, F22, F24, F27, F28, F29, F30, F31, F32, F33, F34, F35, F36 |
+| L1 | F13, F23, F25, F37, F38, F39, F41 |
+| L0 | F42, F43 |
+| L5 | None: nothing has been sold |
+
+Classification:
+
+| Class | Rows |
+|---|---|
+| KEEP AND FINISH (20) | F01, F03 to F12, F18, F19, F21, F29, F30, F36, F40 to F42 |
+| KEEP BUT DEFER (9) | F02, F17, F22, F26, F27, F31 to F33, F37 |
+| COMBINE (5) | F14 to F16, F28, F34 |
+| RESEARCH BEFORE INVESTING FURTHER (2) | F20, F43 |
+| DO NOT SELL OR CLAIM YET (7) | F13, F23 to F25, F35, F38, F39 |
+
+## 4. Capability assessment
+
+The table answers three questions separately: is it built, what is shown, and is it worth paying for today. The matrix has the detail per row.
+
+| Capability | Engineering: built and connected | Evidence: what is shown | Product: worth paying for today |
+|---|---|---|---|
+| Claim check (F01, F03, F04) | Yes, `scan --truth` | L4: Juice Shop lab (planted faults) and this audit's fixture | Yes, for revenue- or entitlement-critical displays. It is the product |
+| Claims report and `--fail-on` (F05) | Yes; not licence-gated | L4 for the report (Juice Shop bundles); L3 for the exit code (fixture) | Yes: the artifact a customer reads, and the CI gate |
+| Replay (F06) | Yes | L4 | Yes |
+| Evidence bundles and verification (F07) | Yes; `result.json` bound since `22c5959` | L4: tamper cases refused; Juice Shop bundles verify | Yes, for audit. Signed with the operator's own key |
+| Signed-in personas (F19) | Yes, with a manual sign-in | L4 (lab) | Yes |
+| Automatic persona selection (F18) | Fixed in `22c5959` | L3 | Only one persona on Free and Pro |
+| Target authorization (F08) | Local grants only | L3 | A gap: public staging hosts cannot be authorized |
+| Licensing and entitlements (F09, F10) | Yes | L3 in development mode; L0 in production | A blocker: no licence verifies outside development mode |
+| Payment to licence (F11, F12) | Webhook path only | L2: constructed events | A blocker: there is nothing to buy |
+| Release gate and signed decision (F14) | Yes | L3 (fixture) | Not until it verifies its input |
+| Protection Engine (F15, F16) | Yes | L3 (fixture) | Not as a separate product (section 9) |
+| Independent source, cross-origin (F21) | PostgREST adapter only | L2 | The reason an Enterprise tier could exist; not there yet |
+| Collisions and dashboard (F20, F22) | Yes | L2; 2 dashboard tests fail here | Unproven |
+| Deep case, archaeology, historical replay (F23 to F25) | Engines tested; the executor is unreachable and the inputs cannot be produced | L1 as a customer workflow | No, yet the website lists them |
+| Process mining (F26) | Engine complete, product partial, not gated | L3 | Not for the first customer; frozen |
+| Drafting and preflight (F29, F30) | Yes | L2 | As onboarding aids |
+
+## 5. Workflows executed
+
+Setup:
+- An isolated `WITNESS_HOME`, with `WITNESS_UNLICENSED_DEV=1` for licensed runs.
+- Throwaway development licences: Free, Pro, Enterprise Shield, and Enterprise Shield with the Protection Engine add-on.
+- Audit evidence and decision key pairs.
+- The target: a fixture server written for this audit, on 127.0.0.1:9611, with a throwaway git repository (head `4b144685c91c`). Its modes:
+  - consistent: the page shows balance 120 and `/api/account` stores 120;
+  - fault: the page shows 125 and the API stores 120;
+  - both-wrong: the page and the API both say 999, while `/internal/ledger` holds 120.
+- The truth contract has three claims:
+  - balance-shown-is-stored;
+  - plan-shown-is-stored;
+  - credit-limit-shown-is-stored, which the page never shows.
+- The declared read is GET `/api/account`. Scans used `--get-policy declared-only` and `--max-pages 1`.
+- Scripts, logs and raw outputs are in `D:\tmp\witness-master-audit-20261030\` (`postfix-w4.sh`, `postfix-w4.log`, `NOTES.md`).
+
+### A. Offline checks of the Juice Shop bundles (A5 rehearsal, 2026-10-30)
+
+| Check | Before `22c5959` | After |
+|---|---|---|
+| `witness verify` on catalog-scan, wallet-scan and catalog-replay | Exit 0, valid and authenticated | Exit 0, valid and authenticated; resultDigestValid null (the manifests predate the digest) |
+| `claims report` regenerated and compared with the recorded report | 0 diff lines | 0 diff lines (catalog) |
+| `evidence.jsonl` edited (severity high to low) | `verify` exit 11 (hash mismatch); `claims report` exit 11 | Not repeated |
+| `result.json` edited (contradiction removed) | `verify` exit 0, valid and authenticated: the gap | Not repeated. These manifests name no digest, so an edit is still not detectable (inferred from resultDigestValid null) |
+
+### B. Plan gating and licence trust
+
+Before `22c5959`:
+- Default scans:
+  - Pro: exit 13 with "Collision detection is exclusive to the Enterprise Shield plan";
+  - Free: the same;
+  - Enterprise Shield: passed the licence check and stopped at target authorization (exit 2).
+- Other scans:
+  - Pro with `--personas guest`: passed the licence check and stopped at the loopback refusal (exit 2);
+  - a Free `deep case`, and a Pro scan with a cross-origin check: exit 13 with the same wrong notice.
+- Without development mode:
+  - `license verify` exited 13, `LICENSE_KEY_NOT_TRUSTED`;
+  - `doctor` reported productionLicenseKeys 0, productionVerification unconfirmed and publicSiteGrants unavailable.
+- The gate on the Juice Shop results:
+  - reporting mode, catalog: status FAIL, exit 0;
+  - strict, wallet, Enterprise licence: PASS, exit 0;
+  - strict with a Pro licence: exit 13.
+
+After `22c5959`:
+- A Pro default scan runs guest (exit 0) and prints: "--personas auto proposed guest, mobile, rtl; this plan runs one persona without multi-persona collision analysis, so only "guest" runs."
+- A Free default scan runs guest (exit 10 on the fault fixture; see H).
+- `tests/persona-plan-fit.test.js`: Pro with `--personas guest,customer` exits 13 with the collision notice. Enterprise keeps every persona that auto proposes.
+- `tests/entitlement-notice.test.js`: a refusal names the missing feature and the plans that include it.
+
+### C. Claim check on the fixture
+
+Scans used the Enterprise Shield + Protection Engine development licence and `--personas guest`, and were signed, unless the table says otherwise.
+
+| Run | Exit | balance | plan | credit-limit | Finding |
+|---|---|---|---|---|---|
+| consistent | 0 | CONSISTENT | CONSISTENT | INCONCLUSIVE (`browser_claim_not_observed`) | None |
+| pro-default (Pro, auto personas) | 0 | CONSISTENT | CONSISTENT | INCONCLUSIVE | None; `personaSelection` recorded |
+| fault | 10 | CONTRADICTION | CONSISTENT | INCONCLUSIVE | BUSINESS-TRUTH-001, high, confirmed |
+| both-wrong (Pro, guest) | 0 | CONSISTENT | CONSISTENT | INCONCLUSIVE | None |
+
+Claims reports:
+
+| Run | `--fail-on` | Exit | Summary line |
+|---|---|---|---|
+| fault | contradiction | 10 | "3 claim check(s): 1 contradiction(s), 1 consistent, 1 not decided." |
+| consistent | contradiction | 0 | |
+| consistent | not-decided | 21 | |
+| both-wrong | contradiction | 0 | |
+
+The both-wrong run shows the limit of checking a page against the application's own read. The page and `/api/account` both said 999. The audit's own read of `/internal/ledger` returned `{"balance":120}`. WITNESS reported CONSISTENT, because CONSISTENT means the page agrees with the declared state source, not that the value is right.
+
+Write guard:
+- Every scan blocked the page's POST beacon (blockedWrites 1).
+- The fixture's request logs hold only GETs:
+  - consistent: 24 (robots.txt 3, sitemap.xml 3, / 3, /api/account 15);
+  - fault: 21;
+  - both-wrong: 9, including the audit's ledger read.
+- No write reached the fixture.
+
+### D. Replay
+
+- The fault finding replayed against the fault server: exit 0, reproduced (`same-assertions-failed`). The balance assertion failed again (state 120).
+- Against the consistent server: exit 20, not reproduced (`state-agrees`). The balance assertion held (state 120).
+- From a bundle whose `result.json` was edited: exit 11, `REPLAY_BUNDLE_INVALID`, "manifest resultSha256 mismatch".
+
+### E. Tamper resistance
+
+The fault run's `result.json` was edited:
+- BUSINESS-TRUTH-001 was removed;
+- the counts were zeroed;
+- the contradiction verdict was set to CONSISTENT.
+
+A second copy also had its manifest's `resultSha256` re-pointed at the edited file.
+
+| Reader | Edited `result.json` | Edited, manifest re-pointed |
+|---|---|---|
+| `witness verify` | Exit 11, manifest resultSha256 mismatch | Exit 11, publisher-signature-invalid |
+| `witness protect` | Exit 2, not publisher-authenticated (resultSha256 mismatch) | Exit 2, not publisher-authenticated (publisher-signature-invalid) |
+| `witness claims report` | Exit 11, `REPORT_BUNDLE_INVALID` | Not run |
+| `witness replay` | Exit 11, `REPLAY_BUNDLE_INVALID` | Not run |
+| `witness gate --result --strict` | Exit 0, PASS, ALLOW: still open | Not run |
+
+Before `22c5959`, a similar edit on the fixture (BUSINESS-TRUTH-001 removed from `result.json`) went through every check:
+- `verify` passed the edited bundle (exit 0, valid and authenticated);
+- `protect` signed ALLOW_RELEASE over it (exit 0);
+- `gate --strict` allowed it (exit 0).
+
+`witness gate --result` still reads the file it is given without verifying a bundle. A strict decision therefore attests an edited result, and its signed decision proof verifies (`proof decision-verify` exit 0). This is S2, fixed by R13.
+
+### F. Protection Engine and strict gate on the fixture
+
+After `22c5959`:
+
+| Input | Command | Exit | Result |
+|---|---|---|---|
+| consistent | `protect` | 0 | ALLOW_RELEASE; gate PASS, workflow PASS; decision verified |
+| fault | `protect` | 10 | BLOCK_RELEASE; gate FAIL, workflow PASS |
+| edited or re-pointed | `protect` | 2 | Refused (see E) |
+| fault | `gate --strict` | 10 | FAIL, BLOCK |
+
+Seen before `22c5959` (not re-run after it):
+
+| Case | Result |
+|---|---|
+| Pro licence | Exit 13, `LICENSE_ADDON_PLAN_INVALID` |
+| Enterprise Shield without the add-on | Exit 13, `LICENSE_ADDON_NOT_ENTITLED` |
+| No development mode | Exit 13, `LICENSE_KEY_NOT_TRUSTED` |
+| A decision proof edited from BLOCK to ALLOW, or verified with another key | Signature invalid |
+| The Juice Shop bundles | Exit 2, "Protection Engine source runId and repositoryHead are required" |
+
+### G. The CI example's commands
+
+The commands of `examples/github-actions-witness.yml` were run locally, in a copy of the fixture repository:
+- with a Pro development licence;
+- with `--license-public-key` and `--repo-url` added;
+- producing unsigned bundles.
+
+| Server | `authorize-local` | `scan` | `claims report --fail-on contradiction` |
+|---|---|---|---|
+| consistent | 0 | 0 | 0 ("0 contradiction(s), 2 consistent, 1 not decided") |
+| fault | 0 | 10 | 10 ("1 contradiction(s), 1 consistent, 1 not decided") |
+
+`verify` on the unsigned fault bundle reported it valid, not authenticated, with resultDigestValid true. The workflow file itself has not been run in GitHub Actions.
+
+### H. Free licence on the fault fixture
+
+- The scan exited 10. The auto personas were reduced to guest, and BUSINESS-TRUTH-001 was confirmed.
+- `claims report --fail-on contradiction` exited 10.
+- The bundle's `license.verified` entry: plan free, features full-scan and auto-generation, trust `UNLICENSED-DEV`.
+- Only GETs reached the fixture.
+
+The claim check is therefore not a Pro feature today.
+
+### What A to H show, and what they do not
+
+They show four things:
+- WITNESS separates CONSISTENT, CONTRADICTION and NOT DECIDED on known targets;
+- it ties them to signed evidence;
+- it refuses tampered evidence;
+- its CI exit codes follow the verdicts.
+
+They do not show:
+- that WITNESS finds a defect nobody planted;
+- its false-contradiction rate on real pages;
+- its behaviour on a customer's application or a public host.
+
+### Evidence independence
+
+- The fixture's verdicts were checked against values fixed when the fixture was written (fault: page 125, state 120), not against WITNESS output.
+- The Juice Shop fault was planted (0.49 shown, 1.99 stored), so its expected verdict was known in advance. An earlier rescan cross-checked the state against a copy of the application's SQLite database. That result is recorded and was not repeated.
+- On Free and Pro, the state WITNESS compares with is a read on the application's own origin. That read depends on the application it checks, which is why the both-wrong run is CONSISTENT. Only Enterprise's cross-origin path reads a separate system, and so far only on fixtures.
+- NOT DECIDED is reported as its own verdict and is never counted as CONSISTENT. `--fail-on contradiction` passes a run whose claims were not decided; `--fail-on not-decided` fails it (exit 21).
+
+## 6. Tests executed
+
+| Run | Result |
+|---|---|
+| Full suite at `9f991b8` (08:31:10Z to 08:33:19Z) | 947 tests: 939 pass, 7 fail, 1 skip |
+| Focused runs during the fixes | 42/42, 16/16, 32/32 |
+| Full suite after the fixes (10:20:11Z to 10:22:14Z) | 958 tests: 950 pass, 7 fail, 1 skip; the 11 new tests pass |
+
+The 7 failures are the same in both full runs:
+- 2 dashboard tests fail with `LICENSE_REPO_BINDING_UNAVAILABLE`, because this checkout's origin is a `file://` URL;
+- 5 symlink-rejection tests fail with EPERM, because this Windows account cannot create symlinks (PLAT-01).
+
+Both were recorded as environment-only before this audit.
+
+Not run:
+- the PostgreSQL integration tests (`tests/postgres-*.integration.mjs`): they are outside `npm test`'s file patterns and need PostgreSQL;
+- any CI run;
+- the GitHub Actions workflow.
+
+## 7. Known failures and open questions
+
+- `witness gate --result` and `witness value proof` read `result.json` without verifying a bundle (S2, R13).
+- `proof publish`, `proof workflow` and `proof repeatability` require an authenticated bundle, but still accept a manifest without `resultSha256`.
+- No test covers the blocked-run path, which also writes `resultSha256` (R15).
+- EXP-01: an `--explore` crash or timeout on 2026-10-23 was never root-caused.
+- Free's declared limits (1 repository, 1 scan, 1 draft) are not enforced. `repositoryVisibility` is never passed to `assertCommercialPolicy`, so the public-repository rule never fires (COM-02, R16).
+- Licence expiry was not exercised in this audit.
+- Lemon Squeezy: the adapter requires the webhook's customer id to equal the Authority licence's `customerId`. The documentation read does not say whether a checkout can be bound to a pre-created customer, so how a first purchase passes this check is open. R5 settles it.
+- The setup-fee statement in `docs/protection-engine-addon.md` was not checked against Lemon Squeezy's documentation.
+- The deployed website was not compared with `site/index.html`.
+- The Juice Shop lab is down, so nothing was re-run on a real application.
+
+## 8. Security findings
+
+| # | Finding | Status |
+|---|---|---|
+| S1 | `result.json` sat outside the hash chain, so an edited file could feed `protect` | Fixed in `22c5959` for new bundles; older manifests stay unbound |
+| S2 | `gate --strict --result` signs a decision over a file it does not verify | Open (R13) |
+| S3 | The production licence key sets are empty | Open (SEC-01, R1) |
+| S4 | The write guard is partial: under the default GET policy, a GET that changes state without saying so in its URL is sent | Documented; use `--get-policy declared-only` for customer runs |
+| S5 | `witness auth` storage-state files are session credentials | Handle them as secrets. Scans and replays record persona names, never the session file |
+| S6 | Bundle and decision signatures use the operator's own keys | Not a third-party attestation; say so to customers |
+| S7 | Refunds and chargebacks do not revoke a licence | Open (R6) |
+| S8 | Least-privilege migration 003 is recorded as not applied in production; the webhook handler has no direct test | Open (R7, R8) |
+| S9 | Symlink rejection is unverified on Windows | Open (PLAT-01) |
+| S10 | `witness serve` hosts the owner licence-issuance endpoint (`/api/owner/issue`) in the same server as the dashboard | Review before the dashboard is sold |
+
+## 9. Protection Engine
+
+What `witness protect` does (`bin/witness.js`, `src/protection-engine.js`):
+
+1. It reads the bundle and verifies the hash chain, `resultSha256` (required since `22c5959`) and the publisher signature.
+2. It checks the licence: Enterprise Shield, the protection-engine add-on (`authorizeAddOn`, `src/entitlements.js:168`) and strict-release-gate.
+3. It runs the strict release gate over the bound `result.json`.
+4. It builds a critical-workflow proof (`evaluateCriticalWorkflowRun`, `src/regression-memory.js:399`). Each step in the customer's workflow file is matched against the scan by persona, route, state, action and destination. A step that was not reached is NOT_OBSERVED, which makes the workflow REVIEW.
+5. It decides ALLOW_RELEASE only when both the gate and the workflow PASS; otherwise the decision is BLOCK_RELEASE.
+6. It signs the decision with the operator's decision key, binding the run id and the repository head. It writes the decision, then verifies it with `--decision-public-key`.
+7. It exits 0 on ALLOW_RELEASE, 10 on BLOCK_RELEASE and 2 on an error or refusal.
+
+Inputs:
+- a signed scan bundle of a git working copy;
+- a workflow file;
+- an Enterprise Shield licence with the add-on;
+- the evidence public key;
+- a decision key pair.
+
+What the $999 buys today: an entitlement for that command. It cannot be bought, because there is no checkout. Its licence cannot verify in production (SEC-01).
+
+What it adds beyond Enterprise Shield: it combines two checks Enterprise already has into one signed decision. It adds:
+- no detection;
+- no enforcement: a pipeline has to act on the exit code;
+- no CLI command to verify the decision. `verifyProtectionEngineProof` (`src/protection-engine.js:125`) is a library function only.
+
+A workflow step behind a blocked write cannot reach its expected state, so a flow that depends on a real order or payment cannot be verified.
+
+A defect was found and fixed. The decision was computed from `result.json`, which is outside the hash chain. Before `22c5959`, editing `result.json` to remove its contradiction produced a signed ALLOW_RELEASE (exit 0).
+
+Conclusion: the $999 one-time price is not currently defensible. Fold the Protection Engine into Enterprise Shield as the authenticated release decision (R13). This is option B in `PROTECTION_ENGINE_DECISION.md`. A separate product needs a release-enforcement runtime (F43), sold on a term licence.
+
+## 10. Pro
+
+`src/commercial-config.js` gives Pro six features: full-scan, auto-generation, behavioral-causality, behavioral-archaeology, counterfactual-basic and impossible-state-basic. Free has the first two.
+- The other four are deep features (F23, F24), and no command produces their inputs.
+- The website also lists "Behavioral Archaeology + historical replay", but the historical replay executor is unreachable (F25).
+- "Any repository visibility" is not a difference either: Free's public-repository rule never fires (COM-02).
+
+So no proven capability separates Pro from Free. A Pro customer also cannot:
+- buy it;
+- verify the licence in production;
+- install a release with the claims report.
+
+What would justify paying for Pro is claim checks in CI. On each pull request or release candidate, a job:
+- starts the application;
+- checks the declared revenue- and entitlement-critical claims against its state, including signed-in ones;
+- fails on a contradiction;
+- keeps a signed bundle;
+- replays a finding to confirm a fix.
+
+The commands work (audit G, F40). What is missing is R1 to R10 and the boundary between Free and Pro. The packaging document (section 3) defines Pro in full.
+
+## 11. Enterprise Shield
+
+| Differentiator | State | Worth paying for today |
+|---|---|---|
+| Cross-origin observation (F21) | PostgREST adapter only; fixtures; Velora could not be observed | Not yet. It is the strongest reason for the tier |
+| Strict release gate (F14) | Works on fixtures (blocking shown there only); signs over an unverified result | Not until it verifies its input (R13) |
+| Multi-persona collision (F20) | Fixture tests only | No |
+| Evidence dashboard (F22) | Unit tests, 2 of which fail here; hosts the owner licence issuance | No |
+| Full deep features (F23 to F25) | Inputs not producible; executor unreachable | No |
+| Several personas per scan (F18) | Works | Only with role-specific claims (R14). A Pro customer can run one scan per persona |
+
+Conclusion: $1,499 is not currently defensible. Nothing in the tier is L4. It needs R12 to R14.
+
+## 12. Lemon Squeezy, stage by stage
+
+| Stage | State |
+|---|---|
+| Checkout implemented | Partly. `prepareActivation` (`services/billing/fulfillment.js`) creates a pending Authority licence and the checkout custom data, but only tests call it. The website has no checkout link |
+| Checkout verified in test mode | No: the adapter refuses `test_mode` events |
+| Live checkout configured | Unverified. The owner reported store approval on 2026-10-24; this audit had no dashboard access |
+| Payment creates the entitlement | In tests only: a constructed, signed `subscription_payment_success` creates and delivers an Authority licence |
+| Licence validation enforced | Yes, against the production trust roots. They are empty, so no paid licence can verify |
+| Expiry, cancellation and refunds | `subscription_cancelled` is handled. Refund, expiry, payment-failed and paused events are refused (400) and change nothing |
+| Entitlements enforced | Yes, per feature: exit 13 with a notice naming the feature |
+| Tested safely | Unit and adapter tests with constructed events; no rehearsal through the real handler |
+
+Lemon Squeezy's documentation (read 2026-10-30): custom data set at checkout (`checkout_data.custom`) comes back in `meta.custom_data` for orders, subscriptions and licence keys.
+
+The smallest path to a first genuine licence sale is R1 to R8 and R10 (section 15).
+
+## 13. Recommended structure
+
+One product, WITNESS Claim Check:
+- Free: local evaluation.
+- Pro: claim checks in CI, with signed-in personas and signed evidence.
+- Enterprise Shield: checks against an independent system of record, and an authenticated release decision with the Protection Engine folded in.
+
+The founder-operated pilot is a service and is invoiced as one. The decisions and prices are in the packaging document.
+
+## 14. Changes made in this audit (`22c5959`)
+
+| Change | Why | Verified by |
+|---|---|---|
+| `result.json` is written before the manifest is finalized, and its SHA-256 is recorded as `manifest.resultSha256` under the publisher signature. `verify` reports `resultDigestValid`. `protect` refuses an unbound or mismatched `result.json`; `claims report` and `replay` refuse a mismatched one | `protect` signed ALLOW_RELEASE over an edited `result.json` | `tests/result-binding.test.js`; audit E and F |
+| `--personas auto` runs one persona on plans without multi-persona-collision. An explicit list is never reduced | Every default Free and Pro scan exited 13 (COM-01) | `tests/persona-plan-fit.test.js`; audit B, C and H |
+| Entitlement notices name the missing feature and the plans that include it | The notice blamed collision detection for any missing feature | `tests/entitlement-notice.test.js`, `tests/cli-commercial-contract.test.js` |
+| `claims report --fail-on contradiction` or `not-decided`: exit 10 or 21 | No CI exit code followed the claim verdicts | `tests/claims-report.test.js`; audit C and G |
+| Docs: README, `docs/regression-memory-critical-workflow.md`, `docs/evidence-signing.md`, `docs/protection-engine-addon.md`, `examples/github-actions-witness.yml`, CHANGELOG | They said `--gate` fails a build. Without `--strict` it never does | Read against `bin/witness.js` and `src/release-enforcement.js`; the example's commands were run in audit G |
+
+The commit changes 16 files (535 insertions, 38 deletions). Section 6 has the full-suite results. No price, billing setting, website file, trust root or production system was changed.
+
+## 15. Prioritized work
+
+Each item names the capability, the task, why it matters and when it is done.
+
+P0, before any sale:
+
+| ID | Capability | Task | Why | Done when |
+|---|---|---|---|---|
+| R1 | Licensing (F09) | The owner creates the production Authority licence key offline. Only its public key goes into `src/trust-roots.js` | No licence verifies outside development mode | `witness license verify` passes without development mode, and `witness doctor` shows productionLicenseKeys of at least 1 |
+| R2 | Plans (F42) | Decide the first offer and the boundary between Free and Pro. Make `src/commercial-config.js`, the website and the Lemon Squeezy products agree | Free and Pro deliver the same thing today | Every listed feature maps to an L4 matrix row, and a test asserts the boundary |
+
+P1, to sell Pro:
+
+| ID | Capability | Task | Why | Done when |
+|---|---|---|---|---|
+| R3 | Distribution (F41) | Release a version after 0.9.1 with the claims report, replay, these fixes and R1's key | The published CLI lacks them | `npm install @witness-engine/cli` gives a CLI whose `claims report --fail-on` works |
+| R4 | Activation (F11) | Add an owner-only command or dashboard action that calls `prepareActivation` and returns a checkout URL carrying the custom data | Nothing creates a checkout | In a rehearsal store, the URL's custom data arrives in the webhook's `meta.custom_data` |
+| R5 | Rehearsal (F11) | Set up a rehearsal configuration with its own Authority key, database and Lemon Squeezy test-mode store. Accept test-mode events only there | Test-mode events are refused, so the path cannot be rehearsed | A test-mode purchase yields a licence that verifies against the rehearsal key and not against production. The live configuration still refuses test-mode events. The customer-id question (section 7) is answered |
+| R6 | Refunds (F11) | The owner sets a policy; then map refund and chargeback events to suspension or revocation | A refunded customer keeps a valid licence | A test sends a refund event, and the Authority record is suspended or revoked as the policy says |
+| R7 | Webhook (F11) | Write direct tests of `api/webhooks/lemonsqueezy.js`: a bad signature, a wrong store, a test event in live mode, a duplicate, and a success | The handler has no direct test | Those tests pass in the full suite |
+| R8 | Operations (F10, F12) | The owner runs `witness billing live-preflight --confirm-live`, verifies the Resend domain, applies migration 003 and runs the PostgreSQL integration tests | None of these was run against real environments | Each has a recorded passing run |
+| R9 | Authorization (F08) | Document the supported topologies (the application inside the CI job, or staging at a private address), and match the first customer to one | Local grants accept only local or private hosts | The first customer's target is authorized with a local grant |
+| R10 | Website (F42) | Owner-approved copy: put claim checks under Pro; remove the four deep items and the Protection Engine until they are L4; say the signatures are the operator's own | The website sells what cannot be used | Every listed item maps to an L4 row |
+| R11 | Claim check (F04) | Run a first design partner on an application WITNESS did not build. Register the claims before the run and obtain the expected values independently | Detection is shown only on planted faults | The verdicts are checked against the independent values, and false contradictions and NOT DECIDED results are recorded |
+
+P2, to justify Enterprise Shield:
+
+| ID | Capability | Task | Why | Done when |
+|---|---|---|---|---|
+| R12 | Independent source (F21) | Build a read-only adapter beyond PostgREST for a separate system of record | The both-wrong fixture is CONSISTENT | With the ledger on a separate origin read through the new adapter, the both-wrong fixture is a CONTRADICTION |
+| R13 | Release decision (F14, F15) | Add `witness gate --bundle`, which verifies the bundle and its `resultSha256` before deciding. Fold in the critical-workflow check, and add Warn mode and audited exceptions | The strict gate attests an unverified result | The edited fixture bundle is refused, Warn never blocks, and an exception records actor, reason, scope and expiry |
+| R14 | Multi-role claims (F18, F19) | Run role-specific claim checks on a real application with two or more signed-in roles | The multi-persona value is unproven | Per-role verdicts on a real application are checked against independent values |
+
+P3, hygiene:
+
+| ID | Task | Done when |
+|---|---|---|
+| R15 | Test the blocked-run path's `resultSha256` | The test passes |
+| R16 | Free limits: enforce them, or remove them from the configuration and the copy. Wire up `repositoryVisibility`, or drop the rule | Configuration, copy and code agree |
+| R17 | Root-cause EXP-01; test licence expiry | The cause is recorded, and a test shows an expired licence is refused |
+| R18 | Review `src/replay.js`, `src/provider-webhook-defense.js` and the Stripe adapter for removal | An owner decision is recorded |
+
+## 16. Not verified
+
+- A customer application, a public staging host, or any target outside loopback.
+- Discovery of a defect nobody planted, and the false-contradiction rate on real pages.
+- The GitHub Actions workflow, and SARIF upload to GitHub.
+- The live Lemon Squeezy store: its products, payouts and webhooks.
+- The Resend domain and the production Authority database.
+- Licence expiry.
+- Linux and macOS.
+- The deployed website.
+- Market demand, competitors and willingness to pay. None was researched in this audit.
+
+## 17. Environment changes
+
+- Two local commits on `feature/phase-e-process-mining`, not pushed.
+- Outside the repository, in `D:\tmp\witness-master-audit-20261030\`:
+  - throwaway development licences, each with its own key;
+  - evidence and decision key pairs (key ids `audit-evidence-20261030` and `audit-decision-20261030`);
+  - a throwaway fixture git repository and a copy of it. Its commit identity was set per command; the global git config is unchanged;
+  - scripts, logs and scan outputs.
+- A fixture server on 127.0.0.1:9611, stopped after each run.
+- Read-only requests to registry.npmjs.org and docs.lemonsqueezy.com.
+- Of the operator's keys, only the evidence public key was read, to verify the Juice Shop bundles.
+- Nothing was changed in Docker, production, the Lemon Squeezy dashboard, billing, prices, the website or the trust roots.
+
+## 18. Continuation
+
+- Commits: `22c5959` (fixes) and the commit that adds this directory. Neither is pushed.
+- Next: the owner decides R1 and R2, then R3 to R10 follow in order.
+- Raw outputs are in `D:\tmp\witness-master-audit-20261030\`. The register is `MASTER_EXECUTION_STATUS.md`, entry 42.
