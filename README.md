@@ -370,7 +370,7 @@ Or evaluate the gate at the end of a scan:
 witness scan --url https://staging.example --grant ./grant.json --repo . --explore --gate
 ```
 
-Without `--strict` the gate only reports. `witness gate` exits 0 whatever the gate status, and `scan --gate` exits 0 unless the scan was blocked (12); a scan without `--gate` exits 10 when it has any confirmed or observed finding. Failing a pipeline on the gate status is Strict mode, an Enterprise Shield feature (below). `witness gate --result` reads the `result.json` it is given without verifying the evidence bundle, so run `witness verify --bundle ./witness-run` first.
+Without `--strict` the gate only reports. `witness gate` exits 0 whatever the gate status, and `scan --gate` exits 0 unless the scan was blocked (12); a scan without `--gate` exits 10 when it has any confirmed or observed finding. Failing a pipeline on the gate status is Strict mode, an Enterprise Shield feature (below). In reporting mode `witness gate --result` reads the `result.json` it is given without verifying the evidence bundle; `witness gate --bundle ./witness-run --evidence-public-key <pem>` reads it only from a signed bundle whose manifest names its digest, and exits 2 on anything else.
 
 To fail a CI step on the claims a scan checked, use the claims report, which reads the verified hash chain:
 
@@ -388,7 +388,8 @@ Generate an authenticated decision artifact during a strict gate:
 
 ```bash
 witness gate \
-  --result ./witness-run/result.json \
+  --bundle ./witness-run \
+  --evidence-public-key ./witness-evidence-publisher-public.pem \
   --strict \
   --license ./witness-license.json \
   --license-public-key ./witness-license-public.pem \
@@ -421,11 +422,14 @@ Enterprise Shield can opt into pipeline enforcement with `--strict`. Strict mode
 
 ```bash
 witness gate \
-  --result ./witness-run/result.json \
+  --bundle ./witness-run \
+  --evidence-public-key ./witness-evidence-publisher-public.pem \
   --strict \
   --license ./witness-license.json \
   --license-public-key ./witness-license-public.pem
 ```
+
+In Strict mode `witness gate` reads `result.json` only from a publisher-authenticated bundle whose signed manifest names its digest, so the scan must be signed (`--evidence-signing-key` and `--evidence-signing-key-id`, or the variables in `docs/evidence-signing.md`) and the gate given the publisher's public key (`--evidence-public-key`). An edited, re-pointed or unsigned result, and a bundle written before scans recorded the digest, are refused (exit 2) and no decision is signed.
 
 The same `--strict` flag can be used with `witness scan`; it evaluates the completed scan through the same enforcement plane rather than introducing a second detection engine. Existing Enterprise licenses must be intentionally reissued under the updated exact entitlement contract before they can use Strict mode.
 

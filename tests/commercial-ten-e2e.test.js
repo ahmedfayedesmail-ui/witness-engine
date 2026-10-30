@@ -23,6 +23,7 @@ import {COMMERCIAL_PLANS, COMMERCIAL_ADDONS} from '../src/commercial-config.js';
 import {assertCommercialPlanEntitlements, assertCommercialAddOnEntitlement} from '../src/entitlements.js';
 import {verifyLicense} from '../src/license.js';
 import {buildProtectionEngineProof, signProtectionEngineProof, verifyProtectionEngineProof} from '../src/protection-engine.js';
+import {writeSignedBundle} from './support/signed-bundle.mjs';
 
 // These tests sign licenses with keys they generate, which only development mode accepts.
 process.env.WITNESS_UNLICENSED_DEV = '1';
@@ -297,11 +298,10 @@ test('E2E-03 Enterprise purchase -> full entitlements -> strict release gate', a
   try {
     const licenseFile=path.join(dir,'license.json');
     const keyFile=path.join(dir,'public.pem');
-    const inputFile=path.join(dir,'result.json');
     await fs.writeFile(licenseFile,JSON.stringify(result.license));
     await fs.writeFile(keyFile,fx.publicKey.export({type:'spki',format:'pem'}));
-    await fs.writeFile(inputFile,JSON.stringify({summary:{blocked:[]},findings:[],regressionMemory:{status:'FAIL',authorizationRegressions:[{code:'REGRESSION-AUTHZ-001'}],criticalWorkflowRegressions:[],behaviorDrifts:[]}}));
-    await assert.rejects(execFileAsync(process.execPath,[path.resolve('./bin/witness.js'),'gate','--result',inputFile,'--strict','--license',licenseFile,'--license-public-key',keyFile,'--repo-url',REPO],{cwd:path.resolve('.') } ),e=>Number(e.code)===10 && JSON.parse(e.stdout).enforcement.decision==='BLOCK');
+    const {bundleDir,publicKeyFile:evidenceKeyFile}=await writeSignedBundle(path.join(dir,'witness-run'),{summary:{blocked:[]},findings:[],regressionMemory:{status:'FAIL',authorizationRegressions:[{code:'REGRESSION-AUTHZ-001'}],criticalWorkflowRegressions:[],behaviorDrifts:[]}});
+    await assert.rejects(execFileAsync(process.execPath,[path.resolve('./bin/witness.js'),'gate','--bundle',bundleDir,'--evidence-public-key',evidenceKeyFile,'--strict','--license',licenseFile,'--license-public-key',keyFile,'--repo-url',REPO],{cwd:path.resolve('.') } ),e=>Number(e.code)===10 && JSON.parse(e.stdout).enforcement.decision==='BLOCK');
   } finally { await fs.rm(dir,{recursive:true,force:true}); }
 });
 

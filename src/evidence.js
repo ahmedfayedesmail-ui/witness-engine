@@ -141,3 +141,30 @@ export async function verifyEvidenceBundle(dir, { publicKeys = null, requireSign
     failures
   };
 }
+
+// result.json is outside the hash chain. A command that decides on it reads it only from a publisher-authenticated bundle
+// whose signed manifest names its digest; bundles written before scans recorded that digest are refused.
+export async function readAuthenticatedResult(bundle, { publicKeyFile = null, subject = 'WITNESS' } = {}) {
+  const dir = path.resolve(bundle);
+  const manifestRaw = await fs.readFile(path.join(dir, 'manifest.json'), 'utf8').catch((error) => {
+    if (error.code === 'ENOENT') throw new Error(subject + ' needs an evidence bundle: there is no manifest.json in ' + dir + '.');
+    throw error;
+  });
+  const manifest = JSON.parse(manifestRaw);
+  // Keys are needed only to check a signature; an unsigned bundle is refused below as not publisher-authenticated.
+  const publicKeys = manifest.publisherSignature
+    ? await loadEvidencePublisherPublicKeys({filePath: publicKeyFile, kid: manifest.publisherSignature.kid})
+    : null;
+  const verification = await verifyEvidenceBundle(dir, {publicKeys, requireSignature: true});
+  if (!verification.authenticated) {
+    throw new Error(subject + ' source evidence is not publisher-authenticated' + (verification.failures?.length ? ': ' + verification.failures.join('; ') : '.'));
+  }
+  if (typeof manifest.resultSha256 !== 'string') {
+    throw new Error(subject + ' source evidence does not bind result.json (the manifest has no resultSha256); re-run the scan with this WITNESS version.');
+  }
+  const raw = await fs.readFile(path.join(dir, 'result.json'));
+  if (sha256(raw) !== manifest.resultSha256) {
+    throw new Error(subject + ' source result.json does not match the digest in the signed manifest.');
+  }
+  return {result: JSON.parse(raw.toString('utf8')), manifest, verification};
+}

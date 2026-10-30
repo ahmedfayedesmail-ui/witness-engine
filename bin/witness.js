@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { scanApplication } from '../src/scanner.js';
 import { buildReport } from '../src/report.js';
-import { verifyEvidenceBundle } from '../src/evidence.js';
+import { verifyEvidenceBundle, readAuthenticatedResult } from '../src/evidence.js';
 import { listPersonas } from '../src/personas.js';
 import { generateChallenge, verifyTargetOwnership, writeAuthorization, readAuthorization, createLocalAuthorization } from '../src/authorization.js';
 import { startDashboard } from '../src/dashboard.js';
@@ -41,7 +41,6 @@ import { loadOwnerPublicKeys } from '../src/owner-authorization.js';
 import { runProcessCommand } from '../src/process-cli.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import crypto from 'node:crypto';
 
 function help(){console.log(`
 WITNESS Engine v0.9.1 — Application Truth & Business Evidence Control Plane
@@ -61,8 +60,8 @@ Usage:
   witness claims report writes the claim verification report (Markdown) from verified evidence chains only; exit 0 written, 11 invalid bundle or replay, 22 refused. With --fail-on: 10 a claim is CONTRADICTION; 21 (not-decided only) a claim is NOT DECIDED or was not checked.
   witness license verify --license <file> [--repo <path> | --repo-url <url>] [--public-key <pem|json>]
   witness contracts init --repo <path> --output <contracts.json>
-  witness gate --result <result.json> [--fail-on-medium] [--min-route-coverage <0..1>] [--strict --license <file> --license-public-key <file>] [--decision-proof <file>] [--decision-signing-key <file> --decision-signing-key-id <kid>]
-  witness gate (default) = Reporting Only; --strict is the Enterprise Shield blocking mode.
+  witness gate (--bundle <dir> | --result <result.json>) [--evidence-public-key <pem|json>] [--fail-on-medium] [--min-route-coverage <0..1>] [--strict --license <file> --license-public-key <file>] [--decision-proof <file>] [--decision-signing-key <file> --decision-signing-key-id <kid>]
+  witness gate (default) = Reporting Only; --strict is the Enterprise Shield blocking mode. With --strict or --bundle, result.json is read only from a publisher-authenticated bundle whose signed manifest names its digest; anything else is refused (exit 2).
   witness collisions analyze --input <result.json> [--output <collisions.json>]
   witness archaeology --repo <path> --memory <memory.json> --license <file> --license-public-key <file> [--max-revisions <n>] [--output <archaeology.json>] [--replay-plan <plan.json>] [--max-replays <n>] [--max-history-distance <n>]
   witness archaeology compare --archaeology <archaeology.json> --execution <execution.json> [--replay-id <id>] [--output <comparison.json>]
@@ -513,27 +512,9 @@ async function main(){
     const output=arg('--output','./witness-protection-proof.json');
     if(!bundle || !workflowFile) throw new Error('protect requires --bundle <witness-run-dir> and --workflow <workflow-config.json>');
 
-    const resolvedBundle=path.resolve(bundle);
-    const evidenceManifest=JSON.parse(await fs.readFile(path.join(resolvedBundle,'manifest.json'),'utf8'));
-    const evidencePublicKeyFile=arg('--evidence-public-key',null);
-    const evidencePublicKeys=evidencePublicKeyFile
-      ? await loadEvidencePublisherPublicKeys({filePath:evidencePublicKeyFile,kid:evidenceManifest.publisherSignature?.kid})
-      : await loadEvidencePublisherPublicKeys({kid:evidenceManifest.publisherSignature?.kid});
-    const evidenceVerification=await verifyEvidenceBundle(resolvedBundle,{publicKeys:evidencePublicKeys,requireSignature:true});
-    if(!evidenceVerification.authenticated){
-      throw new Error('Protection Engine source evidence is not publisher-authenticated'+(evidenceVerification.failures?.length?': '+evidenceVerification.failures.join('; '):'.'));
-    }
-
-    // The decision is read from result.json, which is outside the hash chain: it must be the file whose digest the
-    // signed manifest names. Bundles written before scans recorded that digest are refused.
-    const resultRaw=await fs.readFile(path.join(resolvedBundle,'result.json'));
-    if(typeof evidenceManifest.resultSha256!=='string'){
-      throw new Error('Protection Engine source evidence does not bind result.json (the manifest has no resultSha256); re-run the scan with this WITNESS version.');
-    }
-    if(crypto.createHash('sha256').update(resultRaw).digest('hex')!==evidenceManifest.resultSha256){
-      throw new Error('Protection Engine source result.json does not match the digest in the signed manifest.');
-    }
-    const result=JSON.parse(resultRaw.toString('utf8'));
+    // The decision is read from result.json, which is outside the hash chain: only from a publisher-authenticated bundle
+    // whose signed manifest names its digest (readAuthenticatedResult, shared with the strict gate).
+    const {result,verification:evidenceVerification}=await readAuthenticatedResult(bundle,{publicKeyFile:arg('--evidence-public-key',null),subject:'Protection Engine'});
     const workflowConfig=JSON.parse(await fs.readFile(workflowFile,'utf8'));
 
     const licenseFile=arg('--license',null);
@@ -1013,10 +994,17 @@ async function main(){
     help(); return 2;
   }
   if(command==='gate'){
-    const resultFile=arg('--result'); if(!resultFile)throw new Error('Missing --result');
-    const result=JSON.parse(await fs.readFile(resultFile,'utf8'));
-    const minRaw=arg('--min-route-coverage',null); const minRouteCoverage=minRaw===null?null:Number(minRaw);
+    const bundle=arg('--bundle',null); const resultFile=arg('--result',null);
+    if(bundle&&resultFile) throw new Error('gate takes --bundle <dir> or --result <result.json>, not both');
+    if(!bundle&&!resultFile) throw new Error('Missing --bundle or --result');
     const strict=process.argv.includes('--strict');
+    // A strict decision, and any gate given --bundle, reads result.json only from a publisher-authenticated bundle whose
+    // signed manifest names its digest, so an edited, re-pointed, unsigned or unbound result.json is refused before the gate decides.
+    if(strict&&resultFile&&path.basename(resultFile)!=='result.json') throw new Error('gate --strict reads a bundle: pass --bundle <dir>, or --result with the bundle\'s result.json');
+    const {result}=strict||bundle
+      ? await readAuthenticatedResult(bundle||path.dirname(resultFile),{publicKeyFile:arg('--evidence-public-key',null),subject:'Release gate'})
+      : {result:JSON.parse(await fs.readFile(resultFile,'utf8'))};
+    const minRaw=arg('--min-route-coverage',null); const minRouteCoverage=minRaw===null?null:Number(minRaw);
     const decisionProofPath=arg('--decision-proof',null);
     const decisionSigner=decisionProofPath
       ? await loadReleaseDecisionSigner({

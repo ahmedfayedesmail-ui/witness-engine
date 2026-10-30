@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createEvidenceStore, verifyEvidenceBundle } from '../src/evidence.js';
 import { loadEvidencePublisherSigner } from '../src/evidence-signing.js';
 import { createDevelopmentLicense } from '../src/dev-license.js';
+import { verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
 
 // These tests mint development licenses, which only development mode accepts.
 process.env.WITNESS_UNLICENSED_DEV = '1';
@@ -107,6 +108,74 @@ test('witness protect decides on the result.json the signed manifest names, and 
   assert.match(r.stderr, /does not bind result\.json/);
 });
 
+test('witness gate --strict decides only on the result.json a signed manifest names, and signs no decision for anything else', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-gate-binding-'));
+  t.after(() => fs.rm(dir, {recursive: true, force: true}));
+  const signer = await loadEvidencePublisherSigner({filePath: await keyPair(dir, 'evidence'), kid: 'evidence-test'});
+  const decisionKey = await keyPair(dir, 'decision');
+  const dev = createDevelopmentLicense({plan: 'enterprise-shield', repoUrl: REPO_URL});
+  await fs.writeFile(path.join(dir, 'license.json'), JSON.stringify(dev.license));
+  await fs.writeFile(path.join(dir, 'license.pem'), dev.publicKeyPem);
+  const env = {...process.env, WITNESS_LICENSE_FILE: '', WITNESS_LICENSE_PUBLIC_KEY: '', WITNESS_LICENSE_PUBLIC_KEYS: '',
+    WITNESS_EVIDENCE_PUBLIC_KEY_FILE: '', WITNESS_EVIDENCE_PUBLIC_KEYS: '', WITNESS_EVIDENCE_PUBLIC_KEY: ''};
+  const gate = (source, name, {strict = true, evidenceKey = true} = {}) => {
+    const proof = path.join(dir, name + '.decision.json');
+    const r = spawnSync(process.execPath, [BIN, 'gate', ...source, ...(evidenceKey ? ['--evidence-public-key', path.join(dir, 'evidence.pub.pem')] : []),
+      ...(strict ? ['--strict', '--license', path.join(dir, 'license.json'), '--license-public-key', path.join(dir, 'license.pem'), '--repo-url', REPO_URL,
+        '--decision-proof', proof, '--decision-signing-key', decisionKey, '--decision-signing-key-id', 'decision-test'] : [])],
+      {cwd: dir, encoding: 'utf8', timeout: 30_000, env});
+    if (r.error) throw r.error;
+    return {code: r.status, stderr: r.stderr, output: [0, 10].includes(r.status) ? JSON.parse(r.stdout) : null, proof};
+  };
+  const refused = async (r, pattern) => {
+    assert.equal(r.code, 2, r.stderr);
+    assert.match(r.stderr, pattern);
+    assert.equal(await fs.access(r.proof).then(() => true, () => false), false, 'a refused gate signs no decision');
+  };
+
+  const failing = await bundle(path.join(dir, 'failing'), scanResult([contradiction]), {signer});
+  for (const source of [['--bundle', failing], ['--result', path.join(failing, 'result.json')]]) {
+    const r = gate(source, 'failing');
+    assert.deepEqual([r.code, r.output?.status, r.output?.decision], [10, 'FAIL', 'BLOCK'], r.stderr);
+  }
+  const clean = await bundle(path.join(dir, 'clean'), scanResult([]), {signer});
+  let r = gate(['--bundle', clean], 'clean');
+  assert.deepEqual([r.code, r.output?.decision], [0, 'PASS'], r.stderr);
+  const proof = JSON.parse(await fs.readFile(r.proof, 'utf8'));
+  assert.equal(verifyReleaseDecisionProof(proof, {publicKeys: {'decision-test': await fs.readFile(path.join(dir, 'decision.pub.pem'), 'utf8')}}).valid, true);
+  assert.equal(proof.source.runId, JSON.parse(await fs.readFile(path.join(clean, 'result.json'), 'utf8')).runId);
+
+  // Hide the contradiction after the scan: the signed manifest still names the original digest, so the gate decides nothing.
+  const file = path.join(failing, 'result.json');
+  const edited = JSON.parse(await fs.readFile(file, 'utf8'));
+  edited.findings = []; edited.summary = {...edited.summary, confirmedFindings: 0, high: 0};
+  await fs.writeFile(file, JSON.stringify(edited, null, 2));
+  await refused(gate(['--bundle', failing], 'edited'), /resultSha256 mismatch/);
+  await refused(gate(['--result', file], 'edited-result'), /resultSha256 mismatch/);
+  // --bundle reads only a verified result in reporting mode too.
+  await refused(gate(['--bundle', failing], 'edited-reporting', {strict: false}), /resultSha256 mismatch/);
+  // Re-pointing the manifest at the edited file changes what the publisher signed; dropping the signature leaves nothing that authenticates it.
+  const manifestFile = path.join(failing, 'manifest.json');
+  const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
+  manifest.resultSha256 = sha256(await fs.readFile(file));
+  await fs.writeFile(manifestFile, JSON.stringify(manifest, null, 2));
+  await refused(gate(['--bundle', failing], 'repointed'), /not publisher-authenticated/);
+  delete manifest.publisherSignature;
+  await fs.writeFile(manifestFile, JSON.stringify(manifest, null, 2));
+  await refused(gate(['--bundle', failing], 'unsigned'), /publisher signature required/);
+  await refused(gate(['--bundle', await bundle(path.join(dir, 'unbound'), scanResult([]), {signer, bind: false})], 'unbound'), /does not bind result\.json/);
+  await refused(gate(['--bundle', clean], 'no-key', {evidenceKey: false}), /publisher-public-key-unavailable/);
+  // A result.json outside its bundle, or a bundle file under another name, is not read in Strict mode.
+  await fs.mkdir(path.join(dir, 'loose'));
+  await fs.copyFile(path.join(clean, 'result.json'), path.join(dir, 'loose', 'result.json'));
+  await fs.copyFile(path.join(clean, 'result.json'), path.join(clean, 'copy.json'));
+  await refused(gate(['--result', path.join(dir, 'loose', 'result.json')], 'loose'), /Release gate needs an evidence bundle/);
+  await refused(gate(['--result', path.join(clean, 'copy.json')], 'renamed'), /gate --strict reads a bundle/);
+  // Reporting mode given --result reads the file as before and decides nothing.
+  r = gate(['--result', path.join(dir, 'loose', 'result.json')], 'loose-reporting', {strict: false, evidenceKey: false});
+  assert.deepEqual([r.code, r.output?.enforcement?.decision], [0, 'REPORT'], r.stderr);
+});
+
 async function launchable() {
   try { const {chromium} = await import('playwright'); const b = await chromium.launch({headless: true}); await b.close(); return true; } catch { return false; }
 }
@@ -136,6 +205,47 @@ test('scan: the manifest names the digest of the result.json it wrote, and a Pro
     assert.deepEqual(entries.find(e => e.type === 'personas.reduced')?.payload?.selected, ['guest']);
     const manifest = JSON.parse(await fs.readFile(path.join(output, 'manifest.json'), 'utf8'));
     assert.equal(manifest.resultSha256, sha256(await fs.readFile(path.join(output, 'result.json'))));
+    assert.equal((await verifyEvidenceBundle(output)).resultDigestValid, true);
+    await fs.appendFile(path.join(output, 'result.json'), ' ');
+    const v = await verifyEvidenceBundle(output);
+    assert.deepEqual([v.valid, v.resultDigestValid], [false, false]);
+  } finally {
+    server.close();
+    await fs.rm(root, {recursive: true, force: true});
+  }
+});
+
+test('blocked scan: with no browser runtime the manifest still names the digest of the result.json it wrote', async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url !== '/') { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, {'content-type': 'text/html'}); res.end('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Home</title></head><body><h1>Home</h1></body></html>');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-result-binding-blocked-'));
+  try {
+    await promisify(execFile)('git', ['init', '-q'], {cwd: root});
+    const dev = createDevelopmentLicense({plan: 'pro', repoUrl: REPO_URL});
+    await fs.writeFile(path.join(root, 'license.json'), JSON.stringify(dev.license));
+    await fs.writeFile(path.join(root, 'license.pem'), dev.publicKeyPem);
+    // No Playwright browser, no install and no system Chromium: the scan takes its blocked path.
+    const env = {...process.env, WITNESS_AUTO_INSTALL_BROWSER: '0', PLAYWRIGHT_BROWSERS_PATH: path.join(root, 'no-browsers'), WITNESS_CHROMIUM_PATH: path.join(root, 'no-chromium'),
+      WITNESS_LICENSE_FILE: '', WITNESS_LICENSE_PUBLIC_KEY: '', WITNESS_LICENSE_PUBLIC_KEYS: ''};
+    // Asynchronous, so the server keeps answering while the CLI runs.
+    const cli = (args) => promisify(execFile)(process.execPath, [BIN, ...args], {cwd: root, env, timeout: 60_000})
+      .then(r => ({code: 0, ...r}), e => { if (typeof e.code !== 'number') throw e; return {code: e.code, stdout: e.stdout, stderr: e.stderr}; });
+    const grant = path.join(root, 'grant.json');
+    let r = await cli(['target', 'authorize-local', '--url', origin, '--repo', root, '--output', grant]);
+    assert.equal(r.code, 0, r.stderr);
+    const output = path.join(root, 'run');
+    r = await cli(['scan', '--url', origin + '/', '--grant', grant, '--local', '--repo', root, '--license', path.join(root, 'license.json'),
+      '--license-public-key', path.join(root, 'license.pem'), '--repo-url', REPO_URL, '--max-pages', '1', '--output', output]);
+    assert.equal(r.code, 12, r.stderr);
+    const raw = await fs.readFile(path.join(output, 'result.json'));
+    const result = JSON.parse(raw.toString('utf8'));
+    assert.deepEqual([result.mode, result.summary.blocked], ['static-only-blocked', ['PLAYWRIGHT_NOT_INSTALLED']]);
+    const manifest = JSON.parse(await fs.readFile(path.join(output, 'manifest.json'), 'utf8'));
+    assert.deepEqual([manifest.status, manifest.resultSha256], ['blocked', sha256(raw)]);
     assert.equal((await verifyEvidenceBundle(output)).resultDigestValid, true);
     await fs.appendFile(path.join(output, 'result.json'), ' ');
     const v = await verifyEvidenceBundle(output);

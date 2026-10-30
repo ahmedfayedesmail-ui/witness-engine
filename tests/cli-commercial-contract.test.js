@@ -15,6 +15,7 @@ import {
   getLicenseExpiryWarning,
   WITNESS_SUPPORT_EMAIL
 } from '../src/license-support.js';
+import { writeSignedBundle } from './support/signed-bundle.mjs';
 
 // These tests sign licenses with keys they generate, which only development mode accepts.
 process.env.WITNESS_UNLICENSED_DEV = '1';
@@ -113,7 +114,6 @@ test('strict gate CLI writes and independently verifies a signed release decisio
     const licensePublicKeyFile = path.join(dir, 'license-public.pem');
     const decisionKeyFile = path.join(dir, 'decision-private.pem');
     const decisionPublicKeyFile = path.join(dir, 'decision-public.pem');
-    const inputFile = path.join(dir, 'result.json');
     const decisionFile = path.join(dir, 'release-decision.json');
 
     await fs.writeFile(licenseFile, JSON.stringify(
@@ -129,7 +129,8 @@ test('strict gate CLI writes and independently verifies a signed release decisio
     await fs.writeFile(licensePublicKeyFile, licenseKeys.publicKey.export({type:'spki',format:'pem'}));
     await fs.writeFile(decisionKeyFile, decisionKeys.privateKey.export({type:'pkcs8',format:'pem'}), {mode:0o600});
     await fs.writeFile(decisionPublicKeyFile, decisionKeys.publicKey.export({type:'spki',format:'pem'}));
-    await fs.writeFile(inputFile, JSON.stringify({
+    // Strict mode reads result.json only from a publisher-signed bundle that binds it.
+    const { bundleDir, publicKeyFile: evidencePublicKeyFile } = await writeSignedBundle(path.join(dir, 'witness-run'), {
       runId: 'run-cli-decision-proof',
       repository: {git: {head: 'head-cli-decision-proof'}},
       summary: {blocked: []},
@@ -145,7 +146,7 @@ test('strict gate CLI writes and independently verifies a signed release decisio
         criticalWorkflowRegressions: [],
         behaviorDrifts: []
       }
-    }, null, 2));
+    });
 
     await assert.rejects(
       execFileAsync(
@@ -153,7 +154,8 @@ test('strict gate CLI writes and independently verifies a signed release decisio
         [
           path.resolve('./bin/witness.js'),
           'gate',
-          '--result', inputFile,
+          '--bundle', bundleDir,
+          '--evidence-public-key', evidencePublicKeyFile,
           '--strict',
           '--license', licenseFile,
           '--license-public-key', licensePublicKeyFile,
@@ -287,7 +289,6 @@ test('Enterprise strict gate blocks REGRESSION-AUTHZ-001 and returns exit 10', a
   try {
     const licenseFile = path.join(dir, 'license.json');
     const publicKeyFile = path.join(dir, 'public.pem');
-    const inputFile = path.join(dir, 'result.json');
 
     await fs.writeFile(licenseFile, JSON.stringify(
       signedLicense({
@@ -300,7 +301,8 @@ test('Enterprise strict gate blocks REGRESSION-AUTHZ-001 and returns exit 10', a
       2
     ));
     await fs.writeFile(publicKeyFile, publicKey.export({ type: 'spki', format: 'pem' }));
-    await fs.writeFile(inputFile, JSON.stringify({
+    // Strict mode reads result.json only from a publisher-signed bundle that binds it.
+    const { bundleDir, publicKeyFile: evidencePublicKeyFile } = await writeSignedBundle(path.join(dir, 'witness-run'), {
       summary: { blocked: [] },
       findings: [],
       regressionMemory: {
@@ -309,7 +311,7 @@ test('Enterprise strict gate blocks REGRESSION-AUTHZ-001 and returns exit 10', a
         criticalWorkflowRegressions: [],
         behaviorDrifts: []
       }
-    }, null, 2));
+    });
 
     await assert.rejects(
       execFileAsync(
@@ -317,7 +319,8 @@ test('Enterprise strict gate blocks REGRESSION-AUTHZ-001 and returns exit 10', a
         [
           path.resolve('./bin/witness.js'),
           'gate',
-          '--result', inputFile,
+          '--result', path.join(bundleDir, 'result.json'),
+          '--evidence-public-key', evidencePublicKeyFile,
           '--strict',
           '--license', licenseFile,
           '--license-public-key', publicKeyFile,
