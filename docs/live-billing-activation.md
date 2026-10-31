@@ -172,6 +172,8 @@ The current adapter does not use an undocumented provider timestamp freshness ru
 
 The answer carries only the refusal code. The server log records the code of a refusal, and the code and message of a failure.
 
+When the license email fails, the license stays signed and recorded, with its delivery `failed`, and the webhook answers 502 so Lemon Squeezy retries. If it still fails, the owner console shows the failed delivery and the owner retries it there (`POST /api/owner/deliver`, `docs/commercial-owner-control.md`).
+
 Deployment: the Authority runtime loads the `pg` package when it starts (`services/license-authority/runtime.js`), and `package.json` does not declare it; CI installs `pg@8` with `--no-save`. A deployment of the webhook must install `pg`; without it every delivery is answered 500. `config.api.bodyParser = false` keeps the raw body for the signature; this has not been checked on a Vercel deployment.
 
 ## What this change deliberately does not claim

@@ -49,5 +49,6 @@ The sender address/domain must be configured and verified with Resend before pro
 - HTTPS only.
 - Provider secrets are never returned in error details.
 - Delivery uses the exact fulfillment `deliveryId` as the Resend idempotency key.
+- A failed delivery can be retried from the owner console (`POST /api/owner/deliver`, a `license:deliver` grant): the same signed license, with the same `deliveryId`.
 - Missing or rejected provider responses fail closed.
 - The provider is not enabled automatically unless explicitly configured.

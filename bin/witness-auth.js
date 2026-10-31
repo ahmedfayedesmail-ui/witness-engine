@@ -6,6 +6,7 @@ import { createConfiguredAuthority } from '../services/license-authority/runtime
 import { createPostgresLicenseFulfillmentStore } from '../services/billing/postgres-fulfillment-store.js';
 import { createLicenseFulfillmentService } from '../services/billing/fulfillment.js';
 import { createLemonSqueezyCheckoutClientFromEnv } from '../services/billing/lemon-squeezy-checkout.js';
+import { createResendLicenseDeliveryProviderFromEnv } from '../services/billing/resend-delivery.js';
 import { createOwnerAuthorization, loadOwnerPublicKeys, readOwnerAuthorization } from '../src/owner-authorization.js';
 import { startOwnerConsole } from '../src/owner-console.js';
 import { witnessHome } from '../src/install-identity.js';
@@ -29,7 +30,7 @@ Usage:
 
 grant signs a one-time Owner grant with the owner's private key, on the owner's machine, and does not print it.
 Scopes: owner:read (the console overview, alone), checkout:create (a checkout link, alone),
-license:issue + manual-override (issuance), perpetual-license.
+license:deliver (retry a failed license email, alone), license:issue + manual-override (issuance), perpetual-license.
 console starts the loopback-only owner console. It needs no customer license; every request needs its own grant.
 
 Deployment:
@@ -42,6 +43,10 @@ Checkout links in the console (optional):
   WITNESS_LEMONSQUEEZY_STORE_ID
   WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID
   WITNESS_BILLING_MODE=rehearsal creates Lemon Squeezy test-mode links; the Authority key id must then start with rehearsal-.
+Retrying a failed license email in the console (optional):
+  WITNESS_EMAIL_PROVIDER=resend
+  WITNESS_RESEND_API_KEY
+  WITNESS_LICENSE_EMAIL_FROM
 `);
   return 2;
 }
@@ -162,8 +167,9 @@ async function grant() {
 
 async function ownerConsole() {
   const ownerPublicKeys = await loadOwnerPublicKeys({filePath: arg('--owner-public-key', null)});
-  // Read before the database is opened: a malformed Lemon Squeezy setting stops the console.
+  // Read before the database is opened: a malformed Lemon Squeezy or email setting stops the console.
   const checkoutClient = createLemonSqueezyCheckoutClientFromEnv();
+  const deliveryProvider = createResendLicenseDeliveryProviderFromEnv();
   const {authority, pool} = await createConfiguredAuthority();
   try {
     const fulfillmentStore = createPostgresLicenseFulfillmentStore({pool});
@@ -174,11 +180,14 @@ async function ownerConsole() {
       ownerPublicKeys,
       fulfillmentStore,
       // Preparing an activation signs nothing; the webhook issues the license once the payment is confirmed.
-      fulfillmentService: checkoutClient ? createLicenseFulfillmentService({authority, store: fulfillmentStore}) : null,
+      // With the email settings the console also retries a failed license email; it never signs one.
+      fulfillmentService: checkoutClient || deliveryProvider
+        ? createLicenseFulfillmentService({authority, store: fulfillmentStore, deliveryProvider})
+        : null,
       checkoutClient,
       logFile: path.join(witnessHome(), 'owner-console-log.jsonl')
     });
-    console.log(JSON.stringify({ok: true, url: started.url, logFile: started.logFile, bind: 'loopback-only', checkout: checkoutClient ? checkoutClient.plans : null}, null, 2));
+    console.log(JSON.stringify({ok: true, url: started.url, logFile: started.logFile, bind: 'loopback-only', checkout: checkoutClient ? checkoutClient.plans : null, licenseEmail: Boolean(deliveryProvider)}, null, 2));
     // The console keeps running until it is stopped.
     return null;
   } catch (error) {

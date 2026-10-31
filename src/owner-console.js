@@ -21,6 +21,7 @@ export const OWNER_CONSOLE_SCHEMA = 'witness-owner-console.v1';
 export const OWNER_CONSOLE_LOG_SCHEMA = 'witness-owner-console-log.v1';
 export const OWNER_READ_SCOPE = 'owner:read';
 export const OWNER_CHECKOUT_SCOPE = 'checkout:create';
+export const OWNER_DELIVER_SCOPE = 'license:deliver';
 const ISSUE_SCOPES = Object.freeze(['license:issue', 'manual-override']);
 const MAX_BODY_BYTES = 64 * 1024;
 const LIST_LIMITS = Object.freeze({licenses: 100, audit: 100, activations: 100, consoleLog: 50});
@@ -155,7 +156,7 @@ function safeCode(error) {
   return 'UNEXPECTED_ERROR';
 }
 
-function healthChecks({env, fulfillmentStore, failures, activations, checkout = null}) {
+function healthChecks({env, fulfillmentStore, failures, activations, checkout = null, delivery = null}) {
   const checks = [];
   const productionKeys = Object.keys(PRODUCTION_LICENSE_PUBLIC_KEYS).length;
   checks.push(productionKeys
@@ -188,7 +189,13 @@ function healthChecks({env, fulfillmentStore, failures, activations, checkout = 
   }
   const failed = (activations || []).filter((activation) => activation.delivery?.status === 'failed').length;
   if (failed) {
-    checks.push({id: 'license-delivery', status: 'warning', message: failed + (failed === 1 ? ' license delivery has' : ' license deliveries have') + ' failed.'});
+    // The console says how to retry when it knows whether it can send a license email.
+    const retry = delivery?.configured
+      ? ' Retry each from "Retry a failed license email" with a license:deliver grant.'
+      : delivery
+        ? ' To retry from this console, set WITNESS_EMAIL_PROVIDER=resend, WITNESS_RESEND_API_KEY and WITNESS_LICENSE_EMAIL_FROM.'
+        : '';
+    checks.push({id: 'license-delivery', status: 'warning', message: failed + (failed === 1 ? ' license delivery has' : ' license deliveries have') + ' failed.' + retry});
   }
   return checks;
 }
@@ -219,7 +226,7 @@ async function settle(source, read, failures) {
   }
 }
 
-export async function buildOwnerOverview({authority, fulfillmentStore = null, consoleLog = null, owner = null, env = process.env, now = new Date(), checkout = null} = {}) {
+export async function buildOwnerOverview({authority, fulfillmentStore = null, consoleLog = null, owner = null, env = process.env, now = new Date(), checkout = null, delivery = null} = {}) {
   const failures = [];
   const [licenses, audit, activations, consoleEntries] = await Promise.all([
     settle('licenses', () => authority.listLicenses({limit: LIST_LIMITS.licenses}), failures),
@@ -237,7 +244,7 @@ export async function buildOwnerOverview({authority, fulfillmentStore = null, co
     audit: audit ? audit.map(auditView) : null,
     consoleLog: consoleEntries ? consoleEntries.map(consoleLogView) : null,
     offers: offersView(),
-    health: healthChecks({env, fulfillmentStore, failures, activations: activationViews, checkout})
+    health: healthChecks({env, fulfillmentStore, failures, activations: activationViews, checkout, delivery})
   };
   assertOwnerViewSafe(view);
   return view;
@@ -327,7 +334,17 @@ const ERROR_STATUS = Object.freeze({
   LEMON_CHECKOUT_REQUEST_FAILED: 502,
   LEMON_CHECKOUT_REJECTED: 502,
   LEMON_CHECKOUT_RESPONSE_INVALID: 502,
-  LEMON_CHECKOUT_MODE_MISMATCH: 502
+  LEMON_CHECKOUT_MODE_MISMATCH: 502,
+  OWNER_DELIVERY_NOT_CONFIGURED: 503,
+  FULFILLMENT_ACTIVATION_NOT_FOUND: 404,
+  FULFILLMENT_LICENSE_NOT_READY: 409,
+  FULFILLMENT_DELIVERY_IN_FLIGHT: 409,
+  FULFILLMENT_DELIVERY_CANCELLED: 409,
+  FULFILLMENT_DELIVERY_SUPERSEDED: 409,
+  FULFILLMENT_DELIVERY_NOT_ACCEPTED: 502,
+  RESEND_DELIVERY_NETWORK_ERROR: 502,
+  RESEND_DELIVERY_REJECTED: 502,
+  RESEND_DELIVERY_RESPONSE_INVALID: 502
 });
 
 function errorResponse(error) {
@@ -400,6 +417,8 @@ function sendJson(res, status, body) {
 
 const CHECKOUT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CHECKOUT_CUSTOMER_ID = /^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,127}$/;
+// The fulfillment record's activation id rule (services/billing/fulfillment.js).
+const DELIVERY_ACTIVATION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 // A checkout link is for one buyer, one GitHub repository and one plan that has a checkout variant.
 function checkoutInput(body, plans) {
@@ -433,6 +452,7 @@ export async function startOwnerConsole({
   ownerPublicKeys,
   fulfillmentStore = null,
   // Both set, the console creates checkout links (POST /api/owner/checkout); otherwise that route answers 503.
+  // A fulfillment service with a delivery provider also retries a failed license email (POST /api/owner/deliver).
   fulfillmentService = null,
   checkoutClient = null,
   logFile,
@@ -464,6 +484,9 @@ export async function startOwnerConsole({
     plans: checkoutClient ? [...checkoutClient.plans] : [],
     testMode: Boolean(checkoutClient?.testMode)
   });
+  const deliveryStatus = Object.freeze({
+    configured: fulfillmentService?.deliveryConfigured === true && typeof fulfillmentService.deliverLicense === 'function'
+  });
   const consoleLog = createOwnerConsoleLog({file: logFile});
 
   async function overview(req, res, ctx) {
@@ -475,7 +498,7 @@ export async function startOwnerConsole({
       throw new WitnessLicenseError('OWNER_AUTH_SCOPE_DENIED', 'A read grant carries only the owner:read scope; sign a separate grant to issue.', {extraScopes});
     }
     await consoleLog.spendGrant({at: clock().toISOString(), route: 'overview', grantId: ctx.owner.grantId, subject: ctx.owner.subject});
-    const view = await buildOwnerOverview({authority, fulfillmentStore, consoleLog, owner: ctx.owner, env, now: clock(), checkout: checkoutStatus});
+    const view = await buildOwnerOverview({authority, fulfillmentStore, consoleLog, owner: ctx.owner, env, now: clock(), checkout: checkoutStatus, delivery: deliveryStatus});
     sendJson(res, 200, assertOwnerViewSafe(view));
   }
 
@@ -574,9 +597,61 @@ export async function startOwnerConsole({
     });
   }
 
+  async function deliver(req, res, ctx) {
+    const body = await readBody(req);
+    ctx.owner = verifyGrant(body, {ownerPublicKeys, requiredScopes: [OWNER_DELIVER_SCOPE], clock});
+    // A delivery grant retries one license email and nothing else.
+    const extraScopes = ctx.owner.scopes.filter((scope) => scope !== OWNER_DELIVER_SCOPE);
+    if (extraScopes.length) {
+      throw new WitnessLicenseError('OWNER_AUTH_SCOPE_DENIED', 'A delivery grant carries only the license:deliver scope.', {extraScopes});
+    }
+    if (!deliveryStatus.configured) {
+      throw new LicenseAuthorityError('OWNER_DELIVERY_NOT_CONFIGURED', 'Retrying a license email needs WITNESS_EMAIL_PROVIDER=resend, WITNESS_RESEND_API_KEY and WITNESS_LICENSE_EMAIL_FROM.');
+    }
+    // Checked before the grant is spent, so a typo does not cost a grant.
+    const activationId = typeof body.activationId === 'string' ? body.activationId.trim() : '';
+    if (!DELIVERY_ACTIVATION_ID.test(activationId)) {
+      throw new LicenseAuthorityError('OWNER_DELIVERY_INPUT_INVALID', 'An activation id from the Activations table is required.');
+    }
+    ctx.activationId = activationId;
+    await consoleLog.spendGrant({at: clock().toISOString(), route: 'deliver', grantId: ctx.owner.grantId, subject: ctx.owner.subject, activationId});
+
+    // Sends the license already signed for the activation to the email given at checkout. Nothing is signed again,
+    // and a license already delivered is not sent twice.
+    const result = await fulfillmentService.deliverLicense({activationId});
+    ctx.licenseId = result.activation.licenseId;
+    let consoleLogged = true;
+    try {
+      await consoleLog.record({
+        at: clock().toISOString(),
+        route: 'deliver',
+        outcome: result.status === 'duplicate' ? 'already-delivered' : 'license-delivered',
+        grantId: ctx.owner.grantId,
+        subject: ctx.owner.subject,
+        activationId,
+        licenseId: ctx.licenseId
+      });
+    } catch {
+      // The fulfillment record holds the delivery either way.
+      consoleLogged = false;
+    }
+    sendJson(res, 200, {
+      summary: {
+        ok: true,
+        status: result.status,
+        activationId,
+        licenseId: ctx.licenseId,
+        delivery: result.delivery.status,
+        attempts: result.delivery.attempts,
+        deliveredAt: result.delivery.deliveredAt || null,
+        consoleLogged
+      }
+    });
+  }
+
   let allowedHosts = new Set();
   const server = http.createServer(async (req, res) => {
-    const ctx = {owner: null, route: null, licenseId: null};
+    const ctx = {owner: null, route: null, licenseId: null, activationId: null};
     try {
       const rejected = requestGuard(req, allowedHosts);
       if (rejected) {
@@ -616,6 +691,11 @@ export async function startOwnerConsole({
         await checkout(req, res, ctx);
         return;
       }
+      if (req.method === 'POST' && pathname === '/api/owner/deliver') {
+        ctx.route = 'deliver';
+        await deliver(req, res, ctx);
+        return;
+      }
       sendJson(res, 404, {error: 'not found'});
     } catch (error) {
       const failure = errorResponse(error);
@@ -628,6 +708,7 @@ export async function startOwnerConsole({
           code: failure.body.code,
           grantId: ctx.owner?.grantId || null,
           subject: ctx.owner?.subject || null,
+          ...(ctx.activationId ? {activationId: ctx.activationId} : {}),
           ...(ctx.licenseId ? {licenseId: ctx.licenseId} : {})
         }).catch(() => {});
       }
@@ -731,6 +812,16 @@ th{background:#f3f4f6}
 <button type="button" id="createCheckout">Create checkout link</button>
 <p id="checkoutStatus" class="status" role="status" aria-live="polite">No checkout link created.</p>
 <div id="checkoutResult" hidden><label for="checkoutUrl">Checkout link for the buyer</label><input id="checkoutUrl" readonly></div>
+</section>
+<section class="card" aria-labelledby="deliver-heading">
+<h2 id="deliver-heading">Retry a failed license email</h2>
+<p class="muted">Sends the license already signed for an activation to the email given at checkout, through Resend, as the webhook does. Nothing is signed again, and a license already delivered is not sent twice. Use it when Health or the Activations table shows a failed delivery. Needs a grant with the license:deliver scope only.</p>
+<label for="deliverActivation">Activation ID</label>
+<input id="deliverActivation" autocomplete="off" placeholder="act_...">
+<label for="deliverGrant">Owner grant (scope license:deliver only)</label>
+<textarea id="deliverGrant" rows="5" spellcheck="false" autocomplete="off"></textarea>
+<button type="button" id="retryDelivery">Retry license email</button>
+<p id="deliverStatus" class="status" role="status" aria-live="polite">Nothing sent.</p>
 </section>
 </main>
 <script nonce="${safeNonce}">
@@ -863,6 +954,17 @@ byId('createCheckout').addEventListener('click',async function(){
     status.textContent='Created activation '+s.activationId+' ('+s.plan+') for '+s.repoUrl+(s.testMode?', in Lemon Squeezy test mode':'')+'. The link expires '+(s.checkoutExpiresAt||'when Lemon Squeezy says')+'. License '+s.licenseId+' is issued once the payment is confirmed.'+(s.consoleLogged?'':' The console log could not record it.');
     byId('checkoutUrl').value=s.checkoutUrl;byId('checkoutResult').hidden=false;
   }catch(e){status.textContent='No checkout link created. '+e.message;}
+});
+byId('retryDelivery').addEventListener('click',async function(){
+  var status=byId('deliverStatus');
+  try{
+    var grant=readGrant('deliverGrant');
+    status.textContent='Sending...';
+    var out=await post('/api/owner/deliver',{ownerAuthorization:grant,activationId:byId('deliverActivation').value.trim()});
+    byId('deliverGrant').value='';
+    var s=out.summary;
+    status.textContent=(s.status==='duplicate'?'Already delivered: ':'Sent: ')+'license '+s.licenseId+' for activation '+s.activationId+', after '+s.attempts+' attempt(s).'+(s.consoleLogged?'':' The console log could not record it.');
+  }catch(e){status.textContent='Not sent. '+e.message;}
 });
 })();
 </script>

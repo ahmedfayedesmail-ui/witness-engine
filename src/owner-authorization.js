@@ -16,7 +16,9 @@ export const OWNER_AUTH_SCOPES = Object.freeze([
   // Reads the owner console (src/owner-console.js). A read grant carries this scope alone.
   'owner:read',
   // Creates a checkout link in the owner console. A checkout grant carries this scope alone.
-  'checkout:create'
+  'checkout:create',
+  // Retries a failed license email in the owner console. A delivery grant carries this scope alone.
+  'license:deliver'
 ]);
 
 function isPlainObject(value) {

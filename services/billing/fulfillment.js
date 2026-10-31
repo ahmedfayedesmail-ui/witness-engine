@@ -1053,6 +1053,8 @@ export function createLicenseFulfillmentService({
   }
 
   return Object.freeze({
+    // True when this service can send a license email (a delivery provider is configured).
+    deliveryConfigured: Boolean(deliveryProvider),
     prepareActivation,
     fulfillPayment,
     fulfillAndDeliverPayment,

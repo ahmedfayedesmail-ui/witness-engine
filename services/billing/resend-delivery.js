@@ -184,3 +184,16 @@ export function createResendLicenseDeliveryProvider({
     }
   });
 }
+
+// The webhook's email settings (docs/live-billing-activation.md), for the owner console: null when they are not set.
+export function createResendLicenseDeliveryProviderFromEnv({env = process.env, ...options} = {}) {
+  const provider = typeof env.WITNESS_EMAIL_PROVIDER === 'string' ? env.WITNESS_EMAIL_PROVIDER.trim().toLowerCase() : '';
+  if (!provider) return null;
+  if (provider !== 'resend') {
+    fail('RESEND_PROVIDER_UNSUPPORTED', 'WITNESS_EMAIL_PROVIDER supports only resend.', {received: provider});
+  }
+  const apiKey = env.WITNESS_RESEND_API_KEY;
+  const from = env.WITNESS_LICENSE_EMAIL_FROM;
+  if (typeof apiKey !== 'string' || !apiKey.trim() || typeof from !== 'string' || !from.trim()) return null;
+  return createResendLicenseDeliveryProvider({apiKey: apiKey.trim(), from: from.trim(), ...options});
+}
