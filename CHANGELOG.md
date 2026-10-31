@@ -1,5 +1,31 @@
 ## Unreleased
 
+- **Refunds are recorded, and a full refund stops automatic renewal (owner decision O2).**
+  - **Gap:** `subscription_payment_refunded` and `order_refunded` were refused unhandled (`LEMON_EVENT_UNSUPPORTED`). Nothing recorded a refund, and a renewal charged after one issued a new license.
+  - **Recording:** both events are verified like the others and recorded on the activation (`refunds`: status, amount, time, Lemon resource and customer).
+    - The status must agree with the amounts (`refunded` is the whole total, `partial_refund` less), or the event is refused (`LEMON_REFUND_AMBIGUOUS`).
+    - Each refund amount has its own idempotency key.
+    - An order refund needs the WITNESS checkout data, and its customer must be the bound Lemon customer.
+  - **Renewal:** after a full refund, a renewal payment is refused (400 `FULFILLMENT_RENEWAL_AFTER_REFUND`). The owner decides: cancel the subscription in Lemon Squeezy, or issue a license by manual override.
+    - A partial refund is recorded only.
+    - A refund that arrives before its payment is answered 409.
+  - **Earlier design:** the unmerged remote branch `billing/refund-entitlement-policy` (`26994ad`) revoked the Authority record on a full refund. That is not taken, because O2 keeps the license valid. Its partial-refund rule and its status checks are.
+  - **License:** a refund does not withdraw the license already delivered: it is an offline file, valid until its `expiresAt`. The Authority record is unchanged.
+  - **Owner console:** shows each refund on its activation, with a health note.
+  - **Policy text:** the refund policy (version 1.1) gains section 3, "What a refund does to a WITNESS license", and the terms (version 1.1) say the same in section 4.
+  - **Free card:** the site's Free card says the license is issued on request, with no self-service signup yet.
+  - **Evaluation:** new `tests/lemon-refund.test.js` (7 tests):
+    - a full refund recorded, the license still verifying until its expiry and not after, the next renewal refused with nothing issued;
+    - two partial refunds recorded with renewal going on, then a full refund stopping it;
+    - an order refund, a wrong customer or variant, and no checkout data;
+    - a refund before its payment, then after it;
+    - refused statuses, amounts, status-and-amount disagreements and test mode;
+    - the HTTP answers;
+    - the console.
+
+    The adapter test that pinned refunds as unsupported now covers expiry, payment failure and pause only.
+  - **Not covered:** a real Lemon Squeezy refund. Whether Lemon sends one or both events for a subscription's first payment is not documented, so both are accepted and recorded.
+
 - **Authority signing key from a Secret environment variable; `pg` declared (owner decision O3: the webhook runs on Vercel).**
   - **Gap:** the Authority runtime read its signing key only from a file (`WITNESS_AUTHORITY_KEY_FILE`), which a Vercel function does not have unless the key ships with the code. It also loaded `pg`, which `package.json` did not declare, so Vercel's install would leave it out and every webhook delivery would be answered 500.
   - **Key:** `WITNESS_AUTHORITY_KEY_PEM` holds the PEM text of the Ed25519 private key; on Vercel, a Secret environment variable. Line breaks may be real or written as `\n`.

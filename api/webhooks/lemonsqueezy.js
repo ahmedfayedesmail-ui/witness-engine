@@ -15,7 +15,8 @@ export const MAX_WEBHOOK_BODY_BYTES = 1024 * 1024;
 const RETRY_LATER_CODES = new Set([
   'LEMON_ACTIVATION_UNRESOLVED',
   'FULFILLMENT_DELIVERY_IN_FLIGHT',
-  'FULFILLMENT_CANCELLATION_DURING_DELIVERY'
+  'FULFILLMENT_CANCELLATION_DURING_DELIVERY',
+  'FULFILLMENT_REFUND_BEFORE_PAYMENT'
 ]);
 
 const UPSTREAM_CODES = new Set([
@@ -49,6 +50,7 @@ function refusalStatus(error) {
   if (RETRY_LATER_CODES.has(code)) return 409;
   if (UPSTREAM_CODES.has(code)) return 502;
   if (/^LEMON_/.test(code) || /^BILLING_IDEMPOTENCY_/.test(code) || code === 'LICENSE_NOT_FOUND' ||
+      code === 'FULFILLMENT_RENEWAL_AFTER_REFUND' ||
       /^FULFILLMENT_[A-Z_]*_(MISMATCH|CONFLICT|CANCELLED)$/.test(code)) {
     return 400;
   }

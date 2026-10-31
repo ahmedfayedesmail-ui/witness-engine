@@ -82,6 +82,20 @@ function redactTokens(value) {
   return typeof value === 'string' ? value.replace(/[A-Za-z0-9_\-+/=]{24,}/g, '[redacted]').slice(0, 200) : null;
 }
 
+// How much was refunded and when; never the event content.
+function refundView(refunds) {
+  const entries = Array.isArray(refunds) ? refunds.filter((entry) => entry && typeof entry === 'object') : [];
+  if (!entries.length) return null;
+  const latest = entries[entries.length - 1];
+  return {
+    count: entries.length,
+    refundedMinor: entries.reduce((sum, entry) => sum + (Number.isSafeInteger(entry.refundedAmountMinor) ? entry.refundedAmountMinor : 0), 0),
+    currency: text(latest.currency, 8),
+    latestStatus: text(latest.status),
+    latestAt: text(latest.refundedAt)
+  };
+}
+
 function activationView(record) {
   const payment = record?.latestPayment && typeof record.latestPayment === 'object' ? record.latestPayment : null;
   const delivery = record?.delivery && typeof record.delivery === 'object' ? record.delivery : null;
@@ -106,6 +120,10 @@ function activationView(record) {
     } : null,
     licenseIssued: Boolean(record?.license),
     cancellationReason: text(record?.cancellation?.reason),
+    // Refunds recorded from the provider (owner decision O2): the delivered license stays valid until its expiry; after
+    // a full refund a renewal payment is refused.
+    refunds: refundView(record?.refunds),
+    renewalBlocked: record?.renewal?.blocked === true,
     // The provider's own customer and subscription ids, bound on its first event (services/billing/fulfillment.js).
     providerAccount: record?.providerAccount && typeof record.providerAccount === 'object' ? {
       provider: text(record.providerAccount.provider),
@@ -196,6 +214,10 @@ function healthChecks({env, fulfillmentStore, failures, activations, checkout = 
         ? ' To retry from this console, set WITNESS_EMAIL_PROVIDER=resend, WITNESS_RESEND_API_KEY and WITNESS_LICENSE_EMAIL_FROM.'
         : '';
     checks.push({id: 'license-delivery', status: 'warning', message: failed + (failed === 1 ? ' license delivery has' : ' license deliveries have') + ' failed.' + retry});
+  }
+  const refunded = (activations || []).filter((activation) => activation.renewalBlocked).length;
+  if (refunded) {
+    checks.push({id: 'refunds', status: 'info', message: refunded + (refunded === 1 ? ' activation was' : ' activations were') + ' fully refunded. Each license already delivered stays valid until its expiry; a renewal payment is refused. Cancel the subscription in Lemon Squeezy, or issue a license by manual override if you decide to.'});
   }
   return checks;
 }
@@ -887,7 +909,7 @@ function render(view){
     ['License',function(a){return a.licenseId;}],
     ['Customer',function(a){return a.customerId;}],
     ['Plan',function(a){return a.plan;}],
-    ['Status',function(a){return a.status+(a.cancellationReason?' ('+a.cancellationReason+')':'');}],
+    ['Status',function(a){return a.status+(a.cancellationReason?' ('+a.cancellationReason+')':'')+(a.refunds?'; refunded '+(a.refunds.refundedMinor/100).toFixed(2)+' '+a.refunds.currency+(a.renewalBlocked?', renewal refused':''):'');}],
     ['Lemon customer / subscription',function(a){return a.providerAccount?a.providerAccount.customerId+' / '+a.providerAccount.subscriptionId:'-';}],
     ['Latest payment',function(a){return money(a.latestPayment);}],
     ['Delivery',function(a){return a.delivery?a.delivery.status+' after '+a.delivery.attempts+' attempt(s)'+(a.delivery.lastError?': '+a.delivery.lastError:''):'-';}],

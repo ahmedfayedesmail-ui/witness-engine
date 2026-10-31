@@ -293,7 +293,7 @@ h1{margin:16px 0 20px;max-width:720px;font-size:clamp(50px,7vw,82px);line-height
       <article class="price-card">
         <div class="price-name">Free</div><div class="price-amount">$0</div><div class="price-period">one repository</div>
         <p class="price-description">Claim checks on one repository, as a signed-out visitor.</p>
-        <ul class="price-features"><li>Claim checks under the write guard, signed-out personas</li><li>Claims report</li><li>Replay of a contradiction, before and after a fix</li><li>Hash-chained evidence, signed with your own key</li></ul>
+        <ul class="price-features"><li>A license WITNESS issues for your repository, on request; no self-service signup yet</li><li>Claim checks under the write guard, signed-out personas</li><li>Claims report</li><li>Replay of a contradiction, before and after a fix</li><li>Hash-chained evidence, signed with your own key</li></ul>
         <div class="price-cta"><button class="btn btn-secondary" type="button" data-modal="free">Start free</button></div>
       </article>
       <article class="price-card featured">
@@ -405,7 +405,7 @@ function openModal(type){
   const configs={
     free:{
       title:'Start with the Free path',
-      copy:'The published package is 0.9.1. It predates the claims report and replay described on this page; the release that has them is not published yet.',
+      copy:'The published package is 0.9.1. It predates the claims report and replay described on this page; the release that has them is not published yet. From that release, Free runs with a license WITNESS issues for one repository on request: there is no self-service signup yet.',
       body:'<div class="command">npm install @witness-engine/cli</div><div class="modal-actions"><button class="btn btn-primary" data-copy="npm install @witness-engine/cli" data-copy-label="Copy install command">Copy install command</button><a class="btn btn-secondary" href="https://www.npmjs.com/package/@witness-engine/cli" target="_blank" rel="noopener">Open npm</a><a class="btn btn-secondary" href="https://github.com/ahmedfayedesmail-ui/witness-engine/blob/main/docs/quick-start-guide.md" target="_blank" rel="noopener">Open quickstart</a><a class="btn btn-secondary" href="mailto:support@witness-engine.com?subject=WITNESS%20access&body=I%20would%20like%20access%20to%20the%20WITNESS%20claim%20check." data-mail>Request access</a></div><div class="small-note">Next: install → prove control of an authorized target → run a bounded scan → inspect and verify the evidence.</div>'
     },
     pro:{

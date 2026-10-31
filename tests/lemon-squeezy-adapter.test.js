@@ -223,10 +223,10 @@ test('Lemon Squeezy rejects malformed signature without touching Authority', asy
   assert.equal(fixture.calls.length,0);
 });
 
-// Refund, expiry and payment-failure events have no WITNESS business mapping yet, so they are
-// refused before any Authority or idempotency change (the license is not revoked on refund).
-test('unmapped refund, expiry and payment-failure events are refused without touching Authority', async ()=>{
-  for (const eventName of ['order_refunded','subscription_payment_refunded','subscription_expired','subscription_payment_failed','subscription_paused']) {
+// Expiry, payment-failure and pause events have no WITNESS business mapping, so they are refused before any
+// Authority or idempotency change. Refunds are recorded (tests/lemon-refund.test.js) and never revoke the license.
+test('unmapped expiry, payment-failure and pause events are refused without touching Authority', async ()=>{
+  for (const eventName of ['subscription_expired','subscription_payment_failed','subscription_paused']) {
     const fixture=memoryAuthority('active');
     const store=createMemoryBillingIdempotencyStore();
     const a=adapter(fixture,store);

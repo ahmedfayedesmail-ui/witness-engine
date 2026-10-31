@@ -56,17 +56,33 @@ The live adapter accepts only:
 - `subscription_created` — authenticated subscription observation only; no entitlement activation occurs before payment confirmation.
 - `subscription_payment_success` — `billing_reason=initial` maps to `payment-succeeded`; `billing_reason=renewal` maps to `renew`.
 - `subscription_cancelled` — maps to the Authority `cancel` transition.
+- `subscription_payment_refunded` and `order_refunded` — the refund is recorded on the activation; a full refund stops automatic renewal (Refunds, below). No Authority transition.
 
 Lemon Squeezy documents that `subscription_created` accompanies an initial order, and successful subscription payment events can be used for billing history. A cancellation enters a grace period until the scheduled renewal date.
 
 ## Events WITNESS does not act on
 
-Enable only the three events above on the Lemon Squeezy webhook. Any other event is refused (400 `LEMON_EVENT_UNSUPPORTED`) and Lemon Squeezy retries it, then stops. A delivered license is an offline file, valid until its `expiresAt`: the subscription's `renews_at` when the payment was confirmed.
+Enable only the five events above on the Lemon Squeezy webhook. Any other event is refused (400 `LEMON_EVENT_UNSUPPORTED`) and Lemon Squeezy retries it, then stops. A delivered license is an offline file, valid until its `expiresAt`: the subscription's `renews_at` when the payment was confirmed.
 
 - `subscription_cancelled` (enabled): the license already delivered stays valid until its `expiresAt`, the end of the paid period, as Lemon's grace period does.
 - `subscription_payment_failed`, `subscription_expired`: nothing to do; without a renewal payment the license ends at its `expiresAt`.
 - `subscription_resumed`: not handled. A cancelled activation stays cancelled, so the next renewal payment is refused (400 `FULFILLMENT_ACTIVATION_CANCELLED`) and no license is issued; the owner issues one by manual override (owner console or `witness-auth issue`).
-- `order_refunded`, `subscription_payment_refunded`: not handled. A refund does not withdraw a delivered license; the refund policy is the owner's decision.
+
+## Refunds
+
+Owner decision O2, 2026-10-31. A license already delivered is an offline file, and nothing can withdraw it.
+- **License:** a refund leaves the license valid until its `expiresAt`, the end of the paid period. The Authority record stays as it is.
+- **Recording:** `subscription_payment_refunded` (a subscription invoice) and `order_refunded` (an order) are verified like any other event and recorded on the activation's fulfillment record. Each record holds the status (`refunded` or `partial_refund`), the amount, the time, and the Lemon resource and customer.
+  - The status must agree with the amounts: `refunded` is a refund of the whole `total`, `partial_refund` less than it. Anything else is refused (400 `LEMON_REFUND_AMBIGUOUS`), and nothing is recorded.
+  - Each refund amount has its own idempotency key, so a second partial refund of the same invoice is recorded too.
+  - An order names no subscription, so an order refund must carry the WITNESS checkout data. Its customer must be the Lemon customer bound to the activation.
+- **Renewal:** after a full refund (`refunded`), a renewal payment is refused (400 `FULFILLMENT_RENEWAL_AFTER_REFUND`), and nothing is issued. The owner then either cancels the subscription in Lemon Squeezy or issues a license by manual override. A partial refund is recorded only.
+- **Earlier design:** the unmerged branch `billing/refund-entitlement-policy` (`26994ad`, 2026-10-07) revoked the Authority record on a full refund. O2 keeps the license valid instead, so that part is not taken. Its partial-refund rule and its status-and-amount checks are.
+- **Order:** a refund that arrives before the payment it refunds is answered 409 (`FULFILLMENT_REFUND_BEFORE_PAYMENT`), and Lemon Squeezy retries it.
+- **Console:** the owner console shows each refunded activation and the renewal it refuses.
+- **What the buyer reads:** `site/refund-policy.html`, section 3, and `site/terms.html`, section 4.
+
+When a refund is granted, cancel the subscription in Lemon Squeezy as well. The Lemon Squeezy documentation read does not say that a refund cancels it, and an uncancelled subscription is charged again at its renewal.
 
 Source:
 - https://docs.lemonsqueezy.com/help/webhooks/event-types
