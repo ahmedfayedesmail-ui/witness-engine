@@ -9,6 +9,7 @@
 Companion files:
 - [2026-10-30-feature-evidence-matrix.csv](2026-10-30-feature-evidence-matrix.csv): 43 capabilities (F01 to F43). Each row gives the evidence, the maturity and a recommendation.
 - [2026-10-30-commercial-packaging.md](2026-10-30-commercial-packaging.md): what each plan must deliver, the pricing and readiness decisions, and the owner decisions.
+- [2026-10-31-closure-register.md](2026-10-31-closure-register.md) (2026-10-31): the integrations, the owner actions in order, and the closure register. Where it disagrees with this audit, it is current.
 
 This audit builds on earlier records and does not repeat them:
 - In `D:\witness-workspace\e2e-validation-20261023\`:
@@ -42,7 +43,7 @@ The check was run on OWASP Juice Shop v20.2.0 in an isolated lab on 2026-10-29 a
 
 Nothing can be bought or delivered today:
 - The built-in production licence key set is empty (SEC-01). No licence verifies outside development mode, and every output is stamped `UNLICENSED-DEV`.
-- No checkout path exists. Only tests have exercised the Lemon Squeezy integration, and its webhook refuses test-mode events, so no safe end-to-end rehearsal is possible yet.
+- No checkout path exists. Only tests have exercised the Lemon Squeezy integration, and its webhook refuses test-mode events, so no safe end-to-end rehearsal is possible yet. Since 2026-10-31 the owner console creates the checkout link and a test-mode rehearsal exists; neither has run against Lemon Squeezy (closure register).
 - The published npm package (0.9.1) predates the claims report, replay and this audit's fixes.
 
 The plans do not match the evidence:
@@ -71,6 +72,8 @@ Decisions (prices and details in the packaging document, section 6):
 | Enterprise Shield | NOT READY |
 | Protection Engine | NOT READY |
 | Free | READY AFTER SPECIFIC FIXES |
+
+On 2026-10-31 the closure register (section 1) sets: Free and Pro READY AFTER SPECIFIC OWNER ACTIONS; Enterprise Shield and the Protection Engine DEFERRED / NOT PART OF THE INITIAL OFFERING.
 
 ## 2. Repository and environment
 
@@ -373,6 +376,8 @@ They do not show:
 | Those three and the 10 other test files containing a fixed `2026-10-01T00:00:00`, at `86e6da5`, clock moved to 2027-10-31T01:00Z | 97 tests: 92 pass, 5 fail, the 5 that fail from 2026-11-01; none in the three files (section 7) |
 | Full suite at `86e6da5`, clock moved to 2026-10-31T01:00Z (14:47:21Z to 14:50:44Z) | 962 tests: 954 pass, 7 fail, 1 skip: the same 7 |
 | Full suite at `86e6da5`, clock moved to 2026-11-01T01:00Z (14:50:44Z to 14:54:00Z) | 962 tests: 949 pass, 12 fail, 1 skip: the same 7, and 5 in `tests/license.test.js` and `tests/owner-auth-manual-override.test.js` (section 7) |
+| Full suite at `e2034b3` (2026-10-31, 06:42:59Z to 06:45:23Z) | 1020 tests: 1012 pass, 7 fail, 1 skip: the same 7 |
+| The same, clock moved to 2026-11-01T01:00Z, 2026-12-05T01:00Z, 2027-06-01T00:00Z and 2028-01-01T00:00Z | Each 1020 tests: 1012 pass, 7 fail, 1 skip: the same 7 (closure register, section 5) |
 
 The moved-clock runs shift `Date` in the test runner, in each test file and in the CLI processes the tests start (`gate-check/run-suite-at.mjs` and `gate-check/fake-clock.mjs` in the raw outputs). In the first run each process moved its clock from its own start; the later runs compute one offset when they start, so every process agrees on the time.
 
@@ -396,11 +401,11 @@ Not run:
 - Free's declared limits (1 repository, 1 scan, 1 draft) are not enforced. `repositoryVisibility` is never passed to `assertCommercialPolicy`, so the public-repository rule never fires (COM-02, R16).
 - Licence expiry was not tested in this audit. The moved-clock runs in section 6 found tests that sign licences with fixed dates and check them against the real clock:
   - `tests/release-enforcement.test.js`, `tests/cli-commercial-contract.test.js` and `tests/deep-behavior-case.test.js` signed their test licences for 30 days from a fixed 2026-10-01, so from 2026-10-31T00:00Z, plus the 30-second clock skew, six tests would fail with `LICENSE_EXPIRED`. Fixed in `86e6da5`: the licences are issued at the current time.
-  - Not fixed: `tests/license.test.js` signs a licence that expires on 2026-11-01 (three tests fail with `LICENSE_EXPIRED`), and two tests in `tests/owner-auth-manual-override.test.js` ask a `LicenseAuthority` on the real clock for a 2026-11-01 expiry, which the authority refuses once it is earlier than the issue time (`LICENSE_EXPIRY_INVALID`). From 2026-11-01 a full run shows 12 failures, not 7.
+  - Not fixed: `tests/license.test.js` signs a licence that expires on 2026-11-01 (three tests fail with `LICENSE_EXPIRED`), and two tests in `tests/owner-auth-manual-override.test.js` ask a `LicenseAuthority` on the real clock for a 2026-11-01 expiry, which the authority refuses once it is earlier than the issue time (`LICENSE_EXPIRY_INVALID`). From 2026-11-01 a full run shows 12 failures, not 7. Fixed in `22ac2a6` (2026-10-30), with five more of the same kind found at later clocks; at `e2034b3` the full suite shows the same 7 through 2028-01-01.
   - The full suite was run with the clock at 2026-10-31T01:00Z and 2026-11-01T01:00Z, and the files with a fixed 2026-10-01 date also at 2027-10-31T01:00Z. Later dates were not checked for the other files.
-- Lemon Squeezy: the adapter requires the webhook's customer id to equal the Authority licence's `customerId`. The documentation read does not say whether a checkout can be bound to a pre-created customer, so how a first purchase passes this check is open. R5 settles it.
+- Lemon Squeezy: the adapter requires the webhook's customer id to equal the Authority licence's `customerId`. The documentation read does not say whether a checkout can be bound to a pre-created customer, so how a first purchase passes this check is open. R5 settles it. Answered in `eaa6347` (2026-10-31): the first authenticated event binds Lemon's customer and subscription to the activation, and every later event must carry the same pair.
 - The setup-fee statement in `docs/protection-engine-addon.md` was not checked against Lemon Squeezy's documentation.
-- The deployed website was not compared with `site/index.html`.
+- The deployed website was not compared with `site/index.html`. On 2026-10-31 witness-engine.com (`Server: Vercel`, `Last-Modified` 2026-10-29) still served the old page: the Protection Engine Add-on and a $2,498 total.
 - The Juice Shop lab is down, so nothing was re-run on a real application.
 
 ## 8. Security findings
@@ -414,9 +419,9 @@ Not run:
 | S5 | `witness auth` storage-state files are session credentials | Handle them as secrets. Scans and replays record persona names, never the session file |
 | S6 | Bundle and decision signatures use the operator's own keys | Not a third-party attestation; say so to customers |
 | S7 | Refunds and chargebacks do not revoke a licence | Open (R6) |
-| S8 | Least-privilege migration 003 is recorded as not applied in production; the webhook handler has no direct test | Open (R7, R8) |
+| S8 | Least-privilege migration 003 is recorded as not applied in production; the webhook handler has no direct test | Migration: open (R8). Handler tests: done in `e558a9d` (R7) |
 | S9 | Symlink rejection is unverified on Windows | Open (PLAT-01) |
-| S10 | `witness serve` hosts the owner licence-issuance endpoint (`/api/owner/issue`) in the same server as the dashboard | Review before the dashboard is sold |
+| S10 | `witness serve` hosts the owner licence-issuance endpoint (`/api/owner/issue`) in the same server as the dashboard | Review before the dashboard is sold. The owner uses `witness-auth console` (`ccc54bd`); the `witness serve` panel cannot run in production |
 
 ## 9. Protection Engine
 
@@ -501,6 +506,15 @@ Lemon Squeezy's documentation (read 2026-10-30): custom data set at checkout (`c
 
 The smallest path to a first genuine licence sale is R1 to R8 and R10 (section 15).
 
+Since 2026-10-31, verified in tests only:
+- the owner console creates the checkout (`43f6ed0`);
+- a test-mode rehearsal exists (`20608c2`);
+- a first purchase binds Lemon's customer and subscription (`eaa6347`);
+- the handler has direct tests (`e558a9d`);
+- a failed licence email can be retried from the console (`e2034b3`).
+
+The path to a sale is now the owner actions in the closure register, section 2.
+
 ## 13. Recommended structure
 
 One product, WITNESS Claim Check:
@@ -564,6 +578,13 @@ P3, hygiene:
 | R17 | Root-cause EXP-01; test licence expiry | The cause is recorded, and a test shows an expired licence is refused |
 | R18 | Review `src/replay.js`, `src/provider-webhook-defense.js` and the Stripe adapter for removal | An owner decision is recorded |
 
+Status on 2026-10-31 (closure register, section 4):
+- Done in code: R4 (`43f6ed0`), R5 (`20608c2`), R7 (`e558a9d`), R15, R16 (`a4ac86a`).
+- In part: R9 (the topologies in `docs/claim-check.md`), R10 (copy approved, not deployed), R13 (binding and digests), R17 (the expiry test; EXP-01 not root-caused).
+- The owner's: R1, R2, R3, R6, R8, R11.
+- Deferred with Enterprise Shield: R12, R14 and the rest of R13.
+- Open: R18.
+
 ## 16. Not verified
 
 - A customer application, a public staging host, or any target outside loopback.
@@ -575,6 +596,7 @@ P3, hygiene:
 - Linux and macOS.
 - The deployed website.
 - Market demand, competitors and willingness to pay. None was researched in this audit.
+- Since 2026-10-31: the closure register, section 6.
 
 ## 17. Environment changes
 
@@ -588,9 +610,10 @@ P3, hygiene:
 - Read-only requests to registry.npmjs.org and docs.lemonsqueezy.com.
 - Of the operator's keys, only the evidence public key was read, to verify the Juice Shop bundles.
 - Nothing was changed in Docker, production, the Lemon Squeezy dashboard, billing, prices, the website or the trust roots.
+- For 2026-10-31: the closure register, section 7.
 
 ## 18. Continuation
 
 - Commits: `22c5959` (fixes), `fa91764` (adds this directory), `989e6c2` (the strict gate verifies its input; the blocked-run test), `d51bf50` (records it here), `fd178f2` (the signed decision names its bundle), `5b8ab7c` (records it here), `86e6da5` (test licences from the real clock) and the commit that records it here. None is pushed.
-- Next: the owner decides R1 and R2, then R3 to R10 follow in order.
-- Raw outputs are in `D:\tmp\witness-master-audit-20261030\`. The register is `MASTER_EXECUTION_STATUS.md`, entries 42 to 45.
+- Next: the owner actions O1 to O14, in order, in the closure register (section 2).
+- Raw outputs are in `D:\tmp\witness-master-audit-20261030\` and, for the closure, `D:\tmp\witness-closure-20261030\`. The register is `MASTER_EXECUTION_STATUS.md`: entries 42 to 45 and, for the closure, 46 to 59.

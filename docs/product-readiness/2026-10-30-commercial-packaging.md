@@ -161,6 +161,13 @@ The pilot's fixes:
 
 The pilot price differs between documents: `OFFER.md` says $1,500, and `PRODUCT-REALITY-AUDIT-20261030.md` recommends $750 (both in `D:\witness-workspace\pilot-launch-20261029\`). The pilot is a service and is invoiced as one; it is not sold as software through the licence checkout. Whether Lemon Squeezy permits selling a service was not checked.
 
+On 2026-10-31 the closure register (section 1) sets:
+- Free and Pro: READY AFTER SPECIFIC OWNER ACTIONS.
+- Enterprise Shield and the Protection Engine: DEFERRED / NOT PART OF THE INITIAL OFFERING.
+- The pilot: READY AFTER SPECIFIC OWNER ACTIONS (O14).
+
+Prices are unchanged.
+
 ## 7. Before the first genuine Lemon Squeezy licence sale
 
 In this order:
@@ -177,6 +184,12 @@ In this order:
 
 Then match the first customer to a supported topology (R9), and treat their first run as R11. The existing Lemon Squeezy account and integration stay. No new payment provider or account is needed.
 
+On 2026-10-31: R4 (`43f6ed0`), R5 (`20608c2`) and R7 (`e558a9d`) are done in code, and R10's copy is approved but not deployed. The list above missed two steps:
+- where the webhook runs and where its signing key lives (the key is read from a file, and `pg` is not declared);
+- the licence email's DNS (Resend's `send` MX beside Namecheap email forwarding).
+
+The full order, with how to verify each step, is the closure register, section 2.
+
 ## 8. Owner decisions
 
 - Create the production Authority key (R1).
@@ -187,6 +200,18 @@ Then match the first customer to a supported topology (R9), and treat their firs
 - Approve a test-mode rehearsal path (R5).
 - Set the pilot price.
 - Approve the site copy (R10).
+
+On 2026-10-31:
+- The Protection Engine is folded into Enterprise Shield (`a4ac86a`).
+- The test-mode rehearsal path exists (`20608c2`).
+- The owner approved the site copy in chat on 2026-10-30. It takes the unproven items off the site's plan lists.
+
+Still the owner's:
+- R1, R2 and R6;
+- the pilot price;
+- running the rehearsal;
+- deploying the site;
+- where the webhook runs and where its key lives (closure register, O3).
 
 ## 9. Freeze, do not delete
 

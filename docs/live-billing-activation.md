@@ -174,7 +174,14 @@ The answer carries only the refusal code. The server log records the code of a r
 
 When the license email fails, the license stays signed and recorded, with its delivery `failed`, and the webhook answers 502 so Lemon Squeezy retries. If it still fails, the owner console shows the failed delivery and the owner retries it there (`POST /api/owner/deliver`, `docs/commercial-owner-control.md`).
 
-Deployment: the Authority runtime loads the `pg` package when it starts (`services/license-authority/runtime.js`), and `package.json` does not declare it; CI installs `pg@8` with `--no-save`. A deployment of the webhook must install `pg`; without it every delivery is answered 500. `config.api.bodyParser = false` keeps the raw body for the signature; this has not been checked on a Vercel deployment.
+Deployment, not yet checked on a deployment:
+
+- The Authority runtime loads the `pg` package when it starts (`services/license-authority/runtime.js`), and `package.json` does not declare it; CI installs `pg@8` with `--no-save`. Vercel installs what `package.json` declares, so a deployment without `pg` answers every delivery 500.
+- The runtime reads the Authority signing key from a file (`WITNESS_AUTHORITY_KEY_FILE`). A Vercel function has no such file unless the private key is deployed with the code, which it must not be. Where the webhook runs and where its key lives is an owner decision (`docs/product-readiness/2026-10-31-closure-register.md`, O3).
+- The handler reads the raw body from the request stream and never reads `req.body`, which Vercel's Node.js runtime computes only when it is read. `config.api.bodyParser = false` stays.
+
+Source:
+- https://vercel.com/docs/functions/runtimes/node-js
 
 ## What this change deliberately does not claim
 
