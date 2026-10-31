@@ -53,6 +53,18 @@ The live adapter accepts only:
 
 Lemon Squeezy documents that `subscription_created` accompanies an initial order, and successful subscription payment events can be used for billing history. A cancellation enters a grace period until the scheduled renewal date.
 
+## Events WITNESS does not act on
+
+Enable only the three events above on the Lemon Squeezy webhook. Any other event is refused (400 `LEMON_EVENT_UNSUPPORTED`) and Lemon Squeezy retries it, then stops. A delivered license is an offline file, valid until its `expiresAt`: the subscription's `renews_at` when the payment was confirmed.
+
+- `subscription_cancelled` (enabled): the license already delivered stays valid until its `expiresAt`, the end of the paid period, as Lemon's grace period does.
+- `subscription_payment_failed`, `subscription_expired`: nothing to do; without a renewal payment the license ends at its `expiresAt`.
+- `subscription_resumed`: not handled. A cancelled activation stays cancelled, so the next renewal payment is refused (400 `FULFILLMENT_ACTIVATION_CANCELLED`) and no license is issued; the owner issues one by manual override (owner console or `witness-auth issue`).
+- `order_refunded`, `subscription_payment_refunded`: not handled. A refund does not withdraw a delivered license; the refund policy is the owner's decision.
+
+Source:
+- https://docs.lemonsqueezy.com/help/webhooks/event-types
+
 ## Selling Pro
 
 A purchase starts in the owner console (`docs/commercial-owner-control.md`):
@@ -66,6 +78,41 @@ The checkout data is set by the server through the API, not as custom parameters
 Sources:
 - https://docs.lemonsqueezy.com/api/checkouts/create-checkout
 - https://docs.lemonsqueezy.com/help/checkout/passing-custom-data
+
+## Rehearsal (Lemon Squeezy test mode)
+
+Before the first real sale the owner can run a whole Pro sale on Lemon Squeezy test mode: the same checkout, webhook, license and email path, paid with a test card, with no charge. It needs its own deployment of the webhook with:
+
+```text
+WITNESS_BILLING_MODE=rehearsal
+WITNESS_REHEARSAL_CONFIRM=ENABLE_TEST_MODE_REHEARSAL
+
+WITNESS_LEMONSQUEEZY_WEBHOOK_SECRET=<signing secret of the test-mode webhook>
+WITNESS_LEMONSQUEEZY_API_KEY=<test-mode API key>
+WITNESS_LEMONSQUEEZY_STORE_ID=<store id>
+WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID=<test-mode Pro variant id>
+
+WITNESS_EMAIL_PROVIDER=resend
+WITNESS_RESEND_API_KEY=<Resend API key>
+WITNESS_LICENSE_EMAIL_FROM=<From address of licence emails>
+
+WITNESS_AUTHORITY_DATABASE_URL=<a rehearsal database, never the production one>
+WITNESS_AUTHORITY_KEY_FILE=<a rehearsal signing key, never the production one>
+WITNESS_AUTHORITY_KEY_ID=rehearsal-<id>
+```
+
+`WITNESS_LIVE_ACTIVATION_CONFIRM` stays unset: an environment with both confirmations is refused (`LIVE_CONFIG_MODE_AMBIGUOUS`). `witness-auth console` with the same `WITNESS_BILLING_MODE` and Authority settings creates test-mode checkout links.
+
+- The webhook accepts only Lemon Squeezy objects with `test_mode: true` (`LEMON_TEST_MODE_REQUIRED`), and the subscription lookup only a test-mode subscription (`LEMON_SUBSCRIPTION_TEST_MODE_REQUIRED`). Live billing still refuses test-mode objects (`LEMON_TEST_MODE_UNSAFE`).
+- The Authority key id must start with `rehearsal-`, and live billing refuses such a key (`LIVE_CONFIG_KEY_MODE_MISMATCH`). No production trust root (`src/trust-roots.js`) may hold one, so no customer CLI accepts a rehearsal license; it verifies only in development mode (`WITNESS_UNLICENSED_DEV=1`), stamped `UNLICENSED-DEV`.
+- When checkout links are configured, the owner console does not start if their mode and its Authority key disagree. Its health check says when billing is a rehearsal.
+- `witness billing live-preflight` and `npm run ops:post-launch-preflight` check live billing only and refuse a rehearsal.
+- The license email is a real Resend send: use the owner's own address. WITNESS cannot tell a rehearsal database from the production one; keeping them apart is the owner's step.
+
+Lemon Squeezy documents that test-mode API keys work with test-mode store data only, that test-mode products are not moved to live mode automatically (the product menu has "Copy to Live Mode"), and which test cards to use (for example 4242 4242 4242 4242); it warns that a real card in test mode may be treated as fraud. Live billing then needs the live API key, the live webhook's secret and the live Pro variant id.
+
+Source:
+- https://docs.lemonsqueezy.com/help/getting-started/test-mode
 
 ## Customer and subscription binding
 
@@ -90,7 +137,7 @@ Additional safety rules:
 - same idempotency identity with different authenticated content is rejected as a conflict;
 - 16 concurrent identical deliveries must result in one lease generation;
 - a crash after Authority commit but before billing acknowledgement must recover through the existing operation key / lease orchestration path;
-- test-mode provider objects are rejected by the live boundary;
+- test-mode provider objects are rejected by the live boundary, and live ones by a rehearsal;
 - unsupported events are denied;
 - cancellation does not issue a new execution lease;
 - destructive payment actions remain fail-closed.
@@ -100,10 +147,10 @@ Additional safety rules:
 After the deployment secret store is configured:
 
 ```bash
-witness ops:post-launch-preflight
+npm run ops:post-launch-preflight
 ```
 
-The preflight returns only a safe configuration summary. Secret values are never printed.
+The preflight returns only a safe configuration summary. Secret values are never printed. It checks live billing only and refuses a rehearsal.
 
 A successful preflight is **not** proof that a provider webhook has been registered or that a real-money customer payment has completed. Those are separate operational/provider evidence gates.
 
@@ -134,7 +181,7 @@ This change does not claim that production Lemon Squeezy credentials, products, 
 
 ## Entitlement truth
 
-A successful `subscription_payment_success` webhook is authenticated by its raw-body HMAC, but the subscription invoice object does not itself expose the subscription `renews_at` field. WITNESS therefore performs an authenticated Lemon Squeezy API lookup of the referenced subscription before issuing the WITNESS license. The lookup verifies the live store, the Lemon customer of the event, the configured variant, active status, non-test mode and future `renews_at` value. Lemon Squeezy documents `renews_at` as the end of the current billing cycle and when the next invoice will be issued.
+A successful `subscription_payment_success` webhook is authenticated by its raw-body HMAC, but the subscription invoice object does not itself expose the subscription `renews_at` field. WITNESS therefore performs an authenticated Lemon Squeezy API lookup of the referenced subscription before issuing the WITNESS license. The lookup verifies the live store, the Lemon customer of the event, the configured variant, active status, the mode (`test_mode` false; true in a rehearsal) and future `renews_at` value. Lemon Squeezy documents `renews_at` as the end of the current billing cycle and when the next invoice will be issued.
 
 API authentication remains server-side with a live API key. The API key is never returned by the safe preflight summary and must not be stored in source control.
 

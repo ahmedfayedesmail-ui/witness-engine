@@ -1,5 +1,6 @@
 import { LicenseAuthorityError } from '../../src/license-authority.js';
 import { COMMERCIAL_PLANS } from '../../src/commercial-config.js';
+import { LIVE_BILLING_MODE, REHEARSAL_BILLING_MODE, assertAuthorityKeyForBillingMode } from './live-activation-gate.js';
 
 export const LEMON_SQUEEZY_CHECKOUT_CONTRACT = 'witness-lemonsqueezy-checkout.v1';
 export const DEFAULT_CHECKOUT_TTL_HOURS = 72;
@@ -179,7 +180,10 @@ const PLAN_VARIANT_ENV = Object.freeze({
 
 // The owner console creates checkouts when the API key, the store and the variant of a plan on sale are set. Only
 // plans on sale are offered (commercial-config availability); today that is Pro. Returns null when not configured.
-export function createLemonSqueezyCheckoutClientFromEnv({env = process.env, ...options} = {}) {
+// The mode comes from WITNESS_BILLING_MODE, never from a caller: rehearsal creates Lemon Squeezy test-mode links, anything
+// else live ones. The Authority key must match it, so a test checkout never prepares an activation for a production key.
+export function createLemonSqueezyCheckoutClientFromEnv({env = process.env, testMode: _ignored, ...options} = {}) {
+  const testMode = env.WITNESS_BILLING_MODE === REHEARSAL_BILLING_MODE;
   const apiKey = env.WITNESS_LEMONSQUEEZY_API_KEY;
   const storeId = env.WITNESS_LEMONSQUEEZY_STORE_ID;
   const variants = {};
@@ -190,5 +194,9 @@ export function createLemonSqueezyCheckoutClientFromEnv({env = process.env, ...o
   if (typeof apiKey !== 'string' || !apiKey.trim() || typeof storeId !== 'string' || !storeId.trim() || !Object.keys(variants).length) {
     return null;
   }
-  return createLemonSqueezyCheckoutClient({apiKey, storeId, variants, ...options});
+  // Checked only when links can be created: a console without checkout settings is unaffected.
+  if (typeof env.WITNESS_AUTHORITY_KEY_ID === 'string' && env.WITNESS_AUTHORITY_KEY_ID.trim()) {
+    assertAuthorityKeyForBillingMode(env.WITNESS_AUTHORITY_KEY_ID.trim(), testMode ? REHEARSAL_BILLING_MODE : LIVE_BILLING_MODE);
+  }
+  return createLemonSqueezyCheckoutClient({apiKey, storeId, variants, ...options, testMode});
 }

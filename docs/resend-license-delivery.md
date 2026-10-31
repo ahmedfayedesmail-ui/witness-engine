@@ -24,6 +24,12 @@ The integration uses Resend's API with a server-side API key and a deterministic
 - https://resend.com/changelog/idempotency-keys
 - https://resend.com/features/email-api
 
+The Idempotency-Key header is at most 256 characters and kept for 24 hours (WITNESS refuses a longer `deliveryId`). Resend does not deduplicate a send retried after 24 hours; WITNESS does not send again once a delivery is recorded as delivered. The license is attached as `filename`, base64 `content` and `content_type`, the REST names (the Node SDK maps its `contentType` to `content_type`). An email is at most 40 MB after base64 encoding. Sources:
+
+- https://resend.com/docs/api-reference/emails/send-email
+- https://resend.com/docs/dashboard/emails/attachments
+- https://github.com/resend/resend-node/blob/canary/src/common/utils/parse-email-to-api-options.ts
+
 WITNESS still maintains its own durable delivery state. Provider idempotency is a second defense layer; it does not replace WITNESS idempotency.
 
 ## Configuration

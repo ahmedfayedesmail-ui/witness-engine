@@ -28,9 +28,12 @@ export function resolveLiveLemonVariant({env, plan, addOnIds = []} = {}) {
   throw new Error('Unsupported paid WITNESS plan: ' + String(plan));
 }
 
-export async function createLiveBillingRuntime({env = process.env} = {}) {
-  const config = loadLiveBillingConfig({env});
-  const {authority, pool} = await createConfiguredAuthority({
+// createAuthority and fetchImpl are seams for tests; a deployment uses the configured Authority and the global fetch.
+export async function createLiveBillingRuntime({env = process.env, createAuthority = createConfiguredAuthority, fetchImpl = globalThis.fetch} = {}) {
+  // The webhook also serves a test-mode rehearsal (docs/live-billing-activation.md, Rehearsal).
+  const config = loadLiveBillingConfig({env, allowRehearsal: true});
+  const testMode = config.testMode === true;
+  const {authority, pool} = await createAuthority({
     databaseUrl: config.secretValues.authorityDatabaseUrl,
     keyPath: config.secretValues.authorityKeyFile,
     kid: config.secretValues.authorityKeyId
@@ -41,7 +44,8 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
   const deliveryProvider = config.secretValues.emailProvider === 'resend'
     ? createResendLicenseDeliveryProvider({
         apiKey: config.secretValues.resendApiKey,
-        from: config.secretValues.licenseEmailFrom
+        from: config.secretValues.licenseEmailFrom,
+        fetchImpl
       })
     : null;
   const fulfillmentService = createLicenseFulfillmentService({
@@ -58,7 +62,9 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
   });
   const leaseOrchestrator = createLeaseOrchestrator({authority});
   const subscriptionResolver = createLemonSqueezySubscriptionResolver({
-    apiKey: config.secretValues.lemonSqueezyApiKey
+    apiKey: config.secretValues.lemonSqueezyApiKey,
+    fetchImpl,
+    testMode
   });
 
   const lemonSqueezy = createLemonSqueezyBillingAdapter({
@@ -68,7 +74,8 @@ export async function createLiveBillingRuntime({env = process.env} = {}) {
     leaseOrchestrator,
     fulfillmentService,
     subscriptionResolver,
-    env
+    env,
+    testMode
   });
 
   return Object.freeze({

@@ -165,8 +165,10 @@ function healthChecks({env, fulfillmentStore, failures, activations, checkout = 
     ? {id: 'development-mode', status: 'blocker', message: 'WITNESS_UNLICENSED_DEV=1 is set: untrusted license keys are accepted.'}
     : {id: 'development-mode', status: 'ok', message: 'Development mode is off.'});
   try {
-    loadLiveBillingConfig({env});
-    checks.push({id: 'live-billing', status: 'ok', message: 'The live billing activation gate accepts this environment.'});
+    const billing = loadLiveBillingConfig({env, allowRehearsal: true});
+    checks.push(billing.testMode
+      ? {id: 'live-billing', status: 'warning', message: 'Lemon Squeezy test-mode rehearsal: licenses are signed with ' + billing.authority.keyId + ', which no customer CLI trusts. Nothing is sold.'}
+      : {id: 'live-billing', status: 'ok', message: 'The live billing activation gate accepts this environment.'});
   } catch (error) {
     const name = typeof error?.details?.name === 'string' ? ' (' + error.details.name + ')' : '';
     checks.push({id: 'live-billing', status: 'warning', message: 'The live billing activation gate refuses this environment: ' + safeCode(error) + name + '.'});

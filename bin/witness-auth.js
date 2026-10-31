@@ -41,6 +41,7 @@ Checkout links in the console (optional):
   WITNESS_LEMONSQUEEZY_API_KEY
   WITNESS_LEMONSQUEEZY_STORE_ID
   WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID
+  WITNESS_BILLING_MODE=rehearsal creates Lemon Squeezy test-mode links; the Authority key id must then start with rehearsal-.
 `);
   return 2;
 }

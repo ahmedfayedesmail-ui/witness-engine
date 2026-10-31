@@ -251,7 +251,14 @@ function expectedVariantForPlan(plan, env, addOnIds = []) {
   return Number(value);
 }
 
-function assertTestMode(attributes) {
+// A rehearsal (testMode) accepts only test-mode objects; live billing only live ones.
+function assertTestMode(attributes, testMode = false) {
+  if (testMode) {
+    if (attributes.test_mode !== true) {
+      fail('LEMON_TEST_MODE_REQUIRED', 'A test-mode rehearsal accepts only test_mode=true webhook objects.');
+    }
+    return;
+  }
   if (attributes.test_mode !== false) {
     fail('LEMON_TEST_MODE_UNSAFE', 'Live Lemon Squeezy billing accepts only test_mode=false webhook objects.');
   }
@@ -262,7 +269,8 @@ function assertProviderSubscription(result, {
   customerId,
   expectedStoreId,
   expectedVariantId,
-  clock
+  clock,
+  testMode = false
 }) {
   assertPlainObject(result, 'Lemon Squeezy subscription response');
   const data = result.data;
@@ -278,7 +286,11 @@ function assertProviderSubscription(result, {
   const attributes = data.attributes;
   assertPlainObject(attributes, 'Lemon Squeezy subscription attributes');
 
-  if (attributes.test_mode !== false) {
+  if (testMode) {
+    if (attributes.test_mode !== true) {
+      fail('LEMON_SUBSCRIPTION_TEST_MODE_REQUIRED', 'A test-mode rehearsal subscription lookup returned a live object.');
+    }
+  } else if (attributes.test_mode !== false) {
     fail('LEMON_SUBSCRIPTION_TEST_MODE_UNSAFE', 'Subscription lookup returned a test-mode object.');
   }
 
@@ -324,10 +336,14 @@ export function createLemonSqueezySubscriptionResolver({
   baseUrl = 'https://api.lemonsqueezy.com/v1',
   fetchImpl = globalThis.fetch,
   clock = () => new Date(),
-  timeoutMs = 8000
+  timeoutMs = 8000,
+  testMode = false
 } = {}) {
   if (typeof apiKey !== 'string' || !apiKey.trim()) {
     fail('LEMON_API_KEY_REQUIRED', 'A live Lemon Squeezy API key is required for authoritative subscription enrichment.');
+  }
+  if (typeof testMode !== 'boolean') {
+    fail('LEMON_TEST_MODE_INVALID', 'Subscription lookup testMode must be true or false.');
   }
   if (typeof fetchImpl !== 'function') {
     fail('LEMON_FETCH_UNAVAILABLE', 'A fetch implementation is required for Lemon Squeezy subscription enrichment.');
@@ -382,7 +398,8 @@ export function createLemonSqueezySubscriptionResolver({
         customerId,
         expectedStoreId,
         expectedVariantId,
-        clock
+        clock,
+        testMode
       });
     } finally {
       clearTimeout(timer);
@@ -390,7 +407,7 @@ export function createLemonSqueezySubscriptionResolver({
   });
 }
 
-function assertCommercialAlignment(record, payload, attributes, env, {fulfillment = false} = {}) {
+function assertCommercialAlignment(record, payload, attributes, env, {fulfillment = false, testMode = false} = {}) {
   const planConfig = COMMERCIAL_PLANS[record.plan];
   if (!planConfig) fail('LEMON_PLAN_UNSUPPORTED', 'Authority license plan is not present in the WITNESS commercial contract.', {plan: record.plan});
 
@@ -461,10 +478,10 @@ function assertCommercialAlignment(record, payload, attributes, env, {fulfillmen
     });
   }
 
-  assertTestMode(attributes);
+  assertTestMode(attributes, testMode);
   return Object.freeze({plan: record.plan, configuredVariant, addOnIds});
 }
-async function normalizeEvent(payload, eventName, {authority, env, subscriptionResolver = null, fulfillmentService = null} = {}) {
+async function normalizeEvent(payload, eventName, {authority, env, subscriptionResolver = null, fulfillmentService = null, testMode = false} = {}) {
   const {type, id, attributes} = eventData(payload, eventName);
   const providerAccount = fulfillmentService ? lemonProviderAccount(eventName, id, attributes) : null;
   const activation = fulfillmentService ? await resolveFulfillmentActivation(payload, providerAccount, fulfillmentService) : null;
@@ -473,7 +490,7 @@ async function normalizeEvent(payload, eventName, {authority, env, subscriptionR
   {
 
     if (!record) fail('LICENSE_NOT_FOUND', 'Authority license referenced by Lemon Squeezy webhook does not exist.', {licenseId});
-    const commercial = assertCommercialAlignment(record, payload, attributes, env, {fulfillment: Boolean(fulfillmentService)});
+    const commercial = assertCommercialAlignment(record, payload, attributes, env, {fulfillment: Boolean(fulfillmentService), testMode});
 
     if (eventName === 'subscription_payment_success') {
       const status = assertString(attributes.status, 'attributes.status', 64);
@@ -613,8 +630,12 @@ export function createLemonSqueezyBillingAdapter({
   leaseOrchestrator = null,
   fulfillmentService = null,
   subscriptionResolver = null,
-  env = process.env
+  env = process.env,
+  testMode = false
 } = {}) {
+  if (typeof testMode !== 'boolean') {
+    throw new LicenseAuthorityError('LEMON_TEST_MODE_INVALID', 'Lemon Squeezy adapter testMode must be true or false.');
+  }
   if (!authority || typeof authority.getLicense !== 'function' || typeof authority.applyEvent !== 'function') {
     throw new LicenseAuthorityError('LEMON_AUTHORITY_INVALID', 'Lemon Squeezy adapter requires Authority getLicense() and applyEvent().');
   }
@@ -638,6 +659,8 @@ export function createLemonSqueezyBillingAdapter({
   }
 
   return Object.freeze({
+    testMode,
+
     async handleWebhook({rawBody, signature, eventName} = {}) {
       const body = rawBuffer(rawBody);
 
@@ -672,7 +695,7 @@ export function createLemonSqueezyBillingAdapter({
         });
       }
 
-      const {normalized, authorityMode, providerAccount} = await normalizeEvent(payload, resolvedEventName, {authority, env, subscriptionResolver, fulfillmentService});
+      const {normalized, authorityMode, providerAccount} = await normalizeEvent(payload, resolvedEventName, {authority, env, subscriptionResolver, fulfillmentService, testMode});
       if (fulfillmentService) {
         // Binds Lemon's customer and subscription to the activation on first sight; a different pair later is refused.
         await fulfillmentService.bindProviderAccount({activationId: normalized.data.activationId, providerAccount});
