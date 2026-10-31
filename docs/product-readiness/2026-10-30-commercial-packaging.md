@@ -207,7 +207,7 @@ On 2026-10-31:
 - The owner approved the site copy in chat on 2026-10-30. It takes the unproven items off the site's plan lists.
 
 Still the owner's:
-- R1, R2 and R6;
+- R1 (R2, the offer, and R6, refunds, were decided on 2026-10-31: closure register, O1 and O2);
 - the pilot price;
 - running the rehearsal;
 - deploying the site;
