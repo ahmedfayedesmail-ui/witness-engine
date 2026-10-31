@@ -182,7 +182,7 @@ async function setup() {
     env: ENV
   });
 
-  return {authority, adapter, fulfillmentStore, deliverySink, publicKey};
+  return {authority, adapter, fulfillmentStore, deliverySink, publicKey, responses};
 }
 
 test('live-shaped Lemon payment enriches subscription truth and fulfills the WITNESS license', async () => {
@@ -411,17 +411,18 @@ test('activation metadata mismatch is rejected before fulfillment', async () => 
 });
 
 test('renewal updates the entitlement window through fulfillment', async () => {
-  const {adapter, authority, publicKey, fulfillmentStore} = await setup();
+  const {adapter, authority, publicKey, fulfillmentStore, responses} = await setup();
   const initial = signed(invoicePayload({
     invoiceId: '8005',
     billingReason: 'initial'
   }));
   await adapter.handleWebhook({rawBody: initial.body, signature: initial.signature, eventName: initial.eventName});
 
+  // A paid renewal moves renews_at on the same subscription.
+  responses.set('7001', subscriptionResponse({renewsAt: '2026-12-04T12:00:00.000Z'}));
   const renewal = signed(invoicePayload({
     invoiceId: '8006',
-    billingReason: 'renewal',
-    subscriptionId: '7002'
+    billingReason: 'renewal'
   }));
 
   const result = await adapter.handleWebhook({rawBody: renewal.body, signature: renewal.signature, eventName: renewal.eventName});
@@ -431,7 +432,7 @@ test('renewal updates the entitlement window through fulfillment', async () => {
   const record = await fulfillmentStore.get('activation_001');
   assert.equal(record.status, 'delivered');
   assert.equal(record.latestPayment.billingReason, 'renewal');
-  assert.equal(record.latestPayment.subscriptionId, '7002');
+  assert.equal(record.latestPayment.subscriptionId, '7001');
   assert.equal(record.latestPayment.entitlementExpiresAt, '2026-12-04T12:00:00.000Z');
 
   const verified = verifyLicense(record.license, {
@@ -443,4 +444,20 @@ test('renewal updates the entitlement window through fulfillment', async () => {
   });
   assert.equal(verified.expiresAt, '2026-12-04T12:00:00.000Z');
   assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 2);
+});
+
+test('a payment from another Lemon subscription cannot renew an activation bound to the first', async () => {
+  const {adapter, authority, fulfillmentStore} = await setup();
+  const initial = signed(invoicePayload({invoiceId: '8007', billingReason: 'initial'}));
+  await adapter.handleWebhook({rawBody: initial.body, signature: initial.signature, eventName: initial.eventName});
+  const before = await fulfillmentStore.get('activation_001');
+  assert.equal(before.providerAccount.subscriptionId, '7001');
+
+  const other = signed(invoicePayload({invoiceId: '8008', billingReason: 'renewal', subscriptionId: '7002'}));
+  await assert.rejects(
+    adapter.handleWebhook({rawBody: other.body, signature: other.signature, eventName: other.eventName}),
+    (error) => error.code === 'FULFILLMENT_PROVIDER_ACCOUNT_MISMATCH'
+  );
+  assert.equal((await authority.getLicense('lic_activation_001')).leaseGeneration, 1);
+  assert.deepEqual(await fulfillmentStore.get('activation_001'), before);
 });

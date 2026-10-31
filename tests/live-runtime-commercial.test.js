@@ -24,6 +24,17 @@ test('live Lemon variant resolver maps Enterprise + Protection Engine to the add
   );
 });
 
+test('live Lemon variant resolver refuses a purchase whose variant is not configured', () => {
+  const proOnly = {WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID: '101'};
+  assert.equal(resolveLiveLemonVariant({env: proOnly, plan: 'pro'}), '101');
+  for (const addOnIds of [[], ['protection-engine']]) {
+    assert.throws(
+      () => resolveLiveLemonVariant({env: proOnly, plan: 'enterprise-shield', addOnIds}),
+      (error) => error.code === 'LIVE_VARIANT_NOT_CONFIGURED'
+    );
+  }
+});
+
 test('live Lemon variant resolver fails closed for unsupported plans', () => {
   assert.throws(
     () => resolveLiveLemonVariant({env, plan:'free'}),

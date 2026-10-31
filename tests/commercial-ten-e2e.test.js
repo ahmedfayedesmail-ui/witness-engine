@@ -421,6 +421,7 @@ test('E2E-09 exact replay, concurrent renewal idempotency and delivery idempoten
     amountMinor:49900,
     variantId:'101',
     subscriptionId:'sub_e2e09',
+    providerCustomerId:'8009',
     entitlementExpiresAt:NEXT_PERIOD_AT
   };
   const results=await Promise.all(Array.from({length:16},()=>fx.fulfillment.fulfillPayment({
@@ -451,7 +452,7 @@ test('E2E-10 security/cancellation lifecycle: wrong correlation is blocked, canc
   assert.equal(cancelled.status,'processed');
   assert.equal((await fx.authority.getLicense('lic_e2e10')).state,'cancelled');
   await assert.rejects(
-    () => fx.fulfillment.fulfillPayment({activationId:'e2e10',payment:{authenticated:true,provider:'lemon-squeezy',eventId:'late',eventHash:'d'.repeat(64),billingReason:'renewal',status:'paid',plan:'pro',customerId:'8010',repository:REPO,currency:'USD',amountMinor:49900,variantId:'101',subscriptionId:'sub_e2e10',entitlementExpiresAt:LATE_RENEWAL_AT}}),
+    () => fx.fulfillment.fulfillPayment({activationId:'e2e10',payment:{authenticated:true,provider:'lemon-squeezy',eventId:'late',eventHash:'d'.repeat(64),billingReason:'renewal',status:'paid',plan:'pro',customerId:'8010',repository:REPO,currency:'USD',amountMinor:49900,variantId:'101',subscriptionId:'sub_e2e10',providerCustomerId:'8010',entitlementExpiresAt:LATE_RENEWAL_AT}}),
     e => e.code === 'FULFILLMENT_ACTIVATION_CANCELLED'
   );
   await assert.rejects(() => fx.fulfillment.deliverLicense({activationId:'e2e10'}), e => e.code === 'FULFILLMENT_DELIVERY_CANCELLED');

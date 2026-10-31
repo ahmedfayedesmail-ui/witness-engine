@@ -24,13 +24,17 @@ WITNESS_LEMONSQUEEZY_WEBHOOK_SECRET=<Lemon Squeezy webhook signing secret>
 WITNESS_LEMONSQUEEZY_API_KEY=<Lemon Squeezy live API key>
 WITNESS_LEMONSQUEEZY_STORE_ID=<Lemon Squeezy store id>
 WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID=<Lemon Squeezy Pro variant id>
-WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID=<Lemon Squeezy Enterprise variant id>
-WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID=<Lemon Squeezy Enterprise + Protection Engine variant id>
+
+WITNESS_EMAIL_PROVIDER=resend
+WITNESS_RESEND_API_KEY=<Resend API key>
+WITNESS_LICENSE_EMAIL_FROM=<From address of licence emails>
 
 WITNESS_AUTHORITY_DATABASE_URL=<production Authority PostgreSQL URL>
 WITNESS_AUTHORITY_KEY_FILE=<production Authority signing key file>
 WITNESS_AUTHORITY_KEY_ID=<production Authority key id>
 ```
+
+Optional, because Enterprise Shield and its Protection Engine bundle are not on sale: `WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID` and `WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID`. When set they must be positive integers. A purchase that needs a variant that is not set is refused (`LIVE_VARIANT_NOT_CONFIGURED`).
 
 Lemon Squeezy's webhook contract uses `X-Signature` as an HMAC hex digest of the raw request body. The request also includes `X-Event-Name`, and webhook bodies are JSON:API resource objects. WITNESS verifies the raw-body signature before JSON parsing or Authority mutation.
 
@@ -48,6 +52,17 @@ The live adapter accepts only:
 - `subscription_cancelled` — maps to the Authority `cancel` transition.
 
 Lemon Squeezy documents that `subscription_created` accompanies an initial order, and successful subscription payment events can be used for billing history. A cancellation enters a grace period until the scheduled renewal date.
+
+## Customer and subscription binding
+
+WITNESS creates the activation, with its own customer id, before checkout. Lemon Squeezy assigns its own customer and subscription ids during checkout, so the two never match and are not compared. The first authenticated Lemon event for an activation binds Lemon's customer and subscription ids to it (`providerAccount` on the fulfillment record). Every later event for that activation must carry the same pair (`FULFILLMENT_PROVIDER_ACCOUNT_MISMATCH`), and a subscription bound to one activation cannot be bound to another (`FULFILLMENT_PROVIDER_SUBSCRIPTION_CONFLICT`). The subscription lookup checks that the subscription belongs to the Lemon customer of the event.
+
+Checkout data (`meta.custom_data`), when an event carries it, names the activation and must agree with it: plan, repository, add-ons and `witness_customer_id`. An event without it resolves its activation through the bound subscription. Until an event has bound that subscription, the webhook is refused (`LEMON_ACTIVATION_UNRESOLVED`) and Lemon Squeezy retries it: Lemon documents three further attempts after a failed delivery, after 5, 25 and 125 seconds.
+
+The lookup by subscription reads the fulfillment record's JSON (`record->'providerAccount'`). No index covers it, which is acceptable at pilot volume. Without fulfillment (the direct Authority path) the adapter still compares `witness_customer_id` with Lemon's customer id, as before.
+
+Source:
+- https://docs.lemonsqueezy.com/help/webhooks/webhook-requests
 
 ## Defense boundary
 
@@ -91,7 +106,7 @@ This change does not claim that production Lemon Squeezy credentials, products, 
 
 ## Entitlement truth
 
-A successful `subscription_payment_success` webhook is authenticated by its raw-body HMAC, but the subscription invoice object does not itself expose the subscription `renews_at` field. WITNESS therefore performs an authenticated Lemon Squeezy API lookup of the referenced subscription before issuing the WITNESS license. The lookup verifies the live store, customer, configured variant, active status, non-test mode and future `renews_at` value. Lemon Squeezy documents `renews_at` as the end of the current billing cycle and when the next invoice will be issued.
+A successful `subscription_payment_success` webhook is authenticated by its raw-body HMAC, but the subscription invoice object does not itself expose the subscription `renews_at` field. WITNESS therefore performs an authenticated Lemon Squeezy API lookup of the referenced subscription before issuing the WITNESS license. The lookup verifies the live store, the Lemon customer of the event, the configured variant, active status, non-test mode and future `renews_at` value. Lemon Squeezy documents `renews_at` as the end of the current billing cycle and when the next invoice will be issued.
 
 API authentication remains server-side with a live API key. The API key is never returned by the safe preflight summary and must not be stored in source control.
 

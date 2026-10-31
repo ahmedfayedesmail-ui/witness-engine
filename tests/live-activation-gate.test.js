@@ -36,7 +36,8 @@ test('live activation gate accepts explicit Lemon Squeezy configuration and retu
   assert.equal(summary.providers['lemon-squeezy'].proVariantId, 123456);
   assert.equal(summary.providers['lemon-squeezy'].enterpriseVariantId, 654321);
   assert.equal(summary.providers['lemon-squeezy'].enterpriseProtectionVariantId, 777888);
-  assert.equal(summary.requiredEnvironment.includes('WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID'), true);
+  assert.equal(summary.requiredEnvironment.includes('WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID'), false);
+  assert.deepEqual(summary.optionalEnvironment, ['WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID', 'WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID']);
   assert.equal(summary.providers['lemon-squeezy'].emailProvider, 'resend');
   assert.equal(summary.providers['lemon-squeezy'].resendApiKeyConfigured, true);
 
@@ -94,14 +95,23 @@ test('live activation requires configured Lemon Squeezy variants', () => {
   );
 });
 
-test('live activation requires Enterprise Protection Engine variant', () => {
+test('live activation does not need the Enterprise variants, which are not on sale, and validates them when set', () => {
   const env = baseEnv();
+  delete env.WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID;
   delete env.WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID;
 
-  assert.throws(
-    () => loadLiveBillingConfig({env}),
-    (error) => error.code === 'LIVE_CONFIG_MISSING'
-  );
+  const config = loadLiveBillingConfig({env});
+  assert.equal(config.providers['lemon-squeezy'].enterpriseVariantId, null);
+  assert.equal(config.providers['lemon-squeezy'].enterpriseProtectionVariantId, null);
+  assert.equal(config.secretValues.lemonSqueezyEnterpriseVariantId, null);
+  assert.equal(config.secretValues.lemonSqueezyEnterpriseProtectionVariantId, null);
+
+  for (const value of ['0', 'abc', '12.5']) {
+    assert.throws(
+      () => loadLiveBillingConfig({env: {...baseEnv(), WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID: value}}),
+      (error) => error.code === 'LIVE_CONFIG_INVALID'
+    );
+  }
 });
 
 test('live activation does not require legacy provider credentials', () => {

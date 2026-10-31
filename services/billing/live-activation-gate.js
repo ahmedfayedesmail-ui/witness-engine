@@ -11,14 +11,19 @@ const REQUIRED_LIVE_ENV = Object.freeze([
   'WITNESS_LEMONSQUEEZY_API_KEY',
   'WITNESS_LEMONSQUEEZY_STORE_ID',
   'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID',
-  'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID',
-  'WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID',
   'WITNESS_EMAIL_PROVIDER',
   'WITNESS_RESEND_API_KEY',
   'WITNESS_LICENSE_EMAIL_FROM',
   'WITNESS_AUTHORITY_DATABASE_URL',
   'WITNESS_AUTHORITY_KEY_FILE',
   'WITNESS_AUTHORITY_KEY_ID'
+]);
+
+// Enterprise Shield and its Protection Engine bundle are not on sale (commercial-config availability), so live billing
+// does not need their variants. When set they must be valid; a purchase that needs a missing one is refused.
+const OPTIONAL_LIVE_ENV = Object.freeze([
+  'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID',
+  'WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID'
 ]);
 
 function fail(code, message, details = {}) {
@@ -31,6 +36,13 @@ function required(env, name) {
     fail('LIVE_CONFIG_MISSING', 'Required live billing configuration is missing.', {name});
   }
   return value.trim();
+}
+
+function optionalIntegerText(env, name) {
+  const value = env?.[name];
+  if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) return null;
+  if (typeof value !== 'string') fail('LIVE_CONFIG_INVALID', name + ' must be a positive integer.');
+  return assertIntegerText(value.trim(), name);
 }
 
 function assertIntegerText(value, name) {
@@ -69,8 +81,8 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
   const apiKey = required(env, 'WITNESS_LEMONSQUEEZY_API_KEY');
   const storeId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_STORE_ID'), 'WITNESS_LEMONSQUEEZY_STORE_ID');
   const proVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID');
-  const enterpriseVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID');
-  const enterpriseProtectionVariantId = assertIntegerText(required(env, 'WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID'), 'WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID');
+  const enterpriseVariantId = optionalIntegerText(env, 'WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID');
+  const enterpriseProtectionVariantId = optionalIntegerText(env, 'WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID');
   const emailProvider = required(env, 'WITNESS_EMAIL_PROVIDER').toLowerCase();
   if (emailProvider !== 'resend') {
     fail('LIVE_EMAIL_PROVIDER_UNSUPPORTED', 'Only the explicitly configured Resend delivery provider is supported by the live activation gate.', {
@@ -111,8 +123,8 @@ export function loadLiveBillingConfig({env = process.env} = {}) {
       lemonSqueezyApiKey: apiKey,
       lemonSqueezyStoreId: String(storeId),
       lemonSqueezyProVariantId: String(proVariantId),
-      lemonSqueezyEnterpriseVariantId: String(enterpriseVariantId),
-      lemonSqueezyEnterpriseProtectionVariantId: String(enterpriseProtectionVariantId),
+      lemonSqueezyEnterpriseVariantId: enterpriseVariantId === null ? null : String(enterpriseVariantId),
+      lemonSqueezyEnterpriseProtectionVariantId: enterpriseProtectionVariantId === null ? null : String(enterpriseProtectionVariantId),
       emailProvider,
       resendApiKey,
       licenseEmailFrom,
@@ -146,7 +158,8 @@ export function createSafeLiveActivationSummary(config) {
       keyFileConfigured: config.authority.keyFileConfigured,
       keyId: config.authority.keyId
     },
-    requiredEnvironment: [...REQUIRED_LIVE_ENV]
+    requiredEnvironment: [...REQUIRED_LIVE_ENV],
+    optionalEnvironment: [...OPTIONAL_LIVE_ENV]
   });
 }
 
