@@ -18,6 +18,8 @@ The local Authority private-key target is:
 .witness-vault/authority-private.pem
 ```
 
+On Vercel the key is not deployed as a file. It is stored as the Secret environment variable `WITNESS_AUTHORITY_KEY_PEM` (`docs/live-billing-activation.md`, Deployment on Vercel).
+
 Provider credentials should live in the production platform secret store. Do not paste live credentials into GitHub, pull requests, issues, or chat.
 
 ## Vercel public-proof pipeline

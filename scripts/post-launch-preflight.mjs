@@ -79,6 +79,7 @@ const report = {
 const runtime = await createConfiguredAuthority({
   databaseUrl: liveConfig.secretValues.authorityDatabaseUrl,
   keyPath: liveConfig.secretValues.authorityKeyFile,
+  keyPem: liveConfig.secretValues.authorityKeyPem,
   kid: liveConfig.secretValues.authorityKeyId
 });
 try {

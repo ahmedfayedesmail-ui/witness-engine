@@ -166,7 +166,7 @@ async function main(){
   if(command==='serve'){
     const host=arg('--host','127.0.0.1'); const port=Number(arg('--port','4317'));
     let ownerControl = null;
-    if (process.env.WITNESS_AUTHORITY_DATABASE_URL && process.env.WITNESS_AUTHORITY_KEY_FILE && process.env.WITNESS_AUTHORITY_KEY_ID) {
+    if (process.env.WITNESS_AUTHORITY_DATABASE_URL && (process.env.WITNESS_AUTHORITY_KEY_PEM || process.env.WITNESS_AUTHORITY_KEY_FILE) && process.env.WITNESS_AUTHORITY_KEY_ID) {
       const runtime = await createConfiguredAuthority();
       const ownerPublicKeys = await loadOwnerPublicKeys({kid: process.env.WITNESS_OWNER_AUTH_KEY_ID || 'owner-default'});
       ownerControl = {authority: runtime.authority, ownerPublicKeys};

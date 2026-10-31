@@ -106,7 +106,7 @@ witness-auth issue   --customer owner:ahmed   --repo https://github.com/OWNER/RE
 The deployment must provide:
 
 `WITNESS_AUTHORITY_DATABASE_URL`
-`WITNESS_AUTHORITY_KEY_FILE`
+`WITNESS_AUTHORITY_KEY_PEM` (the signing key's PEM text) or `WITNESS_AUTHORITY_KEY_FILE` (its path), not both
 `WITNESS_AUTHORITY_KEY_ID`
 
 Owner public key configuration may use `WITNESS_OWNER_PUBLIC_KEY` or `WITNESS_OWNER_PUBLIC_KEYS`.

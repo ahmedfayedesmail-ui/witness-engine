@@ -23,8 +23,14 @@ const REQUIRED_LIVE_ENV = Object.freeze([
   'WITNESS_RESEND_API_KEY',
   'WITNESS_LICENSE_EMAIL_FROM',
   'WITNESS_AUTHORITY_DATABASE_URL',
-  'WITNESS_AUTHORITY_KEY_FILE',
   'WITNESS_AUTHORITY_KEY_ID'
+]);
+
+// The Authority signing key: exactly one of these. The PEM text in a secret environment variable (Vercel), or the path
+// of a file only the runtime can read (a host with a private filesystem).
+const AUTHORITY_KEY_ENV = Object.freeze([
+  'WITNESS_AUTHORITY_KEY_PEM',
+  'WITNESS_AUTHORITY_KEY_FILE'
 ]);
 
 const REQUIRED_REHEARSAL_ENV = Object.freeze(REQUIRED_LIVE_ENV.map((name) =>
@@ -79,6 +85,21 @@ function assertConfirmation(value, expected = LIVE_BILLING_CONFIRMATION) {
 function present(env, name) {
   const value = env?.[name];
   return typeof value === 'string' && value.trim() !== '';
+}
+
+// Names the variables in a refusal, never their values. The PEM is parsed when the Authority runtime starts.
+function authorityKeySource(env) {
+  const pem = present(env, 'WITNESS_AUTHORITY_KEY_PEM');
+  const file = present(env, 'WITNESS_AUTHORITY_KEY_FILE');
+  if (pem && file) {
+    fail('LIVE_CONFIG_KEY_SOURCE_AMBIGUOUS', 'Set WITNESS_AUTHORITY_KEY_PEM or WITNESS_AUTHORITY_KEY_FILE, not both.', {name: AUTHORITY_KEY_ENV.join(' or ')});
+  }
+  if (!pem && !file) {
+    fail('LIVE_CONFIG_MISSING', 'Required live billing configuration is missing.', {name: AUTHORITY_KEY_ENV.join(' or ')});
+  }
+  return pem
+    ? {source: 'environment', keyPem: env.WITNESS_AUTHORITY_KEY_PEM.trim(), keyFile: null}
+    : {source: 'file', keyPem: null, keyFile: env.WITNESS_AUTHORITY_KEY_FILE.trim()};
 }
 
 // A rehearsal key must never sign a live sale, and a production key must never sign a rehearsal licence.
@@ -144,7 +165,7 @@ export function loadLiveBillingConfig({env = process.env, allowRehearsal = false
   const licenseEmailFrom = required(env, 'WITNESS_LICENSE_EMAIL_FROM');
 
   const authorityDatabaseUrl = required(env, 'WITNESS_AUTHORITY_DATABASE_URL');
-  const authorityKeyFile = required(env, 'WITNESS_AUTHORITY_KEY_FILE');
+  const authorityKey = authorityKeySource(env);
   const authorityKeyId = assertAuthorityKeyForBillingMode(
     required(env, 'WITNESS_AUTHORITY_KEY_ID'),
     rehearsal ? REHEARSAL_BILLING_MODE : LIVE_BILLING_MODE
@@ -170,7 +191,7 @@ export function loadLiveBillingConfig({env = process.env, allowRehearsal = false
     }),
     authority: Object.freeze({
       databaseConfigured: Boolean(authorityDatabaseUrl),
-      keyFileConfigured: Boolean(authorityKeyFile),
+      keySource: authorityKey.source,
       keyId: authorityKeyId
     }),
     secretValues: Object.freeze({
@@ -184,7 +205,8 @@ export function loadLiveBillingConfig({env = process.env, allowRehearsal = false
       resendApiKey,
       licenseEmailFrom,
       authorityDatabaseUrl,
-      authorityKeyFile,
+      authorityKeyFile: authorityKey.keyFile,
+      authorityKeyPem: authorityKey.keyPem,
       authorityKeyId
     })
   });
@@ -212,17 +234,18 @@ export function createSafeLiveActivationSummary(config) {
     },
     authority: {
       databaseConfigured: config.authority.databaseConfigured,
-      keyFileConfigured: config.authority.keyFileConfigured,
+      keySource: config.authority.keySource,
       keyId: config.authority.keyId
     },
     requiredEnvironment: [...(testMode ? REQUIRED_REHEARSAL_ENV : REQUIRED_LIVE_ENV)],
+    exactlyOneOfEnvironment: [...AUTHORITY_KEY_ENV],
     optionalEnvironment: [...OPTIONAL_LIVE_ENV]
   });
 }
 
 export function assertNoLiveSecretsReturned(summary) {
   const rendered = JSON.stringify(summary);
-  if (rendered.includes('lemonsqueezy_webhook_') || rendered.includes('sklive') || rendered.includes('paymob_hmac_')) {
+  if (rendered.includes('lemonsqueezy_webhook_') || rendered.includes('sklive') || rendered.includes('paymob_hmac_') || rendered.includes('PRIVATE KEY')) {
     throw new Error('Live activation summary must never contain provider secret values.');
   }
   return summary;

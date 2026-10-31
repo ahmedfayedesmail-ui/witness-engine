@@ -30,9 +30,15 @@ WITNESS_RESEND_API_KEY=<Resend API key>
 WITNESS_LICENSE_EMAIL_FROM=<From address of licence emails>
 
 WITNESS_AUTHORITY_DATABASE_URL=<production Authority PostgreSQL URL>
-WITNESS_AUTHORITY_KEY_FILE=<production Authority signing key file>
+WITNESS_AUTHORITY_KEY_PEM=<production Authority signing key, PEM text; a Vercel Secret>
 WITNESS_AUTHORITY_KEY_ID=<production Authority key id>
 ```
+
+The Authority signing key comes from exactly one of two variables:
+- `WITNESS_AUTHORITY_KEY_PEM`: the PEM text of the Ed25519 private key, for a host with no private filesystem, such as Vercel. Its line breaks may be real newlines or written as `\n`.
+- `WITNESS_AUTHORITY_KEY_FILE`: the path of a file only the runtime can read.
+
+Both are refused (`LIVE_CONFIG_KEY_SOURCE_AMBIGUOUS`), and so is neither (`LIVE_CONFIG_MISSING`). The preflight summary says which source is set (`authority.keySource`), never the key.
 
 Optional, because Enterprise Shield and its Protection Engine bundle are not on sale: `WITNESS_LEMONSQUEEZY_ENTERPRISE_VARIANT_ID` and `WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID`. When set they must be positive integers. A purchase that needs a variant that is not set is refused (`LIVE_VARIANT_NOT_CONFIGURED`).
 
@@ -97,7 +103,7 @@ WITNESS_RESEND_API_KEY=<Resend API key>
 WITNESS_LICENSE_EMAIL_FROM=<From address of licence emails>
 
 WITNESS_AUTHORITY_DATABASE_URL=<a rehearsal database, never the production one>
-WITNESS_AUTHORITY_KEY_FILE=<a rehearsal signing key, never the production one>
+WITNESS_AUTHORITY_KEY_PEM=<a rehearsal signing key, never the production one>
 WITNESS_AUTHORITY_KEY_ID=rehearsal-<id>
 ```
 
@@ -174,14 +180,27 @@ The answer carries only the refusal code. The server log records the code of a r
 
 When the license email fails, the license stays signed and recorded, with its delivery `failed`, and the webhook answers 502 so Lemon Squeezy retries. If it still fails, the owner console shows the failed delivery and the owner retries it there (`POST /api/owner/deliver`, `docs/commercial-owner-control.md`).
 
-Deployment, not yet checked on a deployment:
+## Deployment on Vercel
 
-- The Authority runtime loads the `pg` package when it starts (`services/license-authority/runtime.js`), and `package.json` does not declare it; CI installs `pg@8` with `--no-save`. Vercel installs what `package.json` declares, so a deployment without `pg` answers every delivery 500.
-- The runtime reads the Authority signing key from a file (`WITNESS_AUTHORITY_KEY_FILE`). A Vercel function has no such file unless the private key is deployed with the code, which it must not be. Where the webhook runs and where its key lives is an owner decision (`docs/product-readiness/2026-10-31-closure-register.md`, O3).
-- The handler reads the raw body from the request stream and never reads `req.body`, which Vercel's Node.js runtime computes only when it is read. `config.api.bodyParser = false` stays.
+The webhook runs on Vercel (owner decision O3, 2026-10-31, `docs/product-readiness/2026-10-31-closure-register.md`). None of this has been checked on a deployment.
 
-Source:
+- **Driver:** `package.json` declares `pg` 8.23.1, pinned. The Authority runtime loads it when it starts (`services/license-authority/runtime.js`). CI installs it from `package.json`.
+- **Signing key:** the key is the Secret environment variable `WITNESS_AUTHORITY_KEY_PEM`. Vercel documents Secret values as write-only after saving.
+  - To store it from the key file, without the key passing through the shell: `vercel env add WITNESS_AUTHORITY_KEY_PEM production --sensitive < <key file>`.
+  - Derive the public key from the file first (`docs/trust-roots.md`), because the Secret cannot be read back.
+  - The key never goes into the repository, `vercel.json` or a deployed file.
+- **Bad key:** a value that is not an Ed25519 private key stops the runtime before it connects to the database (`AUTHORITY_SIGNING_KEY_INVALID`). The webhook then answers 500, and neither the error nor the log carries key text.
+- **Raw body:** the handler reads it from the request stream and never reads `req.body`, which Vercel's Node.js runtime computes only when it is read. `config.api.bodyParser = false` stays.
+- **Not checked:**
+  - that Vercel's build puts `pg`, which the runtime loads with `import('pg')`, into the function;
+  - how Vercel stores a multi-line value read from a file.
+
+  An unsigned POST shows both (closure register, O10 step 2): 400 with a `LEMON_` code means the settings, the key and `pg` loaded.
+
+Sources:
 - https://vercel.com/docs/functions/runtimes/node-js
+- https://vercel.com/docs/environment-variables/sensitive-environment-variables
+- https://vercel.com/docs/cli/env
 
 ## What this change deliberately does not claim
 

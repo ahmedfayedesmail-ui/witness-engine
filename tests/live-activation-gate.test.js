@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 
 import {
   LIVE_BILLING_CONFIRMATION,
+  assertNoLiveSecretsReturned,
   createSafeLiveActivationSummary,
   loadLiveBillingConfig
 } from '../services/billing/live-activation-gate.js';
@@ -126,4 +128,56 @@ test('live activation does not require legacy provider credentials', () => {
   const config = loadLiveBillingConfig({env});
   assert.equal(config.providers['lemon-squeezy'].configured, true);
   assert.deepEqual(Object.keys(config.providers), ['lemon-squeezy']);
+});
+
+function ed25519Pem() {
+  return crypto.generateKeyPairSync('ed25519').privateKey.export({type:'pkcs8', format:'pem'});
+}
+
+test('live activation takes the Authority signing key from WITNESS_AUTHORITY_KEY_PEM and keeps it out of the summary', () => {
+  const keyPem = ed25519Pem();
+  const env = baseEnv();
+  delete env.WITNESS_AUTHORITY_KEY_FILE;
+  env.WITNESS_AUTHORITY_KEY_PEM = keyPem;
+
+  const config = loadLiveBillingConfig({env});
+  assert.equal(config.authority.keySource, 'environment');
+  assert.equal(config.secretValues.authorityKeyPem, keyPem.trim());
+  assert.equal(config.secretValues.authorityKeyFile, null);
+
+  const summary = assertNoLiveSecretsReturned(createSafeLiveActivationSummary(config));
+  assert.equal(summary.authority.keySource, 'environment');
+  assert.deepEqual(summary.exactlyOneOfEnvironment, ['WITNESS_AUTHORITY_KEY_PEM', 'WITNESS_AUTHORITY_KEY_FILE']);
+  assert.equal(summary.requiredEnvironment.includes('WITNESS_AUTHORITY_KEY_FILE'), false);
+  assert.equal(JSON.stringify(summary).includes('PRIVATE KEY'), false);
+
+  const fileConfig = loadLiveBillingConfig({env:baseEnv()});
+  assert.equal(fileConfig.authority.keySource, 'file');
+  assert.equal(fileConfig.secretValues.authorityKeyFile, 'C:\\secure\\witness-authority-key.pem');
+  assert.equal(fileConfig.secretValues.authorityKeyPem, null);
+});
+
+test('live activation refuses both Authority key sources, or neither, and names the variables, never the key', () => {
+  const keyPem = ed25519Pem();
+  assert.throws(
+    () => loadLiveBillingConfig({env:{...baseEnv(), WITNESS_AUTHORITY_KEY_PEM:keyPem}}),
+    (error) => {
+      assert.equal(error.code, 'LIVE_CONFIG_KEY_SOURCE_AMBIGUOUS');
+      assert.deepEqual(error.details, {name:'WITNESS_AUTHORITY_KEY_PEM or WITNESS_AUTHORITY_KEY_FILE'});
+      assert.equal(error.message.includes('PRIVATE KEY'), false);
+      return true;
+    }
+  );
+
+  const env = baseEnv();
+  delete env.WITNESS_AUTHORITY_KEY_FILE;
+  assert.throws(
+    () => loadLiveBillingConfig({env}),
+    (error) => error.code === 'LIVE_CONFIG_MISSING' && error.details.name === 'WITNESS_AUTHORITY_KEY_PEM or WITNESS_AUTHORITY_KEY_FILE'
+  );
+
+  assert.throws(
+    () => assertNoLiveSecretsReturned({authority:{key:keyPem}}),
+    /must never contain provider secret values/
+  );
 });

@@ -1,5 +1,18 @@
 ## Unreleased
 
+- **Authority signing key from a Secret environment variable; `pg` declared (owner decision O3: the webhook runs on Vercel).**
+  - **Gap:** the Authority runtime read its signing key only from a file (`WITNESS_AUTHORITY_KEY_FILE`), which a Vercel function does not have unless the key ships with the code. It also loaded `pg`, which `package.json` did not declare, so Vercel's install would leave it out and every webhook delivery would be answered 500.
+  - **Key:** `WITNESS_AUTHORITY_KEY_PEM` holds the PEM text of the Ed25519 private key; on Vercel, a Secret environment variable. Line breaks may be real or written as `\n`.
+    - The provider parses it when created, so a malformed value stops the runtime before it connects to the database (`AUTHORITY_SIGNING_KEY_INVALID`, with no key text in the error).
+    - Exactly one source: the runtime, the live gate and `createPemEd25519KeyProvider` refuse both (`LIVE_CONFIG_KEY_SOURCE_AMBIGUOUS`, `AUTHORITY_KEY_SOURCE_AMBIGUOUS`) and neither.
+    - The preflight summary reports `authority.keySource` (`environment` or `file`) instead of `keyFileConfigured`, and lists the pair under `exactlyOneOfEnvironment`. `assertNoLiveSecretsReturned` also refuses `PRIVATE KEY`.
+    - `WITNESS_AUTHORITY_KEY_FILE` keeps working for a host with a private filesystem.
+  - **Driver:** `package.json` declares `pg` 8.23.1, pinned. It brings 13 packages, all MIT or ISC, none with an install script; installing the CLI now installs them too. CI drops its three `npm install --no-save pg@8` steps and tests the declared version.
+  - **Evaluation:**
+    - new `tests/authority-key-from-environment.test.js` (4 tests): the runtime signs from the PEM in its environment with the real `pg` Pool and no database connection; exactly one source; the webhook, started from that environment, refuses a forged event before any database query; a malformed key answers 500 and leaves no key text in the log;
+    - `tests/pem-key-provider.test.js` (+3) and `tests/live-activation-gate.test.js` (+2).
+  - **Not covered:** a Vercel deployment: whether the build puts `pg` into the function, how Vercel stores the multi-line key, and the raw body there. The PostgreSQL integration tests did not run.
+
 - **Owner console: retry a failed license email (new).**
   - **Gap:** when Resend refuses or cannot be reached, the webhook answers 502 and Lemon Squeezy retries three times (after 5, 25 and 125 seconds). After that nothing called `deliverLicense` again: a buyer who had paid kept a signed license that was never sent.
   - **Route:** `POST /api/owner/deliver` needs a grant whose only scope is the new `license:deliver`, spent once, after its input is checked. It sends the license already signed for an activation to the email given at checkout, with the webhook's Resend settings: nothing is signed again, and a license already delivered is not sent twice (`duplicate`). 503 without the email settings, 404 for an unknown activation, 409 when there is no license yet or a send is in flight, 502 when Resend refuses. The answer and the console log name the activation and the license, never the email.

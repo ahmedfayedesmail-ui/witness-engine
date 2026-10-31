@@ -12,7 +12,7 @@ No key supplied on the command line, in an environment variable or inside the ar
 
 ## Current status: production keys not yet built in
 
-Both built-in sets are **empty**. The authentic production Authority public keys were not available when this was written. The production private key lives only on the Authority host (`WITNESS_AUTHORITY_KEY_FILE`). The repository has placeholder values only, and no published key set exists.
+Both built-in sets are **empty**. The authentic production Authority public keys were not available when this was written. The production private key lives only where the Authority signs: on Vercel, the Secret environment variable `WITNESS_AUTHORITY_KEY_PEM`; elsewhere, a file only the runtime can read (`WITNESS_AUTHORITY_KEY_FILE`). The repository has placeholder values only, and no published key set exists.
 
 **Search on 2026-10-28.** I searched the repository and its git history (563 commits), both protected clones, the evidence folder, `~/.witness`, Desktop, Documents and Downloads, including the recovery bundles and briefs. I opened public material only:
 - **Key ids:** the only non-empty one is `authority-live-1`, a fixture in `tests/live-activation-gate.test.js`.
@@ -32,7 +32,7 @@ Local targets work through local grants.
 
 Never add a test, generated or locally minted key. Never commit or request a private key.
 
-1. On the Authority host, derive the public key from the configured private key. For example: `openssl pkey -in "$WITNESS_AUTHORITY_KEY_FILE" -pubout`. Record `WITNESS_AUTHORITY_KEY_ID`.
+1. Derive the public key from the private key file, on the machine that holds it: `openssl pkey -in <key file> -pubout`. Do this before the key is stored as a Vercel Secret, which cannot be read back. Record `WITNESS_AUTHORITY_KEY_ID`.
 2. Confirm the key out of band:
    - have the production Authority sign a fresh license or lease;
    - check that license against the derived public key on a separate machine;

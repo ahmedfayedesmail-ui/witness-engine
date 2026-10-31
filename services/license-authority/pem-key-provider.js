@@ -86,16 +86,56 @@ async function loadEd25519PrivateKey(keyPath) {
   }
 }
 
+// For a host with no private filesystem (Vercel): the PEM text arrives in a secret environment variable, with its line
+// breaks as real newlines or as the two characters \n. The errors carry no cause, so no key text can reach a log.
+function parseEd25519PrivateKeyPem(keyPem) {
+  if (Buffer.byteLength(keyPem, 'utf8') > MAX_AUTHORITY_KEY_FILE_BYTES) {
+    throw new LicenseAuthorityError(
+      'AUTHORITY_SIGNING_KEY_INVALID',
+      'Authority signing key exceeds the maximum supported size.'
+    );
+  }
+
+  let keyObject = null;
+  try {
+    keyObject = crypto.createPrivateKey(keyPem.trim().replace(/\\n/g, '\n'));
+  } catch {
+    keyObject = null;
+  }
+  if (keyObject?.asymmetricKeyType !== 'ed25519') {
+    throw new LicenseAuthorityError(
+      'AUTHORITY_SIGNING_KEY_INVALID',
+      'Authority signing key must be a valid Ed25519 private key.'
+    );
+  }
+  return keyObject;
+}
+
 export function createPemEd25519KeyProvider({
   keyPath,
+  keyPem,
   kid,
   purpose = LICENSE_LEASE_SIGNING_PURPOSE
 } = {}) {
-  assertString(keyPath, 'keyPath');
+  // Exactly one source: a key file, or the PEM text itself.
+  const pemGiven = keyPem !== undefined && keyPem !== null;
+  const pathGiven = keyPath !== undefined && keyPath !== null;
+  if (pemGiven && pathGiven) {
+    throw new LicenseAuthorityError(
+      'AUTHORITY_KEY_SOURCE_AMBIGUOUS',
+      'Authority key provider takes keyPath or keyPem, not both.'
+    );
+  }
+  if (pemGiven) {
+    assertString(keyPem, 'keyPem', Infinity);
+  } else {
+    assertString(keyPath, 'keyPath');
+  }
   assertString(kid, 'kid', 128);
   assertString(purpose, 'purpose', 128);
 
-  let keyPromise = null;
+  // A key from the environment is parsed now, so a malformed secret stops the runtime before any request is served.
+  let keyPromise = pemGiven ? Promise.resolve(parseEd25519PrivateKeyPem(keyPem)) : null;
 
   return Object.freeze({
     async getSigner({ purpose: requestedPurpose } = {}) {

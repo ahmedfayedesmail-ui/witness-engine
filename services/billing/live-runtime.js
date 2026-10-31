@@ -36,6 +36,7 @@ export async function createLiveBillingRuntime({env = process.env, createAuthori
   const {authority, pool} = await createAuthority({
     databaseUrl: config.secretValues.authorityDatabaseUrl,
     keyPath: config.secretValues.authorityKeyFile,
+    keyPem: config.secretValues.authorityKeyPem,
     kid: config.secretValues.authorityKeyId
   });
 

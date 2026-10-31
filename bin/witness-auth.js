@@ -35,7 +35,7 @@ console starts the loopback-only owner console. It needs no customer license; ev
 
 Deployment:
   WITNESS_AUTHORITY_DATABASE_URL
-  WITNESS_AUTHORITY_KEY_FILE
+  WITNESS_AUTHORITY_KEY_PEM (the signing key's PEM text) or WITNESS_AUTHORITY_KEY_FILE (its path), not both
   WITNESS_AUTHORITY_KEY_ID
   WITNESS_OWNER_PUBLIC_KEY / WITNESS_OWNER_PUBLIC_KEYS
 Checkout links in the console (optional):

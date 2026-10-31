@@ -64,9 +64,6 @@ jobs:
       - name: Install dependencies
         run: npm install --ignore-scripts
 
-      - name: Install PostgreSQL driver for adapter verification
-        run: npm install --ignore-scripts --no-save pg@8
-
       - name: Run PostgreSQL authority adapter integration
         env:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
@@ -103,9 +100,6 @@ jobs:
 
       - name: Install dependencies
         run: npm install --ignore-scripts
-
-      - name: Install PostgreSQL driver for billing verification
-        run: npm install --ignore-scripts --no-save pg@8
 
       - name: Run PostgreSQL billing idempotency integration
         env:
@@ -332,9 +326,6 @@ jobs:
 
       - name: Install dependencies
         run: npm install --ignore-scripts
-
-      - name: Install PostgreSQL driver for lease orchestration verification
-        run: npm install --ignore-scripts --no-save pg@8
 
       - name: Run PostgreSQL lease orchestration integration
         env:
