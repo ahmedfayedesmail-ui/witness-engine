@@ -4,6 +4,8 @@ import path from 'node:path';
 import { issueManualOverride } from '../services/license-authority/manual-override.js';
 import { createConfiguredAuthority } from '../services/license-authority/runtime.js';
 import { createPostgresLicenseFulfillmentStore } from '../services/billing/postgres-fulfillment-store.js';
+import { createLicenseFulfillmentService } from '../services/billing/fulfillment.js';
+import { createLemonSqueezyCheckoutClientFromEnv } from '../services/billing/lemon-squeezy-checkout.js';
 import { createOwnerAuthorization, loadOwnerPublicKeys, readOwnerAuthorization } from '../src/owner-authorization.js';
 import { startOwnerConsole } from '../src/owner-console.js';
 import { witnessHome } from '../src/install-identity.js';
@@ -26,7 +28,8 @@ Usage:
   witness-auth console [--host 127.0.0.1] [--port 4318] [--owner-public-key <pem|json>]
 
 grant signs a one-time Owner grant with the owner's private key, on the owner's machine, and does not print it.
-Scopes: owner:read (the console overview, alone), license:issue + manual-override (issuance), perpetual-license.
+Scopes: owner:read (the console overview, alone), checkout:create (a checkout link, alone),
+license:issue + manual-override (issuance), perpetual-license.
 console starts the loopback-only owner console. It needs no customer license; every request needs its own grant.
 
 Deployment:
@@ -34,6 +37,10 @@ Deployment:
   WITNESS_AUTHORITY_KEY_FILE
   WITNESS_AUTHORITY_KEY_ID
   WITNESS_OWNER_PUBLIC_KEY / WITNESS_OWNER_PUBLIC_KEYS
+Checkout links in the console (optional):
+  WITNESS_LEMONSQUEEZY_API_KEY
+  WITNESS_LEMONSQUEEZY_STORE_ID
+  WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID
 `);
   return 2;
 }
@@ -154,17 +161,23 @@ async function grant() {
 
 async function ownerConsole() {
   const ownerPublicKeys = await loadOwnerPublicKeys({filePath: arg('--owner-public-key', null)});
+  // Read before the database is opened: a malformed Lemon Squeezy setting stops the console.
+  const checkoutClient = createLemonSqueezyCheckoutClientFromEnv();
   const {authority, pool} = await createConfiguredAuthority();
   try {
+    const fulfillmentStore = createPostgresLicenseFulfillmentStore({pool});
     const started = await startOwnerConsole({
       host: arg('--host', '127.0.0.1'),
       port: Number(arg('--port', '4318')),
       authority,
       ownerPublicKeys,
-      fulfillmentStore: createPostgresLicenseFulfillmentStore({pool}),
+      fulfillmentStore,
+      // Preparing an activation signs nothing; the webhook issues the license once the payment is confirmed.
+      fulfillmentService: checkoutClient ? createLicenseFulfillmentService({authority, store: fulfillmentStore}) : null,
+      checkoutClient,
       logFile: path.join(witnessHome(), 'owner-console-log.jsonl')
     });
-    console.log(JSON.stringify({ok: true, url: started.url, logFile: started.logFile, bind: 'loopback-only'}, null, 2));
+    console.log(JSON.stringify({ok: true, url: started.url, logFile: started.logFile, bind: 'loopback-only', checkout: checkoutClient ? checkoutClient.plans : null}, null, 2));
     // The console keeps running until it is stopped.
     return null;
   } catch (error) {

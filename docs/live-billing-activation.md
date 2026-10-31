@@ -53,6 +53,20 @@ The live adapter accepts only:
 
 Lemon Squeezy documents that `subscription_created` accompanies an initial order, and successful subscription payment events can be used for billing history. A cancellation enters a grace period until the scheduled renewal date.
 
+## Selling Pro
+
+A purchase starts in the owner console (`docs/commercial-owner-control.md`):
+
+1. The owner signs a grant whose only scope is `checkout:create` (`witness-auth grant --scope checkout:create ...`).
+2. In `witness-auth console`, with `WITNESS_LEMONSQUEEZY_API_KEY`, `WITNESS_LEMONSQUEEZY_STORE_ID` and `WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID` set, the owner enters the buyer's email and repository. The console prepares the activation and creates a Lemon Squeezy checkout through the API (`POST /v1/checkouts`): the WITNESS checkout data in `checkout_data.custom`, the buyer's email, only the Pro variant (`product_options.enabled_variants`), an expiry 72 hours later.
+3. The owner sends the checkout link to the buyer. When the buyer pays, the webhook binds Lemon's customer and subscription to the activation, and issues and emails the license.
+
+The checkout data is set by the server through the API, not as custom parameters on a checkout URL, which the buyer can change. The license is emailed to the address the owner entered, even if the buyer changes the email at checkout. The repository is the one the owner entered, recorded as `owner-attested`: WITNESS does not check that the buyer controls it. If Lemon Squeezy does not create the checkout, the activation is cancelled; a link that is never paid leaves its activation prepared, with nothing signed.
+
+Sources:
+- https://docs.lemonsqueezy.com/api/checkouts/create-checkout
+- https://docs.lemonsqueezy.com/help/checkout/passing-custom-data
+
 ## Customer and subscription binding
 
 WITNESS creates the activation, with its own customer id, before checkout. Lemon Squeezy assigns its own customer and subscription ids during checkout, so the two never match and are not compared. The first authenticated Lemon event for an activation binds Lemon's customer and subscription ids to it (`providerAccount` on the fulfillment record). Every later event for that activation must carry the same pair (`FULFILLMENT_PROVIDER_ACCOUNT_MISMATCH`), and a subscription bound to one activation cannot be bound to another (`FULFILLMENT_PROVIDER_SUBSCRIPTION_CONFLICT`). The subscription lookup checks that the subscription belongs to the Lemon customer of the event.

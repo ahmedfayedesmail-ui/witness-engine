@@ -416,12 +416,12 @@ test('a corrupt console log stops grant checks instead of being skipped', async 
   const file = path.join(dir, 'log.jsonl');
   await fs.writeFile(file, '{"outcome":"allowed","grantId":"grant_a"}\n{broken\n');
   const log = createOwnerConsoleLog({file});
-  await assert.rejects(log.useReadGrant({grantId: 'grant_b'}), {code: 'OWNER_CONSOLE_LOG_CORRUPT'});
+  await assert.rejects(log.spendGrant({grantId: 'grant_b'}), {code: 'OWNER_CONSOLE_LOG_CORRUPT'});
   await assert.rejects(log.tail(), {code: 'OWNER_CONSOLE_LOG_CORRUPT'});
 
   await fs.writeFile(file, '{"outcome":"allowed","grantId":"grant_a"}\n');
-  await assert.rejects(log.useReadGrant({grantId: 'grant_a'}), {code: 'OWNER_AUTH_REPLAYED'});
-  await log.useReadGrant({grantId: 'grant_b', route: 'overview'});
+  await assert.rejects(log.spendGrant({grantId: 'grant_a'}), {code: 'OWNER_AUTH_REPLAYED'});
+  await log.spendGrant({grantId: 'grant_b', route: 'overview'});
   assert.deepEqual((await log.tail()).map((entry) => entry.grantId), ['grant_a', 'grant_b']);
 });
 

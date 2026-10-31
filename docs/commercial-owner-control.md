@@ -51,7 +51,7 @@ A perpetual developer Enterprise Shield license additionally requires:
 
 - `perpetual-license`
 
-The owner console (below) reads with a grant whose only scope is `owner:read`. A read grant cannot issue, and an issuance grant is refused for a read.
+The owner console (below) reads with a grant whose only scope is `owner:read`. A read grant cannot issue, and an issuance grant is refused for a read. A checkout link is created with a grant whose only scope is `checkout:create`.
 
 ## Manual override
 
@@ -117,7 +117,7 @@ An Owner grant is signed on the owner's machine with the owner's private key:
 witness-auth grant   --owner-key ./owner-private.pem   --kid owner-default   --subject owner:<id>   --scope owner:read   --ttl 300   --output ./read-grant.json
 ~~~
 
-Issuance grants take `--scope license:issue --scope manual-override`. Validity is at most 900 seconds (default 300). The file is written once, mode 600, and never overwritten; the command prints the grant id, scopes and expiry, not the grant.
+Issuance grants take `--scope license:issue --scope manual-override`; checkout grants take `--scope checkout:create` alone. Validity is at most 900 seconds (default 300). The file is written once, mode 600, and never overwritten; the command prints the grant id, scopes and expiry, not the grant.
 
 ## Web Control Panel
 
@@ -139,8 +139,9 @@ This panel does not run in production today. `witness serve` needs an Enterprise
 
 - `POST /api/owner/overview` needs a grant whose only scope is `owner:read`. It returns the latest 100 licenses, activations and Authority audit entries, the last 50 console log entries, offer availability and health checks (production license key, development mode, live billing gate, offers not on sale, failed license deliveries, sources that could not be read). It returns identifiers, states, amounts and dates. It never returns a signed license, a lease, a key, a nonce, an event hash, a buyer's email or a provider secret; the server refuses to send an overview containing such a field.
 - `POST /api/owner/issue` is the manual override above, bounded to at most 366 days. Open-ended licenses are issued only from the CLI with `perpetual-license`.
+- `POST /api/owner/checkout` needs a grant whose only scope is `checkout:create`. It takes a buyer email, an exact GitHub repository URL, a plan on sale that has a checkout variant (today Pro) and an optional customer id. It prepares the activation and creates a Lemon Squeezy checkout for it through the API, and returns the checkout link. The repository binding is recorded as `owner-attested`, with the grant id as its proof: the owner vouches that the buyer controls the repository, and WITNESS does not check it. The route needs `WITNESS_LEMONSQUEEZY_API_KEY`, `WITNESS_LEMONSQUEEZY_STORE_ID` and `WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID` and answers 503 without them. If Lemon Squeezy does not create the checkout, the activation is cancelled. The license is issued by the webhook once the payment is confirmed (`docs/live-billing-activation.md`, Selling Pro).
 
-A read grant is spent the first time the console accepts it, and a second use is refused with 409 `OWNER_AUTH_REPLAYED`; issuance grants are spent in the Authority as before. Every request to these routes is appended to `owner-console-log.jsonl` in the WITNESS home (mode 600), naming the grant only when it verified. Requests the loopback guard refuses (foreign Host or Origin, cross-site, not JSON) are not logged. Run one console process per log file; an unreadable log line stops grant checks rather than being skipped. There is no delete, refund or revoke control.
+A read or checkout grant is spent the first time the console accepts it (a checkout grant after its input is checked, so a typo does not spend it), and a second use is refused with 409 `OWNER_AUTH_REPLAYED`; issuance grants are spent in the Authority as before. Every request to these routes is appended to `owner-console-log.jsonl` in the WITNESS home (mode 600), naming the grant only when it verified. Requests the loopback guard refuses (foreign Host or Origin, cross-site, not JSON) are not logged. Run one console process per log file; an unreadable log line stops grant checks rather than being skipped. There is no delete, refund or revoke control.
 
 ## Billing boundary
 
@@ -182,6 +183,7 @@ Every manual issuance is associated with the Authority audit event chain for the
 - Perpetual issuance without `perpetual-license`: fail closed.
 - Owner console read with any scope besides `owner:read`: fail closed.
 - Reused owner console read grant: fail closed with `OWNER_AUTH_REPLAYED`.
+- Owner console checkout with any scope besides `checkout:create`, or a reused checkout grant: fail closed.
 - Owner console bound to anything but loopback: refused at startup.
 - Pro/Free/Enterprise features are exact and deterministic.
 - No production DB migration executes automatically.

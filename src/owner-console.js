@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { COMMERCIAL_PLANS, COMMERCIAL_ADDONS } from './commercial-config.js';
-import { WitnessLicenseError } from './license.js';
+import { WitnessLicenseError, normalizeRepositoryUrl } from './license.js';
 import { LicenseAuthorityError } from './license-authority.js';
 import { verifyOwnerAuthorization } from './owner-authorization.js';
 import { PRODUCTION_LICENSE_PUBLIC_KEYS, isUnlicensedDevMode } from './trust-roots.js';
@@ -20,6 +20,7 @@ import { loadLiveBillingConfig } from '../services/billing/live-activation-gate.
 export const OWNER_CONSOLE_SCHEMA = 'witness-owner-console.v1';
 export const OWNER_CONSOLE_LOG_SCHEMA = 'witness-owner-console-log.v1';
 export const OWNER_READ_SCOPE = 'owner:read';
+export const OWNER_CHECKOUT_SCOPE = 'checkout:create';
 const ISSUE_SCOPES = Object.freeze(['license:issue', 'manual-override']);
 const MAX_BODY_BYTES = 64 * 1024;
 const LIST_LIMITS = Object.freeze({licenses: 100, audit: 100, activations: 100, consoleLog: 50});
@@ -103,6 +104,14 @@ function activationView(record) {
       entitlementExpiresAt: text(payment.entitlementExpiresAt)
     } : null,
     licenseIssued: Boolean(record?.license),
+    cancellationReason: text(record?.cancellation?.reason),
+    // The provider's own customer and subscription ids, bound on its first event (services/billing/fulfillment.js).
+    providerAccount: record?.providerAccount && typeof record.providerAccount === 'object' ? {
+      provider: text(record.providerAccount.provider),
+      customerId: text(record.providerAccount.customerId),
+      subscriptionId: text(record.providerAccount.subscriptionId),
+      boundAt: text(record.providerAccount.boundAt)
+    } : null,
     delivery: delivery ? {
       status: text(delivery.status),
       attempts: Number.isSafeInteger(delivery.attempts) ? delivery.attempts : 0,
@@ -146,7 +155,7 @@ function safeCode(error) {
   return 'UNEXPECTED_ERROR';
 }
 
-function healthChecks({env, fulfillmentStore, failures, activations}) {
+function healthChecks({env, fulfillmentStore, failures, activations, checkout = null}) {
   const checks = [];
   const productionKeys = Object.keys(PRODUCTION_LICENSE_PUBLIC_KEYS).length;
   checks.push(productionKeys
@@ -161,6 +170,11 @@ function healthChecks({env, fulfillmentStore, failures, activations}) {
   } catch (error) {
     const name = typeof error?.details?.name === 'string' ? ' (' + error.details.name + ')' : '';
     checks.push({id: 'live-billing', status: 'warning', message: 'The live billing activation gate refuses this environment: ' + safeCode(error) + name + '.'});
+  }
+  if (checkout) {
+    checks.push(checkout.configured
+      ? {id: 'checkout', status: 'ok', message: 'Checkout links can be created for: ' + checkout.plans.join(', ') + (checkout.testMode ? ' (Lemon Squeezy test mode).' : '.')}
+      : {id: 'checkout', status: 'warning', message: 'Checkout links cannot be created: set WITNESS_LEMONSQUEEZY_API_KEY, WITNESS_LEMONSQUEEZY_STORE_ID and WITNESS_LEMONSQUEEZY_PRO_VARIANT_ID.'});
   }
   const unavailable = offersView().filter((offer) => offer.availability !== 'available');
   if (unavailable.length) {
@@ -203,7 +217,7 @@ async function settle(source, read, failures) {
   }
 }
 
-export async function buildOwnerOverview({authority, fulfillmentStore = null, consoleLog = null, owner = null, env = process.env, now = new Date()} = {}) {
+export async function buildOwnerOverview({authority, fulfillmentStore = null, consoleLog = null, owner = null, env = process.env, now = new Date(), checkout = null} = {}) {
   const failures = [];
   const [licenses, audit, activations, consoleEntries] = await Promise.all([
     settle('licenses', () => authority.listLicenses({limit: LIST_LIMITS.licenses}), failures),
@@ -221,14 +235,14 @@ export async function buildOwnerOverview({authority, fulfillmentStore = null, co
     audit: audit ? audit.map(auditView) : null,
     consoleLog: consoleEntries ? consoleEntries.map(consoleLogView) : null,
     offers: offersView(),
-    health: healthChecks({env, fulfillmentStore, failures, activations: activationViews})
+    health: healthChecks({env, fulfillmentStore, failures, activations: activationViews, checkout})
   };
   assertOwnerViewSafe(view);
   return view;
 }
 
-// Append-only JSONL log of console requests (mode 600). Writes are serialized, so checking a read
-// grant and recording its use are one step. One console process per log file.
+// Append-only JSONL log of console requests (mode 600). Writes are serialized, so checking a grant
+// and recording its use are one step. One console process per log file.
 export function createOwnerConsoleLog({file} = {}) {
   if (typeof file !== 'string' || !file.trim()) {
     throw new LicenseAuthorityError('OWNER_CONSOLE_LOG_REQUIRED', 'The owner console needs a log file.');
@@ -271,8 +285,8 @@ export function createOwnerConsoleLog({file} = {}) {
     record(entry) {
       return serialized(() => append(entry));
     },
-    // A read grant is spent the first time the console accepts it.
-    useReadGrant(entry) {
+    // A grant the console spends itself (a read, a checkout link) is spent the first time the console accepts it.
+    spendGrant(entry) {
       return serialized(async () => {
         const entries = await readAll();
         if (entries.some((prior) => prior.outcome === 'allowed' && prior.grantId === entry.grantId)) {
@@ -306,7 +320,12 @@ const ERROR_STATUS = Object.freeze({
   OWNER_CONSOLE_BODY_INVALID: 400,
   OWNER_CONSOLE_BODY_TOO_LARGE: 413,
   OWNER_CONSOLE_LOG_CORRUPT: 500,
-  OWNER_CONSOLE_VIEW_UNSAFE: 500
+  OWNER_CONSOLE_VIEW_UNSAFE: 500,
+  OWNER_CHECKOUT_NOT_CONFIGURED: 503,
+  LEMON_CHECKOUT_REQUEST_FAILED: 502,
+  LEMON_CHECKOUT_REJECTED: 502,
+  LEMON_CHECKOUT_RESPONSE_INVALID: 502,
+  LEMON_CHECKOUT_MODE_MISMATCH: 502
 });
 
 function errorResponse(error) {
@@ -377,12 +396,43 @@ function sendJson(res, status, body) {
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
 
+const CHECKOUT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CHECKOUT_CUSTOMER_ID = /^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,127}$/;
+
+// A checkout link is for one buyer, one GitHub repository and one plan that has a checkout variant.
+function checkoutInput(body, plans) {
+  const invalid = (message) => new LicenseAuthorityError('OWNER_CHECKOUT_INPUT_INVALID', message);
+  const plan = typeof body.plan === 'string' ? body.plan.trim() : '';
+  if (!plans.includes(plan)) {
+    throw new LicenseAuthorityError('OWNER_CHECKOUT_PLAN_UNAVAILABLE', 'Checkout links can be created only for: ' + (plans.join(', ') || 'no plan') + '.');
+  }
+  const email = typeof body.customerEmail === 'string' ? body.customerEmail.trim().toLowerCase() : '';
+  if (email.length > 320 || !CHECKOUT_EMAIL.test(email)) throw invalid('A valid buyer email is required.');
+  let repoUrl;
+  try {
+    repoUrl = normalizeRepositoryUrl(typeof body.repoUrl === 'string' ? body.repoUrl : '');
+  } catch {
+    throw invalid('The repository must be an exact https://github.com/OWNER/REPO URL.');
+  }
+  let customerId = null;
+  if (body.customerId !== undefined && body.customerId !== null && body.customerId !== '') {
+    if (typeof body.customerId !== 'string' || !CHECKOUT_CUSTOMER_ID.test(body.customerId.trim())) {
+      throw invalid('The customer id may hold letters, digits and . _ : @ + - (at most 128).');
+    }
+    customerId = body.customerId.trim();
+  }
+  return {plan, email, repoUrl, customerId};
+}
+
 export async function startOwnerConsole({
   host = '127.0.0.1',
   port = 4318,
   authority,
   ownerPublicKeys,
   fulfillmentStore = null,
+  // Both set, the console creates checkout links (POST /api/owner/checkout); otherwise that route answers 503.
+  fulfillmentService = null,
+  checkoutClient = null,
   logFile,
   env = process.env,
   clock = () => new Date()
@@ -401,6 +451,17 @@ export async function startOwnerConsole({
   if (fulfillmentStore !== null && typeof fulfillmentStore?.list !== 'function') {
     throw new LicenseAuthorityError('OWNER_CONSOLE_FULFILLMENT_STORE_INVALID', 'The fulfillment store cannot list activations.');
   }
+  if (fulfillmentService !== null && (typeof fulfillmentService?.prepareActivation !== 'function' || typeof fulfillmentService?.cancelActivation !== 'function')) {
+    throw new LicenseAuthorityError('OWNER_CONSOLE_FULFILLMENT_SERVICE_INVALID', 'The fulfillment service cannot prepare or cancel activations.');
+  }
+  if (checkoutClient !== null && (typeof checkoutClient?.createCheckout !== 'function' || !Array.isArray(checkoutClient?.plans))) {
+    throw new LicenseAuthorityError('OWNER_CONSOLE_CHECKOUT_INVALID', 'The checkout client cannot create checkouts.');
+  }
+  const checkoutStatus = Object.freeze({
+    configured: Boolean(fulfillmentService && checkoutClient),
+    plans: checkoutClient ? [...checkoutClient.plans] : [],
+    testMode: Boolean(checkoutClient?.testMode)
+  });
   const consoleLog = createOwnerConsoleLog({file: logFile});
 
   async function overview(req, res, ctx) {
@@ -411,8 +472,8 @@ export async function startOwnerConsole({
     if (extraScopes.length) {
       throw new WitnessLicenseError('OWNER_AUTH_SCOPE_DENIED', 'A read grant carries only the owner:read scope; sign a separate grant to issue.', {extraScopes});
     }
-    await consoleLog.useReadGrant({at: clock().toISOString(), route: 'overview', grantId: ctx.owner.grantId, subject: ctx.owner.subject});
-    const view = await buildOwnerOverview({authority, fulfillmentStore, consoleLog, owner: ctx.owner, env, now: clock()});
+    await consoleLog.spendGrant({at: clock().toISOString(), route: 'overview', grantId: ctx.owner.grantId, subject: ctx.owner.subject});
+    const view = await buildOwnerOverview({authority, fulfillmentStore, consoleLog, owner: ctx.owner, env, now: clock(), checkout: checkoutStatus});
     sendJson(res, 200, assertOwnerViewSafe(view));
   }
 
@@ -445,9 +506,75 @@ export async function startOwnerConsole({
     });
   }
 
+  async function checkout(req, res, ctx) {
+    const body = await readBody(req);
+    ctx.owner = verifyGrant(body, {ownerPublicKeys, requiredScopes: [OWNER_CHECKOUT_SCOPE], clock});
+    // A checkout grant creates one checkout link and nothing else.
+    const extraScopes = ctx.owner.scopes.filter((scope) => scope !== OWNER_CHECKOUT_SCOPE);
+    if (extraScopes.length) {
+      throw new WitnessLicenseError('OWNER_AUTH_SCOPE_DENIED', 'A checkout grant carries only the checkout:create scope.', {extraScopes});
+    }
+    if (!checkoutStatus.configured) {
+      throw new LicenseAuthorityError('OWNER_CHECKOUT_NOT_CONFIGURED', 'Checkout links need the Lemon Squeezy API key, the store and the variant of a plan on sale.');
+    }
+    // Checked before the grant is spent, so a typo does not cost a grant.
+    const input = checkoutInput(body, checkoutStatus.plans);
+    await consoleLog.spendGrant({at: clock().toISOString(), route: 'checkout', grantId: ctx.owner.grantId, subject: ctx.owner.subject});
+
+    const activationId = 'act_' + crypto.randomUUID().replace(/-/g, '');
+    ctx.licenseId = 'lic_' + activationId;
+    const prepared = await fulfillmentService.prepareActivation({
+      activationId,
+      customerId: input.customerId || 'cus_' + crypto.randomUUID().replace(/-/g, ''),
+      customerEmail: input.email,
+      plan: input.plan,
+      repoUrl: input.repoUrl,
+      // The owner attests that the buyer controls the repository; WITNESS has not checked it.
+      repositoryBinding: {
+        schema: 'witness-repository-binding.v1',
+        status: 'verified',
+        repoUrl: input.repoUrl,
+        method: 'owner-attested',
+        proofId: ctx.owner.grantId,
+        verifiedAt: clock().toISOString()
+      }
+    });
+
+    let created;
+    try {
+      created = await checkoutClient.createCheckout({plan: input.plan, email: input.email, custom: prepared.checkoutMetadata});
+    } catch (error) {
+      // No checkout exists to pay for this activation, so it is not left open.
+      await fulfillmentService.cancelActivation({activationId, provider: 'lemon-squeezy', reason: 'checkout-not-created'}).catch(() => {});
+      throw error;
+    }
+
+    let consoleLogged = true;
+    try {
+      await consoleLog.record({at: clock().toISOString(), route: 'checkout', outcome: 'checkout-created', grantId: ctx.owner.grantId, subject: ctx.owner.subject, licenseId: ctx.licenseId});
+    } catch {
+      // The activation exists either way; the link is not withheld.
+      consoleLogged = false;
+    }
+    sendJson(res, 200, {
+      summary: {
+        ok: true,
+        activationId,
+        licenseId: ctx.licenseId,
+        customerId: prepared.activation.customerId,
+        plan: prepared.activation.plan,
+        repoUrl: prepared.activation.repoUrl,
+        checkoutUrl: created.url,
+        checkoutExpiresAt: created.expiresAt,
+        testMode: created.testMode,
+        consoleLogged
+      }
+    });
+  }
+
   let allowedHosts = new Set();
   const server = http.createServer(async (req, res) => {
-    const ctx = {owner: null, route: null};
+    const ctx = {owner: null, route: null, licenseId: null};
     try {
       const rejected = requestGuard(req, allowedHosts);
       if (rejected) {
@@ -482,6 +609,11 @@ export async function startOwnerConsole({
         await issue(req, res, ctx);
         return;
       }
+      if (req.method === 'POST' && pathname === '/api/owner/checkout') {
+        ctx.route = 'checkout';
+        await checkout(req, res, ctx);
+        return;
+      }
       sendJson(res, 404, {error: 'not found'});
     } catch (error) {
       const failure = errorResponse(error);
@@ -493,7 +625,8 @@ export async function startOwnerConsole({
           outcome: String(failure.body.code).startsWith('OWNER_AUTH_') ? 'denied' : 'failed',
           code: failure.body.code,
           grantId: ctx.owner?.grantId || null,
-          subject: ctx.owner?.subject || null
+          subject: ctx.owner?.subject || null,
+          ...(ctx.licenseId ? {licenseId: ctx.licenseId} : {})
         }).catch(() => {});
       }
       if (!res.headersSent) sendJson(res, failure.status, failure.body);
@@ -521,6 +654,10 @@ export function ownerConsoleHtml({nonce}) {
     '<option value="' + escapeHtml(plan.plan) + '">' + escapeHtml(plan.displayName) +
     (plan.availability === 'available' ? '' : ' (not on sale)') + '</option>'
   ).join('');
+  const checkoutPlanOptions = Object.values(COMMERCIAL_PLANS)
+    .filter((plan) => plan.availability === 'available' && plan.priceUsd > 0)
+    .map((plan) => '<option value="' + escapeHtml(plan.plan) + '">' + escapeHtml(plan.displayName) + '</option>')
+    .join('');
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -577,6 +714,21 @@ th{background:#f3f4f6}
 <button type="button" id="issueLicense">Issue license</button>
 <p id="issueStatus" class="status" role="status" aria-live="polite">Nothing issued.</p>
 <a id="download" hidden download="license.json">Download license.json</a>
+</section>
+<section class="card" aria-labelledby="checkout-heading">
+<h2 id="checkout-heading">Create a checkout link</h2>
+<p class="muted">Creates an activation and a Lemon Squeezy checkout for one buyer and one repository. The license is emailed to the address entered here once Lemon Squeezy confirms the payment. You attest that the buyer controls the repository; WITNESS does not check it. Needs a grant with the checkout:create scope only.</p>
+<div class="grid">
+<div><label for="checkoutEmail">Buyer email</label><input id="checkoutEmail" type="email" autocomplete="off"></div>
+<div><label for="checkoutRepo">Repository URL</label><input id="checkoutRepo" autocomplete="off" placeholder="https://github.com/OWNER/REPO"></div>
+<div><label for="checkoutPlan">Plan</label><select id="checkoutPlan">${checkoutPlanOptions}</select></div>
+<div><label for="checkoutCustomer">Customer ID (optional)</label><input id="checkoutCustomer" autocomplete="off" aria-describedby="checkoutCustomerHelp"><span id="checkoutCustomerHelp" class="muted">Leave empty to generate one</span></div>
+</div>
+<label for="checkoutGrant">Owner grant (scope checkout:create only)</label>
+<textarea id="checkoutGrant" rows="5" spellcheck="false" autocomplete="off"></textarea>
+<button type="button" id="createCheckout">Create checkout link</button>
+<p id="checkoutStatus" class="status" role="status" aria-live="polite">No checkout link created.</p>
+<div id="checkoutResult" hidden><label for="checkoutUrl">Checkout link for the buyer</label><input id="checkoutUrl" readonly></div>
 </section>
 </main>
 <script nonce="${safeNonce}">
@@ -642,7 +794,8 @@ function render(view){
     ['License',function(a){return a.licenseId;}],
     ['Customer',function(a){return a.customerId;}],
     ['Plan',function(a){return a.plan;}],
-    ['Status',function(a){return a.status;}],
+    ['Status',function(a){return a.status+(a.cancellationReason?' ('+a.cancellationReason+')':'');}],
+    ['Lemon customer / subscription',function(a){return a.providerAccount?a.providerAccount.customerId+' / '+a.providerAccount.subscriptionId:'-';}],
     ['Latest payment',function(a){return money(a.latestPayment);}],
     ['Delivery',function(a){return a.delivery?a.delivery.status+' after '+a.delivery.attempts+' attempt(s)'+(a.delivery.lastError?': '+a.delivery.lastError:''):'-';}],
     ['Updated',function(a){return a.updatedAt;}]
@@ -695,6 +848,19 @@ byId('issueLicense').addEventListener('click',async function(){
     downloadUrl=URL.createObjectURL(new Blob([JSON.stringify(out.license,null,2)],{type:'application/json'}));
     var link=byId('download');link.href=downloadUrl;link.hidden=false;
   }catch(e){status.textContent='Not issued. '+e.message;}
+});
+byId('createCheckout').addEventListener('click',async function(){
+  var status=byId('checkoutStatus');
+  byId('checkoutResult').hidden=true;byId('checkoutUrl').value='';
+  try{
+    var grant=readGrant('checkoutGrant');
+    status.textContent='Creating...';
+    var out=await post('/api/owner/checkout',{ownerAuthorization:grant,customerEmail:byId('checkoutEmail').value.trim(),repoUrl:byId('checkoutRepo').value.trim(),plan:byId('checkoutPlan').value,customerId:byId('checkoutCustomer').value.trim()});
+    byId('checkoutGrant').value='';
+    var s=out.summary;
+    status.textContent='Created activation '+s.activationId+' ('+s.plan+') for '+s.repoUrl+(s.testMode?', in Lemon Squeezy test mode':'')+'. The link expires '+(s.checkoutExpiresAt||'when Lemon Squeezy says')+'. License '+s.licenseId+' is issued once the payment is confirmed.'+(s.consoleLogged?'':' The console log could not record it.');
+    byId('checkoutUrl').value=s.checkoutUrl;byId('checkoutResult').hidden=false;
+  }catch(e){status.textContent='No checkout link created. '+e.message;}
 });
 })();
 </script>

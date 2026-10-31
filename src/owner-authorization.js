@@ -14,7 +14,9 @@ export const OWNER_AUTH_SCOPES = Object.freeze([
   'manual-override',
   'perpetual-license',
   // Reads the owner console (src/owner-console.js). A read grant carries this scope alone.
-  'owner:read'
+  'owner:read',
+  // Creates a checkout link in the owner console. A checkout grant carries this scope alone.
+  'checkout:create'
 ]);
 
 function isPlainObject(value) {
