@@ -99,6 +99,20 @@ Lemon Squeezy webhook delivery retries failed captures, so the application must 
 
 The current adapter does not use an undocumented provider timestamp freshness rule. Replay protection is grounded in authenticated event identity plus WITNESS idempotency rather than pretending Lemon Squeezy provides a signed timestamp field.
 
+## Webhook responses
+
+`api/webhooks/lemonsqueezy.js` answers 200 only when the event was processed or is a duplicate. Lemon Squeezy retries any other answer:
+
+- 400: the event is refused: signature, metadata, store, variant, test mode, a customer or subscription that does not match the activation, a cancelled activation, an idempotency conflict, an unknown licence;
+- 409: a retry can pass: the subscription is not bound yet (`LEMON_ACTIVATION_UNRESOLVED`), or a licence email is in flight;
+- 502: Lemon Squeezy's subscription lookup or the email provider failed;
+- 413: the body is over 1 MiB; refused before any runtime starts;
+- 500: anything else, answered without detail.
+
+The answer carries only the refusal code. The server log records the code of a refusal, and the code and message of a failure.
+
+Deployment: the Authority runtime loads the `pg` package when it starts (`services/license-authority/runtime.js`), and `package.json` does not declare it; CI installs `pg@8` with `--no-save`. A deployment of the webhook must install `pg`; without it every delivery is answered 500. `config.api.bodyParser = false` keeps the raw body for the signature; this has not been checked on a Vercel deployment.
+
 ## What this change deliberately does not claim
 
 This change does not claim that production Lemon Squeezy credentials, products, variants, or webhooks have already been registered. Those require the actual Lemon Squeezy store and deployment environment.
