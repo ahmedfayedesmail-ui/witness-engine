@@ -185,7 +185,7 @@ In this order:
 Then match the first customer to a supported topology (R9), and treat their first run as R11. The existing Lemon Squeezy account and integration stay. No new payment provider or account is needed.
 
 On 2026-10-31: R4 (`43f6ed0`), R5 (`20608c2`) and R7 (`e558a9d`) are done in code, and R10's copy is approved but not deployed. The list above missed two steps:
-- where the webhook runs and where its signing key lives (the key is read from a file, and `pg` is not declared);
+- where the webhook runs and where its signing key lives (the key was read from a file, and `pg` was not declared). Decided on 2026-10-31: Vercel, with the key in a Secret environment variable and `pg` 8.23.1 declared (`8184d58`);
 - the licence email's DNS (Resend's `send` MX beside Namecheap email forwarding).
 
 The full order, with how to verify each step, is the closure register, section 2.
@@ -211,7 +211,7 @@ Still the owner's:
 - the pilot price;
 - running the rehearsal;
 - deploying the site;
-- where the webhook runs and where its key lives (closure register, O3).
+- storing the signing key as a Vercel Secret and deploying the webhook (closure register, O10 and O11). Where it runs was decided on 2026-10-31: Vercel (O3).
 
 ## 9. Freeze, do not delete
 

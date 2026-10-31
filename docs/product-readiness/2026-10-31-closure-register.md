@@ -3,7 +3,7 @@
 2026-10-31. Continues [2026-10-30-master-product-audit.md](2026-10-30-master-product-audit.md) and [2026-10-30-commercial-packaging.md](2026-10-30-commercial-packaging.md). Where they disagree, this file is current.
 
 - Repository: `D:\witness-workspace\phase-e-integration-review-20261023`, branch `feature/phase-e-process-mining`.
-- Code as of `e2034b3`; this file is committed after it.
+- Code as of `e2034b3`; this file is committed after it. Updated the same day after O3 was decided: the webhook signing key from a Vercel Secret environment variable, and `pg` declared (`8184d58`, sections 3 to 5).
 - Nothing is pushed. This clone's `origin` is the protected local clone `D:\witness-workspace\witness-engine-audit`. The GitHub repository is the one in `package.json` (`ahmedfayedesmail-ui/witness-engine`).
 - Nothing was deployed, published or sent. Nothing changed in DNS, Vercel, Lemon Squeezy, Resend, npm, prices or the trust roots.
 
@@ -20,7 +20,7 @@ Engineering. Verified by local tests:
 - a failed licence email is retried from the owner console.
 
 Not closed:
-- The webhook cannot sign a licence on Vercel as written: `pg` is not declared, and the signing key is read from a file (section 3, Vercel). Where it runs is an owner decision (O3).
+- The webhook on Vercel. O3 is decided: Vercel, with the signing key in a Secret environment variable. `8184d58` reads the key from `WITNESS_AUTHORITY_KEY_PEM` and declares `pg` 8.23.1; it is tested locally, not on Vercel (section 3, Vercel).
 - The PostgreSQL stores and migrations have not run against PostgreSQL.
 - Nothing has run against Lemon Squeezy or Resend themselves.
 
@@ -34,7 +34,7 @@ Commercial launch: not ready.
 | Offering | Status | Owner actions (section 2) |
 |---|---|---|
 | Free | READY AFTER SPECIFIC OWNER ACTIONS | O1, O4 to O8, O12 |
-| Pro, $499 per repository per month | READY AFTER SPECIFIC OWNER ACTIONS | O1 to O12; then O13 to show the value |
+| Pro, $499 per repository per month | READY AFTER SPECIFIC OWNER ACTIONS | O1, O2, O4 to O12 (O3 decided); then O13 to show the value |
 | Enterprise Shield | DEFERRED / NOT PART OF THE INITIAL OFFERING | Not on sale (`availability: deferred`) |
 | Protection Engine add-on | DEFERRED / NOT PART OF THE INITIAL OFFERING | Withdrawn; `witness protect` is part of Enterprise Shield |
 | Claim Check pilot (founder-operated service) | READY AFTER SPECIFIC OWNER ACTIONS | O14 |
@@ -60,9 +60,9 @@ Done when the owner confirms, or names a change. A change goes into `src/commerc
 
 Done when the decision is recorded and the refund policy page says what happens to the licence. The legal text needs the owner's review.
 
-**O3. Decide where the webhook runs and where its signing key lives.**
+**O3. Decide where the webhook runs and where its signing key lives.** Decided on 2026-10-31: (a), Vercel.
 
-Two things block a Vercel deployment:
+Two things blocked a Vercel deployment; both are fixed in `8184d58`:
 - The Authority runtime reads the signing key from a file (`WITNESS_AUTHORITY_KEY_FILE`, `services/license-authority/pem-key-provider.js`). A Vercel function has no such file unless the private key ships with the code, and it must not.
 - The runtime loads `pg`, which `package.json` does not declare.
 
@@ -77,7 +77,13 @@ The two options:
   - Engineering: a small Node `http` server around the handler. The handler uses `res.status()` and `res.json()`, which Vercel adds.
   - The key stays on that machine's disk. The owner runs TLS, uptime and patching.
 
-Recommended: (a) for the pilot. Done when the owner chooses. The engineering change is made and tested before O10.
+Recommended: (a) for the pilot.
+
+The owner chose (a) on 2026-10-31: the Authority signing key in a Secret environment variable, and `pg` pinned to 8.23.1. `8184d58` does both:
+- the runtime reads the key from `WITNESS_AUTHORITY_KEY_PEM`; `WITNESS_AUTHORITY_KEY_FILE` stays for a host with a private filesystem, and setting both is refused;
+- `package.json` declares `pg` 8.23.1.
+
+It is tested locally (section 5), not deployed. Storing the key as a Secret and deploying are steps of O10 and O11.
 
 **O4. Create the production licence key** (audit R1). Work offline, following `docs/trust-roots.md`, "Adding a production key".
 1. Run `npm run ops:prepare-production-vault`. It creates the local vault folder and says where the private key goes.
@@ -86,7 +92,7 @@ Recommended: (a) for the pilot. Done when the owner chooses. The engineering cha
 4. Add only the public PEM, under that id, to `PRODUCTION_LICENSE_PUBLIC_KEYS` in `src/trust-roots.js`, in a reviewed commit. Never add a test or rehearsal key.
 
 The private key goes only to:
-- the webhook host (O3);
+- the webhook: on Vercel, the Secret `WITNESS_AUTHORITY_KEY_PEM` (O11), stored from the key file as `docs/live-billing-activation.md`, Deployment on Vercel, says;
 - the machine that runs `witness-auth`.
 
 The owner's grant key is a separate key. It is used by `witness-auth grant --owner-key`, and its public half goes in `WITNESS_OWNER_PUBLIC_KEY`.
@@ -168,11 +174,11 @@ DMARC is optional; Resend lists it as a step after verification.
 **O10. Deploy the webhook and rehearse a Pro sale in Lemon Squeezy test mode** (audit R5), after O3, O8 and O9.
 1. Deploy with the rehearsal environment in `docs/live-billing-activation.md`, "Rehearsal":
    - the rehearsal database;
-   - a rehearsal key whose id starts with `rehearsal-`, never the production key;
+   - a rehearsal key whose id starts with `rehearsal-`, never the production key, stored as the Secret `WITNESS_AUTHORITY_KEY_PEM` from its file: `vercel env add WITNESS_AUTHORITY_KEY_PEM <environment> --sensitive < <rehearsal key file>`;
    - test-mode Lemon Squeezy values.
 2. Run `curl -s -X POST https://<rehearsal-host>/api/webhooks/lemonsqueezy`.
-   - Expected: 400 with a `LEMON_` code. The settings and `pg` loaded, and the request was refused at the signature check, before the database.
-   - A 500 means missing settings or a missing `pg`; the server log names the code.
+   - Expected: 400 with a `LEMON_` code. The settings, the key and `pg` loaded, and the request was refused at the signature check, before the database.
+   - A 500 means missing settings, a key that is not an Ed25519 private key, or `pg` missing from the function. The server log names the code.
    - An HTML page or a 401 means Vercel Deployment Protection covers the URL. It would also block Lemon Squeezy.
 3. In Lemon Squeezy test mode, create:
    - a Pro product with a $499 monthly subscription variant in USD (the webhook accepts USD only);
@@ -198,7 +204,8 @@ Done when all of these are true:
    - `WITNESS_BILLING_MODE=live` and `WITNESS_LIVE_ACTIVATION_CONFIRM=ENABLE_LIVE_BILLING`;
    - the live Lemon Squeezy values;
    - the Resend settings;
-   - the production database and key.
+   - the production database;
+   - the production key, replacing the rehearsal key in `WITNESS_AUTHORITY_KEY_PEM` (a Secret is replaced, not read: `vercel env update`).
 
 Done when all of these are true:
 - `npm run ops:post-launch-preflight` and `witness billing live-preflight --confirm-live` pass;
@@ -285,13 +292,14 @@ Sources:
   - the site copy (`b3168f5`, `801adab`, `557857a`; approved, not deployed);
   - the handler's status codes (`e558a9d`).
 - Tested: the site tests 4/4, and the handler over local HTTP.
-- Defects for a deployment, found 2026-10-31 and not yet fixed (O3):
-  - `pg` is not in `package.json` and no lockfile is committed, so Vercel's install would not add it. Every delivery would be answered 500.
-  - The signing key is read from `WITNESS_AUTHORITY_KEY_FILE`. A Vercel function has no such path unless the private key is deployed with the code.
+- Defects for a deployment, found 2026-10-31 and fixed in `8184d58` after O3 was decided:
+  - `pg` was not in `package.json`, and no lockfile is committed, so Vercel's install would not have added it. It is now declared, pinned to 8.23.1.
+  - The signing key was read only from `WITNESS_AUTHORITY_KEY_FILE`, a path a Vercel function does not have. It is now read from the Secret environment variable `WITNESS_AUTHORITY_KEY_PEM`.
 - Unverified:
+  - That Vercel's build puts `pg`, which the runtime loads with `import('pg')`, into the function, and how Vercel stores the multi-line key. O10 step 2 shows both.
   - The raw body. The handler reads the request stream and never `req.body`, which Vercel's Node runtime computes only when it is read. Not checked on a deployment.
   - Which plan the project is on. Vercel limits Hobby to non-commercial, personal use, and this is a sales site.
-- Owner actions: O3, O6, O10, O11.
+- Owner actions: O6, O10, O11 (O3 decided 2026-10-31).
 - Ongoing cost: Pro is $20 per developer seat per month, if the project is on Hobby today.
 
 ### Domain and DNS (Namecheap; Cloudflare not used)
@@ -390,8 +398,8 @@ Sources:
 | Failed licence email retry | IMPLEMENTED BUT NOT FULLY VERIFIED | `e2034b3`; no real Resend send |
 | PostgreSQL stores, console lists, migrations | IMPLEMENTED BUT NOT FULLY VERIFIED | In-memory and stand-in tests only; O5, O8 |
 | Site copy (R10) | IMPLEMENTED BUT NOT FULLY VERIFIED | Approved 2026-10-30; not deployed (O6) |
-| The webhook on a real host: raw body, `pg`, signing key | IMPLEMENTED BUT NOT FULLY VERIFIED | Two defects for Vercel (section 3); O3 |
-| Offer (R2), refunds (R6), webhook host and key custody, production key (R1), push and CI, release (R3), site deployment, pilot templates and price | OWNER ACTION REQUIRED | O1 to O7, O14 |
+| The webhook on Vercel: the signing key from a Secret environment variable, `pg` 8.23.1 declared (O3 decided 2026-10-31) | IMPLEMENTED BUT NOT FULLY VERIFIED | `8184d58`; `tests/authority-key-from-environment.test.js`. Not deployed: the raw body, the function's `pg` and the stored key are checked in O10 |
+| Offer (R2), refunds (R6), production key (R1), push and CI, release (R3), site deployment, pilot templates and price | OWNER ACTION REQUIRED | O1, O2, O4 to O7, O14 |
 | Production and rehearsal PostgreSQL, webhook host, Resend domain and DNS, Lemon Squeezy test-mode and live setup (R8) | EXTERNAL INFRASTRUCTURE REQUIRED | O8 to O11 |
 | A claim check on an application WITNESS did not build; the false-contradiction rate; the Pro and pilot prices | CUSTOMER VALIDATION REQUIRED | O13, O14 |
 | Multi-role claims on a real application (R14) | CUSTOMER VALIDATION REQUIRED | Part of Enterprise Shield; deferred with it |
@@ -415,6 +423,8 @@ Sources:
 | The same suite, clock moved to 2026-11-01T01:00Z, 2026-12-05T01:00Z, 2027-06-01T00:00Z and 2028-01-01T00:00Z (until 06:55:11Z) | Each run: 1020 tests, 1012 pass, 7 fail, 1 skip; the same 7 |
 | Focused runs before each commit: `eaa6347`, `e558a9d`, `43f6ed0`, `20608c2`, `e2034b3` | 114/114; 61/61; 220/220; 8/8 then 170/170; 5/5 then 205/205 |
 | Previous full suite, at `ccc54bd` | 985 tests: 977 pass, 7 fail, 1 skip |
+| After O3: focused run of the key, gate, runtime, webhook and owner-console tests (13 files), before `8184d58` | 85/85 |
+| After O3: full suite, the tree of `8184d58`, real clock (08:23:04Z to 08:27:11Z) | 1029 tests: 1021 pass, 7 fail, 1 skip; the same 7 |
 
 The 7 failures are the same in every run:
 - 5 symlink-rejection tests fail with EPERM, because this Windows account cannot create symlinks;
@@ -424,9 +434,10 @@ New test files since `ccc54bd`:
 - `tests/lemon-provider-binding.test.js`;
 - `tests/owner-checkout.test.js`;
 - `tests/billing-rehearsal.test.js`;
-- `tests/owner-delivery.test.js`.
+- `tests/owner-delivery.test.js`;
+- `tests/authority-key-from-environment.test.js` (after O3; the real `pg` Pool, never connected).
 
-`tests/lemon-squeezy-webhook-handler.test.js` was extended.
+`tests/lemon-squeezy-webhook-handler.test.js` was extended; after O3, `tests/pem-key-provider.test.js` and `tests/live-activation-gate.test.js` too.
 
 Not run: the PostgreSQL integration tests, CI, Linux and macOS, and any call to Lemon Squeezy or Resend.
 
@@ -438,17 +449,20 @@ Raw outputs are in `D:\tmp\witness-closure-20261030\` (`final-suite-real.txt`, `
 - A real Resend send, and the domain.
 - Any PostgreSQL database, and migration 003 in production.
 - What is deployed at the webhook URL, and the Vercel plan.
+- That a Vercel function holds `pg` and reads the key from its Secret.
 - Whether Namecheap email forwarding survives the `send` MX.
 - CI, Linux and macOS.
 - A customer application, the discovery of a defect nobody planted, and willingness to pay.
 
 ## 7. Environment changes, 2026-10-31
 
-- Local commits on `feature/phase-e-process-mining`, none pushed: `eaa6347`, `e558a9d`, `43f6ed0`, `20608c2`, `e2034b3`, and the commit that adds this file.
+- Local commits on `feature/phase-e-process-mining`, none pushed: `eaa6347`, `e558a9d`, `43f6ed0`, `20608c2`, `e2034b3`, `b264799` (this file), `8184d58` (O3), and the commit that records it here.
+- Local install, not saved: `pg@8.23.1` and its 13 dependencies in `node_modules` (`npm install --ignore-scripts --no-save`). `package-lock.json` is untracked and unchanged (SHA-256 `5aac20cc…2b2ac6` before and after); `playwright` stays 1.64.1.
 - Read-only network requests:
   - DNS lookups through 1.1.1.1;
   - HTTPS GET and HEAD of `https://witness-engine.com/`, and one GET of `/api/webhooks/lemonsqueezy`;
   - registry.npmjs.org;
-  - the documentation and pricing pages of Lemon Squeezy, Resend, Vercel and Namecheap.
+  - the documentation and pricing pages of Lemon Squeezy, Resend, Vercel and Namecheap;
+  - registry.npmjs.org, for `pg` 8.23.1 and its dependencies.
 - Test outputs are in `D:\tmp\witness-closure-20261030\`.
 - Nothing was changed in DNS, Vercel, Lemon Squeezy, Resend, npm, Docker, prices, billing or the trust roots.
