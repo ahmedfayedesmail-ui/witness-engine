@@ -7,7 +7,7 @@ on:
 
 jobs:
   test-and-package:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -34,7 +34,7 @@ jobs:
 
 
   authority-postgres-integration:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     services:
@@ -71,7 +71,7 @@ jobs:
 
 
   billing-postgres-integration:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     services:
@@ -113,7 +113,7 @@ jobs:
 
 
   onboarding-preflight:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -203,7 +203,7 @@ jobs:
 
 
   commercial-e2e-gate:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -237,7 +237,7 @@ jobs:
           if-no-files-found: error
 
   browser-smoke:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     # The smoke runs sign with an ephemeral CI license, which only development mode accepts.
@@ -297,7 +297,7 @@ jobs:
 
 
   lease-orchestration-postgres-integration:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     services:
@@ -333,7 +333,7 @@ jobs:
         run: node ./tests/postgres-lease-orchestration.integration.mjs
 
   compatibility-matrix:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
