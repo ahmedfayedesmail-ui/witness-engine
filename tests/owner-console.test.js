@@ -79,7 +79,7 @@ async function paidActivation(authority) {
       customerId: 'customer_console_001',
       repository: REPO,
       currency: 'USD',
-      amountMinor: 49900,
+      amountMinor: 9900,
       variantId: '101',
       subscriptionId: '701',
       entitlementExpiresAt: new Date(now + 30 * 86_400_000).toISOString()
@@ -177,7 +177,7 @@ test('owner console: one-time grants issue and read; nothing secret leaves the s
   const [activation] = view.activations;
   assert.equal(activation.status, 'fulfilled');
   assert.equal(activation.licenseIssued, true);
-  assert.equal(activation.latestPayment.amountMinor, 49900);
+  assert.equal(activation.latestPayment.amountMinor, 9900);
   assert.equal(activation.latestPayment.billingReason, 'initial');
   assert.equal(activation.delivery.status, 'failed');
   assert.equal(activation.delivery.lastError, 'Resend rejected the message: token [redacted]');

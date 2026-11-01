@@ -39,7 +39,7 @@ function payment(overrides = {}) {
     customerId: 'customer_001',
     repository: 'https://github.com/example/acme-app',
     currency: 'USD',
-    amountMinor: 49900,
+    amountMinor: 9900,
     variantId: '101',
     subscriptionId: '701',
     entitlementExpiresAt: '2026-11-04T10:00:00.000Z',

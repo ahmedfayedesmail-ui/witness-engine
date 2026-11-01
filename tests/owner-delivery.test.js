@@ -144,7 +144,7 @@ function payment(activationId) {
     customerId: 'cus_' + activationId,
     repository: REPO,
     currency: 'USD',
-    amountMinor: 49900,
+    amountMinor: 9900,
     variantId: '101',
     subscriptionId: 'sub_' + activationId,
     entitlementExpiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString()

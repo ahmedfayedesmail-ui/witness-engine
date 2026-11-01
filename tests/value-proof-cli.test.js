@@ -30,7 +30,7 @@ test('value proof CLI produces an evidence-bound artifact', async()=>{
     const proof=JSON.parse(await fs.readFile(output,'utf8'));
     assert.equal(proof.schema,'witness-value-proof.v1');
     assert.equal(proof.status,'CUSTOMER_CONFIRMED');
-    assert.equal(proof.economics.monthlyPriceUsd,499);
+    assert.equal(proof.economics.monthlyPriceUsd,99);
     assert.equal(proof.economics.hoursSaved,1.5);
     assert.match(stdout,/CUSTOMER_CONFIRMED/);
     // The proof names the bundle its observations were read from.

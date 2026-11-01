@@ -315,7 +315,7 @@ test('E2E-03 Enterprise purchase -> full entitlements -> strict release gate', a
 
 test('E2E-04 Enterprise + Protection Engine purchase grants exact add-on entitlement', async () => {
   const fx=fixture();
-  const {result}=await buy(fx,{plan:'enterprise-shield',addon:true,customerId:'8004',activationId:'e2e04',eventId:'evt_e2e04',total:249800});
+  const {result}=await buy(fx,{plan:'enterprise-shield',addon:true,customerId:'8004',activationId:'e2e04',eventId:'evt_e2e04',total:149800});
   const checked=verifyLicense(result.license,{publicKeys:{'commercial-ten-e2e':fx.publicKey},repoUrl:REPO,expectedPlan:'enterprise-shield',now:NOW});
   const addon=assertCommercialAddOnEntitlement({...checked,commercialAddOns:checked.extensions.commercial.addOns},'protection-engine');
   const addonEntitlement={addOnId:'protection-engine',plan:checked.plan,licenseId:checked.licenseId,repoUrl:checked.repoUrl,addOn:addon};
@@ -344,7 +344,7 @@ test('E2E-05 Pro underpayment and overpayment both fail before Authority mutatio
     await assert.rejects(
       () => fx.fulfillment.fulfillPayment({
         activationId,
-        payment:{authenticated:true,provider:'lemon-squeezy',eventId:'evt_'+name,eventHash:'a'.repeat(64),billingReason:'initial',status:'paid',plan:'pro',customerId:'e2e05',repository:REPO,currency:'USD',amountMinor:49900+delta,variantId:'101',subscriptionId:'sub_'+name,entitlementExpiresAt:RENEWS_AT}
+        payment:{authenticated:true,provider:'lemon-squeezy',eventId:'evt_'+name,eventHash:'a'.repeat(64),billingReason:'initial',status:'paid',plan:'pro',customerId:'e2e05',repository:REPO,currency:'USD',amountMinor:9900+delta,variantId:'101',subscriptionId:'sub_'+name,entitlementExpiresAt:RENEWS_AT}
       }),
       e => e.code === 'FULFILLMENT_AMOUNT_MISMATCH'
     );
@@ -362,7 +362,7 @@ test('E2E-06 Enterprise + one-time add-on price is exact: low/high payments are 
     await assert.rejects(
       () => fx.fulfillment.fulfillPayment({
         activationId,
-        payment:{authenticated:true,provider:'lemon-squeezy',eventId:'evt_'+activationId,eventHash:'b'.repeat(64),billingReason:'initial',status:'paid',plan:'enterprise-shield',customerId:'e2e06',repository:REPO,currency:'USD',amountMinor:249800+delta,variantId:'303',subscriptionId:'sub_'+activationId,addOnIds:['protection-engine'],entitlementExpiresAt:RENEWS_AT}
+        payment:{authenticated:true,provider:'lemon-squeezy',eventId:'evt_'+activationId,eventHash:'b'.repeat(64),billingReason:'initial',status:'paid',plan:'enterprise-shield',customerId:'e2e06',repository:REPO,currency:'USD',amountMinor:149800+delta,variantId:'303',subscriptionId:'sub_'+activationId,addOnIds:['protection-engine'],entitlementExpiresAt:RENEWS_AT}
       }),
       e => e.code === 'FULFILLMENT_AMOUNT_MISMATCH'
     );
@@ -373,7 +373,7 @@ test('E2E-06 Enterprise + one-time add-on price is exact: low/high payments are 
 test('E2E-07 Pro renewal charges the monthly plan price, extends expiry and issues exactly one new lease', async () => {
   const fx=fixture();
   await buy(fx,{plan:'pro',activationId:'e2e07',customerId:'e2e07',eventId:'evt_e2e07_initial'});
-  const renewed=await buy(fx,{plan:'pro',activationId:'e2e07',customerId:'e2e07',eventId:'evt_e2e07_renewal',billingReason:'renewal',total:49900});
+  const renewed=await buy(fx,{plan:'pro',activationId:'e2e07',customerId:'e2e07',eventId:'evt_e2e07_renewal',billingReason:'renewal',total:9900});
   assert.equal(renewed.result.status,'processed');
   assert.equal(renewed.result.license.payload.expiresAt,RENEWS_AT);
   assert.equal(renewed.result.license.payload.plan,'pro');
@@ -383,8 +383,8 @@ test('E2E-07 Pro renewal charges the monthly plan price, extends expiry and issu
 
 test('E2E-08 Enterprise + Protection renewal does not re-charge the one-time add-on', async () => {
   const fx=fixture();
-  await buy(fx,{plan:'enterprise-shield',addon:true,activationId:'e2e08',customerId:'e2e08',eventId:'evt_e2e08_initial',total:249800});
-  const renewed=await buy(fx,{plan:'enterprise-shield',addon:true,activationId:'e2e08',customerId:'e2e08',eventId:'evt_e2e08_renewal',billingReason:'renewal',total:149900});
+  await buy(fx,{plan:'enterprise-shield',addon:true,activationId:'e2e08',customerId:'e2e08',eventId:'evt_e2e08_initial',total:149800});
+  const renewed=await buy(fx,{plan:'enterprise-shield',addon:true,activationId:'e2e08',customerId:'e2e08',eventId:'evt_e2e08_renewal',billingReason:'renewal',total:49900});
   assert.equal(renewed.result.status,'processed');
   assert.equal(renewed.result.license.payload.extensions.commercial.addOns[0].id,'protection-engine');
   assert.equal((await fx.authority.getLicense('lic_e2e08')).leaseGeneration,2);
@@ -397,7 +397,7 @@ test('E2E-09 exact replay, concurrent renewal idempotency and delivery idempoten
   const first=await buy(fx,{plan:'pro',activationId:'e2e09',customerId:'8009',eventId:'evt_e2e09'});
   assert.equal(first.result.status,'processed');
 
-  const replayPayload=payload({eventId:'evt_e2e09',plan:'pro',customerId:'8009',activationId:'e2e09',billingReason:'initial',addon:false,total:49900,variantId:101});
+  const replayPayload=payload({eventId:'evt_e2e09',plan:'pro',customerId:'8009',activationId:'e2e09',billingReason:'initial',addon:false,total:9900,variantId:101});
   const replayBody=Buffer.from(JSON.stringify(replayPayload));
   const replay=await adapterFor(fx).handleWebhook({
     rawBody:replayBody,
@@ -418,7 +418,7 @@ test('E2E-09 exact replay, concurrent renewal idempotency and delivery idempoten
     customerId:'8009',
     repository:REPO,
     currency:'USD',
-    amountMinor:49900,
+    amountMinor:9900,
     variantId:'101',
     subscriptionId:'sub_e2e09',
     providerCustomerId:'8009',
@@ -443,7 +443,7 @@ test('E2E-10 security/cancellation lifecycle: wrong correlation is blocked, canc
   const fx=fixture();
   await fx.fulfillment.prepareActivation({activationId:'e2e10',customerId:'8010',customerEmail:'8010@example.com',plan:'pro',repoUrl:REPO,repositoryBinding:binding()});
   await assert.rejects(
-    () => fx.fulfillment.fulfillPayment({activationId:'e2e10',payment:{authenticated:true,provider:'lemon-squeezy',eventId:'wrong',eventHash:'c'.repeat(64),billingReason:'initial',status:'paid',plan:'pro',customerId:'other',repository:REPO,currency:'USD',amountMinor:49900,variantId:'101',subscriptionId:'sub_wrong',entitlementExpiresAt:RENEWS_AT}}),
+    () => fx.fulfillment.fulfillPayment({activationId:'e2e10',payment:{authenticated:true,provider:'lemon-squeezy',eventId:'wrong',eventHash:'c'.repeat(64),billingReason:'initial',status:'paid',plan:'pro',customerId:'other',repository:REPO,currency:'USD',amountMinor:9900,variantId:'101',subscriptionId:'sub_wrong',entitlementExpiresAt:RENEWS_AT}}),
     e => e.code === 'FULFILLMENT_CUSTOMER_MISMATCH'
   );
   assert.equal((await fx.authority.getLicense('lic_e2e10')).state,'pending');
@@ -452,7 +452,7 @@ test('E2E-10 security/cancellation lifecycle: wrong correlation is blocked, canc
   assert.equal(cancelled.status,'processed');
   assert.equal((await fx.authority.getLicense('lic_e2e10')).state,'cancelled');
   await assert.rejects(
-    () => fx.fulfillment.fulfillPayment({activationId:'e2e10',payment:{authenticated:true,provider:'lemon-squeezy',eventId:'late',eventHash:'d'.repeat(64),billingReason:'renewal',status:'paid',plan:'pro',customerId:'8010',repository:REPO,currency:'USD',amountMinor:49900,variantId:'101',subscriptionId:'sub_e2e10',providerCustomerId:'8010',entitlementExpiresAt:LATE_RENEWAL_AT}}),
+    () => fx.fulfillment.fulfillPayment({activationId:'e2e10',payment:{authenticated:true,provider:'lemon-squeezy',eventId:'late',eventHash:'d'.repeat(64),billingReason:'renewal',status:'paid',plan:'pro',customerId:'8010',repository:REPO,currency:'USD',amountMinor:9900,variantId:'101',subscriptionId:'sub_e2e10',providerCustomerId:'8010',entitlementExpiresAt:LATE_RENEWAL_AT}}),
     e => e.code === 'FULFILLMENT_ACTIVATION_CANCELLED'
   );
   await assert.rejects(() => fx.fulfillment.deliverLicense({activationId:'e2e10'}), e => e.code === 'FULFILLMENT_DELIVERY_CANCELLED');

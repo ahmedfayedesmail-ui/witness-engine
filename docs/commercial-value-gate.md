@@ -13,7 +13,7 @@ Every paid capability must have four independent proofs:
 
 ## Tier discipline
 
-### Pro — $499/month
+### Pro — $99/month
 
 Customers should be paying for materially deeper behavioral understanding than commodity browser testing:
 
@@ -26,7 +26,7 @@ Customers should be paying for materially deeper behavioral understanding than c
 
 Pro must not imply Enterprise-only proof depth, multi-persona collision analysis, Evidence Dashboard, cross-origin observation, strict release blocking, or Protection Engine.
 
-### Enterprise Shield — $1,499/month
+### Enterprise Shield — $499/month
 
 Customers should receive a governance and risk platform, not merely more scans:
 

@@ -116,7 +116,7 @@ function invoice({id, billingReason = 'initial', checkout = null, subscriptionId
         billing_reason: billingReason,
         currency: 'USD',
         status: 'paid',
-        total: 49900,
+        total: 9900,
         created_at: NOW.toISOString(),
         updated_at: NOW.toISOString(),
         test_mode: false
@@ -329,7 +329,7 @@ test('the fulfillment service binds once, refuses another pair, and holds direct
     customerId: WITNESS_CUSTOMER,
     repository: REPOSITORY,
     currency: 'USD',
-    amountMinor: 49900,
+    amountMinor: 9900,
     variantId: '101',
     subscriptionId: '70002',
     providerCustomerId: String(LEMON_CUSTOMER),

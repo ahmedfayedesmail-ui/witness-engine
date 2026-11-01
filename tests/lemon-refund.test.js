@@ -124,7 +124,7 @@ function invoice({id, billingReason = 'initial', checkout = null, eventName = 's
         billing_reason: billingReason,
         currency: 'USD',
         status,
-        total: 49900,
+        total: 9900,
         refunded: refund && status === 'refunded',
         refunded_at: refund && status === 'refunded' ? '2026-10-06T09:00:00.000Z' : null,
         refunded_amount: refund ? refundedAmount : 0,
@@ -137,10 +137,10 @@ function invoice({id, billingReason = 'initial', checkout = null, eventName = 's
 }
 
 function refundedInvoice(options = {}) {
-  return invoice({id: '81001', eventName: 'subscription_payment_refunded', status: 'refunded', refundedAmount: 49900, ...options});
+  return invoice({id: '81001', eventName: 'subscription_payment_refunded', status: 'refunded', refundedAmount: 9900, ...options});
 }
 
-function refundedOrder({id = '61001', checkout, customerId = LEMON_CUSTOMER, variantId = 101, status = 'refunded', refundedAmount = 49900} = {}) {
+function refundedOrder({id = '61001', checkout, customerId = LEMON_CUSTOMER, variantId = 101, status = 'refunded', refundedAmount = 9900} = {}) {
   return {
     meta: {event_name: 'order_refunded', ...(checkout ? {custom_data: checkout} : {})},
     data: {
@@ -151,11 +151,11 @@ function refundedOrder({id = '61001', checkout, customerId = LEMON_CUSTOMER, var
         customer_id: customerId,
         currency: 'USD',
         status,
-        total: 49900,
+        total: 9900,
         refunded: status === 'refunded',
         refunded_at: status === 'refunded' ? '2026-10-06T09:00:00.000Z' : null,
         refunded_amount: refundedAmount,
-        first_order_item: {order_id: 61001, product_id: 801, variant_id: variantId, price: 49900},
+        first_order_item: {order_id: 61001, product_id: 801, variant_id: variantId, price: 9900},
         created_at: NOW.toISOString(),
         updated_at: '2026-10-06T09:00:00.000Z',
         test_mode: false
@@ -190,13 +190,13 @@ test('a full refund is recorded, the delivered license stays valid until its exp
     {...record.refunds[0], eventHash: undefined},
     {
       provider: 'lemon-squeezy',
-      eventKey: 'lemon:subscription_payment_refunded:81001:refunded:49900',
+      eventKey: 'lemon:subscription_payment_refunded:81001:refunded:9900',
       eventHash: undefined,
       providerEvent: 'subscription_payment_refunded',
       resourceType: 'subscription-invoices',
       resourceId: '81001',
       status: 'refunded',
-      refundedAmountMinor: 49900,
+      refundedAmountMinor: 9900,
       currency: 'USD',
       providerCustomerId: String(LEMON_CUSTOMER),
       subscriptionId: String(LEMON_SUBSCRIPTION),
@@ -204,7 +204,7 @@ test('a full refund is recorded, the delivered license stays valid until its exp
       recordedAt: NOW.toISOString()
     }
   );
-  assert.deepEqual(record.renewal, {blocked: true, reason: 'refund', since: NOW.toISOString(), eventKey: 'lemon:subscription_payment_refunded:81001:refunded:49900'});
+  assert.deepEqual(record.renewal, {blocked: true, reason: 'refund', since: NOW.toISOString(), eventKey: 'lemon:subscription_payment_refunded:81001:refunded:9900'});
 
   // The Authority keeps the license; the file the buyer holds still verifies until its expiresAt, and not after.
   assert.equal((await fx.authority.getLicense('lic_activation_r01')).state, 'active');
@@ -234,11 +234,11 @@ test('a full refund is recorded, the delivered license stays valid until its exp
 test('partial refunds are recorded one by one and do not stop renewal; the full refund that follows does', async () => {
   const fx = await fixture();
   await purchase(fx);
-  await fx.adapter.handleWebhook(signed(refundedInvoice({status: 'partial_refund', refundedAmount: 10000})));
-  await fx.adapter.handleWebhook(signed(refundedInvoice({status: 'partial_refund', refundedAmount: 20000})));
+  await fx.adapter.handleWebhook(signed(refundedInvoice({status: 'partial_refund', refundedAmount: 2000})));
+  await fx.adapter.handleWebhook(signed(refundedInvoice({status: 'partial_refund', refundedAmount: 4000})));
 
   let record = await fx.store.get('activation_r01');
-  assert.deepEqual(record.refunds.map((entry) => [entry.status, entry.refundedAmountMinor]), [['partial_refund', 10000], ['partial_refund', 20000]]);
+  assert.deepEqual(record.refunds.map((entry) => [entry.status, entry.refundedAmountMinor]), [['partial_refund', 2000], ['partial_refund', 4000]]);
   assert.equal(record.renewal, undefined);
 
   fx.subscriptions.current = lemonSubscription('2026-12-04T12:00:00.000Z');
@@ -248,7 +248,7 @@ test('partial refunds are recorded one by one and do not stop renewal; the full 
   await fx.adapter.handleWebhook(signed(refundedInvoice({id: '81002', billingReason: 'renewal'})));
   record = await fx.store.get('activation_r01');
   assert.equal(record.refunds.length, 3);
-  assert.deepEqual(record.renewal, {blocked: true, reason: 'refund', since: NOW.toISOString(), eventKey: 'lemon:subscription_payment_refunded:81002:refunded:49900'});
+  assert.deepEqual(record.renewal, {blocked: true, reason: 'refund', since: NOW.toISOString(), eventKey: 'lemon:subscription_payment_refunded:81002:refunded:9900'});
   await assert.rejects(
     fx.adapter.handleWebhook(signed(invoice({id: '81003', billingReason: 'renewal'}))),
     (error) => error.code === 'FULFILLMENT_RENEWAL_AFTER_REFUND'
@@ -309,7 +309,7 @@ test('a refund event that is not a refund, or not live, is refused', async () =>
   );
   // The status must agree with the amounts: a full refund of less than the total, a partial refund of all of it, or
   // more than was paid, is refused.
-  for (const [status, refundedAmount] of [['refunded', 10000], ['partial_refund', 49900], ['partial_refund', 50000]]) {
+  for (const [status, refundedAmount] of [['refunded', 5000], ['partial_refund', 9900], ['partial_refund', 50000]]) {
     await assert.rejects(
       fx.adapter.handleWebhook(signed(refundedInvoice({status, refundedAmount}))),
       (error) => error.code === 'LEMON_REFUND_AMBIGUOUS',
@@ -363,7 +363,7 @@ test('the owner console shows the refund and says what it means, and nothing fro
   const view = await buildOwnerOverview({authority: fx.authority, fulfillmentStore: fx.store, env: {}, now: NOW});
   assertOwnerViewSafe(view);
   const activation = view.activations.find((entry) => entry.activationId === 'activation_r01');
-  assert.deepEqual(activation.refunds, {count: 1, refundedMinor: 49900, currency: 'USD', latestStatus: 'refunded', latestAt: '2026-10-06T09:00:00.000Z'});
+  assert.deepEqual(activation.refunds, {count: 1, refundedMinor: 9900, currency: 'USD', latestStatus: 'refunded', latestAt: '2026-10-06T09:00:00.000Z'});
   assert.equal(activation.renewalBlocked, true);
   const check = view.health.find((entry) => entry.id === 'refunds');
   assert.equal(check.status, 'info');

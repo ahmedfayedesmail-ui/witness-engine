@@ -17,8 +17,8 @@ test('public legal surface uses current Lemon Squeezy provider truth', async () 
     assert.doesNotMatch(content, /Paymob/i);
     assert.doesNotMatch(content, /Stripe/i);
     if (file.endsWith('terms.html')) {
-      assert.match(content, /\$499 per repository per month/);
-      assert.match(content, /\$1,499 per repository per month/);
+      assert.match(content, /\$99 per repository per month/);
+      assert.match(content, /\$499 per repository per month for Enterprise Shield/);
       // Enterprise Shield is not on sale and the Protection Engine add-on is withdrawn (src/commercial-config.js).
       assert.match(content, /Enterprise Shield is not on sale yet\./);
       assert.match(content, /The Protection Engine Add-on is no longer offered separately\./);

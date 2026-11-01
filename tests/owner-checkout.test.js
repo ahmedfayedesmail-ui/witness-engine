@@ -297,7 +297,7 @@ test('a checkout link from the console becomes a license once Lemon Squeezy conf
     meta: {event_name: 'subscription_payment_success', custom_data: sent.custom},
     data: {type: 'subscription-invoices', id: '80001', attributes: {
       store_id: 1, customer_id: 90001, subscription_id: 70001, billing_reason: 'initial', currency: 'USD', status: 'paid',
-      total: 49900, created_at: now, updated_at: now, test_mode: false
+      total: 9900, created_at: now, updated_at: now, test_mode: false
     }}
   }));
   assert.equal(paid.status, 'processed');

@@ -130,7 +130,7 @@ function paymentSucceeded(checkout, {id = '81001', testMode = true} = {}) {
         billing_reason: 'initial',
         currency: 'USD',
         status: 'paid',
-        total: 49900,
+        total: 9900,
         created_at: NOW.toISOString(),
         updated_at: NOW.toISOString(),
         test_mode: testMode

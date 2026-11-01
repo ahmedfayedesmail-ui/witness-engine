@@ -70,7 +70,7 @@ function subscriptionResponse({
 function invoicePayload({
   invoiceId,
   billingReason,
-  total = 49900,
+  total = 9900,
   activationId = 'activation_001',
   customerId = '5001',
   repository = REPOSITORY,

@@ -131,7 +131,7 @@ Publisher authentication establishes who signed the final manifest and detects l
 
 The commercial plan is deterministic and license-backed.
 
-**Pro ($499/month per repository)** includes the core scan and auto-generation features, the Pro Deep Behavioral layer, and scans with a saved session (signed-in personas); Free runs signed-out personas only. Evidence Dashboard access, Multi-Persona Collision, Cross-Origin Observation and Strict Release Gate require **Enterprise Shield ($1,499/month per repository)**, which is not on sale yet. The **Protection Engine Add-on is not sold separately**: `witness protect` is part of Enterprise Shield release governance and needs its `strict-release-gate` entitlement.
+**Pro ($99/month per repository)** includes the core scan and auto-generation features, the Pro Deep Behavioral layer, and scans with a saved session (signed-in personas); Free runs signed-out personas only. Evidence Dashboard access, Multi-Persona Collision, Cross-Origin Observation and Strict Release Gate require **Enterprise Shield ($499/month per repository)**, which is not on sale yet. The **Protection Engine Add-on is not sold separately**: `witness protect` is part of Enterprise Shield release governance and needs its `strict-release-gate` entitlement.
 
 When a valid Pro license attempts an Enterprise Shield-only operation, the CLI uses a customer-facing notice instead of exposing a raw entitlement error. While Enterprise Shield is not on sale, the notice offers no upgrade:
 

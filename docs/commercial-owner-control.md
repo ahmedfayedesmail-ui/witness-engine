@@ -9,8 +9,8 @@ Configured plans:
 | Plan | Monthly price | Unit | Features |
 |---|---:|---|---|
 | Free | $0 | repository | full-scan, auto-generation |
-| Pro | $499 | repository | full-scan, auto-generation; Deep Behavioral core (bounded counterfactuals, reachable invalid-state analysis, behavioral causality/archaeology evidence) |
-| Enterprise Shield | $1,499 | repository | full-scan, auto-generation, multi-persona-collision, evidence-dashboard, cross-origin-observation, strict-release-gate; Deep Behavioral full proof depth |
+| Pro | $99 | repository | full-scan, auto-generation; Deep Behavioral core (bounded counterfactuals, reachable invalid-state analysis, behavioral causality/archaeology evidence) |
+| Enterprise Shield | $499 | repository | full-scan, auto-generation, multi-persona-collision, evidence-dashboard, cross-origin-observation, strict-release-gate; Deep Behavioral full proof depth |
 
 The EGP values in code are display approximations supplied by product configuration. They are not an FX engine and are not billing authority.
 

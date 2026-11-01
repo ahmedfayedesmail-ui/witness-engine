@@ -24,8 +24,8 @@ const execFileAsync = promisify(execFile);
 
 test('commercial pricing and Deep Behavioral tier contract match the current product positioning', () => {
   assert.equal(COMMERCIAL_PLANS.free.priceUsd, 0);
-  assert.equal(COMMERCIAL_PLANS.pro.priceUsd, 499);
-  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceUsd, 1499);
+  assert.equal(COMMERCIAL_PLANS.pro.priceUsd, 99);
+  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceUsd, 499);
   assert.equal(COMMERCIAL_ADDONS['protection-engine'].priceUsd, 999);
 
   assert.deepEqual(COMMERCIAL_PLANS.free.features, [

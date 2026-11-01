@@ -76,7 +76,7 @@ function payload(){
         billing_reason:'initial',
         currency:'USD',
         status:'paid',
-        total:249800,
+        total:149800,
         created_at:NOW.toISOString(),
         updated_at:NOW.toISOString(),
         test_mode:false

@@ -18,7 +18,7 @@ import { startDemoApp } from '../examples/claim-check/demo-app.mjs';
 
 test('only Free and Pro are on sale; Enterprise Shield is deferred and the Protection Engine add-on withdrawn, at unchanged prices', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(COMMERCIAL_PLANS).map(([id, plan]) => [id, [plan.availability, plan.priceUsd]])),
-    {free: ['available', 0], pro: ['available', 499], 'enterprise-shield': ['deferred', 1499]});
+    {free: ['available', 0], pro: ['available', 99], 'enterprise-shield': ['deferred', 499]});
   assert.deepEqual([COMMERCIAL_ADDONS['protection-engine'].availability, COMMERCIAL_ADDONS['protection-engine'].priceUsd], ['withdrawn', 999]);
   assert.deepEqual(unavailableOffers({plan: 'pro'}), []);
   const closed = unavailableOffers({plan: 'enterprise-shield', addOnIds: ['protection-engine']});

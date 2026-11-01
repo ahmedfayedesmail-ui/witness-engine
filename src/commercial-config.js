@@ -28,8 +28,8 @@ export const COMMERCIAL_PLANS = Object.freeze({
   pro: Object.freeze({
     plan: 'pro',
     displayName: 'Pro',
-    priceUsd: 499,
-    priceEgpApprox: 25950,
+    priceUsd: 99,
+    priceEgpApprox: 5150,
     unit: 'repository',
     billingInterval: COMMERCIAL_BILLING_INTERVAL,
     availability: 'available',
@@ -51,8 +51,8 @@ export const COMMERCIAL_PLANS = Object.freeze({
   'enterprise-shield': Object.freeze({
     plan: 'enterprise-shield',
     displayName: 'Enterprise Shield',
-    priceUsd: 1499,
-    priceEgpApprox: 77950,
+    priceUsd: 499,
+    priceEgpApprox: 25950,
     unit: 'repository',
     billingInterval: COMMERCIAL_BILLING_INTERVAL,
     availability: 'deferred',

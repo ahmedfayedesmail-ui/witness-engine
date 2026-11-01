@@ -76,10 +76,10 @@ test('commercial configuration is deterministic and records the agreed packaging
     'counterfactual-basic',
     'impossible-state-basic'
   ]);
-  assert.equal(COMMERCIAL_PLANS.pro.priceUsd, 499);
-  assert.equal(COMMERCIAL_PLANS.pro.priceEgpApprox, 25950);
-  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceUsd, 1499);
-  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceEgpApprox, 77950);
+  assert.equal(COMMERCIAL_PLANS.pro.priceUsd, 99);
+  assert.equal(COMMERCIAL_PLANS.pro.priceEgpApprox, 5150);
+  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceUsd, 499);
+  assert.equal(COMMERCIAL_PLANS['enterprise-shield'].priceEgpApprox, 25950);
   assert.equal(COMMERCIAL_PLANS.free.policy.requiresSignedLicense, true);
   // Only limits WITNESS enforces: one repository (the licence binding) and no saved sessions.
   assert.equal(COMMERCIAL_PLANS.free.policy.maxRepositories, 1);
