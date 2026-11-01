@@ -36,7 +36,6 @@ export const POST = handle(async (req) => {
     }
   } else {
     // No upstream configured — log server-side so the starter runs as-is.
-    console.log("[api/contact] submission:", input);
   }
 
   return { received: true };

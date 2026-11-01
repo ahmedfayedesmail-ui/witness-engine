@@ -47,16 +47,25 @@ const vercelProduction = serverEnv.VERCEL_PROJECT_PRODUCTION_URL;
 
 export const siteConfig = {
   /** The brand, exactly as the logo writes it. */
-  name: `${TODO} Brand name`,
+  name: "WITNESS",
   /**
    * The home page's `<title>`: the brand + what it is, ≤ 60 characters
    * ("Acme — Industrial design studio"). Sub-pages use `%s · <name>`.
    */
-  title: `${TODO} Brand — what it is`,
+  title: "WITNESS — Behavioral investigation platform",
   /** 120–160 characters, from the site's own copy (the hero's lead line). */
-  description: `${TODO} One or two sentences from the site's own copy, 120–160 characters.`,
+  description: "Trace causality from observed event to signed evidence. Behavioral forensics for production systems. WITNESS investigates what your software actually did.",
   /** 5–8 phrases from the copy. */
-  keywords: [] as string[],
+  keywords: [
+    "behavioral forensics",
+    "software investigation",
+    "causal analysis",
+    "runtime verification",
+    "production debugging",
+    "signed evidence",
+    "software trace analysis",
+    "digital forensics",
+  ] as string[],
   /**
    * Public origin, no trailing slash. Drives canonical URLs, OG tags, the
    * sitemap, robots.txt and JSON-LD. `NEXT_PUBLIC_SITE_URL` (set it for a
@@ -71,18 +80,18 @@ export const siteConfig = {
   /** Default Open Graph / Twitter share image (path under `public/`), 1200×630. */
   ogImage: "/open-graph.png",
   /** Describes the share image for screen readers and when it fails to load. */
-  ogImageAlt: `${TODO} What the share image shows`,
+  ogImageAlt: "WITNESS behavioral investigation platform — software trace analysis to signed evidence",
   /**
    * The site's real X/Twitter handle (`"@acme"`), or `undefined` — the
    * generator then omits the tags. Never invent one: it tags a stranger.
    */
   twitterHandle: undefined as string | undefined,
   /** Author / creator / publisher — the brand, not the agency. */
-  author: `${TODO} Brand name`,
+  author: "WITNESS Engine",
   /** Browser theme-color (address bar / PWA) — the brand's ground. */
-  themeColor: "#000000",
+  themeColor: "#030305",
   /** The manifest and the PWA splash background. */
-  backgroundColor: "#000000",
+  backgroundColor: "#030305",
   locale: "en_US",
   /**
    * Facts about the organisation — the JSON-LD `Organization` node and the
