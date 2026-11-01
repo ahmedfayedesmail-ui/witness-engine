@@ -290,7 +290,7 @@ export function evaluateBusinessTruthObservation(check, { browser, api, readines
       (assertion.notEquals === undefined ? true : !sameValue(observed.value, assertion.notEquals));
     return {
       path: assertion.path,
-      expected: assertion.equals !== undefined ? { equals: assertion.equals } : assertion.oneOf ? { oneOf: assertion.oneOf } : assertion.notEquals !== undefined ? { notEquals: assertion.notEquals } : {},
+      expected: assertion.equals !== undefined ? { equals: redact(assertion.equals) } : assertion.oneOf ? { oneOf: assertion.oneOf.map(redact) } : assertion.notEquals !== undefined ? { notEquals: redact(assertion.notEquals) } : {},
       found: observed.found,
       observed: observed.found ? redact(observed.value) : null,
       ok

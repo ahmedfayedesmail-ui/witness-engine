@@ -6,7 +6,7 @@ This document defines the production activation boundary for WITNESS billing. It
 
 Lemon Squeezy is the current implemented billing provider candidate / Merchant of Record path for WITNESS. It is not represented here as the final or live provider until the provider-readiness gate proves checkout, webhook, fulfillment, Authority/lease, refund/cancel, security, and launch readiness. Paddle remains the fallback provider candidate under parallel evaluation.
 
-The optional Protection Engine add-on is represented by a dedicated Enterprise + Protection Engine Lemon Squeezy variant and must be configured in the live activation gate before customer checkout can be enabled.
+The Protection Engine add-on is withdrawn as a standalone offer (commercial-config `availability: 'withdrawn'`); `witness protect` is part of Enterprise Shield release governance. Its Lemon Squeezy variant is not required for customer checkout, and a purchase that names it is refused (`FULFILLMENT_OFFER_UNAVAILABLE`).
 
 The runtime uses Lemon Squeezy webhooks as the provider-side billing signal and keeps the existing Authority, idempotency, lease-orchestration, and fail-closed boundaries.
 

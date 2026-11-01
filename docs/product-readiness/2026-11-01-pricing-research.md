@@ -24,6 +24,8 @@
 
 ## Current WITNESS Pricing (as of 61bff7b)
 
+> **Historical input to this research.** The prices below are what the config held when this analysis was written; the recommendation at the end of this document was adopted on 2026-11-01. Current truth is `src/commercial-config.js`.
+
 - Free: $0 (one repository, signed-out personas only)
 - Pro: $499/month per repository
 - Enterprise Shield: $1,499/month per repository (deferred)

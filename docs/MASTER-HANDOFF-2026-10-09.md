@@ -210,9 +210,9 @@ Longer-term external corpus target: 8–12 representative apps first, then 20+ a
 ## 7. Pricing, customer value and launch truth
 
 Pricing contract; never change without evidence/explicit product decision:
-- Pro: $499/month per repository.
-- Enterprise Shield: $1,499/month per repository.
-- Protection Engine: $999 one-time per repository, Enterprise-only add-on.
+- Pro: $99/month per repository.
+- Enterprise Shield: $499/month per repository (deferred, not on sale).
+- Protection Engine: withdrawn as a standalone add-on; not offered for purchase (`witness protect` is part of Enterprise Shield).
 
 Validation gate:
 - Pro pricing needs one concrete repeatable customer-level investigation outcome.

@@ -18,9 +18,9 @@ This gate is a deterministic, production-shaped rehearsal of the customer commer
 ## Commercial contract asserted
 
 Pro = $99/month per repository.
-Enterprise Shield = $499/month per repository.
-Protection Engine = $999 one-time, Enterprise-only.
-Enterprise + Protection Engine initial payment = $1,498; later renewal = $499.
+Enterprise Shield = $499/month per repository (deferred, not on sale).
+Protection Engine = withdrawn as a standalone add-on; not offered for purchase.
+The Enterprise + Protection Engine paths (E2E-04, E2E-06, E2E-08) exercise frozen code paths only; neither offer is purchasable.
 
 ## Evidence
 

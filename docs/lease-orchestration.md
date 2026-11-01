@@ -109,8 +109,8 @@ Plan identity and configured unit price remain in `src/commercial-config.js`.
 
 Current monthly USD configuration:
 
-- Pro: $299 per repository
-- Enterprise Shield: $999 per repository
+- Pro: $99 per repository
+- Enterprise Shield: $499 per repository (deferred, not on sale)
 
 The Lease Orchestrator does not duplicate pricing or calculate plan entitlements. It only issues the signed lease for the already-authorized Authority record.
 
