@@ -1,0 +1,19 @@
+{
+  "app": {
+    "[project]/src/app/_not-found/page": [
+      "static/media/8800dfc60902df36-s.p.2sla2yow9-9p_.woff2"
+    ],
+    "[project]/src/app/page": [
+      "static/media/8800dfc60902df36-s.p.2sla2yow9-9p_.woff2"
+    ],
+    "[project]/src/app/privacy-policy/page": [
+      "static/media/8800dfc60902df36-s.p.2sla2yow9-9p_.woff2"
+    ],
+    "[project]/src/app/robot-view/page": [
+      "static/media/8800dfc60902df36-s.p.2sla2yow9-9p_.woff2"
+    ]
+  },
+  "appUsingSizeAdjust": true,
+  "pages": {},
+  "pagesUsingSizeAdjust": false
+}

@@ -1,7 +1,5 @@
 {
-  "buildCommand": "node scripts/build-vercel-public-proof.mjs",
-  "outputDirectory": "site",
-  "framework": null,
+  "framework": "nextjs",
   "cleanUrls": true,
   "headers": [
     {

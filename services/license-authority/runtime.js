@@ -6,12 +6,13 @@ function configured(value) {
   return typeof value === 'string' && value.trim() !== '';
 }
 
-// The signing key comes from exactly one place: WITNESS_AUTHORITY_KEY_PEM, a secret environment variable holding the PEM
-// text (Vercel, which has no private filesystem), or WITNESS_AUTHORITY_KEY_FILE, a file only the runtime can read.
+// The signing key comes from exactly one place: WITNESS_AUTHORITY_KEY_PEM (preferred name), a secret environment variable
+// holding the PEM text (Vercel, which has no private filesystem), or WITNESS_AUTHORITY_KEY_FILE, a file only the runtime
+// can read. WITNESS_AUTHORITY_PRIVATE_KEY is accepted as a backward-compatible alias for WITNESS_AUTHORITY_KEY_PEM.
 export async function createConfiguredAuthority({
   databaseUrl = process.env.WITNESS_AUTHORITY_DATABASE_URL,
   keyPath = process.env.WITNESS_AUTHORITY_KEY_FILE,
-  keyPem = process.env.WITNESS_AUTHORITY_KEY_PEM,
+  keyPem = process.env.WITNESS_AUTHORITY_KEY_PEM || process.env.WITNESS_AUTHORITY_PRIVATE_KEY,
   kid = process.env.WITNESS_AUTHORITY_KEY_ID
 } = {}) {
   if (process.env.WITNESS_UNLICENSED_DEV === '1') throw new Error('The production Authority runtime cannot start while WITNESS_UNLICENSED_DEV=1 is set.');

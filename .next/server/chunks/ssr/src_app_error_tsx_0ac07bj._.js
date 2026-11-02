@@ -1,0 +1,3 @@
+module.exports=[23953,a=>{"use strict";var b=a.i(87924),c=a.i(72131);a.s(["default",0,function({error:a,reset:d}){return(0,c.useEffect)(()=>{console.error(a)},[a]),(0,b.jsxs)("div",{className:"flex flex-col items-center justify-center gap-4 text-center",children:[(0,b.jsx)("h1",{className:"text-3xl font-bold",children:"Something went wrong"}),(0,b.jsx)("button",{type:"button",onClick:d,className:"underline underline-offset-4",children:"Try again"})]})}])}];
+
+//# sourceMappingURL=src_app_error_tsx_0ac07bj._.js.map

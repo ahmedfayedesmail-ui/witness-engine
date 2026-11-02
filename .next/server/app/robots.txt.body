@@ -1,0 +1,28 @@
+User-Agent: *
+Allow: /
+Disallow: /robot-view
+
+User-Agent: OAI-SearchBot
+User-Agent: Claude-SearchBot
+User-Agent: PerplexityBot
+Allow: /
+Disallow: /robot-view
+
+User-Agent: ChatGPT-User
+User-Agent: Claude-User
+User-Agent: Perplexity-User
+Allow: /
+Disallow: /robot-view
+
+User-Agent: GPTBot
+User-Agent: ClaudeBot
+User-Agent: CCBot
+User-Agent: Google-Extended
+User-Agent: Applebot-Extended
+User-Agent: Meta-ExternalAgent
+User-Agent: Bytespider
+Allow: /
+Disallow: /robot-view
+
+Host: http://localhost:3000
+Sitemap: http://localhost:3000/sitemap.xml
