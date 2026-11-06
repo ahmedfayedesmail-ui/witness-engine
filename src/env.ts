@@ -32,8 +32,12 @@ const optionalString = () =>
   z.preprocess((v) => (v === "" ? undefined : v), z.string().optional());
 
 const serverSchema = z.object({
-  /** Optional upstream the contact endpoint forwards leads to (CRM / webhook). */
-  CONTACT_ENDPOINT: optionalUrl(),
+  /** Resend API key for contact form email delivery. */
+  RESEND_API_KEY: optionalString(),
+  /** Verified sender identity for contact emails (e.g. "WITNESS <noreply@witness.dev>"). */
+  WITNESS_CONTACT_EMAIL_FROM: optionalString(),
+  /** Recipient address for contact form submissions. */
+  WITNESS_CONTACT_EMAIL_TO: optionalString(),
   /**
    * Vercel's production domain (a system variable, set at build time, no
    * scheme). The site's origin falls back to it when `NEXT_PUBLIC_SITE_URL` is
@@ -64,7 +68,9 @@ let cachedServerEnv: z.infer<typeof serverSchema> | undefined;
  */
 export function getServerEnv() {
   cachedServerEnv ??= serverSchema.parse({
-    CONTACT_ENDPOINT: process.env.CONTACT_ENDPOINT,
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
+    WITNESS_CONTACT_EMAIL_FROM: process.env.WITNESS_CONTACT_EMAIL_FROM,
+    WITNESS_CONTACT_EMAIL_TO: process.env.WITNESS_CONTACT_EMAIL_TO,
     VERCEL_PROJECT_PRODUCTION_URL: process.env.VERCEL_PROJECT_PRODUCTION_URL,
     VERCEL_ENV: process.env.VERCEL_ENV,
     GOOGLE_SITE_VERIFICATION: process.env.GOOGLE_SITE_VERIFICATION,

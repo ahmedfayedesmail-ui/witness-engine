@@ -1,42 +1,53 @@
+import { Resend } from "resend";
 import { z } from "zod";
 
 import { getServerEnv } from "@/env";
 import { ApiError, handle } from "@/lib/api";
 
 /**
- * Example `app/api` endpoint — a contact / lead submission.
+ * Contact / lead submission endpoint — real email delivery via Resend.
  *
- * Demonstrates the convention: the handler owns the work — it validates input,
- * reads a secret env var, and calls an upstream service inline. Secrets are
- * safe here because `route.ts` is never bundled to the browser.
+ * Returns success only after the provider actually accepts the message.
+ * Returns 503 when delivery is not configured.
  */
 
-// Request schema — kept in the route since it isn't shared. Lift to a shared
-// module only once another route needs it.
 const contactSchema = z.object({
-  name: z.string().min(1).max(100),
-  email: z.email(),
-  message: z.string().min(1).max(2000),
+  name: z.string().min(1).max(100).trim(),
+  email: z.string().email().max(254).trim().toLowerCase(),
+  message: z.string().min(1).max(2000).trim(),
 });
 
 export const POST = handle(async (req) => {
   const input = contactSchema.parse(await req.json());
 
-  const { CONTACT_ENDPOINT } = getServerEnv();
+  const { RESEND_API_KEY, WITNESS_CONTACT_EMAIL_FROM, WITNESS_CONTACT_EMAIL_TO } = getServerEnv();
 
-  if (CONTACT_ENDPOINT) {
-    // Forward the lead to the configured upstream (CRM, webhook, …).
-    const upstream = await fetch(CONTACT_ENDPOINT, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(input),
-    });
-    if (!upstream.ok) {
-      throw new ApiError(502, "upstream_error", "Failed to deliver the message.");
-    }
-  } else {
-    // No upstream configured — log server-side so the starter runs as-is.
+  if (!RESEND_API_KEY || !WITNESS_CONTACT_EMAIL_FROM || !WITNESS_CONTACT_EMAIL_TO) {
+    throw new ApiError(
+      503,
+      "delivery_not_configured",
+      "Contact delivery is not configured. Please notify the site owner.",
+    );
   }
 
-  return { received: true };
+  const resend = new Resend(RESEND_API_KEY);
+
+  try {
+    const result = await resend.emails.send({
+      from: WITNESS_CONTACT_EMAIL_FROM,
+      to: WITNESS_CONTACT_EMAIL_TO,
+      replyTo: input.email,
+      subject: `WITNESS Contact: ${input.name}`,
+      text: `Name: ${input.name}\nEmail: ${input.email}\n\nMessage:\n${input.message}`,
+    });
+
+    if (result.error) {
+      throw new ApiError(502, "delivery_failed", result.error.message || "Failed to send message.");
+    }
+
+    return { received: true, id: result.data?.id };
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(502, "delivery_error", "An error occurred while sending your message.");
+  }
 });
