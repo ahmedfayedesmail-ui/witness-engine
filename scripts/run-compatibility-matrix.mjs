@@ -99,6 +99,10 @@ try {
     browserEvidence.api = (await page.locator('h1').textContent()) === 'Network degradation';
     browserEvidence.apiFailure = failedApiSeen;
 
+    await page.goto(BASE + '/sensitive', {waitUntil:'domcontentloaded'});
+    await page.waitForTimeout(500);
+    browserEvidence.sensitiveFetch = (await page.locator('#secret-state').textContent()).includes('without rendering its values');
+
     await page.goto(BASE + '/static', {waitUntil:'domcontentloaded'});
     browserEvidence.static = (await page.locator('h1').textContent()) === 'Static Fixture' &&
       (await page.locator('form').count()) === 1;
@@ -182,6 +186,35 @@ try {
   const forbiddenObserved = first.pages.some(page => page.url.includes('/forbidden') && page.state === 'forbidden');
   const redirectDiscovered = first.discoveryRoutes.some(url => url.includes('/redirect'));
   const rtlPage = first.pages.find(page => page.url.includes('/rtl'));
+  const secretMarkers = [
+    'SYNTHETIC-ACCESS-TOKEN-NOT-FOR-REAL-USE',
+    'SYNTHETIC-PASSWORD-NOT-FOR-REAL-USE',
+    'SYNTHETIC-ACCOUNT-NUMBER-0000000000',
+    'synthetic.customer@example.test'
+  ];
+
+  async function containsAnySecret(dir) {
+    async function walk(current) {
+      const entries = await fs.readdir(current, {withFileTypes:true});
+      for (const entry of entries) {
+        const file = path.join(current, entry.name);
+        if (entry.isDirectory()) {
+          if (await walk(file)) return true;
+          continue;
+        }
+        try {
+          const raw = await fs.readFile(file);
+          const text = raw.toString('utf8');
+          if (secretMarkers.some(marker => text.includes(marker))) return true;
+        } catch {}
+      }
+      return false;
+    }
+    return walk(dir);
+  }
+
+  const sensitiveEvidenceLeak = await containsAnySecret(path.join(temp, 'scan-0')) || await containsAnySecret(path.join(temp, 'scan-1'));
+  browserEvidence.sensitiveEvidenceLeak = sensitiveEvidenceLeak;
 
   const cases = [
     {id:'static-html', status:(browserEvidence.static && first.discoveryRoutes.some(url => url.endsWith('/static'))) ? 'PASS' : 'FAIL', evidence:['/static']},
@@ -192,6 +225,7 @@ try {
     {id:'auth-boundary', status:authObserved ? 'PASS' : 'FAIL', evidence:['/auth auth-required']},
     {id:'forbidden-boundary', status:forbiddenObserved ? 'PASS' : 'FAIL', evidence:['/forbidden forbidden']},
     {id:'rtl-locale', status:(browserEvidence.rtl?.lang === 'ar' && browserEvidence.rtl?.dir === 'rtl') ? 'PASS' : 'FAIL', evidence:['browser DOM lang=ar','browser DOM dir=rtl']},
+    {id:'sensitive-payload-evidence-minimization', status:(browserEvidence.sensitiveFetch && !browserEvidence.sensitiveEvidenceLeak) ? 'PASS' : 'FAIL', evidence:['/sensitive fetches a secret-bearing response','secret markers absent from WITNESS scan output']},
     {id:'desktop-mobile-rtl-personas', status:new Set(first.pages.map(page => page.persona)).size >= 3 ? 'PASS' : 'FAIL', evidence:['guest','mobile/rtl/desktop execution']},
     {id:'repeatability', status:JSON.stringify(first) === JSON.stringify(second) ? 'PASS' : 'FAIL', evidence:['two semantic-equivalent scans']}
   ];

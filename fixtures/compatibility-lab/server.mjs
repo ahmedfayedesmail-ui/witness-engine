@@ -37,6 +37,18 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (url.pathname === '/api/sensitive') {
+    res.writeHead(200, {'content-type':'application/json; charset=utf-8'});
+    res.end(JSON.stringify({
+      status:'ok',
+      access_token:'SYNTHETIC-ACCESS-TOKEN-NOT-FOR-REAL-USE',
+      password:'SYNTHETIC-PASSWORD-NOT-FOR-REAL-USE',
+      account_number:'SYNTHETIC-ACCOUNT-NUMBER-0000000000',
+      customer_email:'synthetic.customer@example.test'
+    }));
+    return;
+  }
+
   if (url.pathname === '/redirect') {
     res.writeHead(302, {location:'/static'});
     res.end();
@@ -62,6 +74,12 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/spa') {
     html(res, 200, 'SPA Fixture', '<main id="spa"><h1>SPA Fixture</h1><p id="spa-state">initial-state</p><button type="button" id="spa-transition" aria-label="Run SPA transition">Run SPA transition</button><a href="/static">Static page</a></main>' +
       '<script>document.getElementById("spa-transition").addEventListener("click", function(){history.pushState({}, "", "/spa/dashboard");document.getElementById("spa-state").textContent = "transitioned-state";});</script>');
+    return;
+  }
+
+  if (url.pathname === '/sensitive') {
+    html(res, 200, 'Sensitive Payload Fixture', '<main><h1>Sensitive payload boundary</h1><p id="secret-state">Loading protected test payload...</p><a href="/static">Static page</a></main>' +
+      '<script>(async function(){const r=await fetch("/api/sensitive");if(r.ok)document.getElementById("secret-state").textContent="Sensitive payload fetched without rendering its values";})();</script>');
     return;
   }
 

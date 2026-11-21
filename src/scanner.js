@@ -37,6 +37,7 @@ function focusMatch(value,focus){if(!focus)return true; return String(value||'')
 function uniqueBy(items,keyFn){return [...new Map(items.map(v=>[keyFn(v),v])).values()];}
 function isHttp(value){try{return ['http:','https:'].includes(new URL(value).protocol);}catch{return false;}}
 function safeError(e){return String(e?.message||e||'unknown error').slice(0,1200);}
+function safeNetworkEndpoint(value){try{const u=new URL(String(value));return {endpoint:(u.protocol+'//'+u.host+u.pathname).slice(0,1200),queryPresent:Boolean(u.search),fragmentPresent:Boolean(u.hash)};}catch{return {endpoint:String(value).split('?')[0].split('#')[0].slice(0,1200),queryPresent:String(value).includes('?'),fragmentPresent:String(value).includes('#')};}}
 
 export function buildDeepBehaviorScanSurface(result = {}){
   const timeline = buildBehaviorTimelineFromScan(result);
@@ -228,12 +229,22 @@ export async function scanApplication({
       seen.add(current);
       const page=await context.newPage();
       const pageErrors=[], consoleErrors=[], failedRequests=[], actionNetwork=[];
+      const websockets=[];
       const networkSeen=new Set();
       const addNetwork=(item,target=failedRequests)=>{const key=[item.method||'',item.url||'',item.status||'',item.error||''].join('|'); if(networkSeen.has(key))return; networkSeen.add(key); target.push(item);};
       page.on('pageerror',e=>pageErrors.push(safeError(e)));
       page.on('console',m=>{if(m.type()==='error') consoleErrors.push(String(m.text()).slice(0,1200));});
       page.on('request',req=>{if(['xhr','fetch','document'].includes(req.resourceType())) actionNetwork.push({url:req.url(),status:null,error:null,method:req.method(),resourceType:req.resourceType()});});
       page.on('requestfailed',req=>addNetwork({url:req.url(),status:null,error:req.failure()?.errorText||'requestfailed',method:req.method(),resourceType:req.resourceType()}));
+      page.on('websocket',ws=>{
+        const item={...safeNetworkEndpoint(ws.url()),events:{open:0,close:0,error:0},framesReceived:0,framesSent:0};
+        websockets.push(item);
+        try{ws.on('open',()=>{item.events.open++;});}catch{}
+        try{ws.on('close',()=>{item.events.close++;});}catch{}
+        try{ws.on('socketerror',()=>{item.events.error++;});}catch{}
+        try{ws.on('framereceived',()=>{item.framesReceived++;});}catch{}
+        try{ws.on('framesent',()=>{item.framesSent++;});}catch{}
+      });
       page.on('response',response=>{
         const req=response.request();
         if(['xhr','fetch','document'].includes(req.resourceType())){
@@ -243,10 +254,15 @@ export async function scanApplication({
         }
       });
 
-      const record={url:current,title:'',browserRuntime,viewport:persona.viewport,persona:persona.id,locale:persona.locale,links:[],forms:[],buttons:[],actions:[],transitions:[],initialBusinessTruth:[],documentOverflow:{},state:'neutral',pageErrors,consoleErrors,failedRequests,artifacts:[],auth:{}};
+      const record={url:current,title:'',browserRuntime,viewport:persona.viewport,persona:persona.id,locale:persona.locale,links:[],forms:[],buttons:[],actions:[],transitions:[],initialBusinessTruth:[],documentOverflow:{},state:'neutral',pageErrors,consoleErrors,failedRequests,artifacts:[],auth:{},websockets,serviceWorkers:{available:false,controller:null,registrations:[]}};
       try{
         await page.goto(current,{waitUntil:'domcontentloaded',timeout:45000});
-        await page.waitForTimeout(350);
+        await page.waitForTimeout(500);
+        record.serviceWorkers=await page.evaluate(async()=>{
+          try{const registrations=await navigator.serviceWorker.getRegistrations();return {available:true,controller:navigator.serviceWorker.controller?.scriptURL || null,registrations:registrations.map(reg=>({scope:reg.scope,scriptUrl:reg.active?.scriptURL || null,state:reg.active?.state || null,controlled:reg.active?.scriptURL===navigator.serviceWorker.controller?.scriptURL && Boolean(navigator.serviceWorker.controller)}))};}
+          catch(error){return {available:false,controller:null,registrations:[],error:String(error?.message||error).slice(0,400)};}
+        });
+        if(record.serviceWorkers.available){record.serviceWorkers.controller=record.serviceWorkers.controller ? safeNetworkEndpoint(record.serviceWorkers.controller).endpoint : null;record.serviceWorkers.registrations=record.serviceWorkers.registrations.map(reg=>({...reg,scope:safeNetworkEndpoint(reg.scope).endpoint,scriptUrl:reg.scriptUrl?safeNetworkEndpoint(reg.scriptUrl).endpoint:null}));}
         const initial=await snapshotPage(page);
         record.url=initial.url; record.title=initial.title; record.text=initial.text; record.textHash=initial.textHash; record.state=initial.state; record.viewport=initial.viewport; record.documentOverflow=initial.documentOverflow; record.documentLanguage=initial.documentLanguage; record.documentDirection=initial.documentDirection;
         record.links=await page.locator('a[href]').evaluateAll(nodes=>nodes.map(n=>({text:(n.textContent||'').trim().replace(/\s+/g,' ').slice(0,120),href:n.getAttribute('href')||''})).filter(x=>x.href));

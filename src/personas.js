@@ -19,6 +19,7 @@ export function buildPersonaMatrix(names=['guest']) { return [...new Set(names.f
 
 export const SAFE_ACTION_TERMS = /^(open(?:\s+menu)?|view(?:\s+details)?|show|details|learn more|next|previous|back|menu|expand|collapse|continue|read more|see more|filter|sort|view all|browse|discover|more)$/i;
 export const BLOCKED_ACTION_TERMS = /(delete|remove|destroy|pay|purchase|buy|checkout|place order|submit order|save|confirm|approve|reject|publish|refund|cancel|logout|sign out|send|transfer|withdraw|charge|change password|reset password|subscribe|upgrade|downgrade)/i;
+export const HUMAN_GATE_ACTION_TERMS = /(captcha|recaptcha|hcaptcha|i'?m not a robot|verify (?:you are|that you are) human|verification code|one[- ]time code|one[- ]time password|\botp\b|\bmfa\b|multi[- ]factor|security code|authenticator app|passkey|security key)/i;
 
 export function personaCanUseProfile(persona, profilePath) {
   return Boolean(profilePath);

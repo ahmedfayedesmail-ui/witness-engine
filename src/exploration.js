@@ -1,4 +1,4 @@
-import { BLOCKED_ACTION_TERMS, SAFE_ACTION_TERMS } from './personas.js';
+import { BLOCKED_ACTION_TERMS, HUMAN_GATE_ACTION_TERMS, SAFE_ACTION_TERMS } from './personas.js';
 
 function normalize(value='') { return String(value).trim().replace(/\s+/g,' ').slice(0,160); }
 function escCss(value='') { return String(value).replaceAll('\\','\\\\').replaceAll('"','\\"'); }
@@ -7,6 +7,7 @@ export function classifyAction(label, tag='button') {
   const value=normalize(label);
   if(!value) return 'unknown';
   if(BLOCKED_ACTION_TERMS.test(value)) return 'blocked-destructive';
+  if(HUMAN_GATE_ACTION_TERMS.test(value)) return 'blocked-human-gate';
   if(/\bclose\b.*\b(?:banner|dialog|modal|overlay|notice|welcome)\b/i.test(value)) return 'safe-candidate';
   if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(value)) return 'safe-candidate';
   if(SAFE_ACTION_TERMS.test(value)) return 'safe-candidate';
@@ -44,8 +45,12 @@ export async function collectActionInventory(page) {
   }));
 }
 
+function actionLabel(item) {
+  return normalize([item?.aria, item?.text].filter(Boolean).join(' '));
+}
+
 function safeActionPriority(item) {
-  const label=normalize(item.aria || item.text);
+  const label=actionLabel(item);
   if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(label)) return 0;
   if(item.kind==='safe-candidate') return 10;
   if(item.kind==='link-navigation' && /^https?:\/\//i.test(item.href || '')) return 30;
@@ -56,7 +61,7 @@ export function selectSafeActions(inventory, limit=12) {
   const scored=[];
   for(const [sourceIndex,item] of inventory.entries()){
     if(item.disabled || item.visible === false) continue;
-    const label=normalize(item.aria || item.text);
+    const label=actionLabel(item);
     const kind=classifyAction(label,item.tag);
     if(kind==='safe-candidate' || kind==='link-navigation'){
       scored.push({ ...item, kind, selector:selectorForAction(item), _sourceIndex:sourceIndex });

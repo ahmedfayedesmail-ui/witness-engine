@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizeRuntimeObservation,sanitizeEvidencePayload,RUNTIME_OBSERVATION_SCHEMA} from '../src/runtime-observation.js';
+
+test('runtime observation normalizes HTTP/API evidence without retaining raw bodies', () => {
+  const raw = {
+    source:'http',
+    service:'payments-api',
+    correlationId:'trace-synthetic-01',
+    request:{
+      method:'post',
+      url:'https://bank.example.test/api/transfers',
+      headers:{authorization:'Bearer SYNTHETIC-SECRET',cookie:'session=SYNTHETIC-COOKIE'},
+      body:{customer_id:'CUST-SYN-001',amount:12500}
+    },
+    response:{
+      status:200,
+      headers:{'set-cookie':'session=SYNTHETIC-COOKIE'},
+      contentType:'application/json',
+      body:{
+        status:'REVIEW_REQUIRED',
+        access_token:'SYNTHETIC-ACCESS-TOKEN',
+        password:'SYNTHETIC-PASSWORD',
+        account_number:'0000000000',
+        balance:125000
+      }
+    }
+  };
+
+  const observation = normalizeRuntimeObservation(raw);
+  const serialized = JSON.stringify(observation);
+
+  assert.equal(observation.schema,RUNTIME_OBSERVATION_SCHEMA);
+  assert.equal(observation.response.status,200);
+  assert.equal(observation.response.body.present,true);
+  assert.equal(observation.response.body.sha256.length,64);
+  assert.equal(serialized.includes('SYNTHETIC-SECRET'),false);
+  assert.equal(serialized.includes('SYNTHETIC-ACCESS-TOKEN'),false);
+  assert.equal(serialized.includes('SYNTHETIC-PASSWORD'),false);
+  assert.equal(serialized.includes('0000000000'),false);
+});
+
+test('sensitive headers are represented by deterministic hashes rather than plaintext', () => {
+  const sanitized=sanitizeEvidencePayload({
+    Authorization:'Bearer SYNTHETIC',
+    account_number:'0000000000',
+    business_state:'REVIEW_REQUIRED'
+  });
+  assert.equal(sanitized.Authorization.redacted,true);
+  assert.equal(sanitized.Authorization.classification,'credential-or-secret');
+  assert.equal(sanitized.account_number.redacted,true);
+  assert.equal(sanitized.business_state,'REVIEW_REQUIRED');
+});
+
+test('unsupported observation sources fail closed', () => {
+  assert.throws(
+    () => normalizeRuntimeObservation({source:'database-dump'}),
+    /Unsupported runtime observation source/
+  );
+});

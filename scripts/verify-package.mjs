@@ -10,7 +10,14 @@ if (pkg.publishConfig?.access !== 'public') errors.push('publishConfig.access mu
 if (!Array.isArray(pkg.files) || pkg.files.length === 0) errors.push('package.json must define an explicit files allowlist.');
 if (!pkg.bin?.witness) errors.push('package.json must expose the witness binary.');
 
-const raw = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {encoding:'utf8'});
+const npmArgs = ['pack', '--dry-run', '--json', '--ignore-scripts'];
+const raw = process.platform === 'win32'
+  ? execFileSync(
+      process.env.ComSpec || 'cmd.exe',
+      ['/d', '/s', '/c', '"npm.cmd ' + npmArgs.join(' ') + '"'],
+      {encoding:'utf8', windowsVerbatimArguments:true}
+    )
+  : execFileSync('npm', npmArgs, {encoding:'utf8'});
 const manifest = JSON.parse(raw)[0];
 const files = manifest.files.map(entry => entry.path).sort();
 

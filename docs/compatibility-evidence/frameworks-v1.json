@@ -1,0 +1,894 @@
+{
+  "schema": "witness-compatibility-evidence.v1",
+  "version": 1,
+  "policy": "synthetic-local-only",
+  "generatedAt": "2026-10-06",
+  "targets": [
+    {
+      "id": "node-20",
+      "framework": "Node.js 20.20.2",
+      "status": "MEASURED-EOL",
+      "runtime": "v20.20.2",
+      "binarySha256": "56c1520ee33b801e8bdb92fb321cf2e98529735b6d12bd4a2a6dec0ac0bab937",
+      "archiveSha256": "dc3700fdd57a63eedb8fd7e3c7baaa32e6a740a1b904167ff4204bc68ed8bf77",
+      "testLogSha256": "4270005b6d50b2e3ec03208aae7d1e83f28d2667ebcd5a7b72caf77d0381c074",
+      "summary": {"tests": 430, "passed": 430, "failed": 0},
+      "notes": [
+        "Full WITNESS Node test suite executed sequentially under Node 20.20.2 on Windows.",
+        "Node.js 20 is EOL as of 2026-03-24; this evidence records technical compatibility only and is deliberately non-claimable for production support."
+      ],
+      "evidence": "node20-runtime-cert-v1"
+    },
+    {
+      "id": "react-version-matrix",
+      "framework": "React exact-version matrix",
+      "status": "PASS",
+      "cases": ["react18-vite7-version-case", "react19-vite8-version-case"],
+      "notes": ["Two executable React version cases are recorded below; this record does not claim all React versions or combinations."],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
+      "id": "next-version-matrix",
+      "framework": "Next.js exact-version matrix",
+      "status": "PASS",
+      "cases": ["next15-react19-version-case", "next16-react19-version-case"],
+      "notes": ["Two executable Next.js major-version cases are recorded below; this record does not claim all Next.js versions or configurations."],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
+      "id": "vite-version-matrix",
+      "framework": "Vite exact-version matrix",
+      "status": "PASS",
+      "cases": ["react18-vite7-version-case", "react19-vite8-version-case"],
+      "notes": ["Two executable Vite major-version cases are recorded below; this record does not claim all Vite versions or plugin combinations."],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
+      "id": "react18-vite7-version-case",
+      "framework": "React 18.3.1 + Vite 7.3.6",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/react18-vite7",
+      "servedUrl": "http://127.0.0.1:5210/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "8fc313d964a10af32c3b191913232318d8fd333a",
+      "targetCommit": "21f4013f10f94203318fa4b254441fce16c25b79",
+      "runId": "569f236f-d306-4a90-b0e0-bcc60926a2c6",
+      "evidenceSha256": "785fc234ef2004f48972fd2e06e30d91db1ad365166e334cbf7d2e961ea9d5aa",
+      "manifestSha256": "1fbb230535587885daa4ecde07636150afa14a297236f6fca65072613bd44cea",
+      "summary": {"pagesVisited":8,"routesDiscovered":3,"personasExecuted":4,"confirmedFindings":0},
+      "notes": ["Synthetic local version-matrix case only","React 18.3.1 paired with Vite 7.3.6 and @vitejs/plugin-react 5.2.0","Build succeeded and WITNESS scan completed with zero confirmed findings","This case does not certify every React/Vite combination"],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
+      "id": "react19-vite8-version-case",
+      "framework": "React 19.3.0 + Vite 8.3.3",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/react19-vite8",
+      "servedUrl": "http://127.0.0.1:5211/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "8fc313d964a10af32c3b191913232318d8fd333a",
+      "targetCommit": "c84aec67d2615119658be7fee883aa541796d592",
+      "runId": "8a490261-f1df-4897-bd14-2264ae5ed47b",
+      "evidenceSha256": "55a837fc4ca6fc8258c13687ef51c2b2ef182cc569264289f3ef391cb483cc8d",
+      "manifestSha256": "89f08b4c9436f22591afa1fb7ea324cde2ea8cb14aad91f3aea8715215884dcc",
+      "summary": {"pagesVisited":8,"routesDiscovered":3,"personasExecuted":4,"confirmedFindings":0},
+      "notes": ["Synthetic local version-matrix case only","React 19.3.0 paired with Vite 8.3.3 and @vitejs/plugin-react 6.1.2","Build succeeded and WITNESS scan completed with zero confirmed findings","This case does not certify every React/Vite combination"],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
+      "id": "next15-react19-version-case",
+      "framework": "Next.js 15.5.27 + React 19.3.0",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/next15-react19",
+      "servedUrl": "http://127.0.0.1:5220/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "8fc313d964a10af32c3b191913232318d8fd333a",
+      "targetCommit": "05b8364f1122a04f394e6d444e324d6567f18476",
+      "runId": "39e76809-0173-4235-87e2-401c9a6609df",
+      "evidenceSha256": "06f69bdd3c8c0f302a317b230c1c80897de9b8816419a71b80e0893d0f35ab59",
+      "manifestSha256": "5956b85cf5dc75fd6161f635a5c424855ef82c6d2eee1c09df450bc6c81292c1",
+      "summary": {"pagesVisited":12,"routesDiscovered":4,"personasExecuted":4,"confirmedFindings":0},
+      "notes": ["Synthetic local version-matrix case only","Next.js 15.5.27 with React 19.3.0 App Router","Build and full WITNESS browser scan passed","This case does not certify every Next.js 15 configuration"],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
+      "id": "next16-react19-version-case",
+      "framework": "Next.js 16.3.8 + React 19.3.0",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/next16-react19",
+      "servedUrl": "http://127.0.0.1:5221/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "8fc313d964a10af32c3b191913232318d8fd333a",
+      "targetCommit": "c831afc0592fcb55620dff3d9ed7c85893ab6e7a",
+      "runId": "7eafe540-96c9-4a25-bff0-5e1d9c18d046",
+      "evidenceSha256": "f5acfca482b80f0a187027080c4de77f5fca1aaa38de29e3bf5444da125bed00",
+      "manifestSha256": "38b47bc44cc604bb830b2b089a9f25d7e961a07973daa3f3eb3faf7450bb6900",
+      "summary": {"pagesVisited":12,"routesDiscovered":4,"personasExecuted":4,"confirmedFindings":0},
+      "notes": ["Synthetic local version-matrix case only","Next.js 16.3.8 with React 19.3.0 App Router and Turbopack build","Build and full WITNESS browser scan passed","This case does not certify every Next.js 16 configuration"],
+      "evidence": "framework-version-matrix-v1"
+    },
+    {
+      "id": "react-runtime",
+      "framework": "React",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/react-cert",
+      "servedUrl": "http://127.0.0.1:5173/",
+      "scan": "WITNESS witness-scan.v5",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 3,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 24,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "notes": [
+        "Local synthetic application",
+        "Explicit local authorization",
+        "No production data"
+      ]
+    },
+    {
+      "id": "vue-runtime",
+      "framework": "Vue",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/vue-cert",
+      "servedUrl": "http://127.0.0.1:5175/",
+      "scan": "WITNESS witness-scan.v5",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 3,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 24,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "notes": [
+        "Local synthetic application",
+        "Explicit local authorization",
+        "No production data"
+      ]
+    },
+    {
+      "id": "nextjs-runtime",
+      "framework": "Next.js",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/next-cert",
+      "servedUrl": "http://127.0.0.1:5176/",
+      "scan": "WITNESS witness-scan.v5",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 24,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "notes": [
+        "Local synthetic Next.js App Router application",
+        "Explicit local authorization",
+        "No production data"
+      ]
+    },
+    {
+      "id": "api-only-runtime",
+      "framework": "Node.js API-only target",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/api-only-cert",
+      "servedUrl": "http://127.0.0.1:5177",
+      "scan": "WITNESS witness-api-scan.v1",
+      "summary": {
+        "operationsExecuted": 2,
+        "blockedOperations": 1,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "OpenAPI 3.1 contract",
+        "unsafe POST never executed",
+        "synthetic secret payload not persisted in evidence"
+      ]
+    },
+    {
+      "id": "sso-oidc",
+      "framework": "OIDC synthetic IdP browser flow",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "http://127.0.0.1:5210/oidc-client",
+      "scan": "Synthetic Playwright OIDC E2E + WITNESS identity observation",
+      "summary": {
+        "flow": "authorization-code-pkce",
+        "browserFlowComplete": true,
+        "tokenExchangeComplete": true,
+        "rawTokenRetained": false,
+        "identityRetained": false
+      },
+      "notes": [
+        "Synthetic local IdP only",
+        "No real identities, tokens, external IdP or MFA",
+        "Observation output hashes/redacts credential and identity material"
+      ],
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+      "measuredAt": "2026-10-06T14:52:00Z",
+      "runId": "identity-e2e-oidc",
+      "evidenceSha256": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492",
+      "evidence": "identity-e2e-cert-v1"
+    },
+    {
+      "id": "sso-saml",
+      "framework": "SAML synthetic IdP browser flow",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "http://127.0.0.1:5210/saml-client",
+      "scan": "Synthetic Playwright SAML E2E + WITNESS identity observation",
+      "summary": {
+        "flow": "http-post",
+        "browserFlowComplete": true,
+        "assertionCaptured": true,
+        "rawAssertionRetained": false,
+        "identityRetained": false
+      },
+      "notes": [
+        "Synthetic local IdP/SP only",
+        "No real identities, certificates, external federation or MFA",
+        "Observation output hashes/redacts assertion and identity material"
+      ],
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+      "measuredAt": "2026-10-06T14:52:00Z",
+      "runId": "identity-e2e-saml",
+      "evidenceSha256": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492",
+      "evidence": "identity-e2e-cert-v1"
+    },
+    {
+      "id": "angular-runtime",
+      "framework": "Angular",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/angular-cert",
+      "servedUrl": "http://127.0.0.1:5178/",
+      "scan": "WITNESS witness-scan.v5",
+      "summary": {
+        "pagesVisited": 8,
+        "routesDiscovered": 10,
+        "personasExecuted": 4,
+        "statesObserved": 4,
+        "actionsInventoried": 72,
+        "safeActionsExecuted": 72,
+        "contractsObserved": 72,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "notes": [
+        "Angular CLI 22 synthetic application",
+        "production build PASS",
+        "explicit local authorization",
+        "no production data"
+      ]
+    },
+    {
+      "id": "django-runtime",
+      "framework": "Django",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/django-cert.git",
+      "servedUrl": "http://127.0.0.1:5180/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+      "measuredAt": "2026-10-06T14:23:26Z",
+      "runId": "d1838645-3aa2-405c-bbb3-a96e74bb0857",
+      "evidenceSha256": "5002c1ddef1edf8c44bcb24deef08f0a12d16816e7517cddc5df81da9bc56ad9",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 20,
+        "safeActionsExecuted": 0,
+        "contractsObserved": 0,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "sentinel": "PASS",
+      "notes": [
+        "Django 6.1.2 synthetic local application",
+        "Explicit local repository authorization scopes: read, safe-exploration, reproduction",
+        "Re-measured after license repository-binding was corrected by running the WITNESS CLI from the target repository root",
+        "No production data, customer data, credentials, or destructive operations",
+        "The scan was a full Playwright observation run; this evidence does not claim universal Django/version/provider compatibility"
+      ]
+    },
+    {
+      "id": "nest-runtime",
+      "framework": "NestJS",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/nest-cert",
+      "servedUrl": "http://127.0.0.1:5179/web",
+      "scan": "WITNESS witness-scan.v5",
+      "summary": {
+        "pagesVisited": 16,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 12,
+        "actionsInventoried": 8,
+        "safeActionsExecuted": 8,
+        "contractsObserved": 4,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "notes": [
+        "NestJS 11 synthetic application",
+        "explicit local authorization",
+        "read-only browser exploration",
+        "no production data"
+      ]
+    },
+    {
+      "id": "node-runtime",
+      "framework": "Node.js",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/api-only-cert",
+      "servedUrl": "http://127.0.0.1:5177",
+      "scan": "WITNESS witness-api-scan.v1",
+      "summary": {
+        "operationsExecuted": 2,
+        "blockedOperations": 1,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Node.js 24 API-only target",
+        "OpenAPI 3.1",
+        "safe methods only",
+        "synthetic secret minimization verified"
+      ]
+    },
+    {
+      "id": "static-html",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "spa-style-routing",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "redirect-navigation",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "same-origin-read-only-api",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "network-degradation",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "auth-boundary",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "forbidden-boundary",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "rtl-locale",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "desktop-persona",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "mobile-persona",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "multi-persona",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "existing-ci",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "cross-origin-observation",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "existing-ci",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "deep-behavior-proof",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "deep-behavior-ci",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "local-private-target",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "authorization-tests",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "playwright-chromium",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "browser-smoke",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "native-cdp-fallback",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "browser-runtime-contract",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "node-24",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "self-hosted-ci",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "single-repository",
+      "status": "EVIDENCE-REGISTERED",
+      "evidence": "compatibility-lab",
+      "notes": [
+        "Registry entry links this claim to the existing WITNESS verification source recorded in compatibility-matrix.v1.json.",
+        "Not a new re-measurement."
+      ]
+    },
+    {
+      "id": "microservices-distributed",
+      "status": "PASS",
+      "evidence": "microservices-distributed-runtime-cert-v1",
+      "notes": [
+        "Synthetic three-service runtime executed locally: gateway -> risk-service -> ledger-service",
+        "Runtime trace was normalized by WITNESS distributed-observation.v1",
+        "Request/response bodies were represented as SHA-256 hashes with redaction",
+        "Explicitly synthetic data only; no production services or credentials",
+        "Evidence proves this recorded three-service runtime topology and does not claim compatibility with every microservices platform, broker, service mesh, or telemetry provider"
+      ],
+      "framework": "Distributed multi-service runtime",
+      "repoOrigin": "https://github.com/atlas-labs/microservices-cert.git",
+      "servedUrl": "http://127.0.0.1:5190/transfer",
+      "scan": "WITNESS distributed observation runtime certification",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+      "measuredAt": "2026-10-06T14:31:48Z",
+      "runId": "trace-microservices-cert-001",
+      "evidenceSha256": "43037508ff1fe446422ff3c4240def1a5134aad2eed64825ca83ee22191bf323",
+      "summary": {
+        "serviceSpans": 3,
+        "services": [
+          "gateway",
+          "risk-service",
+          "ledger-service"
+        ],
+        "rootSpanIds": [
+          "gateway"
+        ],
+        "orphanSpanIds": [],
+        "connected": true,
+        "rawSecretRetained": false
+      },
+      "sentinel": "PASS"
+    },
+    {
+      "id": "event-driven-architecture",
+      "status": "PASS",
+      "evidence": "event-driven-runtime-cert-v1",
+      "notes": [
+        "Synthetic local broker, producer and consumer only",
+        "Payload was normalized to SHA-256; raw synthetic secret/customer markers were not retained",
+        "Evidence proves this custom synthetic event runtime and not Kafka, RabbitMQ, NATS, SQS, or every event platform"
+      ],
+      "framework": "Event-driven synthetic broker runtime",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "synthetic://tcp-broker:5220/payments.completed",
+      "scan": "WITNESS event observation runtime certification",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+      "measuredAt": "2026-10-06T15:05:00Z",
+      "runId": "trace-event-runtime-001",
+      "evidenceSha256": "ae54a896f4f2160f39c3592062584ff0dbf8407c2d62a6a49fc8c83b96110f9c",
+      "summary": {
+        "delivered": true,
+        "broker": "synthetic-tcp-broker",
+        "topic": "payments.completed",
+        "eventType": "payment.completed.v1",
+        "payloadPresent": true,
+        "payloadHashed": true,
+        "rawSecretRetained": false,
+        "customerIdentifierRetained": false
+      },
+      "sentinel": "PASS"
+    },
+    {
+      "id": "rails-runtime",
+      "framework": "Rails",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/rails-cert.git",
+      "servedUrl": "http://127.0.0.1:5182/",
+      "scan": "WITNESS witness-scan.v5",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 12,
+        "safeActionsExecuted": 0,
+        "contractsObserved": 0,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "notes": [
+        "Synthetic local Rails application with explicit local repository authorization scopes: read, safe-exploration, reproduction.",
+        "Application boot was independently verified via Rails runner and HTTP probes (/up, /, /dashboard).",
+        "A Windows-specific boot dependency gap (tzinfo-data) was discovered and corrected before certification.",
+        "Bundler uses D:\\\\WITNESS\\\\runtimes\\\\ruby34\\\\bundle and D:\\\\WITNESS\\\\tmp to avoid the nearly-full C: drive.",
+        "No production data, customer data, credentials, or destructive operations.",
+        "This evidence certifies the recorded Rails 8.1.4/Ruby 3.4.11 synthetic target only; it is not universal Rails/version/platform compatibility."
+      ],
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+      "measuredAt": "2026-10-06T15:32:54Z",
+      "runId": "9545f13a-9adb-463a-9d96-cc2e906929a8",
+      "evidenceSha256": "7750933be621cc66c60f18a1940a90cacb3f1152cf46f5ff0b136eb6ae2944a1",
+      "manifestSha256": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613",
+      "sentinel": "PASS",
+      "targetRuntime": {
+        "ruby": "3.4.11",
+        "rails": "8.1.4",
+        "database": "SQLite"
+      },
+      "evidence": "rails-runtime-cert-v1"
+    },
+    {
+      "id": "monorepo-layout",
+      "framework": "Monorepo (npm workspaces)",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/monorepo-cert.git",
+      "servedUrl": "http://127.0.0.1:5181/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "9de67cc025aac469d7740aab8a63dd3f24356d93",
+      "measuredAt": "2026-10-06T14:30:17Z",
+      "runId": "4866a61d-1b7d-45a9-8924-38944bfa5675",
+      "evidenceSha256": "2c70c5aec06f776e93b8d8373e571e81da022486d8a390393b9f05aa2040fba1",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 12,
+        "safeActionsExecuted": 0,
+        "contractsObserved": 0,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "sentinel": "PASS",
+      "notes": [
+        "Synthetic monorepo with npm workspaces, apps/web and packages/shared",
+        "Explicit local repository authorization scopes: read, safe-exploration, reproduction",
+        "No production data or destructive operations",
+        "Evidence proves this recorded monorepo layout only; it does not prove every monorepo toolchain, package manager or repository topology"
+      ]
+    },
+    {
+      "id": "websocket",
+      "framework": "WebSocket browser runtime",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "http://127.0.0.1:5195/controlled",
+      "scan": "WITNESS browser runtime observation",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+      "measuredAt": "2026-10-06T14:47:00Z",
+      "runId": "37594796-1cd1-4da4-b160-f85dec86813b",
+      "evidenceSha256": "1ee0f4ddc8590f5ae8b0e0737aeb784d13c8f169eccac0c4aa0f4a10802d75e8",
+      "summary": {
+        "websocketConnections": 2,
+        "framesReceived": 1,
+        "framesSent": 1,
+        "querySecretRetained": false,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Synthetic local WebSocket target only",
+        "Endpoint query was present but not persisted; WITNESS records sanitized endpoint metadata",
+        "No production sockets or credentials"
+      ],
+      "evidence": "web-runtime-websocket-cert-v1"
+    },
+    {
+      "id": "webrtc",
+      "framework": "WebRTC browser runtime",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "http://127.0.0.1:5196/",
+      "scan": "WITNESS browser scan + Playwright WebRTC data-channel proof",
+      "witnessCommit": "aab1b02152136e15adc5d2f7568674b83adf13a8",
+      "measuredAt": "2026-10-06T16:11:01Z",
+      "runId": "dccee164-dc6d-411d-a701-ffc8fdbfd7a1",
+      "evidenceSha256": "f3342456f1eb7ee0a36babfe6ae1d97f4e7abd78a5c8a39747946754ec6bfe37",
+      "manifestSha256": "4996f04ab581e0d208577894d8a529df9a09f3a6b43baa3f25367b7a27aeda10",
+      "summary": {
+        "browserWebRtcConnected": true,
+        "dataChannelOpen": true,
+        "iceConnectionState": "connected",
+        "pagesVisited": 2,
+        "routesDiscovered": 1,
+        "personasExecuted": 1,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Synthetic local browser target only",
+        "Two local RTCPeerConnection instances established a peer connection without external ICE servers",
+        "A data-channel frame was exchanged successfully",
+        "No production network, credentials, customer data or destructive operations",
+        "This evidence measures the recorded browser/WebRTC behavior and does not claim universal WebRTC compatibility"
+      ],
+      "evidence": "web-runtime-webrtc-cert-v1"
+    },
+    {
+      "id": "service-worker-heavy",
+      "framework": "Service Worker heavy browser runtime",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "http://127.0.0.1:5195/controlled",
+      "scan": "WITNESS browser runtime observation",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+      "measuredAt": "2026-10-06T14:47:00Z",
+      "runId": "37594796-1cd1-4da4-b160-f85dec86813b",
+      "evidenceSha256": "1ee0f4ddc8590f5ae8b0e0737aeb784d13c8f169eccac0c4aa0f4a10802d75e8",
+      "summary": {
+        "serviceWorkerRegistrations": 1,
+        "activatedAndControlled": true,
+        "serviceWorkerBackedFetches": 5,
+        "rawSecretRetained": false,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Synthetic local Service Worker runtime only",
+        "Five synthetic fetches were fulfilled by the Service Worker",
+        "No production worker or customer data"
+      ],
+      "evidence": "web-runtime-service-worker-cert-v1"
+    },
+    {
+      "id": "reverse-proxy-csp",
+      "framework": "Synthetic reverse proxy with strict CSP and backend forwarding",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/edge-proxy-csp",
+      "servedUrl": "http://127.0.0.1:5230/",
+      "scan": "WITNESS witness-scan.v5",
+      "targetCommit": "079d1e47e1802cd657cd9c3bb60a7a9a728d5895",
+      "runId": "998d51c9-4e03-4e3c-8ea7-c0b35edb1bee",
+      "evidenceSha256": "36b46b7164dd732a7e21fe778bc6d446ecd7daaaaaa792ed2ceb9ddfc053c578",
+      "manifestSha256": "e4ae24038861b622493b5f3d961e8b946aed2904cd9df09f275e4a48290dc014",
+      "authorizationSha256": "71db4433bc0ff2ef9517283ac7729365fadaa1408ab3d6c2fbc8c712def30d79",
+      "summary": {"pagesVisited":8,"routesDiscovered":3,"personasExecuted":4,"confirmedFindings":0},
+      "checks": {"http200": true, "strictCsp": true, "nosniff": true, "backendForwarding": true},
+      "notes": ["Synthetic localhost reverse-proxy/edge case with strict CSP and backend forwarding.","This measures the recorded proxy/CSP shape only; it does not certify every reverse proxy, CDN, CSP policy, edge network or production topology."],
+      "evidence": "reverse-proxy-csp-cert-v1"
+    },
+    {
+      "id": "cross-origin-distributed",
+      "framework": "Cross-origin distributed browser/API runtime",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/ahmedfayedesmail-ui/witness-engine.git",
+      "servedUrl": "http://127.0.0.1:5200/checkout",
+      "scan": "WITNESS browser business-truth + distributed observation",
+      "witnessCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+      "measuredAt": "2026-10-06T14:50:00Z",
+      "runId": "trace-cross-origin-001",
+      "evidenceSha256": "fbf79d311456e1ae683e06dae423cefbff98b8c0e1531eb725f6f81ff535f214",
+      "summary": {
+        "crossOriginTruth": "CONSISTENT",
+        "allowedOrigin": true,
+        "credentials": "omit",
+        "headerValuesRetained": false,
+        "distributedSpans": 2,
+        "connected": true,
+        "confirmedFindings": 0
+      },
+      "notes": [
+        "Synthetic three-origin topology on localhost ports 5200/5201/5202",
+        "Authorization value was synthetic and was not retained in normalized WITNESS evidence",
+        "Does not claim universal cross-origin or service-mesh compatibility"
+      ],
+      "evidence": "cross-origin-distributed-runtime-cert-v1"
+    },
+    {
+      "id": "aspnetcore-runtime",
+      "framework": "ASP.NET Core",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/aspnetcore-cert",
+      "servedUrl": "http://127.0.0.1:5280/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "a272f36800308bd293517be87a1e75ca1a3ffb04",
+      "measuredAt": "2026-10-06T15:49:17Z",
+      "runId": "bcab705f-e156-492d-befe-01c86da6997b",
+      "evidenceSha256": "6d100bed6d00389808e860c5ca20e16585ffd075df8b3cc224de28febb3a4bc1",
+      "manifestSha256": "1ba054bf59c162e42008de7befb7450c14cded0cb23978324bfa653b427f743f",
+      "authorizationSha256": "baabd5612902c1479e2ddf6e093f915139d559a976c3691bcab963e79fcda2fe",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 12,
+        "safeActionsExecuted": 0,
+        "contractsObserved": 0,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "sentinel": "PASS",
+      "targetRuntime": {
+        "dotnetSdk": "9.0.318",
+        "dotnetRuntime": "9.0.20",
+        "targetFramework": "net9.0"
+      },
+      "notes": [
+        "Synthetic local ASP.NET Core application with explicit local repository authorization scopes: read, safe-exploration, reproduction.",
+        "dotnet restore and Release build completed using the user-local D:\\\\WITNESS\\\\runtimes\\\\dotnet9zip SDK.",
+        "HTTP /up, /, and /dashboard independently returned 200 before WITNESS scanning.",
+        "No production data, customer data, credentials, or destructive operations.",
+        "This evidence certifies the recorded ASP.NET Core net9.0 target only; it is not universal ASP.NET/.NET compatibility."
+      ]
+    },
+    {
+      "id": "spring-boot-runtime",
+      "framework": "Spring Boot",
+      "status": "PASS",
+      "repoOrigin": "https://github.com/atlas-labs/springboot-cert",
+      "servedUrl": "http://127.0.0.1:5184/",
+      "scan": "WITNESS witness-scan.v5",
+      "witnessCommit": "a272f36800308bd293517be87a1e75ca1a3ffb04",
+      "measuredAt": "2026-10-06T15:57:12Z",
+      "runId": "a60a580d-e7e0-4a03-a4d4-d9917c6a549d",
+      "evidenceSha256": "ed8dae077ea1b30f39c42c159f01825d278bfadcc46cdf149beb060a800d4edf",
+      "manifestSha256": "825863d47d6e13bd13f92db05432a9dee87f39727f31ea428d8e8504f8cef58d",
+      "authorizationSha256": "c9d5fc79cdc9535aa2e2baa7ad2a449160949c821837b4f5708b6f2bca549e1d",
+      "summary": {
+        "pagesVisited": 12,
+        "routesDiscovered": 4,
+        "personasExecuted": 4,
+        "statesObserved": 8,
+        "actionsInventoried": 12,
+        "safeActionsExecuted": 0,
+        "contractsObserved": 0,
+        "confirmedFindings": 0,
+        "blocked": 0
+      },
+      "sentinel": "PASS",
+      "targetRuntime": {
+        "java": "21.0.12.1",
+        "springBoot": "4.1.1",
+        "servletContainer": "embedded Tomcat"
+      },
+      "targetRepoCommit": "0c18963fd01c4b0386a7d2d9ea9059ec1c2f281c",
+      "notes": [
+        "Synthetic local Spring Boot application with explicit local repository authorization scopes: read, safe-exploration, reproduction.",
+        "Maven 3.10.0 and the local Maven repository are on D:\\\\WITNESS.",
+        "Application boot and HTTP /up, /, /dashboard were independently verified before WITNESS scanning.",
+        "A license-boundary setup defect was discovered because the synthetic repository initially lacked git remote.origin.url; it was corrected by adding an explicit repository origin before certification.",
+        "No production data, customer data, credentials, or destructive operations.",
+        "This evidence certifies the recorded Spring Boot 4.1.1 / Java 21 synthetic target only; it is not universal Spring compatibility."
+      ]
+    }
+  ],
+  "limitations": [
+    "Evidence proves these synthetic framework targets only.",
+    "It does not prove every version, hosting provider, identity system or production topology.",
+    "Django PASS is limited to the synthetic Django 6.1.2 target recorded above.",
+    "Rails PASS is limited to the recorded synthetic Rails 8.1.4 / Ruby 3.4.11 target and does not imply compatibility with every Rails version, Ruby runtime, deployment mode or platform.",
+    "Distributed-runtime PASS is limited to the recorded synthetic three-service Node topology and WITNESS distributed observation path.",
+    "WebSocket and Service Worker PASS are limited to the recorded synthetic browser target and WITNESS browser observation metadata.",
+    "Cross-origin distributed PASS is limited to the recorded localhost multi-origin synthetic topology.",
+    "OIDC and SAML PASS are limited to the recorded synthetic browser IdP flows and identity-observation sanitization; they do not certify third-party IdP interoperability, MFA, signing trust, or production federation configurations.",
+    "Event-driven PASS is limited to the recorded synthetic broker runtime and does not imply compatibility with every production messaging system.",
+    "Measured framework/runtime entries certify only their recorded synthetic target and runtime version; they are not universal compatibility claims.",
+    "ASP.NET Core PASS is limited to the recorded net9.0 synthetic target and does not imply compatibility with every ASP.NET/.NET version, hosting model or platform.",
+    "Spring Boot PASS is limited to the recorded Spring Boot 4.1.1 / Java 21 synthetic target and does not imply compatibility with every Spring Boot/Spring Framework version or deployment model.",
+    "WebRTC PASS is limited to the recorded local browser data-channel target and does not certify TURN, SFU, external ICE-provider or production WebRTC topology compatibility.",
+    "React/Next/Vite version-matrix PASS is limited to the exact recorded version pairs and does not certify every version combination, plugin combination or production build environment."
+  ],
+  "registryPolicy": "Every claimable compatibility category must have a durable evidence registry record. A registry record references the existing proof source; it does not upgrade an unmeasured target.",
+  "integrity": {
+    "note": "Durable registry records point to the executable certification commit and, where the run report is materialized locally, the SHA-256 digest of the result artifact.",
+    "currentCertificationCommit": "4c7faaedc1dba194a4b8be15eb4842e8e4b56392",
+    "reportDigests": {
+      "web-runtime-cert": "1ee0f4ddc8590f5ae8b0e0737aeb784d13c8f169eccac0c4aa0f4a10802d75e8",
+      "cross-origin-distributed-cert": "fbf79d311456e1ae683e06dae423cefbff98b8c0e1531eb725f6f81ff535f214",
+      "event-runtime-cert": "ae54a896f4f2160f39c3592062584ff0dbf8407c2d62a6a49fc8c83b96110f9c",
+      "identity-e2e-cert": "2dd3be7e29c0adcce5a5c64ce23a3796a37f891060b88b85d4ec069724cf9492",
+      "distributed-runtime-cert": "43037508ff1fe446422ff3c4240def1a5134aad2eed64825ca83ee22191bf323",
+      "rails-runtime-cert": "7750933be621cc66c60f18a1940a90cacb3f1152cf46f5ff0b136eb6ae2944a1",
+      "aspnetcore-runtime-cert": "6d100bed6d00389808e860c5ca20e16585ffd075df8b3cc224de28febb3a4bc1",
+      "springboot-runtime-cert": "ed8dae077ea1b30f39c42c159f01825d278bfadcc46cdf149beb060a800d4edf",
+      "webrtc-cert": "f3342456f1eb7ee0a36babfe6ae1d97f4e7abd78a5c8a39747946754ec6bfe37",
+      "node20-runtime-cert": "4270005b6d50b2e3ec03208aae7d1e83f28d2667ebcd5a7b72caf77d0381c074",
+      "reverse-proxy-csp-cert": "36b46b7164dd732a7e21fe778bc6d446ecd7daaaaaa792ed2ceb9ddfc053c578",
+      "react18-vite7-cert": "785fc234ef2004f48972fd2e06e30d91db1ad365166e334cbf7d2e961ea9d5aa",
+      "react19-vite8-cert": "55a837fc4ca6fc8258c13687ef51c2b2ef182cc569264289f3ef391cb483cc8d",
+      "next15-react19-cert": "06f69bdd3c8c0f302a317b230c1c80897de9b8816419a71b80e0893d0f35ab59",
+      "next16-react19-cert": "f5acfca482b80f0a187027080c4de77f5fca1aaa38de29e3bf5444da125bed00"
+    },
+    "rails": {
+      "scannerCodeCommit": "4c443c4e1a67c809e76fa7637e74a314402d5faf",
+      "runId": "9545f13a-9adb-463a-9d96-cc2e906929a8",
+      "resultSha256": "7750933be621cc66c60f18a1940a90cacb3f1152cf46f5ff0b136eb6ae2944a1",
+      "manifestSha256": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613"
+    },
+    "manifestDigests": {
+      "rails-runtime-cert": "fbd71e0ca80d7ced01ca2cccddfb280a38a6ebcde827ff05837ff07b67d7d613",
+      "aspnetcore-runtime-cert": "1ba054bf59c162e42008de7befb7450c14cded0cb23978324bfa653b427f743f",
+      "springboot-runtime-cert": "825863d47d6e13bd13f92db05432a9dee87f39727f31ea428d8e8504f8cef58d",
+      "webrtc-cert": "4996f04ab581e0d208577894d8a529df9a09f3a6b43baa3f25367b7a27aeda10",
+      "next15-react19-cert": "5956b85cf5dc75fd6161f635a5c424855ef82c6d2eee1c09df450bc6c81292c1",
+      "next16-react19-cert": "38b47bc44cc604bb830b2b089a9f25d7e961a07973daa3f3eb3faf7450bb6900"
+    }
+  }
+}
