@@ -19,7 +19,7 @@ export function FinalCTA() {
           <Link href="#pricing" className="btn btn-primary">
             See pricing
           </Link>
-          <Link href="/api/contact" className="btn btn-secondary">
+          <Link href="/contact" className="btn btn-secondary">
             Request access
           </Link>
         </div>

@@ -33,7 +33,7 @@ export default async function OwnerAuthPage({
         }}
       >
         <h1 style={{ fontSize: "1.75rem", marginBottom: "1rem" }}>Owner Authentication</h1>
-        <p style={{ color: "#666", marginBottom: "2rem" }}>
+        <p style={{ marginBottom: "2rem" }}>
           Access the WITNESS Owner Dashboard with a signed authorization grant.
         </p>
         <div
@@ -76,7 +76,7 @@ export default async function OwnerAuthPage({
       }}
     >
       <h1 style={{ fontSize: "1.75rem", marginBottom: "1rem" }}>Authentication Blocked</h1>
-      <p style={{ color: "#666" }}>
+      <p style={{ marginBottom: "1rem" }}>
         Grant validation and session creation require PostgreSQL connection and Applied Authority
         migrations.
       </p>

@@ -53,6 +53,10 @@ const serverSchema = z.object({
   GOOGLE_SITE_VERIFICATION: optionalString(),
   /** Bing Webmaster Tools' code — renders `<meta name="msvalidate.01">`. */
   BING_SITE_VERIFICATION: optionalString(),
+  /** Upstash Redis REST URL for distributed rate limiting */
+  UPSTASH_REDIS_REST_URL: optionalString(),
+  /** Upstash Redis REST token for distributed rate limiting */
+  UPSTASH_REDIS_REST_TOKEN: optionalString(),
 });
 
 /** Public env — safe to read anywhere (server or client). */
@@ -75,6 +79,8 @@ export function getServerEnv() {
     VERCEL_ENV: process.env.VERCEL_ENV,
     GOOGLE_SITE_VERIFICATION: process.env.GOOGLE_SITE_VERIFICATION,
     BING_SITE_VERIFICATION: process.env.BING_SITE_VERIFICATION,
+    UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
+    UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
   });
   return cachedServerEnv;
 }

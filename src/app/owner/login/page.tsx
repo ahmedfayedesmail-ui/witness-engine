@@ -27,8 +27,8 @@ export default function OwnerLogin() {
       }
 
       router.push("/owner");
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Authentication failed");
     } finally {
       setLoading(false);
     }

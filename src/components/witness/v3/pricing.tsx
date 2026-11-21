@@ -29,7 +29,7 @@ export function Pricing() {
         "Provided after request review",
       ],
       cta: "Request access",
-      ctaHref: "/api/contact",
+      ctaHref: "/contact",
       status: "request-only",
       availability: "Request required — no self-service signup",
     },
@@ -48,7 +48,7 @@ export function Pricing() {
         "SARIF output integration",
       ],
       cta: "Request access",
-      ctaHref: "/api/contact",
+      ctaHref: "/contact",
       status: "available",
       availability: "Currently available",
       highlight: true,
@@ -88,10 +88,12 @@ export function Pricing() {
               className={`pricing-card ${plan.highlight ? "highlight" : ""} ${plan.status}`}
             >
               <div className="card-header">
-                <h3 className="plan-name">{plan.name}</h3>
-                {plan.status !== "available" && (
-                  <span className="status-badge">{plan.availability}</span>
-                )}
+                <div className="flex justify-between items-center gap-2 mb-6">
+                  <h3 className="plan-name">{plan.name}</h3>
+                  <span className={`status-badge ${plan.status === "request-only" ? "request-only" : plan.status === "deferred" ? "deferred" : ""}`}>
+                    {plan.status === "request-only" ? "REQUEST ONLY" : plan.status === "available" ? "AVAILABLE" : "DEFERRED"}
+                  </span>
+                </div>
               </div>
 
               <div className="price-display">
@@ -167,15 +169,28 @@ export function Pricing() {
         }
         .pricing-card {
           background: #fff;
-          border: 2px solid rgba(37, 26, 48, 0.1);
-          border-radius: 16px;
-          padding: 2.5rem;
+          border: 1px solid rgba(37, 26, 48, 0.14);
+          border-radius: 12px;
+          padding: 2.5rem 1.75rem;
           display: flex;
           flex-direction: column;
+          position: relative;
+        }
+        .pricing-card:before {
+          content: "";
+          position: absolute;
+          left: 0;
+          top: 0;
+          bottom: 0;
+          width: 3px;
+          background: #c9bfc9;
         }
         .pricing-card.highlight {
-          border-color: #f18a67;
-          box-shadow: 0 8px 32px rgba(241, 138, 103, 0.15);
+          border-color: rgba(241, 138, 103, 0.72);
+          box-shadow: 0 15px 36px rgba(37, 26, 48, 0.08);
+        }
+        .pricing-card.highlight:before {
+          background: #f18a67;
         }
         .pricing-card.deferred {
           opacity: 0.8;
@@ -190,14 +205,22 @@ export function Pricing() {
         }
         .status-badge {
           display: inline-block;
-          font-size: 0.75rem;
+          font-family: "IBM Plex Mono", monospace;
+          font-size: 7px;
           font-weight: 600;
-          padding: 0.25rem 0.75rem;
-          background: rgba(241, 138, 103, 0.1);
-          color: #f18a67;
-          border-radius: 999px;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
+          padding: 7px 8px;
+          background: #eee9e2;
+          color: #746879;
+          text-align: center;
+          letter-spacing: 0.08em;
+        }
+        .status-badge.request-only {
+          background: #f5e9e1;
+          color: #a25039;
+        }
+        .status-badge.deferred {
+          background: #f2e9df;
+          color: #8e674e;
         }
         .price-display {
           margin-bottom: 1.5rem;
@@ -245,15 +268,15 @@ export function Pricing() {
           width: 100%;
           padding: 1rem;
           text-align: center;
-          background: #251a30;
+          background: #251b2f;
           color: #f3efe7;
-          border: none;
-          border-radius: 999px;
-          font-weight: 600;
-          font-size: 1rem;
+          border: 1px solid #251b2f;
+          border-radius: 4px;
+          font-weight: 800;
+          font-size: 11px;
           cursor: pointer;
           text-decoration: none;
-          transition: transform 0.2s, opacity 0.2s;
+          transition: transform 0.2s, background 0.2s;
         }
         .plan-cta:hover:not(.disabled) {
           transform: translateY(-2px);
@@ -266,7 +289,8 @@ export function Pricing() {
         }
         .highlight .plan-cta {
           background: #f18a67;
-          color: #251a30;
+          color: #251b2f;
+          border-color: #f18a67;
         }
         .pricing-note {
           max-width: 900px;

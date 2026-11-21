@@ -1,4 +1,4 @@
-import { HomeView } from "@/views/home";
+import HomeViewCompliant from "@/views/home-compliant";
 
 /**
  * The home page as robots get it — reached only through the proxy's rewrite of
@@ -8,5 +8,5 @@ import { HomeView } from "@/views/home";
  * the same object here.
  */
 export default function RobotHome() {
-  return <HomeView robot />;
+  return <HomeViewCompliant />;
 }

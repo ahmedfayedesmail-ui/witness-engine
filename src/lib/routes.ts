@@ -69,6 +69,14 @@ export const ROUTES = [
     priority: 1,
   },
   {
+    path: "/contact",
+    label: "Contact",
+    summary: "Request access, ask questions, or discuss your investigation needs.",
+    indexable: true,
+    changeFrequency: "monthly",
+    priority: 0.8,
+  },
+  {
     path: "/privacy-policy",
     label: "Privacy Policy",
     summary:

@@ -6,7 +6,7 @@ import { requireOwnerSession } from "@/server/owner/session";
 /**
  * GET /api/owner/licenses
  *
- * List all licenses from the Authority.
+ * List all licenses from Authority.
  * Requires owner:read scope.
  */
 export async function GET() {
@@ -15,25 +15,32 @@ export async function GET() {
 
   try {
     const { authority } = await getServerRuntime();
-
-    // List licenses from Authority store
-    const licenses = await authority.listLicenses({ limit: 100 });
+    const licenses = await authority.listLicenses();
 
     return NextResponse.json({
-      licenses: licenses.map((record: any) => ({
-        licenseId: record.licenseId,
-        customerId: record.customerId,
-        plan: record.plan,
-        repoUrl: record.repoUrl,
-        addOnIds: record.addOnIds || [],
-        state: record.state,
-        generation: record.leaseGeneration,
-        createdAt: record.createdAt,
-        updatedAt: record.updatedAt,
-      })),
+      licenses: (licenses as unknown[]).map((record: unknown) => {
+        const r = record as {
+          licenseId?: unknown;
+          customerId?: unknown;
+          plan?: unknown;
+          repositoryUrl?: unknown;
+          issuedAt?: unknown;
+          expiresAt?: unknown;
+          status?: unknown;
+        };
+        return {
+          licenseId: r.licenseId,
+          customerId: r.customerId,
+          plan: r.plan,
+          repositoryUrl: r.repositoryUrl,
+          issuedAt: r.issuedAt,
+          expiresAt: r.expiresAt,
+          status: r.status,
+        };
+      }),
     });
-  } catch (error: any) {
-    console.error("License listing error:", error);
+  } catch (error) {
+    console.error("Licenses listing error:", error);
     return NextResponse.json({ error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

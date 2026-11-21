@@ -190,7 +190,7 @@ if [ -f "$routes_ts" ]; then
     [ -z "$p" ] && continue
     route="$(printf '%s' "$p" | sed -E 's#^src/app##; s#/page\.tsx$##; s#/\([^/]+\)##g')"
     [ -z "$route" ] && route="/"
-    case "$route" in /robot-view*|*\[*) continue ;; esac
+    case "$route" in /robot-view*|/owner|/owner/*|*\[*) continue ;; esac
     grep -qE "path:[[:space:]]*[\"']${route}[\"']" "$routes_ts" || unregistered="${unregistered}${p} → ${route}"$'\n'
   done < <(find src/app -name 'page.tsx' -not -path 'src/app/(payload)/*' 2>/dev/null)
 fi

@@ -64,6 +64,87 @@
   --raw-color-ivory-text: #16130e;
   --raw-color-ivory-muted: #4b463c;
   --raw-color-ivory-accent: #b45309;
+
+  /* WITNESS V3 marketing palette */
+  --raw-color-sand: #f3eee6;
+  --raw-color-aubergine: #251a30;
+  --raw-color-aubergine-hover: #3b2b45;
+  --raw-color-terracotta: #a9513a;
+  --raw-color-terracotta-bright: #f18a67;
+  --raw-color-terracotta-bright-hover: #ff9c79;
+  --raw-color-terracotta-glow: rgba(241, 138, 103, 0.13);
+  --raw-color-warm-grey: #837880;
+  --raw-color-warm-grey-dark: #7d737b;
+  --raw-color-nav-text: #706772;
+  --raw-color-nav-text-secondary: #766d77;
+  --raw-color-cream: #fffaf3;
+  --raw-color-hero-bg: #251b2f;
+  --raw-color-hero-text: #f7f1e9;
+  --raw-color-hero-label: #c6b9c9;
+  --raw-color-hero-description: #c6bac9;
+  --raw-color-hero-title: #fbf7ef;
+  --raw-color-hero-cta-text: #2a1d31;
+  --raw-color-hero-secondary-button-text: #f8eff3;
+  --raw-color-hero-disclaimer: #a99cae;
+  --raw-color-hero-scene-meta: #c5b8ca;
+  --raw-color-hero-scene-highlight: #f29a78;
+  --raw-color-hero-scene-detail: #97899e;
+  --raw-color-hero-scene-label: #e8dfe9;
+  --raw-color-hero-scene-focus-label: #ffc5aa;
+  --raw-color-hero-scene-finding: #c1b4c7;
+  --raw-color-hero-scene-description: #b3a7b9;
+  --raw-color-terracotta-border: #ffe1d0;
+
+  /* Hero evidence card primitives */
+  --raw-color-hero-evidence-bg: #f5f0e8;
+  --raw-color-hero-evidence-text: #2a2031;
+  --raw-color-hero-evidence-contradiction: #a35b43;
+  --raw-color-hero-evidence-muted: #81747c;
+  --raw-color-hero-evidence-meta: #958891;
+  --raw-color-hero-evidence-border: rgba(42, 32, 49, 0.14);
+  --raw-color-hero-strip-bg: rgba(18, 12, 24, 0.22);
+  --raw-color-hero-strip-border: rgba(255, 255, 255, 0.14);
+  --raw-color-hero-sequence-label: #a99daf;
+  --raw-color-hero-sequence-text: #e3d9e3;
+
+  /* Question strip primitives */
+  --raw-color-question-strip-label: #9a8e88;
+  --raw-color-question-strip-number: #b4a8a0;
+  --raw-color-marquee-text: #80757e;
+  --raw-color-marquee-accent: #ae5a40;
+  --raw-color-marquee-bg: #eee8df;
+
+  /* Workspace preview primitives */
+  --raw-color-workspace-dim-text: #d4c8d8;
+  --raw-color-workspace-card-bg: #fbf9f4;
+  --raw-color-workspace-toolbar: #eee9e0;
+  --raw-color-workspace-sidebar-label: #95888c;
+  --raw-color-workspace-sidebar-bg: #f4f0e8;
+  --raw-color-workspace-sidebar-text: #a69a96;
+  --raw-color-workspace-metric-bg: #fffdf8;
+  --raw-color-workspace-metric-text: #968a90;
+  --raw-color-workspace-table-text: #746a73;
+  --raw-color-workspace-table-strong: #33283b;
+  --raw-color-workspace-table-code: #978c96;
+  --raw-color-workspace-table-header: #a39898;
+  --raw-color-workspace-finding-text: #93878d;
+  --raw-color-workspace-finding-badge-text: #a25a43;
+  --raw-color-workspace-finding-badge-border: #e6c6b6;
+  --raw-color-workspace-finding-badge-bg: #f9eee7;
+  --raw-color-workspace-sidebar-button-active-bg: #e7dfd6;
+  --raw-color-workspace-sidebar-button-active-text: #251b2f;
+  --raw-color-workspace-sidebar-button-text: #817780;
+  --raw-color-workspace-tab-active: #251b2f;
+  --raw-color-workspace-tab-inactive: #958991;
+  --raw-color-workspace-status-complete: #809884;
+  --raw-color-workspace-footer-text: #a39798;
+
+  /* Footer dark theme */
+  --raw-color-footer-bg: #1e1526;
+  --raw-color-footer-text: #c8bdca;
+  --raw-color-footer-accent: #f6f0e8;
+  --raw-color-footer-muted: #928697;
+  --raw-color-footer-link: #b7abb9;
 }
 
 /* ---------------------------------------------------------------------------
@@ -112,6 +193,88 @@
   --text-editorial: var(--raw-color-ivory-text);
   --text-editorial-muted: var(--raw-color-ivory-muted);
   --accent-editorial: var(--raw-color-ivory-accent);
+
+  /* Header navigation */
+  --nav-text: var(--raw-color-nav-text);
+  --nav-text-hover: var(--raw-color-aubergine);
+  --nav-text-secondary: var(--raw-color-nav-text-secondary);
+  --nav-bg-mobile: var(--raw-color-sand);
+  --nav-button-bg: var(--raw-color-aubergine);
+  --nav-button-bg-hover: var(--raw-color-aubergine-hover);
+  --nav-button-text: var(--raw-color-cream);
+
+  /* Hero section (aubergine dark theme) */
+  --hero-bg: var(--raw-color-hero-bg);
+  --hero-text: var(--raw-color-hero-text);
+  --hero-label: var(--raw-color-hero-label);
+  --hero-description: var(--raw-color-hero-description);
+  --hero-title: var(--raw-color-hero-title);
+  --hero-accent: var(--raw-color-terracotta-bright);
+  --hero-cta-bg: var(--raw-color-terracotta-bright);
+  --hero-cta-bg-hover: var(--raw-color-terracotta-bright-hover);
+  --hero-cta-text: var(--raw-color-hero-cta-text);
+  --hero-secondary-button-text: var(--raw-color-hero-secondary-button-text);
+  --hero-disclaimer: var(--raw-color-hero-disclaimer);
+  --hero-scene-meta: var(--raw-color-hero-scene-meta);
+  --hero-scene-highlight: var(--raw-color-hero-scene-highlight);
+  --hero-scene-detail: var(--raw-color-hero-scene-detail);
+  --hero-scene-label: var(--raw-color-hero-scene-label);
+  --hero-scene-focus-label: var(--raw-color-hero-scene-focus-label);
+  --hero-scene-finding: var(--raw-color-hero-scene-finding);
+  --hero-scene-description: var(--raw-color-hero-scene-description);
+
+  /* Hero evidence card and strip */
+  --hero-evidence-bg: var(--raw-color-hero-evidence-bg);
+  --hero-evidence-text: var(--raw-color-hero-evidence-text);
+  --hero-evidence-contradiction: var(--raw-color-hero-evidence-contradiction);
+  --hero-evidence-muted: var(--raw-color-hero-evidence-muted);
+  --hero-evidence-meta: var(--raw-color-hero-evidence-meta);
+  --hero-evidence-border: var(--raw-color-hero-evidence-border);
+  --hero-strip-bg: var(--raw-color-hero-strip-bg);
+  --hero-strip-border: var(--raw-color-hero-strip-border);
+  --hero-sequence-label: var(--raw-color-hero-sequence-label);
+  --hero-sequence-text: var(--raw-color-hero-sequence-text);
+  --hero-progress-bar: var(--raw-color-terracotta-bright);
+
+  /* Footer */
+  --footer-bg: var(--raw-color-footer-bg);
+  --footer-text: var(--raw-color-footer-text);
+  --footer-accent: var(--raw-color-footer-accent);
+  --footer-muted: var(--raw-color-footer-muted);
+  --footer-link: var(--raw-color-footer-link);
+
+  /* Question strip */
+  --question-strip-label: var(--raw-color-question-strip-label);
+  --question-strip-text: var(--raw-color-nav-text-secondary);
+  --question-strip-number: var(--raw-color-question-strip-number);
+  --marquee-text: var(--raw-color-marquee-text);
+  --marquee-accent: var(--raw-color-marquee-accent);
+  --marquee-bg: var(--raw-color-marquee-bg);
+
+  /* Workspace preview */
+  --workspace-dim-text: var(--raw-color-workspace-dim-text);
+  --workspace-card-bg: var(--raw-color-workspace-card-bg);
+  --workspace-toolbar: var(--raw-color-workspace-toolbar);
+  --workspace-sidebar-label: var(--raw-color-workspace-sidebar-label);
+  --workspace-sidebar-bg: var(--raw-color-workspace-sidebar-bg);
+  --workspace-sidebar-text: var(--raw-color-workspace-sidebar-text);
+  --workspace-metric-bg: var(--raw-color-workspace-metric-bg);
+  --workspace-metric-text: var(--raw-color-workspace-metric-text);
+  --workspace-table-text: var(--raw-color-workspace-table-text);
+  --workspace-table-strong: var(--raw-color-workspace-table-strong);
+  --workspace-table-code: var(--raw-color-workspace-table-code);
+  --workspace-table-header: var(--raw-color-workspace-table-header);
+  --workspace-finding-text: var(--raw-color-workspace-finding-text);
+  --workspace-finding-badge-text: var(--raw-color-workspace-finding-badge-text);
+  --workspace-finding-badge-border: var(--raw-color-workspace-finding-badge-border);
+  --workspace-finding-badge-bg: var(--raw-color-workspace-finding-badge-bg);
+  --workspace-sidebar-button-active-bg: var(--raw-color-workspace-sidebar-button-active-bg);
+  --workspace-sidebar-button-active-text: var(--raw-color-workspace-sidebar-button-active-text);
+  --workspace-sidebar-button-text: var(--raw-color-workspace-sidebar-button-text);
+  --workspace-tab-active: var(--raw-color-workspace-tab-active);
+  --workspace-tab-inactive: var(--raw-color-workspace-tab-inactive);
+  --workspace-status-complete: var(--raw-color-workspace-status-complete);
+  --workspace-footer-text: var(--raw-color-workspace-footer-text);
 }
 
 /* ---------------------------------------------------------------------------
@@ -157,6 +320,46 @@
   --radius-consent: var(--consent-radius);
   --radius-consent-control: var(--consent-radius-control);
 
+  /* Header navigation */
+  --color-nav-text: var(--nav-text);
+  --color-nav-text-hover: var(--nav-text-hover);
+  --color-nav-text-secondary: var(--nav-text-secondary);
+  --color-nav-bg-mobile: var(--nav-bg-mobile);
+  --color-nav-button-bg: var(--nav-button-bg);
+  --color-nav-button-bg-hover: var(--nav-button-bg-hover);
+  --color-nav-button-text: var(--nav-button-text);
+
+  /* Hero section */
+  --color-hero-bg: var(--hero-bg);
+  --color-hero-text: var(--hero-text);
+  --color-hero-label: var(--hero-label);
+  --color-hero-description: var(--hero-description);
+  --color-hero-title: var(--hero-title);
+  --color-hero-accent: var(--hero-accent);
+  --color-hero-cta-bg: var(--hero-cta-bg);
+  --color-hero-cta-bg-hover: var(--hero-cta-bg-hover);
+  --color-hero-cta-text: var(--hero-cta-text);
+  --color-hero-secondary-button-text: var(--hero-secondary-button-text);
+  --color-hero-disclaimer: var(--hero-disclaimer);
+  --color-hero-scene-meta: var(--hero-scene-meta);
+  --color-hero-scene-highlight: var(--hero-scene-highlight);
+  --color-hero-scene-detail: var(--hero-scene-detail);
+  --color-hero-scene-label: var(--hero-scene-label);
+  --color-hero-scene-focus-label: var(--hero-scene-focus-label);
+  --color-hero-scene-finding: var(--hero-scene-finding);
+  --color-hero-scene-description: var(--hero-scene-description);
+  --color-hero-evidence-bg: var(--hero-evidence-bg);
+  --color-hero-evidence-text: var(--hero-evidence-text);
+  --color-hero-evidence-contradiction: var(--hero-evidence-contradiction);
+  --color-hero-evidence-muted: var(--hero-evidence-muted);
+  --color-hero-evidence-meta: var(--hero-evidence-meta);
+  --color-hero-evidence-border: var(--hero-evidence-border);
+  --color-hero-strip-bg: var(--hero-strip-bg);
+  --color-hero-strip-border: var(--hero-strip-border);
+  --color-hero-sequence-label: var(--hero-sequence-label);
+  --color-hero-sequence-text: var(--hero-sequence-text);
+  --color-hero-progress-bar: var(--hero-progress-bar);
+
   /* Typography */
   --font-sans: var(--font-onest);
   --leading-display: 1.1;
@@ -192,6 +395,46 @@
   --spacing-3xl: var(--raw-spacing-3xl);
   --spacing-4xl: var(--raw-spacing-4xl);
   --spacing-5xl: var(--raw-spacing-5xl);
+
+  /* Footer */
+  --color-footer-bg: var(--footer-bg);
+  --color-footer-text: var(--footer-text);
+  --color-footer-accent: var(--footer-accent);
+  --color-footer-muted: var(--footer-muted);
+  --color-footer-link: var(--footer-link);
+
+  /* Question strip */
+  --color-question-strip-label: var(--question-strip-label);
+  --color-question-strip-text: var(--question-strip-text);
+  --color-question-strip-number: var(--question-strip-number);
+  --color-marquee-text: var(--marquee-text);
+  --color-marquee-accent: var(--marquee-accent);
+  --color-marquee-bg: var(--marquee-bg);
+
+  /* Workspace preview */
+  --color-workspace-dim-text: var(--workspace-dim-text);
+  --color-workspace-card-bg: var(--workspace-card-bg);
+  --color-workspace-toolbar: var(--workspace-toolbar);
+  --color-workspace-sidebar-label: var(--workspace-sidebar-label);
+  --color-workspace-sidebar-bg: var(--workspace-sidebar-bg);
+  --color-workspace-sidebar-text: var(--workspace-sidebar-text);
+  --color-workspace-metric-bg: var(--workspace-metric-bg);
+  --color-workspace-metric-text: var(--workspace-metric-text);
+  --color-workspace-table-text: var(--workspace-table-text);
+  --color-workspace-table-strong: var(--workspace-table-strong);
+  --color-workspace-table-code: var(--workspace-table-code);
+  --color-workspace-table-header: var(--workspace-table-header);
+  --color-workspace-finding-text: var(--workspace-finding-text);
+  --color-workspace-finding-badge-text: var(--workspace-finding-badge-text);
+  --color-workspace-finding-badge-border: var(--workspace-finding-badge-border);
+  --color-workspace-finding-badge-bg: var(--workspace-finding-badge-bg);
+  --color-workspace-sidebar-button-active-bg: var(--workspace-sidebar-button-active-bg);
+  --color-workspace-sidebar-button-active-text: var(--workspace-sidebar-button-active-text);
+  --color-workspace-sidebar-button-text: var(--workspace-sidebar-button-text);
+  --color-workspace-tab-active: var(--workspace-tab-active);
+  --color-workspace-tab-inactive: var(--workspace-tab-inactive);
+  --color-workspace-status-complete: var(--workspace-status-complete);
+  --color-workspace-footer-text: var(--workspace-footer-text);
 
   --ease-entrance: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);

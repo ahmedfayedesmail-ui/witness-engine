@@ -16,51 +16,91 @@ export async function GET() {
   try {
     const { fulfillmentStore } = await getServerRuntime();
 
-    // Get all activations (fulfillment store returns Map)
-    const allActivations = await fulfillmentStore.getMany({
-      activationIds: [], // Empty array = all activations
+    // List fulfillment records with limit
+    const allActivations = await fulfillmentStore.list({ limit: 200 });
+
+    // Type assertion: fulfillment store returns unknown shape, map to API response
+    const activations = (allActivations as unknown[]).map((record: unknown) => {
+      // Safe unknown handling with type guard
+      if (typeof record !== "object" || record === null) {
+        throw new Error("Invalid fulfillment record shape");
+      }
+
+      const r = record as {
+        activationId?: unknown;
+        licenseId?: unknown;
+        customerId?: unknown;
+        plan?: unknown;
+        repoUrl?: unknown;
+        addOnIds?: unknown;
+        status?: unknown;
+        paymentHistory?: unknown[];
+        latestPayment?: {
+          provider?: unknown;
+          eventId?: unknown;
+          billingReason?: unknown;
+          status?: unknown;
+          currency?: unknown;
+          amountMinor?: unknown;
+          subscriptionId?: unknown;
+          entitlementExpiresAt?: unknown;
+        };
+        license?: unknown;
+        cancellation?: { reason?: unknown };
+        refunds?: unknown;
+        renewal?: { blocked?: unknown };
+        providerAccount?: unknown;
+        delivery?: {
+          status?: unknown;
+          attempts?: unknown;
+          deliveredAt?: unknown;
+          lastError?: unknown;
+        };
+        createdAt?: unknown;
+        updatedAt?: unknown;
+      };
+
+      return {
+        activationId: r.activationId,
+        licenseId: r.licenseId,
+        customerId: r.customerId,
+        plan: r.plan,
+        repoUrl: r.repoUrl,
+        addOnIds: r.addOnIds || [],
+        status: r.status,
+        payments: Array.isArray(r.paymentHistory) ? r.paymentHistory.length : 0,
+        latestPayment: r.latestPayment
+          ? {
+              provider: r.latestPayment.provider,
+              eventId: r.latestPayment.eventId,
+              billingReason: r.latestPayment.billingReason,
+              status: r.latestPayment.status,
+              currency: r.latestPayment.currency,
+              amountMinor: r.latestPayment.amountMinor,
+              subscriptionId: r.latestPayment.subscriptionId,
+              entitlementExpiresAt: r.latestPayment.entitlementExpiresAt,
+            }
+          : null,
+        licenseIssued: Boolean(r.license),
+        cancellationReason: r.cancellation?.reason || null,
+        refunds: r.refunds || null,
+        renewalBlocked: r.renewal?.blocked === true,
+        providerAccount: r.providerAccount || null,
+        delivery: r.delivery
+          ? {
+              status: r.delivery.status,
+              attempts: r.delivery.attempts || 0,
+              deliveredAt: r.delivery.deliveredAt || null,
+              lastError: r.delivery.lastError || null,
+            }
+          : null,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      };
     });
 
-    const activations = Array.from(allActivations.values()).map((record: any) => ({
-      activationId: record.activationId,
-      licenseId: record.licenseId,
-      customerId: record.customerId,
-      plan: record.plan,
-      repoUrl: record.repoUrl,
-      addOnIds: record.addOnIds || [],
-      status: record.status,
-      payments: record.paymentHistory?.length || 0,
-      latestPayment: record.latestPayment
-        ? {
-            provider: record.latestPayment.provider,
-            eventId: record.latestPayment.eventId,
-            billingReason: record.latestPayment.billingReason,
-            status: record.latestPayment.status,
-            currency: record.latestPayment.currency,
-            amountMinor: record.latestPayment.amountMinor,
-            subscriptionId: record.latestPayment.subscriptionId,
-            entitlementExpiresAt: record.latestPayment.entitlementExpiresAt,
-          }
-        : null,
-      licenseIssued: Boolean(record.license),
-      cancellationReason: record.cancellation?.reason || null,
-      refunds: record.refunds || null,
-      renewalBlocked: record.renewal?.blocked === true,
-      providerAccount: record.providerAccount || null,
-      delivery: record.delivery
-        ? {
-            status: record.delivery.status,
-            attempts: record.delivery.attempts || 0,
-            deliveredAt: record.delivery.deliveredAt || null,
-            lastError: record.delivery.lastError || null,
-          }
-        : null,
-      createdAt: record.createdAt,
-      updatedAt: record.updatedAt,
-    }));
-
     return NextResponse.json({ activations });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Activations listing error:", error);
     return NextResponse.json({ error: "INTERNAL_ERROR" }, { status: 500 });
   }
