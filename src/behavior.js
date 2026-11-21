@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { classifyUiClaim } from './ui-claims.js';
 
 function normalizeText(value = '') {
   return String(value).replace(/\s+/g, ' ').trim().slice(0, 2400);
@@ -7,9 +8,11 @@ function normalizeText(value = '') {
 export function semanticStatus(snapshot = {}) {
   const text = normalizeText(snapshot.text || '');
   const url = String(snapshot.url || '');
+  // Negation-aware: "Payment unsuccessful" is an error signal, "No errors found" is neither.
+  const claim = classifyUiClaim(text, { extraSuccessCues: ['welcome'] });
   const signals = {
-    success: /(success|successful|saved|completed|done|created|updated|approved|thank you|sent|welcome)/i.test(text),
-    error: /(error|failed|failure|forbidden|unauthorized|not found|invalid|unable|something went wrong)/i.test(text),
+    success: claim.affirmedSuccess,
+    error: claim.errorSignal,
     authRequired: /(sign in|log in|login|authentication required|please authenticate|session expired)/i.test(text),
     forbidden: /(forbidden|access denied|not authorized|permission denied|403)/i.test(text),
     notFound: /(page not found|404|not found)/i.test(text),

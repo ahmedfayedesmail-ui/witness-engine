@@ -2,11 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-import { verifyEvidenceBundle } from './evidence.js';
-import {
-  loadEvidencePublisherPublicKeys,
-  loadEvidencePublisherSigner
-} from './evidence-signing.js';
+import { readAuthenticatedResult } from './evidence.js';
+import { loadEvidencePublisherSigner } from './evidence-signing.js';
 
 export const PUBLIC_PROOF_SCHEMA = 'witness-public-proof.v1';
 export const PUBLIC_PROOF_SIGNATURE_SCHEMA = 'witness-public-proof-signature.v1';
@@ -196,20 +193,8 @@ export async function publishPublicProofFromBundle(bundleDir, {
   signer = null,
   generatedAt = new Date().toISOString()
 } = {}) {
-  const resolvedBundle = path.resolve(bundleDir);
-  const manifest = JSON.parse(await fs.readFile(path.join(resolvedBundle, 'manifest.json'), 'utf8'));
-  const result = JSON.parse(await fs.readFile(path.join(resolvedBundle, 'result.json'), 'utf8'));
-
-  const evidenceVerification = await verifyEvidenceBundle(resolvedBundle, {
-    publicKeys: publicKeys || await loadEvidencePublisherPublicKeys({ kid: manifest.publisherSignature?.kid }),
-    requireSignature: true
-  });
-  if (!evidenceVerification.authenticated) {
-    throw new Error(
-      'Source evidence bundle is not publisher-authenticated: ' +
-      (evidenceVerification.failures || []).join('; ')
-    );
-  }
+  // The metrics come from the result.json the bundle's signed manifest names, read as the bytes that verified.
+  const { result, manifest } = await readAuthenticatedResult(bundleDir, { publicKeys, subject: 'Public proof' });
 
   const unsignedProof = buildPublicProof({ result, manifest, generatedAt });
   const proofSigner = signer || await loadEvidencePublisherSigner();

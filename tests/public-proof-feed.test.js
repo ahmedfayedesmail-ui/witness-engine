@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { createEvidenceStore } from '../src/evidence.js';
+import { publishCriticalWorkflowProof } from '../src/critical-workflow-proof.js';
 import {
   publishPublicProofFromBundle,
   createPublicProofSigningBytes,
@@ -16,7 +17,7 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-async function createSignedRun(dir, {privateKey, kid='proof-test-key'} = {}) {
+async function createSignedRun(dir, {privateKey, kid='proof-test-key', bind=true} = {}) {
   const signer = {
     kid,
     sign: bytes => crypto.sign(null, bytes, privateKey).toString('base64url')
@@ -27,8 +28,6 @@ async function createSignedRun(dir, {privateKey, kid='proof-test-key'} = {}) {
     mode: 'full'
   }, {publisherSigner: signer});
   await evidence.append('run.started', {source: 'fixture'});
-  await evidence.finalize({status: 'complete'});
-  const manifest = JSON.parse(await fs.readFile(path.join(dir, 'manifest.json'), 'utf8'));
   const result = {
     schema: 'witness-scan.v5',
     runId: 'velora-monster-test',
@@ -46,7 +45,11 @@ async function createSignedRun(dir, {privateKey, kid='proof-test-key'} = {}) {
       blocked: []
     }
   };
-  await fs.writeFile(path.join(dir, 'result.json'), JSON.stringify(result, null, 2));
+  // Finished the way a scan finishes a bundle: result.json first, then a manifest that names its digest.
+  const raw = JSON.stringify(result, null, 2);
+  await fs.writeFile(path.join(dir, 'result.json'), raw);
+  await evidence.finalize({status: 'complete', ...(bind ? {resultSha256: crypto.createHash('sha256').update(raw).digest('hex')} : {})});
+  const manifest = JSON.parse(await fs.readFile(path.join(dir, 'manifest.json'), 'utf8'));
   return {manifest, result};
 }
 
@@ -77,6 +80,27 @@ test('public proof is derived from a publisher-authenticated run and preserves h
     assert.equal(verification.authenticated, true);
   } finally {
     await fs.rm(dir, {recursive:true, force:true});
+  }
+});
+
+test('public and critical-workflow proofs are refused when the signed manifest does not bind result.json or result.json was edited', async () => {
+  const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-public-proof-refused-'));
+  const signer = {kid: 'proof-test-key', sign: bytes => crypto.sign(null, bytes, privateKey).toString('base64url')};
+  const publicKeys = {'proof-test-key': publicKey};
+  try {
+    const unbound = path.join(root, 'unbound');
+    await createSignedRun(unbound, {privateKey, bind: false});
+    await assert.rejects(publishPublicProofFromBundle(unbound, {publicKeys, signer}), /does not bind result\.json/);
+    await assert.rejects(publishCriticalWorkflowProof({bundleDir: unbound, workflowConfig: {}, publicKeys, signer}), /does not bind result\.json/);
+
+    const edited = path.join(root, 'edited');
+    const {result} = await createSignedRun(edited, {privateKey});
+    await fs.writeFile(path.join(edited, 'result.json'), JSON.stringify({...result, summary: {...result.summary, confirmedFindings: 0}}, null, 2));
+    await assert.rejects(publishPublicProofFromBundle(edited, {publicKeys, signer}), /resultSha256 mismatch/);
+    await assert.rejects(publishCriticalWorkflowProof({bundleDir: edited, workflowConfig: {}, publicKeys, signer}), /resultSha256 mismatch/);
+  } finally {
+    await fs.rm(root, {recursive: true, force: true});
   }
 });
 

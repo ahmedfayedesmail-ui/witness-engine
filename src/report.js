@@ -7,11 +7,18 @@ function esc(v){
   }[c]));
 }
 
+// Evidence links are relative artifact paths (evidence/x.png, replay/x.mjs) or http(s) URLs.
+// Anything else with a scheme (javascript:, data:, vbscript:), protocol-relative URLs,
+// backslashes and control/whitespace characters browsers strip before parsing are refused.
 function safeHref(value){
   const raw=String(value ?? '');
-  if (/^(https?:\/\/|\/|\.?\/?[\w.-])/.test(raw)) return esc(raw);
-  return '';
+  if (!raw || /[\u0000- \u007f\\]/.test(raw) || raw.startsWith('//')) return '';
+  if (/^https?:\/\//i.test(raw)) return esc(raw);
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return '';
+  return esc(raw);
 }
+
+export const REPORT_CSP="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
 
 function findingCard(f){
   const evidence={...f.evidence};
@@ -29,11 +36,37 @@ function findingCard(f){
       <span class="pill">${esc(f.confidence||'observed')}</span>
     </div>
     <h3>${esc(f.title)}</h3>
+    ${f.outcome?.explanation ? `<p class="explanation"><strong>${esc(f.outcome.class)}:</strong> ${esc(f.outcome.explanation)}${f.outcome.needs ? ` <span class="muted">To decide it: ${esc(f.outcome.needs)}</span>` : ''}</p>` : ''}
     <p class="muted">${esc(f.page)} · persona ${esc(f.persona||'n/a')}</p>
     <div class="finding-links">${screenshot}${replayScript}</div>
     ${replay.length ? `<h4>Replay</h4><ol>${replay.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>` : ''}
     <details><summary>Observed evidence</summary><pre>${esc(JSON.stringify(evidence,null,2))}</pre></details>
   </article>`;
+}
+
+// One row per business-truth check: what the page was checked for, what the authorized read showed, the verdict,
+// why, and the evidence to reproduce it. The raw observations stay available below the table.
+function expectedText(e={}){
+  if(e.equalsClaim!==undefined) return 'the value the page showed'+(e.shown!==undefined?' ('+JSON.stringify(e.shown)+')':'');
+  if(e.equals!==undefined) return JSON.stringify(e.equals);
+  if(e.oneOf) return 'one of '+JSON.stringify(e.oneOf);
+  if(e.notEquals!==undefined) return 'not '+JSON.stringify(e.notEquals);
+  return 'present';
+}
+function claimTable(result){
+  const observations=Array.isArray(result?.businessTruth)?result.businessTruth:[];
+  if(!observations.length) return '';
+  const findings=new Map((result.findings||[]).filter(f=>f.code==='BUSINESS-TRUTH-001').map(f=>[f.evidence?.checkId,f]));
+  const rows=observations.map(o=>{
+    const f=findings.get(o.checkId);
+    const state=(o.state?.assertions||[]).map(a=>`${esc(a.path)}: observed ${esc(JSON.stringify(a.observed ?? null))}, expected ${esc(expectedText(a.expected))} (${a.ok?'agrees':'differs'})`).join('<br>');
+    const links=[f?.evidence?.screenshot?`<a class="artifact-link" href="${safeHref(f.evidence.screenshot)}">Screenshot</a>`:'',f?.evidence?.replayScript?`<a class="artifact-link" href="${safeHref(f.evidence.replayScript)}">Replay</a>`:''].filter(Boolean).join(' ');
+    return `<tr class="claim"><td>${esc(o.checkId)}</td><td>${esc(o.browser?.url||'')}</td><td><strong>${esc(o.verdict)}</strong><br><span class="muted">${esc(o.outcome?.class||o.inconclusiveReason||'')}</span></td>
+      <td>${state||'<span class="muted">not read</span>'}<br><span class="muted">${esc(o.api?.url||'')}${o.api?.status!=null?' · status '+esc(o.api.status):''}</span></td>
+      <td>${esc(o.outcome?.explanation||'')}${o.outcome?.needs?` <span class="muted">To decide it: ${esc(o.outcome.needs)}</span>`:''}</td><td>${links||'<span class="muted">none</span>'}</td></tr>`;
+  }).join('');
+  return `<table class="claims"><caption class="muted">Each check compares what the page showed with the authorized, read-only state.</caption>
+    <thead><tr><th scope="col">Check</th><th scope="col">Page</th><th scope="col">Verdict</th><th scope="col">State read</th><th scope="col">Why</th><th scope="col">Evidence</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function verdictFor(result){
@@ -91,16 +124,40 @@ export async function buildReport(result,output){
     : '<div class="scope-item"><strong>Repository</strong><span>Not supplied for this run.</span></div>';
 
   const auth= result?.authorization?.authorized === true ? 'Authorized' : 'Not authorized / limited';
+  // The guard is partial protection; the report must never read as "no writes possible".
+  const guard=result?.writeGuard;
+  const writeGuardText=guard?.installed
+    ? `Partial protection: ${guard.blockedWrites||0} HTTP writes and ${guard.blockedSockets||0} WebSocket and ${guard.blockedRealtime||0} WebRTC/WebTransport connections refused, ${guard.allowedReadPosts||0} allowlisted read POSTs sent. GET requests are not blocked unless their URL names a state-changing action (${guard.blockedGets||0} refused); ${guard.unverifiedReads||0} API reads were sent without operation-level evidence. See writeGuard.coverage.limitations.`
+    : 'Not active for this run.';
   const licensePlan=result?.license?.plan || 'n/a';
+  // A development license is never shown as a paid plan.
+  const unlicensedDev=result?.license?.trust==='UNLICENSED-DEV';
 
-  const businessTruthHtml=summary.businessTruthChecks !== undefined
+  const businessTruthWarnings=Array.isArray(result.businessTruthWarnings)?result.businessTruthWarnings:[];
+  const businessTruthWarningHtml=businessTruthWarnings.length
+    ? `<div class="empty"><strong>Scope warning:</strong> ${businessTruthWarnings.map(w=>esc(w.message)).join('<br>')}</div>`
+    : '';
+  const businessTruthHtml=businessTruthWarningHtml+(summary.businessTruthChecks !== undefined
     ? `<div class="two-col">
         <div class="mini-card"><strong>Read-only checks</strong><span>${esc(summary.businessTruthChecks)}</span></div>
         <div class="mini-card"><strong>Contradictions</strong><span>${esc(summary.businessTruthContradictions||0)}</span></div>
       </div>
+      ${claimTable(result)}
       <details class="json-detail"><summary>Business-truth observations</summary><pre>${pretty(result.businessTruth||[])}</pre></details>`
-    : '<div class="empty">No business-truth contract was applied to this run.</div>';
+    : '<div class="empty">No business-truth contract was applied to this run.</div>');
 
+  // What this scan could and could not establish: the capability profile, unverified claims and coverage limits.
+  const caps=result?.capabilities; const inv=result?.investigation||{};
+  const checkRows=(caps?.checks||[]).map(c=>`<li><strong>${esc(c.checkId)}</strong>: ${esc(c.status)}${c.reason?` (${esc(c.reason)}${c.argument?`, argument ${esc(c.argument)}`:''})`:''}${c.needs?` <span class="muted">${esc(c.needs)}</span>`:''}</li>`).join('');
+  const limitRows=(inv.coverageLimitations||[]).map(l=>`<li>${esc(l.reason)} × ${esc(l.count)}: ${esc(l.required)}</li>`).join('');
+  const unverifiedRows=(inv.unverifiedClaims||[]).slice(0,20).map(u=>`<li>${esc(u.page)}: ${esc(u.explanation)}</li>`).join('');
+  const capabilityHtml=caps
+    ? `<div class="scope"><div class="scope-item"><strong>Strategy</strong><span>${esc(caps.strategy==='state-verified'?'State-verified: business-truth checks read application state independently.':'Interface and network only: no state check is ready, so success claims are recorded as unverified, never confirmed.')}</span></div></div>
+      ${checkRows?`<h4>Business-truth checks</h4><ul>${checkRows}</ul>`:''}
+      ${unverifiedRows?`<h4>Claims not independently verified</h4><ul>${unverifiedRows}</ul>`:''}
+      ${limitRows?`<h4>Not observable in this scan</h4><ul>${limitRows}</ul>`:''}
+      <details class="json-detail"><summary>Capability profile</summary><pre>${pretty(caps)}</pre></details>`
+    : '<div class="empty">No capability profile was recorded for this run.</div>';
   const baselineHtml=result?.baseline
     ? `<details class="json-detail"><summary>Behavior-change comparison</summary><pre>${pretty(result.baseline)}</pre></details>`
     : '<div class="empty">No baseline comparison was supplied.</div>';
@@ -139,6 +196,7 @@ export async function buildReport(result,output){
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${REPORT_CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WITNESS Behavioral Audit ${esc(result?.runId||'')}</title>
 <style>
@@ -171,6 +229,7 @@ h2{margin:0;font-size:24px;letter-spacing:-.02em}.muted{color:#66717c}.empty{pad
 pre{overflow:auto;background:#f6f7f9;padding:14px;border-radius:12px;font-size:12px;line-height:1.5}
 details{margin-top:12px}.json-detail{border-top:1px solid #edf0f2;padding-top:12px}.json-detail summary,.finding summary{cursor:pointer;font-weight:800}
 ol{padding-left:22px}.artifact-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.artifact-tile{padding:15px;border:1px solid #dce2e8;border-radius:16px;text-decoration:none;color:inherit;background:#fbfcfd;display:grid;gap:4px}.artifact-tile span{font-size:12px;color:#66717c}
+table.claims{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}table.claims caption{text-align:left;padding-bottom:8px}table.claims th,table.claims td{border-bottom:1px solid #edf0f2;padding:10px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 .cta{padding:18px;border-radius:16px;background:#f0f3f6}.cta code{background:#15181c;color:#fff;padding:3px 6px;border-radius:6px}
 @media(max-width:950px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.artifact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){main{padding:18px 12px 48px}.hero,.section,.verdict{border-radius:18px}.verdict-grid{grid-template-columns:1fr}.scope-item{grid-template-columns:1fr;gap:5px}.two-col{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.artifact-grid{grid-template-columns:1fr}}
@@ -186,8 +245,9 @@ ol{padding-left:22px}.artifact-grid{display:grid;grid-template-columns:repeat(4,
     <span class="meta">Run ${esc(result?.runId||'n/a')}</span>
     <span class="meta">Mode ${esc(result?.mode||'n/a')}</span>
     <span class="meta">Personas ${esc((result?.personas||[]).join(', ')||'n/a')}</span>
-    <span class="meta">License ${esc(licensePlan)}</span>
+    <span class="meta">License ${esc(licensePlan)}${unlicensedDev ? ' · UNLICENSED-DEV' : ''}</span>
   </div>
+  ${unlicensedDev ? '<p class="meta" role="note"><strong>UNLICENSED-DEV:</strong> produced with a development license in development mode. Not a paid WITNESS license.</p>' : ''}
 </section>
 
 <section class="verdict" aria-labelledby="verdict-title">
@@ -214,6 +274,7 @@ ${section('Evidence at a glance',`<div class="kpis">
 ${section('Scope & authorization',`<div class="scope">
   ${repoHtml}
   <div class="scope-item"><strong>Authorization</strong><span>${esc(auth)} · destructive actions remain denied by default</span></div>
+  <div class="scope-item"><strong>Network write guard</strong><span>${esc(writeGuardText)}</span></div>
   <div class="scope-item"><strong>Browser runtime</strong><span>${esc(result?.browserRuntime||'n/a')}</span></div>
   <div class="scope-item"><strong>Start URL</strong><span>${esc(result?.startUrl||result?.url||'n/a')}</span></div>
 </div>`,'scope')}
@@ -221,6 +282,8 @@ ${section('Scope & authorization',`<div class="scope">
 ${section('Confirmed findings',findingsHtml,'findings')}
 
 ${section('Business Truth',businessTruthHtml,'business-truth')}
+
+${section('What this scan could verify',capabilityHtml,'capabilities')}
 
 ${section('Behavior change & regression memory',baselineHtml+memoryHtml,'regression')}
 

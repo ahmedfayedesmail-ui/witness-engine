@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS } from '../../src/commercial-config.js';
+import { COMMERCIAL_CURRENCY, COMMERCIAL_PLANS, COMMERCIAL_ADDONS, ownEntry, unavailableOffers } from '../../src/commercial-config.js';
 import { normalizeRepositoryUrl } from '../../src/license.js';
 import { LicenseAuthorityError } from '../../src/license-authority.js';
 
@@ -51,7 +51,7 @@ function assertClock(clock) {
 }
 
 function assertPlan(plan) {
-  if (!plan || !COMMERCIAL_PLANS[plan]) {
+  if (!plan || !ownEntry(COMMERCIAL_PLANS, plan)) {
     fail('FULFILLMENT_PLAN_UNSUPPORTED', 'Unsupported WITNESS commercial plan: ' + String(plan));
   }
   return COMMERCIAL_PLANS[plan];
@@ -59,7 +59,7 @@ function assertPlan(plan) {
 
 function normalizeAddOnIds(value, plan) {
   const ids = value === undefined || value === null ? [] : value;
-  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !id.trim() || !COMMERCIAL_ADDONS[id.trim()])) {
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !id.trim() || !ownEntry(COMMERCIAL_ADDONS, id.trim()))) {
     fail('FULFILLMENT_ADDON_INVALID', 'payment/add-on ids must contain only supported WITNESS add-ons.');
   }
   const unique = [...new Set(ids.map((id) => id.trim()))];
@@ -72,7 +72,7 @@ function normalizeAddOnIds(value, plan) {
 }
 
 function expectedAmountMinor({plan, billingReason, addOnIds = []}) {
-  const config = COMMERCIAL_PLANS[plan];
+  const config = ownEntry(COMMERCIAL_PLANS, plan);
   if (!config) fail('FULFILLMENT_PLAN_UNSUPPORTED', 'Unsupported WITNESS commercial plan: ' + String(plan));
 
   let amountMinor = Math.round(config.priceUsd * 100);
@@ -147,6 +147,73 @@ function validateRepositoryBinding(binding, repoUrl, now) {
     method: binding.method.trim(),
     proofId: binding.proofId.trim(),
     verifiedAt: verifiedAt.toISOString()
+  });
+}
+
+// The provider assigns its own customer and subscription ids at checkout, after the activation exists, so the WITNESS
+// customer id can never equal them. The first authenticated provider event binds them to the activation; every later
+// event for that activation must carry the same pair.
+function normalizeProviderAccount(account) {
+  if (!account || typeof account !== 'object' || Array.isArray(account)) {
+    fail('FULFILLMENT_PROVIDER_ACCOUNT_INVALID', 'Provider account binding must be an object.');
+  }
+  return Object.freeze({
+    provider: assertString(account.provider, 'providerAccount.provider', 128),
+    customerId: assertString(String(account.customerId ?? ''), 'providerAccount.customerId', 128),
+    subscriptionId: assertString(String(account.subscriptionId ?? ''), 'providerAccount.subscriptionId', 128)
+  });
+}
+
+function assertBoundProviderAccount(record, account) {
+  const bound = record.providerAccount;
+  if (!bound) return;
+  if (bound.provider !== account.provider ||
+      bound.customerId !== account.customerId ||
+      bound.subscriptionId !== account.subscriptionId) {
+    fail('FULFILLMENT_PROVIDER_ACCOUNT_MISMATCH', 'The provider customer or subscription does not match the one bound to this activation.', {
+      activationId: record.activationId,
+      provider: account.provider
+    });
+  }
+}
+
+function providerSubscriptionLockKey(provider, subscriptionId) {
+  return 'provider-subscription:' + crypto.createHash('sha256').update(provider + '\u0000' + subscriptionId).digest('hex').slice(0, 32);
+}
+
+const REFUND_STATUSES = new Set(['refunded', 'partial_refund']);
+
+// An authenticated provider refund, as the billing adapter reports it. An order refund names no subscription.
+function validateRefund(refund) {
+  if (!refund || typeof refund !== 'object' || Array.isArray(refund)) {
+    fail('FULFILLMENT_REFUND_INVALID', 'An authenticated refund is required.');
+  }
+  const status = assertString(refund.status, 'refund.status', 64);
+  if (!REFUND_STATUSES.has(status)) {
+    fail('FULFILLMENT_REFUND_INVALID', 'refund.status must be refunded or partial_refund.');
+  }
+  if (!Number.isSafeInteger(refund.refundedAmountMinor) || refund.refundedAmountMinor <= 0) {
+    fail('FULFILLMENT_REFUND_INVALID', 'refund.refundedAmountMinor must be a positive integer in minor currency units.');
+  }
+  const currency = assertString(refund.currency, 'refund.currency', 8).toUpperCase();
+  if (currency !== COMMERCIAL_CURRENCY) {
+    fail('FULFILLMENT_CURRENCY_UNSUPPORTED', 'Refund currency does not match the WITNESS commercial contract.');
+  }
+  return Object.freeze({
+    provider: assertString(refund.provider, 'refund.provider', 128),
+    eventKey: assertString(refund.eventKey, 'refund.eventKey', 256),
+    eventHash: assertEventHash(refund.eventHash),
+    providerEvent: assertString(refund.providerEvent, 'refund.providerEvent', 128),
+    resourceType: assertString(refund.resourceType, 'refund.resourceType', 64),
+    resourceId: assertString(String(refund.resourceId ?? ''), 'refund.resourceId', 128),
+    status,
+    refundedAmountMinor: refund.refundedAmountMinor,
+    currency,
+    providerCustomerId: assertString(String(refund.providerCustomerId ?? ''), 'refund.providerCustomerId', 128),
+    subscriptionId: refund.subscriptionId === null || refund.subscriptionId === undefined
+      ? null
+      : assertString(String(refund.subscriptionId), 'refund.subscriptionId', 128),
+    refundedAt: parseIso(refund.refundedAt, 'refund.refundedAt').toISOString()
   });
 }
 
@@ -271,7 +338,8 @@ async function validatePayment(record, payment, now, variantResolver) {
     variantId,
     addOnIds: recordAddOnIds,
     entitlementExpiresAt: entitlementExpiresAt.toISOString(),
-    subscriptionId: payment.subscriptionId ? assertString(payment.subscriptionId, 'payment.subscriptionId', 256) : null
+    subscriptionId: payment.subscriptionId ? assertString(payment.subscriptionId, 'payment.subscriptionId', 256) : null,
+    providerCustomerId: payment.providerCustomerId ? assertString(String(payment.providerCustomerId), 'payment.providerCustomerId', 128) : null
   });
 }
 
@@ -279,10 +347,21 @@ export function createMemoryLicenseFulfillmentStore() {
   const records = new Map();
   let transactionTail = Promise.resolve();
 
+  const findByProviderSubscription = async ({provider, subscriptionId} = {}) => {
+    const matches = [...records.values()].filter((record) =>
+      record.providerAccount?.provider === provider && record.providerAccount?.subscriptionId === subscriptionId);
+    if (matches.length > 1) {
+      fail('FULFILLMENT_PROVIDER_SUBSCRIPTION_AMBIGUOUS', 'More than one activation is bound to the same provider subscription.');
+    }
+    return matches.length ? clone(matches[0]) : null;
+  };
+
   const api = {
     async get(activationId) {
       return records.has(activationId) ? clone(records.get(activationId)) : null;
     },
+
+    findByProviderSubscription,
 
     async put(record) {
       if (!record || typeof record !== 'object') {
@@ -305,6 +384,7 @@ export function createMemoryLicenseFulfillmentStore() {
         const tx = Object.freeze({
           get: api.get,
           put: api.put,
+          findByProviderSubscription,
           async lock() {}
         });
 
@@ -420,7 +500,9 @@ export function createLicenseFulfillmentService({
   deliveryProvider = null,
   variantResolver = null,
   clock = () => new Date(),
-  deliverySendingStaleMs = DEFAULT_DELIVERY_SENDING_STALE_MS
+  deliverySendingStaleMs = DEFAULT_DELIVERY_SENDING_STALE_MS,
+  // Only the tests of the frozen Enterprise Shield and Protection Engine purchase paths set this; the live runtime does not.
+  allowUnavailableOffers = false
 } = {}) {
   if (!authority ||
       typeof authority.createLicense !== 'function' ||
@@ -467,6 +549,12 @@ export function createLicenseFulfillmentService({
     const email = assertEmail(customerEmail);
     const config = assertPlan(plan);
     const normalizedAddOnIds = normalizeAddOnIds(addOnIds, config.plan);
+    // A purchase starts here, so an offer that is not on sale (commercial-config availability) is refused before any
+    // Authority licence or checkout metadata exists. Renewals of activations prepared earlier do not pass through here.
+    const closed = unavailableOffers({plan: config.plan, addOnIds: normalizedAddOnIds});
+    if (closed.length && allowUnavailableOffers !== true) {
+      fail('FULFILLMENT_OFFER_UNAVAILABLE', closed.map((offer) => offer.displayName + ' is not on sale: ' + (offer.reason || offer.availability)).join(' '), {offers: closed});
+    }
 
     let normalizedRepo;
     try {
@@ -508,7 +596,8 @@ export function createLicenseFulfillmentService({
           licenseId,
           customerId: customer,
           plan: config.plan,
-          repoUrl: normalizedRepo
+          repoUrl: normalizedRepo,
+          addOnIds: normalizedAddOnIds
         });
       } catch (error) {
         if (error?.code !== 'LICENSE_ALREADY_EXISTS') throw error;
@@ -519,6 +608,7 @@ export function createLicenseFulfillmentService({
           created.plan === config.plan &&
           created.repoUrl === normalizedRepo &&
           JSON.stringify(created.features) === JSON.stringify(config.features) &&
+          JSON.stringify(created.addOnIds || []) === JSON.stringify(normalizedAddOnIds) &&
           ['pending', 'active'].includes(created.state);
         if (!existingMatches || created.state !== 'pending') {
           fail(
@@ -580,6 +670,13 @@ export function createLicenseFulfillmentService({
 
       const now = assertClock(clock);
       const checkedPayment = await validatePayment(record, payment, now, variantResolver);
+      if (record.providerAccount) {
+        assertBoundProviderAccount(record, {
+          provider: checkedPayment.provider,
+          customerId: checkedPayment.providerCustomerId,
+          subscriptionId: checkedPayment.subscriptionId
+        });
+      }
 
       const prior = record.paymentHistory.find((entry) => entry.eventId === checkedPayment.eventId);
       if (prior) {
@@ -597,6 +694,11 @@ export function createLicenseFulfillmentService({
 
       if (record.status === 'cancelled') {
         fail('FULFILLMENT_ACTIVATION_CANCELLED', 'Cancelled activations cannot be fulfilled again.');
+      }
+
+      // After a full refund nothing renews automatically; the owner decides, and can issue a license by manual override.
+      if (checkedPayment.billingReason === 'renewal' && record.renewal?.blocked === true) {
+        fail('FULFILLMENT_RENEWAL_AFTER_REFUND', 'This activation was refunded, so its renewal is not automatic. The owner decides whether to issue a license by manual override.');
       }
 
       if (checkedPayment.billingReason === 'initial' && record.paymentHistory.length > 0) {
@@ -932,11 +1034,131 @@ export function createLicenseFulfillmentService({
     });
   }
 
+  // Binds the provider's customer and subscription ids to an activation on its first authenticated provider event.
+  // Idempotent for the same pair; refuses a different pair, or a subscription already bound to another activation.
+  async function bindProviderAccount({activationId, providerAccount} = {}) {
+    const id = assertActivationId(activationId);
+    const account = normalizeProviderAccount(providerAccount);
+    if (typeof store.findByProviderSubscription !== 'function') {
+      fail('FULFILLMENT_STORE_LOOKUP_UNSUPPORTED', 'The fulfillment store cannot look up activations by provider subscription.');
+    }
+
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') {
+        await tx.lock(id);
+        await tx.lock(providerSubscriptionLockKey(account.provider, account.subscriptionId));
+      }
+
+      const record = await tx.get(id);
+      if (!record) fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
+
+      if (record.providerAccount) {
+        assertBoundProviderAccount(record, account);
+        return Object.freeze({status: 'duplicate', providerAccount: clone(record.providerAccount)});
+      }
+
+      const lookup = typeof tx.findByProviderSubscription === 'function' ? tx.findByProviderSubscription : store.findByProviderSubscription;
+      const other = await lookup({provider: account.provider, subscriptionId: account.subscriptionId});
+      if (other && other.activationId !== id) {
+        fail('FULFILLMENT_PROVIDER_SUBSCRIPTION_CONFLICT', 'The provider subscription is already bound to another activation.', {
+          activationId: id,
+          provider: account.provider
+        });
+      }
+
+      const now = assertClock(clock);
+      const updated = {
+        ...record,
+        providerAccount: {...account, boundAt: now.toISOString()},
+        updatedAt: now.toISOString()
+      };
+      await tx.put(updated);
+      return Object.freeze({status: 'bound', providerAccount: clone(updated.providerAccount)});
+    });
+  }
+
+  // Later provider events (renewals, failures, expiry) may carry no checkout data; they resolve through the binding.
+  async function findActivationByProviderSubscription({provider, subscriptionId} = {}) {
+    const providerName = assertString(provider, 'provider', 128);
+    const subscription = assertString(String(subscriptionId ?? ''), 'subscriptionId', 128);
+    if (typeof store.findByProviderSubscription !== 'function') {
+      fail('FULFILLMENT_STORE_LOOKUP_UNSUPPORTED', 'The fulfillment store cannot look up activations by provider subscription.');
+    }
+    const record = await store.findByProviderSubscription({provider: providerName, subscriptionId: subscription});
+    if (!record) return null;
+    return Object.freeze({
+      activationId: record.activationId,
+      licenseId: record.licenseId,
+      providerAccount: clone(record.providerAccount)
+    });
+  }
+
+  // Owner decision O2 (2026-10-31): a refund is recorded, and a full refund stops automatic renewal. A partial refund
+  // is recorded only. Neither withdraws the license already delivered, which is an offline file valid until its
+  // expiresAt; nothing here can revoke it.
+  async function recordRefund({activationId, refund} = {}) {
+    const id = assertActivationId(activationId);
+    const checked = validateRefund(refund);
+
+    return store.transaction(async (tx) => {
+      if (typeof tx.lock === 'function') await tx.lock(id);
+
+      const record = await tx.get(id);
+      if (!record) fail('FULFILLMENT_ACTIVATION_NOT_FOUND', 'No prepared activation exists for "' + id + '".');
+
+      const prior = (record.refunds || []).find((entry) => entry.eventKey === checked.eventKey);
+      if (prior) {
+        if (prior.eventHash !== checked.eventHash) {
+          fail('FULFILLMENT_IDEMPOTENCY_CONFLICT', 'Refund event was reused with different authenticated content.');
+        }
+        const authorityRecord = await authority.getLicense(record.licenseId);
+        return Object.freeze({status: 'duplicate', activation: clone(record), authorityState: authorityRecord?.state || null});
+      }
+
+      // Lemon may deliver a refund before the payment it refunds; refused until the payment is recorded, then retried.
+      if (!Array.isArray(record.paymentHistory) || record.paymentHistory.length === 0) {
+        fail('FULFILLMENT_REFUND_BEFORE_PAYMENT', 'A refund cannot be recorded before the payment it refunds.');
+      }
+
+      if (record.providerAccount) {
+        const bound = record.providerAccount;
+        if (bound.provider !== checked.provider ||
+            bound.customerId !== checked.providerCustomerId ||
+            (checked.subscriptionId !== null && bound.subscriptionId !== checked.subscriptionId)) {
+          fail('FULFILLMENT_PROVIDER_ACCOUNT_MISMATCH', 'The refund names a provider customer or subscription other than the one bound to this activation.', {
+            activationId: id,
+            provider: checked.provider
+          });
+        }
+      }
+
+      const authorityRecord = await authority.getLicense(record.licenseId);
+      if (!authorityRecord) fail('FULFILLMENT_LICENSE_NOT_FOUND', 'Authority license does not exist for the fulfillment record.');
+
+      const now = assertClock(clock);
+      const entry = {...checked, recordedAt: now.toISOString()};
+      const blocks = checked.status === 'refunded' && record.renewal?.blocked !== true;
+      const updated = {
+        ...record,
+        refunds: [...(record.refunds || []), entry],
+        ...(blocks ? {renewal: {blocked: true, reason: 'refund', since: now.toISOString(), eventKey: checked.eventKey}} : {}),
+        updatedAt: now.toISOString()
+      };
+      await tx.put(updated);
+      return Object.freeze({status: 'processed', activation: clone(updated), authorityState: authorityRecord.state});
+    });
+  }
+
   return Object.freeze({
+    // True when this service can send a license email (a delivery provider is configured).
+    deliveryConfigured: Boolean(deliveryProvider),
     prepareActivation,
     fulfillPayment,
     fulfillAndDeliverPayment,
     deliverLicense,
-    cancelActivation
+    cancelActivation,
+    bindProviderAccount,
+    findActivationByProviderSubscription,
+    recordRefund
   });
 }

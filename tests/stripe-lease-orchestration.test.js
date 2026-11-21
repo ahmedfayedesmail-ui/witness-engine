@@ -36,8 +36,8 @@ function invoiceEvent({billingReason = 'subscription_create'} = {}) {
         object: 'invoice',
         customer: 'cus_lease_001',
         subscription: 'sub_lease_001',
-        amount_paid: 49900,
-        amount_due: 49900,
+        amount_paid: 9900,
+        amount_due: 9900,
         currency: 'usd',
         billing_reason: billingReason,
         metadata: {
@@ -47,7 +47,7 @@ function invoiceEvent({billingReason = 'subscription_create'} = {}) {
         },
         lines: {
           data: [
-            {price: {recurring: {interval: 'month'}, unit_amount: 49900}}
+            {price: {recurring: {interval: 'month'}, unit_amount: 9900}}
           ]
         }
       }
@@ -122,7 +122,7 @@ test('Stripe adapter recovers a crash window without a second Authority transiti
     customerId: 'cus_lease_001',
     repository: 'https://github.com/example/lease-app',
     currency: 'USD',
-    amountMinor: 49900,
+    amountMinor: 9900,
     occurredAt: NOW.toISOString(),
     data: {
       licenseId: 'lic_lease_001',
@@ -133,7 +133,7 @@ test('Stripe adapter recovers a crash window without a second Authority transiti
       stripeCustomerId: 'cus_lease_001',
       stripeSubscriptionId: 'sub_lease_001',
       stripeBillingReason: 'subscription_create',
-      expectedUnitAmountMinor: 49900
+      expectedUnitAmountMinor: 9900
     }
   };
   const eventHash = hashBillingEvent(normalizedEvent);

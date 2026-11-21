@@ -1,0 +1,11 @@
+{
+  "schema": "witness-process-event-log.v1",
+  "runId": "example-run-1",
+  "events": [
+    { "eventId": "e1", "caseId": "order-100", "activity": "Create Order", "timestamp": "2026-04-01T09:00:00Z" },
+    { "eventId": "e2", "caseId": "order-100", "activity": "Approve Order", "timestamp": "2026-04-01T09:03:00Z" },
+    { "eventId": "e3", "caseId": "order-100", "activity": "Ship Order", "timestamp": "2026-04-01T09:20:00Z" },
+    { "eventId": "e4", "caseId": "order-101", "activity": "Create Order", "timestamp": "2026-04-02T10:00:00Z" },
+    { "eventId": "e5", "caseId": "order-101", "activity": "Cancel Order", "timestamp": "2026-04-02T10:04:00Z" }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "schema": "witness-process-reference-model.v1",
+  "modelId": "sample-orders-flow-v1",
+  "activities": [
+    "Order created",
+    "Payment captured",
+    "Order fulfilled"
+  ],
+  "transitions": [
+    {
+      "from": "Order created",
+      "to": "Payment captured"
+    },
+    {
+      "from": "Payment captured",
+      "to": "Order fulfilled"
+    }
+  ],
+  "startActivities": [
+    "Order created"
+  ],
+  "endActivities": [
+    "Order fulfilled"
+  ]
+}

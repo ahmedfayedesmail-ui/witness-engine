@@ -14,6 +14,9 @@ import { PLAN_FEATURES } from '../src/entitlements.js';
 import { createLicenseSigningBytes, WitnessLicenseError } from '../src/license.js';
 import { verifyReleaseDecisionProof } from '../src/release-decision-proof.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 function resultWithRegression() {
   return {
     summary: { blocked: [] },
@@ -32,7 +35,8 @@ function signedLicense(privateKey, {
   repoUrl = 'https://github.com/example/acme-app',
   features = PLAN_FEATURES[plan]
 } = {}) {
-  const now = new Date('2026-10-01T00:00:00.000Z');
+  // Issued now, not on a fixed date: license verification checks expiry against the real clock.
+  const now = new Date();
   const payload = {
     licenseId: 'lic_enforcement_test',
     customerId: 'customer_enforcement_test',
@@ -153,7 +157,9 @@ test('strict enforcement emits a signed decision artifact and blocks REVIEW fail
           sign(bytes) {
             return crypto.sign(null, bytes, signing.privateKey).toString('base64url');
           }
-        }
+        },
+        // A signed decision names the evidence bundle it was made over.
+        evidence: {evidenceSha256: 'e'.repeat(64), resultSha256: 'f'.repeat(64)}
       }
     );
 
@@ -164,12 +170,39 @@ test('strict enforcement emits a signed decision artifact and blocks REVIEW fail
     assert.equal(report.decisionProof.decision, 'BLOCK');
     assert.equal(report.decisionProof.source.runId, 'run-enforcement-proof');
     assert.equal(report.decisionProof.source.repositoryHead, 'head-enforcement-proof');
+    assert.equal(report.decisionProof.source.evidenceSha256, 'e'.repeat(64));
+    assert.equal(report.decisionProof.source.resultSha256, 'f'.repeat(64));
 
     const verification = verifyReleaseDecisionProof(report.decisionProof, {
       publicKeys: {'decision-enforcement-test': signing.publicKey.export({type:'spki',format:'pem'})}
     });
     assert.equal(verification.valid, true);
     assert.equal(verification.authenticated, true);
+  } finally {
+    await fs.rm(fixture.dir, { recursive: true, force: true });
+  }
+});
+
+test('strict enforcement refuses to sign a decision that does not name its evidence bundle', async () => {
+  const fixture = await licenseFiles();
+  try {
+    const signing = crypto.generateKeyPairSync('ed25519');
+    await assert.rejects(
+      evaluateReleaseEnforcement(
+        {...resultWithRegression(), runId: 'run-unnamed-evidence', repository: {git: {head: 'head-unnamed-evidence'}}},
+        {
+          strict: true,
+          licenseFile: fixture.licenseFile,
+          publicKeyFile: fixture.publicKeyFile,
+          repoUrl: 'https://github.com/example/acme-app',
+          decisionSigner: {
+            kid: 'decision-enforcement-test',
+            sign: (bytes) => crypto.sign(null, bytes, signing.privateKey).toString('base64url')
+          }
+        }
+      ),
+      /must name the evidence bundle it decided on/
+    );
   } finally {
     await fs.rm(fixture.dir, { recursive: true, force: true });
   }

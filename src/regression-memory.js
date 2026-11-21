@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import { semanticStatus } from './behavior.js';
+import { findingAliasCodes, findingDedupeKey } from './reproduction.js';
 
 export const REGRESSION_MEMORY_SCHEMA = 'witness-regression-memory.v1';
 
@@ -43,12 +45,20 @@ function sortedUnique(values) {
   return [...new Set(values)].sort();
 }
 
+function occurrenceIdentity(finding) {
+  return crypto.createHash('sha256').update(findingDedupeKey(finding)).digest('hex').slice(0, 16);
+}
+
 function compactFinding(finding = {}) {
   return {
     code: String(finding.code || 'unknown'),
     severity: String(finding.severity || 'unknown'),
     page: String(finding.page || ''),
-    persona: String(finding.persona || '')
+    persona: String(finding.persona || ''),
+    // Stable per occurrence, so different checks or controls on one page stay separate.
+    identity: occurrenceIdentity(finding),
+    // Codes folded into this finding for the same occurrence, so they are not reported as resolved.
+    ...(findingAliasCodes(finding).length ? { aliases: findingAliasCodes(finding).map(code => ({ code, identity: occurrenceIdentity({ ...finding, code }) })) } : {})
   };
 }
 
@@ -286,10 +296,23 @@ function compareCriticalWorkflows(previous, current, workflows) {
   return regressions;
 }
 
+// Snapshots written before findings carried an identity are compared by code, page and persona only.
 function compareFindings(previous, current) {
-  const key = finding => `${finding.code}|${finding.page}|${finding.persona}`;
-  const oldSet = new Set((previous.findings || []).map(key));
-  const newSet = new Set((current.findings || []).map(key));
+  const all = [...(previous.findings || []), ...(current.findings || [])];
+  if (all.some(f => !f.identity)) return compareFindingsByPage(previous, current);
+  const labels = f => [[f.code, f.page, f.persona, f.identity].join('|'), ...(f.aliases || []).map(a => [a.code, f.page, f.persona, a.identity].join('|'))];
+  const oldSet = new Set((previous.findings || []).flatMap(labels));
+  const newSet = new Set((current.findings || []).flatMap(labels));
+  return {
+    newFindings: [...newSet].filter(value => !oldSet.has(value)).sort(),
+    resolvedFindings: [...oldSet].filter(value => !newSet.has(value)).sort()
+  };
+}
+
+function compareFindingsByPage(previous, current) {
+  const keys = finding => [finding.code, ...(finding.aliases || []).map(a => a.code)].map(code => `${code}|${finding.page}|${finding.persona}`);
+  const oldSet = new Set((previous.findings || []).flatMap(keys));
+  const newSet = new Set((current.findings || []).flatMap(keys));
   return {
     newFindings: [...newSet].filter(value => !oldSet.has(value)).sort(),
     resolvedFindings: [...oldSet].filter(value => !newSet.has(value)).sort()

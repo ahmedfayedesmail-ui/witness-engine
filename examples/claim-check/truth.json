@@ -1,0 +1,40 @@
+{
+  "schema": "witness-business-truth.v1",
+  "checks": [
+    {
+      "id": "balance-shown-is-stored",
+      "title": "The balance the account page shows is the stored balance",
+      "severity": "high",
+      "personas": ["guest"],
+      "when": {"pathPattern": "^/$"},
+      "browser": {"successPattern": "Balance (?<amount>\\d+(?:\\.\\d+)?)"},
+      "api": {"method": "GET", "path": "/api/account", "expectStatus": 200},
+      "state": {"assertions": [
+        {"path": "balance", "equalsClaim": "amount", "claimFormat": {"decimal": ".", "thousands": ""}}
+      ]},
+      "verification": {"pollAttempts": 2, "pollIntervalMs": 300}
+    },
+    {
+      "id": "plan-shown-is-stored",
+      "title": "The plan the account page shows is the stored plan",
+      "severity": "medium",
+      "personas": ["guest"],
+      "when": {"pathPattern": "^/$"},
+      "browser": {"successPattern": "Plan Pro"},
+      "api": {"method": "GET", "path": "/api/account", "expectStatus": 200},
+      "state": {"assertions": [{"path": "plan", "equals": "Pro"}]}
+    },
+    {
+      "id": "credit-limit-shown-is-stored",
+      "title": "The credit limit the account page shows is the stored limit",
+      "severity": "medium",
+      "personas": ["guest"],
+      "when": {"pathPattern": "^/$"},
+      "browser": {"successPattern": "Credit limit (?<limit>\\d+)"},
+      "api": {"method": "GET", "path": "/api/account", "expectStatus": 200},
+      "state": {"assertions": [
+        {"path": "creditLimit", "equalsClaim": "limit", "claimFormat": {"decimal": ".", "thousands": ""}}
+      ]}
+    }
+  ]
+}

@@ -1,5 +1,5 @@
-import { readLicenseFile, loadLicensePublicKeys, resolveRepositoryUrl, assertValidLicense, WitnessLicenseError } from './license.js';
-import { COMMERCIAL_PLANS, PLAN_FEATURES, COMMERCIAL_ADDONS } from './commercial-config.js';
+import { readLicenseFile, loadTrustedLicensePublicKeys, assertLicenseTrust, resolveRepositoryUrl, assertValidLicense, WitnessLicenseError } from './license.js';
+import { COMMERCIAL_PLANS, PLAN_FEATURES, COMMERCIAL_ADDONS, ownEntry } from './commercial-config.js';
 
 export { COMMERCIAL_PLANS, PLAN_FEATURES, COMMERCIAL_ADDONS };
 export const FEATURE_NAMES = Object.freeze(Object.values(PLAN_FEATURES).flat().filter((value, index, all) => all.indexOf(value) === index));
@@ -9,7 +9,7 @@ function unique(values) {
 }
 
 export function assertCommercialPlanEntitlements(verifiedLicense) {
-  const expected = PLAN_FEATURES[verifiedLicense?.plan];
+  const expected = ownEntry(PLAN_FEATURES, verifiedLicense?.plan);
   if (!expected) {
     throw new WitnessLicenseError(
       'LICENSE_PLAN_UNSUPPORTED',
@@ -50,7 +50,7 @@ const DEEP_BEHAVIOR_PLAN_FEATURES = Object.freeze({
 
 export function requiredFeaturesForScan({ plan = null, personas = [], businessTruth = [] } = {}) {
   const required = new Set(['full-scan']);
-  for (const feature of DEEP_BEHAVIOR_PLAN_FEATURES[plan] || []) required.add(feature);
+  for (const feature of ownEntry(DEEP_BEHAVIOR_PLAN_FEATURES, plan) || []) required.add(feature);
   if (Array.isArray(personas) && personas.length > 1) required.add('multi-persona-collision');
   if (Array.isArray(businessTruth) && businessTruth.some((check) =>
     String(check?.api?.observation?.mode || 'same-origin').toLowerCase() === 'cross-origin'
@@ -72,7 +72,7 @@ export async function authorizeDeepCapability({
     repoUrl
   });
 
-  const deepFeatures = DEEP_BEHAVIOR_PLAN_FEATURES[core.plan] || [];
+  const deepFeatures = ownEntry(DEEP_BEHAVIOR_PLAN_FEATURES, core.plan) || [];
   if (!deepFeatures.length) {
     throw new WitnessLicenseError(
       'LICENSE_FEATURE_NOT_ENTITLED',
@@ -94,8 +94,8 @@ export async function authorizeDeepCapability({
   };
 }
 
-export function assertCommercialPolicy(verifiedLicense, { operation = 'scan', repositoryVisibility = null } = {}) {
-  const config = COMMERCIAL_PLANS[verifiedLicense?.plan];
+export function assertCommercialPolicy(verifiedLicense, { operation = 'scan' } = {}) {
+  const config = ownEntry(COMMERCIAL_PLANS, verifiedLicense?.plan);
   if (!config) {
     throw new WitnessLicenseError(
       'LICENSE_PLAN_UNSUPPORTED',
@@ -103,11 +103,10 @@ export function assertCommercialPolicy(verifiedLicense, { operation = 'scan', re
     );
   }
 
-  if (config.policy.repositoryVisibility === 'public' && repositoryVisibility === 'private') {
-    throw new WitnessLicenseError(
-      'LICENSE_REPOSITORY_VISIBILITY_UNSUPPORTED',
-      'The free plan requires a public repository.'
-    );
+  // A saved session shows what a signed-in user sees; Free runs signed-out personas only.
+  if (operation === 'signed-in-persona' && !config.policy.signedInPersonas) {
+    const plans = Object.values(COMMERCIAL_PLANS).filter((plan) => plan.policy.signedInPersonas && plan.availability === 'available').map((plan) => plan.displayName);
+    throw new WitnessLicenseError('LICENSE_FEATURE_NOT_ENTITLED', 'Scanning with a saved session (signed-in personas) needs the ' + plans.join(' or ') + ' plan; the ' + config.displayName + ' plan runs signed-out personas only.');
   }
 
   if (operation === 'collision' && !config.policy.collision) {
@@ -122,7 +121,7 @@ export function assertCommercialPolicy(verifiedLicense, { operation = 'scan', re
 }
 
 export function assertCommercialAddOnEntitlement(verifiedLicense, addOnId) {
-  const addOn = COMMERCIAL_ADDONS[addOnId];
+  const addOn = ownEntry(COMMERCIAL_ADDONS, addOnId);
   if (!addOn) {
     throw new WitnessLicenseError(
       'LICENSE_ADDON_UNSUPPORTED',
@@ -165,6 +164,24 @@ export function assertCommercialAddOnEntitlement(verifiedLicense, addOnId) {
   return addOn;
 }
 
+// `witness protect` is part of Enterprise Shield release governance: the strict-release-gate entitlement authorizes it.
+// The Protection Engine add-on is no longer sold; a licence that carries it is an Enterprise Shield licence and passes
+// the same check. The returned shape is the one buildProtectionEngineProof records.
+export async function authorizeProtectionEngine({
+  licenseFile = null,
+  publicKeyFile = null,
+  repoPath = process.cwd(),
+  repoUrl = null
+} = {}) {
+  const verified = await authorizeFeatures({features: ['strict-release-gate'], licenseFile, publicKeyFile, repoPath, repoUrl});
+  return {
+    ...verified,
+    addOnId: 'protection-engine',
+    addOn: COMMERCIAL_ADDONS['protection-engine'],
+    commercialAddOns: verified.extensions?.commercial?.addOns || []
+  };
+}
+
 export async function authorizeAddOn({
   addOnId,
   licenseFile = null,
@@ -172,7 +189,7 @@ export async function authorizeAddOn({
   repoPath = process.cwd(),
   repoUrl = null
 } = {}) {
-  if (!COMMERCIAL_ADDONS[addOnId]) {
+  if (!ownEntry(COMMERCIAL_ADDONS, addOnId)) {
     throw new WitnessLicenseError(
       'LICENSE_ADDON_UNSUPPORTED',
       'Add-on "' + String(addOnId || '') + '" is not supported by this WITNESS commercial contract.'
@@ -188,15 +205,15 @@ export async function authorizeAddOn({
   }
 
   const license = await readLicenseFile(resolvedLicenseFile);
-  const publicKeys = await loadLicensePublicKeys({
+  const {publicKeys, trust} = await loadTrustedLicensePublicKeys({
     filePath: publicKeyFile || null,
     kid: license?.kid
   });
   const binding = repoUrl || await resolveRepositoryUrl(repoPath);
-  const verified = assertCommercialPlanEntitlements(assertValidLicense(license, {
+  const verified = assertLicenseTrust(assertCommercialPlanEntitlements(assertValidLicense(license, {
     publicKeys,
     repoUrl: binding
-  }));
+  })), trust);
 
   const addOn = assertCommercialAddOnEntitlement({
     ...verified,
@@ -233,16 +250,16 @@ export async function authorizeFeatures({
   }
 
   const license = await readLicenseFile(resolvedLicenseFile);
-  const publicKeys = await loadLicensePublicKeys({
+  const {publicKeys, trust} = await loadTrustedLicensePublicKeys({
     filePath: publicKeyFile || null,
     kid: license?.kid
   });
   const binding = repoUrl || await resolveRepositoryUrl(repoPath);
-  const verified = assertCommercialPlanEntitlements(assertValidLicense(license, {
+  const verified = assertLicenseTrust(assertCommercialPlanEntitlements(assertValidLicense(license, {
     publicKeys,
     repoUrl: binding,
     requiredFeatures
-  }));
+  })), trust);
 
   return {
     ...assertCommercialPolicy(verified, {operation}),

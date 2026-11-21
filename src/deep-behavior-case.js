@@ -1,7 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { behaviorDigest, findReachableInvalidStates } from './deep-behavioral.js';
+import {
+  analyzeCounterfactual,
+  behaviorDigest,
+  findReachableInvalidStates,
+  normalizeBehaviorTimeline,
+  stateViolatesForbiddenInvariant
+} from './deep-behavioral.js';
 import { buildAlignedCausalProof } from './aligned-causal-proof.js';
 
 export const DEEP_BEHAVIOR_CASE_SCHEMA = 'witness-deep-behavior-case.v1';
@@ -97,6 +103,31 @@ export function buildDeepBehaviorCase({
         commercialDepth: 'basic'
       });
     }
+    // Same execution and digest checks as the full path's evidence bridge.
+    if (counterfactualExecution.execution !== 'completed' || counterfactualExecution.valid !== true) {
+      return blocked('INVALID_COUNTERFACTUAL_EXECUTION', { commercialDepth: 'basic' });
+    }
+    const baselineTimeline = normalizeBehaviorTimeline(counterfactualExecution.baselineEvents || []);
+    const counterfactualTimeline = normalizeBehaviorTimeline(counterfactualExecution.counterfactualEvents || []);
+    if (!baselineTimeline.length || !counterfactualTimeline.length) {
+      return blocked('COUNTERFACTUAL_TIMELINE_MISSING', { commercialDepth: 'basic' });
+    }
+    if (
+      counterfactualExecution.baselineDigest !== behaviorDigest(baselineTimeline) ||
+      counterfactualExecution.counterfactualDigest !== behaviorDigest(counterfactualTimeline)
+    ) {
+      return blocked('CURRENT_EXECUTION_DIGEST_MISMATCH', { commercialDepth: 'basic' });
+    }
+    // A state that is invalid before any transition was not reached by the counterfactual.
+    if (stateViolatesForbiddenInvariant(initialState, invariant)) {
+      return blocked('INITIAL_STATE_ALREADY_INVALID', { commercialDepth: 'basic' });
+    }
+    const comparison = analyzeCounterfactual({
+      baseline: baselineTimeline,
+      variant: counterfactualTimeline,
+      intervention: counterfactualExecution.intervention || null
+    });
+    const causalClaim = comparison.causalSupport === true ? 'intervention-supported' : 'observed';
 
     const snapshots = new Map(
       (Array.isArray(counterfactualExecution.stateSnapshots) ? counterfactualExecution.stateSnapshots : [])
@@ -133,7 +164,7 @@ export function buildDeepBehaviorCase({
       execution: 'analysis-only',
       safety: 'fail-closed',
       causal: false,
-      causalClaim: 'intervention-supported',
+      causalClaim,
       inputs: [
         summarizeInput('historicalWindow', historicalWindow, inputFiles.historicalWindow),
         summarizeInput('counterfactualExecution', counterfactualExecution, inputFiles.counterfactualExecution),

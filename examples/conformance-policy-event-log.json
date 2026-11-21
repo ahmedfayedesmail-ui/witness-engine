@@ -1,0 +1,48 @@
+{
+  "schema": "witness-process-event-log.v1",
+  "runId": "orders-conformance-policy-demo",
+  "events": [
+    {
+      "eventId": "e-001",
+      "caseId": "order-clean",
+      "activity": "Create Order",
+      "timestamp": "2026-10-01T10:00:00Z",
+      "sequence": 1
+    },
+    {
+      "eventId": "e-002",
+      "caseId": "order-clean",
+      "activity": "Approve Order",
+      "timestamp": "2026-10-01T10:02:00Z",
+      "sequence": 2
+    },
+    {
+      "eventId": "e-003",
+      "caseId": "order-clean",
+      "activity": "Ship Order",
+      "timestamp": "2026-10-01T10:20:00Z",
+      "sequence": 3
+    },
+    {
+      "eventId": "e-004",
+      "caseId": "order-exception",
+      "activity": "Create Order",
+      "timestamp": "2026-10-01T11:00:00Z",
+      "sequence": 4
+    },
+    {
+      "eventId": "e-005",
+      "caseId": "order-exception",
+      "activity": "Approve Order",
+      "timestamp": "2026-10-01T11:04:00Z",
+      "sequence": 5
+    },
+    {
+      "eventId": "e-006",
+      "caseId": "order-exception",
+      "activity": "Cancel Order",
+      "timestamp": "2026-10-01T11:09:00Z",
+      "sequence": 6
+    }
+  ]
+}

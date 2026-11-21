@@ -73,6 +73,28 @@ const GET_OWNER_AUTH_USE_SQL = [
   'LIMIT 1'
 ].join('\n');
 
+// Read-only views for the owner console: the most recent records and audit entries, bounded.
+const LIST_LICENSES_SQL = [
+  'SELECT record FROM ' + POSTGRES_AUTHORITY_RECORD_TABLE,
+  'ORDER BY updated_at DESC, license_id',
+  'LIMIT $1'
+].join('\n');
+
+const LIST_AUDIT_SQL = [
+  'SELECT entry FROM (',
+  '  SELECT audit_id, entry FROM ' + POSTGRES_AUTHORITY_AUDIT_TABLE,
+  '  ORDER BY audit_id DESC',
+  '  LIMIT $1',
+  ') AS recent',
+  'ORDER BY audit_id'
+].join('\n');
+
+const MAX_LIST_ROWS = 500;
+
+function boundedLimit(limit, fallback) {
+  return Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, MAX_LIST_ROWS) : fallback;
+}
+
 function isObject(value, name) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new LicenseAuthorityError('AUTHORITY_ADAPTER_INPUT_INVALID', name + ' must be an object.');
@@ -248,6 +270,16 @@ export function createPostgresAuthorityStore({ pool } = {}) {
       assertLicenseId(licenseId);
       const result = await pool.query(GET_LICENSE_SQL, [licenseId]);
       return result.rows[0]?.record ? clone(result.rows[0].record) : null;
+    },
+
+    async listLicenses({limit} = {}) {
+      const result = await pool.query(LIST_LICENSES_SQL, [boundedLimit(limit, 100)]);
+      return result.rows.map((row) => clone(row.record));
+    },
+
+    async listAudit({limit} = {}) {
+      const result = await pool.query(LIST_AUDIT_SQL, [boundedLimit(limit, 100)]);
+      return result.rows.map((row) => clone(row.entry));
     },
 
     async putLicense(record) {

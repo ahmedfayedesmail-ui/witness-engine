@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { classifyUiChange } from './ui-claims.js';
+import { relatedFailedRequests } from './contradictions.js';
 
 function pathOf(url='') { try { return new URL(url).pathname; } catch { return String(url || ''); } }
 function matches(value, pattern) {
@@ -8,7 +10,7 @@ function matches(value, pattern) {
 }
 function asArray(value) { return value == null ? [] : Array.isArray(value) ? value : [value]; }
 function finding(contract, page, evidence, confidence='confirmed') {
-  return { code:`CONTRACT-${String(contract.id).replace(/[^a-z0-9_-]/gi,'-').toUpperCase()}`, severity:contract.severity || 'high', title:contract.title, page:page.url, persona:page.persona, confidence, evidence:{contractId:contract.id,...evidence} };
+  return { code:`CONTRACT-${String(contract.id).replace(/[^a-z0-9_-]/gi,'-').toUpperCase()}`, severity:contract.severity || 'high', title:contract.title, page:page.url, persona:page.persona, confidence, contractType:contract.type || null, evidence:{contractId:contract.id,...evidence} };
 }
 
 export function inferContractCandidates({ repository=null }={}) {
@@ -57,7 +59,7 @@ export async function writeContractCandidates(file, candidates) {
   await fs.writeFile(path.resolve(file), JSON.stringify({schema:'witness-contracts.v1',contracts:candidates}, null, 2), {mode:0o600});
 }
 
-export function evaluateContracts({ contracts=[], page, after=null, network=[] } = {}) {
+export function evaluateContracts({ contracts=[], page, after=null, before=null, network=[] } = {}) {
   const findings=[];
   for (const contract of contracts) {
     const target=after || page;
@@ -78,10 +80,13 @@ export function evaluateContracts({ contracts=[], page, after=null, network=[] }
     }
 
     if (contract.type==='no-success-on-network-error') {
-      const failed=network.filter(r=>Number(r.status)>=400 || r.error);
+      const failed=relatedFailedRequests(network,target.url);
       const text=String(target.text || '');
-      if (failed.length && /(success|successful|saved|completed|paid|created|thank you)/i.test(text) && !/(error|failed|forbidden|unauthorized|invalid)/i.test(text)) {
-        findings.push(finding(contract,page,{failedRequests:failed.slice(0,12),visibleTextExcerpt:text.slice(0,1200)},'confirmed'));
+      // Same reading as CONTRADICTION-001: negation-aware ("Payment unsuccessful" is not a success claim) and,
+      // after an action, limited to the text the action changed. A page snapshot with no before is read whole.
+      const uiClaim=classifyUiChange(before?.text,text,{extraSuccessCues:['paid']});
+      if (failed.length && uiClaim.kind==='success') {
+        findings.push(finding(contract,page,{failedRequests:failed.slice(0,12),visibleTextExcerpt:text.slice(0,1200),uiClaim},'confirmed'));
       }
     }
 

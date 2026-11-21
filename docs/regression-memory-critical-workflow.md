@@ -31,6 +31,8 @@ The comparison is deterministic and evidence-derived:
 
 A previously observed forbidden or auth-required boundary becoming neutral, success, or empty for the same persona is emitted as a confirmed authorization regression and makes the release gate fail.
 
+The gate status is then FAIL. The scan's exit code follows that status only with `--strict`, an Enterprise Shield feature; with `--gate` alone the scan reports the status and exits 0 unless the scan was blocked (see "Explicit CI/release gate" in the README).
+
 The engine also records ordinary behavioral drift and new finding identities as review signals. It does not treat every behavior change as a security failure.
 
 The memory file is scoped to one application origin. Keep separate memory files for separate applications.
@@ -123,6 +125,6 @@ For a release pipeline, the intended control is:
       ↓
     PASS / REVIEW / FAIL / BLOCKED
 
-A REGRESSION-AUTHZ-* or REGRESSION-CRITICAL-* event is release-failing by default.
+A REGRESSION-AUTHZ-* or REGRESSION-CRITICAL-* event sets the gate status to FAIL by default; a pipeline step fails on it only under `--strict`.
 
 This is not a claim that WITNESS proves every possible payment/refund property. Destructive actions remain blocked by default. The engine can prove observed boundaries and contradictions only where the application, authorization profiles, and reviewed contracts provide evidence.

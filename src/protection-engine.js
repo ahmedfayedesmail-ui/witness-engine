@@ -4,6 +4,7 @@ export const PROTECTION_ENGINE_ADDON_ID = 'protection-engine';
 export const PROTECTION_ENGINE_SCHEMA = 'witness-protection-engine-proof.v1';
 export const PROTECTION_ENGINE_SIGNATURE_SCHEMA = 'witness-protection-engine-signature.v1';
 export const PROTECTION_ENGINE_SIGNATURE_ALGORITHM = 'Ed25519';
+const SHA256_HEX = /^[a-f0-9]{64}$/;
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -34,6 +35,7 @@ export function buildProtectionEngineProof({
   releaseEnforcement,
   criticalWorkflowProof,
   entitlement,
+  evidence = null,
   generatedAt = new Date().toISOString()
 } = {}) {
   if (!isPlainObject(result)) throw new Error('Protection Engine requires a scan result.');
@@ -44,6 +46,10 @@ export function buildProtectionEngineProof({
   if (!isPlainObject(criticalWorkflowProof)) throw new Error('Protection Engine requires critical workflow proof.');
   if (!entitlement || entitlement.addOnId !== PROTECTION_ENGINE_ADDON_ID) {
     throw new Error('Protection Engine requires the Protection Engine add-on entitlement.');
+  }
+  // The decision names the evidence bundle it was made over, by the digests of its evidence chain and of its result.json.
+  if (!SHA256_HEX.test(String(evidence?.evidenceSha256)) || !SHA256_HEX.test(String(evidence?.resultSha256))) {
+    throw new Error('A Protection Engine proof must name the evidence bundle it decided on (evidenceSha256 and resultSha256).');
   }
 
   const runId = String(result.runId || result.repository?.runId || '').trim();
@@ -62,6 +68,8 @@ export function buildProtectionEngineProof({
     source: {
       runId,
       repositoryHead,
+      evidenceSha256: evidence.evidenceSha256,
+      resultSha256: evidence.resultSha256,
       evidenceAuthenticated: true
     },
     entitlement: {
@@ -125,6 +133,12 @@ export function signProtectionEngineProof(proof, {signer = null, privateKey = nu
 export function verifyProtectionEngineProof(proof, {publicKeys = null} = {}) {
   if (!isPlainObject(proof) || proof.schema !== PROTECTION_ENGINE_SCHEMA) {
     return {valid:false, authenticated:false, kid:null, reason:'schema-invalid'};
+  }
+  // Proofs written before the bundle digests were recorded name neither; one that names either must name both.
+  const source = isPlainObject(proof.source) ? proof.source : {};
+  if ((source.evidenceSha256 !== undefined || source.resultSha256 !== undefined) &&
+      !(SHA256_HEX.test(String(source.evidenceSha256)) && SHA256_HEX.test(String(source.resultSha256)))) {
+    return {valid:false, authenticated:false, kid:proof.publisherSignature?.kid || null, reason:'schema-invalid'};
   }
 
   const signature = proof.publisherSignature;

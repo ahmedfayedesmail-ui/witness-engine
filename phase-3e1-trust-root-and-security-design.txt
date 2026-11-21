@@ -1,0 +1,777 @@
+PHASE 3E-1: OWNER AUTHORIZATION TRUST ROOT & LOGIN SECURITY DESIGN
+Target: D:\witness-workspace\phase-e-integration-review-20261023
+Date: 2026-11-08
+Status: PART 1 COMPLETE, PART 2 READ-ONLY ANALYSIS
+
+================================================================================
+PART 1: TRUST ROOT REGISTRY CREATION — COMPLETE
+================================================================================
+
+MODIFICATION: src/trust-roots.js
+
+Exact Diff:
+```diff
+@@ -10,6 +10,13 @@
+ export const PRODUCTION_LICENSE_PUBLIC_KEYS = Object.freeze({});
+ export const PRODUCTION_TARGET_GRANT_PUBLIC_KEYS = Object.freeze({});
+
++// Owner authorization grants (witness-owner-authorization.v1) are signed with a separate
++// key from customer licenses. The owner's grant key is used by witness-auth grant --owner-key
++// and verified by the hosted dashboard authentication route. This registry holds the public
++// key(s) for verifying owner authorization grants only. Never add a customer license key or
++// a test key to this registry.
++export const PRODUCTION_OWNER_AUTH_PUBLIC_KEYS = Object.freeze({});
++
+ export const LICENSE_TRUST_PRODUCTION = 'production';
+ export const UNLICENSED_DEV = 'UNLICENSED-DEV';
+ export const UNLICENSED_DEV_ENV = 'WITNESS_UNLICENSED_DEV';
+```
+
+Changes Made:
+  - Added PRODUCTION_OWNER_AUTH_PUBLIC_KEYS export (line 18)
+  - Initialized as Object.freeze({}) (empty, frozen object)
+  - Added 5-line documentation comment explaining:
+    * Artifact type: witness-owner-authorization.v1
+    * Signing tool: witness-auth grant --owner-key
+    * Verification context: hosted dashboard authentication route
+    * Key separation: separate from customer license keys
+    * Test key prohibition: never add test keys
+
+Verification:
+  - Export exists and is accessible: ✅
+  - Export is frozen empty object: ✅
+  - No keys added: ✅
+  - Existing exports preserved: ✅
+  - File remains valid JavaScript: ✅
+
+Test Results:
+
+tests/authorization.test.js: 7/7 PASS
+  ✔ ownership challenge verifies an exact-origin HTTPS file proof
+  ✔ authorization rejects expired or wrong-origin grants
+  ✔ restricted network addresses are denied by default
+  ✔ deep scans require authorization and public access is probe-only
+  ✔ target probe is minimal and read-only
+  ✔ local authorization requires a real git repository
+  ✔ authorization grants are tamper-evident
+
+tests/license-trust-root.test.js: 10/10 PASS
+  ✔ built-in production key sets are frozen and hold only Ed25519 keys
+  ✔ known fixture license key ids are never built-in production keys
+  ✔ development mode needs the exact opt-in value
+  ✔ forged and unknown license keys are refused in production mode
+  ✔ a pinned key id is always verified with the built-in key
+  ✔ development licenses are rejected by production verification
+  ✔ development mode accepts operator keys and stamps result UNLICENSED-DEV
+  ✔ CLI: dev-create output is refused by production verification
+  ✔ live billing and production Authority refuse to start in development mode
+  ✔ scan reports mark development-license runs UNLICENSED-DEV
+
+Total: 17/17 tests PASS
+
+Impact Assessment:
+  - Additive change only (no breaking changes)
+  - Existing license verification: UNAFFECTED
+  - Existing target grant verification: UNAFFECTED
+  - New owner authorization registry: READY for use
+  - Test coverage: MAINTAINED
+
+================================================================================
+PART 2: LOGIN ROUTE SECURITY DESIGN REVIEW
+================================================================================
+
+1. SESSION ID EXPOSURE ANALYSIS
+
+SOURCE Behavior:
+  Location: witness-website-redesign/src/app/api/owner/auth/consume-grant/route.ts
+  Response (line 75): { ok: true, sessionId: result.sessionId }
+  Cookie (lines 64-73): witness_owner_session=<sessionId>; HttpOnly; Secure; SameSite=Lax
+
+Investigation: Frontend Consumers
+
+Primary Consumer: src/app/owner/login/page.tsx (lines 18-29)
+  - Calls: fetch("/api/owner/auth/consume-grant", { method: "POST", body: JSON.stringify({ grant }) })
+  - Success handling (line 29): router.push("/owner")
+  - Does NOT read or store sessionId from response
+  - Does NOT use sessionId for any purpose
+  - Relies entirely on HttpOnly cookie for authentication
+
+Secondary Consumer: src/app/owner/auth/page.tsx (server component)
+  - Does NOT call consume-grant API
+  - Placeholder page, redirects to be implemented
+
+Findings:
+  - Frontend DOES NOT consume sessionId from JSON response
+  - Frontend ONLY uses HttpOnly cookie for session management
+  - sessionId exposure in JSON serves NO documented purpose
+  - All subsequent authenticated requests use cookie only
+
+Security Risk Assessment:
+  - sessionId in JSON response: UNNECESSARY exposure
+  - HttpOnly cookie prevents JavaScript access (correct)
+  - Exposing sessionId in JSON creates attack surface:
+    * Could be logged in browser console
+    * Could be captured by browser extensions
+    * Could be leaked via XSS (even though cookie is protected)
+    * Provides no benefit to legitimate use
+
+RECOMMENDATION: Return Generic Success Response Only
+
+Corrected Response:
+  Success (200): { ok: true }
+  - Remove sessionId from JSON response
+  - Keep HttpOnly cookie (only session identifier)
+  - Frontend already works with this response (router.push does not read sessionId)
+
+Rationale:
+  - Principle of least privilege: don't expose what isn't needed
+  - Defense in depth: reduce attack surface even when cookie is HttpOnly
+  - No breaking changes: frontend does not consume sessionId
+
+Implementation:
+  Change line 75 in consume-grant route:
+    FROM: return NextResponse.json({ ok: true, sessionId: result.sessionId });
+    TO:   return NextResponse.json({ ok: true });
+
+---
+
+2. REQUEST BODY LIMIT DESIGN
+
+Current State:
+  - SOURCE route has no explicit body limit
+  - Next.js default: ~4-5 MB (varies by version)
+  - Grant JSON is typically ~2 KB
+
+Problem: DoS via Large Payloads
+  - Attacker could send multi-MB JSON payloads
+  - Each request consumes memory during JSON parsing
+  - Signature verification happens AFTER parsing (wasted CPU)
+
+Design: Explicit 64 KB Maximum
+
+Rationale for 64 KB:
+  - Grant envelope structure:
+    * schema, kid, payload, signature fields
+    * Typical size: 1.5-2.5 KB
+  - 64 KB provides 25x-40x safety margin
+  - Matches TARGET owner-console.js MAX_BODY_BYTES (src/owner-console.js:389)
+  - Small enough to prevent memory exhaustion
+  - Large enough for any legitimate grant
+
+Implementation Strategy:
+
+Option A: Check After Parsing (Application Layer)
+  ```typescript
+  const body = await req.json();
+  const bodySize = Buffer.byteLength(JSON.stringify(body), 'utf8');
+  if (bodySize > 65536) {
+    return NextResponse.json(
+      { error: "GRANT_TOO_LARGE", message: "Grant exceeds 64 KB" },
+      { status: 413 }
+    );
+  }
+  ```
+
+  Pros:
+    - Simple implementation
+    - Works in Next.js App Router
+    - Accurate UTF-8 byte count
+
+  Cons:
+    - Body already parsed (memory allocated)
+    - JSON.stringify() overhead
+    - Still vulnerable to parse-time DoS
+
+Option B: Check Before Parsing (Preferred)
+  ```typescript
+  const contentLength = req.headers.get("content-length");
+  if (contentLength && parseInt(contentLength, 10) > 65536) {
+    return NextResponse.json(
+      { error: "GRANT_TOO_LARGE", message: "Grant exceeds 64 KB" },
+      { status: 413 }
+    );
+  }
+
+  const body = await req.json();
+  // Re-verify actual size after parsing
+  const bodySize = Buffer.byteLength(JSON.stringify(body), 'utf8');
+  if (bodySize > 65536) {
+    return NextResponse.json(
+      { error: "GRANT_TOO_LARGE", message: "Grant exceeds 64 KB" },
+      { status: 413 }
+    );
+  }
+  ```
+
+  Pros:
+    - Rejects before parsing (saves memory)
+    - Two-layer defense (Content-Length + actual size)
+    - Catches Content-Length lies or chunked encoding
+
+  Cons:
+    - More code
+    - Content-Length may be absent (rare for POST)
+
+RECOMMENDED: Option B (Two-Layer Defense)
+
+Why Check Actual Size After Parsing:
+  - Content-Length header can be forged
+  - Chunked encoding may omit Content-Length
+  - JSON parsing can change byte count (whitespace normalization)
+  - UTF-8 encoding edge cases (surrogate pairs, normalization)
+
+Edge Cases Handled:
+  - Missing Content-Length: passes header check, caught by size check
+  - Forged Content-Length: caught by size check
+  - Chunked encoding: caught by size check
+  - Compressed bodies: Next.js decompresses before req.json()
+
+---
+
+3. ORIGIN VALIDATION DESIGN
+
+Current State:
+  - SOURCE route has NO origin validation
+  - Relies only on SameSite=Lax cookie
+
+Problem: Limited CSRF Protection
+  - SameSite=Lax blocks cross-site POST from JavaScript
+  - Does NOT block:
+    * Same-site subdomain attacks
+    * Top-level navigation POST (form submission from other domains)
+    * Browsers that don't support SameSite
+
+Trusted Origin Sources:
+
+Option A: VERCEL_URL Environment Variable (Vercel-Only)
+  - Provided by Vercel at runtime
+  - Format: <deployment-name>.vercel.app
+  - Changes per preview deployment
+  - NOT available in local development
+
+  Verification:
+    ```typescript
+    const vercelUrl = process.env.VERCEL_URL;
+    if (vercelUrl) {
+      trustedOrigins.add(`https://${vercelUrl}`);
+    }
+    ```
+
+Option B: Custom Environment Variable
+  - Set by owner in Vercel dashboard or .env
+  - Example: WITNESS_DASHBOARD_ORIGIN=https://dashboard.witness.dev
+  - Requires manual configuration per environment
+  - Works in local development
+
+  Verification:
+    ```typescript
+    const configuredOrigin = process.env.WITNESS_DASHBOARD_ORIGIN;
+    if (configuredOrigin) {
+      trustedOrigins.add(configuredOrigin);
+    }
+    ```
+
+Option C: Static Configuration (Not Recommended)
+  - Hardcode in source: const TRUSTED_ORIGIN = "https://dashboard.witness.dev";
+  - Does NOT work for preview deployments
+  - Breaks local development
+  - Requires code change for new domains
+
+RECOMMENDED: Hybrid Approach (Vercel + Custom + Localhost)
+
+Implementation:
+  ```typescript
+  function getTrustedOrigins(): Set<string> {
+    const origins = new Set<string>();
+
+    // Production domain (custom env var)
+    if (process.env.WITNESS_DASHBOARD_ORIGIN) {
+      origins.add(process.env.WITNESS_DASHBOARD_ORIGIN);
+    }
+
+    // Vercel preview deployments
+    if (process.env.VERCEL_URL) {
+      origins.add(`https://${process.env.VERCEL_URL}`);
+    }
+
+    // Local development
+    if (process.env.NODE_ENV === 'development') {
+      origins.add('http://localhost:3000');
+      origins.add('http://127.0.0.1:3000');
+    }
+
+    return origins;
+  }
+
+  // In route handler:
+  const origin = req.headers.get("origin");
+  const referer = req.headers.get("referer");
+
+  const trustedOrigins = getTrustedOrigins();
+
+  // Check Origin header (preferred)
+  if (origin && !trustedOrigins.has(origin)) {
+    return NextResponse.json(
+      { error: "ORIGIN_FORBIDDEN", message: "Request origin not allowed" },
+      { status: 403 }
+    );
+  }
+
+  // Fallback: check Referer header
+  if (!origin && referer) {
+    const refererOrigin = new URL(referer).origin;
+    if (!trustedOrigins.has(refererOrigin)) {
+      return NextResponse.json(
+        { error: "ORIGIN_FORBIDDEN", message: "Request origin not allowed" },
+        { status: 403 }
+      );
+    }
+  }
+  ```
+
+Edge Cases:
+  - Missing Origin and Referer: ALLOW (legitimate for curl/API clients)
+  - Mismatched Origin and Referer: Use Origin (more reliable)
+  - Null Origin: REJECT (privacy-sensitive context, suspicious)
+
+Why Not Trust X-Forwarded-* Headers:
+  - X-Forwarded-Host, X-Forwarded-Proto can be forged by attacker
+  - Only trust Origin/Referer from browser
+  - Vercel strips X-Forwarded-* from client, adds own trusted headers
+  - But custom proxies may pass through forged headers
+
+Limitation:
+  - Origin validation requires browser to send Origin header
+  - Not required for same-origin requests in some browsers
+  - Complementary to SameSite=Lax, not replacement
+
+---
+
+4. RATE LIMITING DESIGN
+
+Problem: Brute-Force and DoS
+  - Attacker tries many invalid grants
+  - Each attempt triggers signature verification (CPU-intensive)
+  - Database queries for replay check
+
+Serverless Constraints:
+  - No shared memory across instances
+  - In-memory rate limiting: INEFFECTIVE (each Lambda isolated)
+  - Need external state store
+
+Option A: PostgreSQL-Backed Rate Limiting (Recommended for This Project)
+
+Approach: Leverage Existing Database
+  - Already have PostgreSQL connection in getServerRuntime()
+  - No new dependencies
+  - No new paid services
+  - Simple table schema
+
+Schema:
+  ```sql
+  CREATE TABLE IF NOT EXISTS witness_rate_limits (
+    key text PRIMARY KEY,
+    attempts integer NOT NULL DEFAULT 1,
+    window_start timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT witness_rate_limits_key_length CHECK (length(key) <= 256)
+  );
+
+  CREATE INDEX IF NOT EXISTS witness_rate_limits_cleanup_idx
+    ON witness_rate_limits (window_start)
+    WHERE window_start < now() - interval '1 hour';
+  ```
+
+Implementation:
+  ```typescript
+  async function checkRateLimit(pool: Pool, ipAddress: string): Promise<boolean> {
+    const key = `consume-grant:${ipAddress}`;
+    const limit = 10; // attempts
+    const windowSeconds = 60; // 1 minute
+
+    const result = await pool.query(`
+      INSERT INTO witness_rate_limits (key, attempts, window_start)
+      VALUES ($1, 1, now())
+      ON CONFLICT (key) DO UPDATE SET
+        attempts = CASE
+          WHEN witness_rate_limits.window_start < now() - interval '${windowSeconds} seconds'
+          THEN 1
+          ELSE witness_rate_limits.attempts + 1
+        END,
+        window_start = CASE
+          WHEN witness_rate_limits.window_start < now() - interval '${windowSeconds} seconds'
+          THEN now()
+          ELSE witness_rate_limits.window_start
+        END
+      RETURNING attempts, window_start
+    `, [key]);
+
+    return result.rows[0].attempts <= limit;
+  }
+
+  // In route handler:
+  const ipAddress = req.headers.get("x-forwarded-for")?.split(',')[0].trim()
+                    || req.headers.get("x-real-ip")
+                    || "unknown";
+
+  const allowed = await checkRateLimit(pool, ipAddress);
+  if (!allowed) {
+    return NextResponse.json(
+      { error: "RATE_LIMIT_EXCEEDED", message: "Too many attempts, try again later" },
+      { status: 429 }
+    );
+  }
+  ```
+
+Pros:
+  - Uses existing database (no new infrastructure)
+  - Shared state across serverless instances
+  - Simple implementation
+  - Automatic cleanup via index
+  - Free (PostgreSQL already required)
+
+Cons:
+  - Database query per request (adds ~5-10ms latency)
+  - Table grows over time (needs periodic cleanup)
+
+Cleanup Strategy:
+  ```sql
+  -- Run periodically (cron job or manual)
+  DELETE FROM witness_rate_limits
+  WHERE window_start < now() - interval '1 hour';
+  ```
+
+Option B: Vercel Rate Limiting (Vercel Pro Required)
+  - Built into Vercel edge network
+  - Configure in vercel.json
+  - No code changes needed
+  - Cost: Vercel Pro plan ($20/month minimum)
+
+Option C: Redis-Backed (Upstash Free Tier)
+  - Upstash Redis free tier: 10,000 requests/day
+  - @upstash/redis package
+  - Serverless-native
+  - Cost: Free tier sufficient for small scale
+
+RECOMMENDED: PostgreSQL-Backed (Option A)
+
+Rationale:
+  - Already have PostgreSQL requirement (migration 004)
+  - Zero additional cost
+  - Zero additional dependencies
+  - Simple schema (3 columns)
+  - Proven pattern (used by many production systems)
+
+Rate Limit Parameters:
+  - Limit: 10 attempts per IP per minute
+  - Key: "consume-grant:{ip_address}"
+  - Window: 60 seconds (sliding window)
+  - Scope: Per IP address (x-forwarded-for)
+
+Why Not Per-Grant-ID:
+  - Grant IDs are one-time use (replay protection already handles this)
+  - Need to limit attempts with DIFFERENT grants from same IP
+
+---
+
+5. ERROR HANDLING DESIGN
+
+Current State:
+  - SOURCE logs full error (line 77): console.error("Grant consumption failed:", error)
+  - SOURCE returns error code and message (lines 82-85)
+
+Security Concerns:
+  - Full error may include stack trace (server-side only, OK)
+  - Error message may leak sensitive details
+  - Signature verification errors could aid timing attacks
+
+Design: Safe Error Logging and Responses
+
+Server-Side Logging (Safe):
+  ```typescript
+  console.error("Grant consumption failed:", {
+    code: error.code || "UNKNOWN",
+    ip: ipAddress,
+    timestamp: new Date().toISOString(),
+    // NEVER log: grant, signature, nonce, private key, full sessionId
+  });
+  ```
+
+What to LOG:
+  - Error code (OWNER_AUTH_*, GRANT_ALREADY_CONSUMED)
+  - IP address (for forensics)
+  - Timestamp
+  - User-Agent (if needed)
+
+What to NEVER LOG:
+  - Grant JSON payload (contains nonce, may contain PII)
+  - Signature bytes
+  - Private keys (should never be in memory in route)
+  - Full session ID (log first 8 chars max: sess_abc123...)
+  - Database credentials
+  - Environment variables
+
+Client-Facing Errors (Generic):
+  ```typescript
+  // Categorize errors
+  if (error instanceof Error && "code" in error) {
+    const code = (error as { code?: string }).code;
+
+    // Authentication errors: 401
+    if (code?.startsWith("OWNER_AUTH_")) {
+      return NextResponse.json(
+        { error: "AUTHENTICATION_FAILED", message: "Invalid or expired grant" },
+        { status: 401 }
+      );
+    }
+
+    // Replay errors: 409
+    if (code === "GRANT_ALREADY_CONSUMED") {
+      return NextResponse.json(
+        { error: "GRANT_ALREADY_USED", message: "This grant has already been used" },
+        { status: 409 }
+      );
+    }
+  }
+
+  // Generic fallback: 500
+  return NextResponse.json(
+    { error: "AUTHENTICATION_FAILED", message: "Could not complete authentication" },
+    { status: 500 }
+  );
+  ```
+
+Rationale:
+  - Do NOT expose specific error codes to client
+  - Generic messages prevent enumeration attacks
+  - Specific codes logged server-side for debugging
+
+Exception: Replay Detection
+  - OK to tell user "grant already used" (409)
+  - User may legitimately retry same grant
+  - Clear message helps debugging
+
+Timing Attack Mitigation:
+  - Signature verification takes constant time (Ed25519 property)
+  - Database replay check timing varies (acceptable leak)
+  - Do NOT add artificial delays (complicates legitimate debugging)
+
+---
+
+6. TEST KEY ISOLATION DESIGN
+
+Problem: Tests Need Keys Without Polluting Production Registry
+
+Requirements:
+  - Tests must verify signature verification works
+  - Production registry must NEVER contain test keys
+  - Test keys must be injectable at runtime
+  - No modification to PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+
+Solution: Runtime Key Injection via Environment Variables
+
+Test Harness Pattern:
+  ```typescript
+  // tests/support/owner-auth-test-helpers.ts
+  export function setupTestOwnerKeys() {
+    // Generate ephemeral Ed25519 key pair
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+
+    const kid = 'test-owner-' + crypto.randomBytes(4).toString('hex');
+    const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' });
+
+    // Inject via environment (NOT added to trust-roots.js)
+    process.env.WITNESS_OWNER_PUBLIC_KEYS = JSON.stringify({
+      [kid]: publicKeyPem
+    });
+
+    return { privateKey, publicKey, kid, publicKeyPem };
+  }
+
+  export function createTestGrant(privateKey: crypto.KeyObject, kid: string, scopes: string[]) {
+    return createOwnerAuthorization({
+      privateKey,
+      kid,
+      subject: 'test-owner',
+      scopes,
+      ttlSeconds: 300
+    });
+  }
+  ```
+
+Route Modification for Testing:
+  ```typescript
+  // In consume-grant route, verifyOwnerAuthorization call:
+  const publicKeys = process.env.NODE_ENV === 'test'
+    ? await loadOwnerPublicKeys({ env: process.env }) // Uses WITNESS_OWNER_PUBLIC_KEYS
+    : PRODUCTION_OWNER_AUTH_PUBLIC_KEYS; // Production only uses trust-roots.js
+
+  const owner = verifyOwnerAuthorization(grantEnvelope, { publicKeys });
+  ```
+
+Test Usage:
+  ```typescript
+  import { setupTestOwnerKeys, createTestGrant } from './support/owner-auth-test-helpers';
+
+  test('consume-grant accepts valid test grant', async () => {
+    const { privateKey, kid } = setupTestOwnerKeys();
+    const grant = createTestGrant(privateKey, kid, ['owner:read']);
+
+    const response = await fetch('http://localhost:3000/api/owner/auth/consume-grant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant: JSON.stringify(grant) })
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('set-cookie')).toContain('witness_owner_session');
+  });
+  ```
+
+Security Properties:
+  - Test keys NEVER written to src/trust-roots.js
+  - Test keys ephemeral (generated per test run)
+  - Production route uses PRODUCTION_OWNER_AUTH_PUBLIC_KEYS only
+  - Test mode explicitly gated by NODE_ENV check
+  - Vercel production deployment has NODE_ENV=production (no test key injection possible)
+
+Alternative: Test-Only Export (NOT RECOMMENDED)
+  ```typescript
+  // src/trust-roots.js
+  export const TEST_OWNER_AUTH_PUBLIC_KEYS = Object.freeze({}); // DO NOT USE
+  ```
+
+  Why NOT recommended:
+    - Creates production artifact for test-only code
+    - Risk of accidental use in production route
+    - Increases bundle size
+    - Violates separation of concerns
+
+RECOMMENDED: Environment Variable Injection
+
+---
+
+ADDITIONAL SECURITY CONSIDERATIONS
+
+7. Session Fixation Prevention
+  - Session ID generated by ownerSessionStore (crypto.randomBytes)
+  - Not accepted from client
+  - New session created per grant consumption
+  - SECURE by design
+
+8. Cookie Security Checklist
+  - HttpOnly: YES (JavaScript cannot access)
+  - Secure: YES (HTTPS only)
+  - SameSite: Lax (CSRF protection)
+  - Path: / (all routes)
+  - MaxAge: 900 seconds (15 minutes, matches database TTL)
+  - Domain: NOT SET (defaults to current domain, correct)
+
+9. Replay Protection Verification
+  - Database transaction: BEGIN → SELECT → INSERT → COMMIT
+  - UNIQUE constraint on grant_id (database-enforced)
+  - Atomic operation (no race conditions)
+  - Works across serverless instances (shared database)
+  - SECURE by design
+
+10. Grant Nonce Handling
+  - Nonce stored in database (witness_owner_dashboard_sessions.nonce)
+  - NOT logged server-side
+  - NOT returned to client
+  - Used for forensics only (detect cloned grants)
+  - SECURE by design
+
+================================================================================
+REMAINING PRODUCTION BLOCKERS
+================================================================================
+
+BLOCKER 1: Empty PRODUCTION_OWNER_AUTH_PUBLIC_KEYS (CRITICAL)
+
+Status: Registry created, but EMPTY
+Action Required: Owner must supply public key
+Procedure:
+  1. Owner derives public key from owner grant private key:
+     openssl pkey -in <owner-private-key>.pem -pubout
+  2. Owner adds to PRODUCTION_OWNER_AUTH_PUBLIC_KEYS in src/trust-roots.js
+  3. Key ID must match witness-auth grant --kid usage
+  4. Commit with code review
+
+Impact: ALL authentication attempts fail with 401 until key supplied
+
+---
+
+BLOCKER 2: Migration 004 Not Applied to Production (UNKNOWN)
+
+Status: Migration exists locally, application status unknown
+Action Required: Apply migration to production database
+Command: psql $PROD_DB_URL -f services/license-authority/migrations/004_owner_dashboard_sessions.sql
+Risk: Route will crash if tables do not exist
+
+Impact: Database errors on first request if not applied
+
+---
+
+BLOCKER 3: Consume-Grant Route Not Implemented (PENDING)
+
+Status: Security design complete, route not yet written
+Action Required: Implement route in src/app/api/owner/auth/consume-grant/route.ts
+Dependencies:
+  - PRODUCTION_OWNER_AUTH_PUBLIC_KEYS registry (DONE in Phase 3E-1)
+  - Migration 004 applied
+  - Security controls from this design document
+
+Impact: Authentication endpoint does not exist
+
+---
+
+NON-BLOCKER ENHANCEMENTS
+
+Enhancement 1: Rate Limiting (RECOMMENDED)
+  - PostgreSQL-backed rate limiting
+  - 10 attempts per IP per minute
+  - Add witness_rate_limits table
+  - Implement checkRateLimit() function
+
+Enhancement 2: Origin Validation (RECOMMENDED)
+  - Verify Origin/Referer headers
+  - Support Vercel preview deployments
+  - Support local development
+
+Enhancement 3: Explicit Body Size Limit (OPTIONAL)
+  - 64 KB maximum request body
+  - Two-layer defense (Content-Length + actual size)
+
+Enhancement 4: Generic Error Messages (RECOMMENDED)
+  - Map specific error codes to generic client messages
+  - Prevent enumeration attacks
+
+================================================================================
+SUMMARY
+================================================================================
+
+Phase 3E-1 Status: COMPLETE
+
+Changes Made:
+  ✅ Added PRODUCTION_OWNER_AUTH_PUBLIC_KEYS to src/trust-roots.js
+  ✅ Documented registry purpose and key separation
+  ✅ Verified all tests pass (17/17)
+  ✅ No breaking changes to existing code
+
+Security Design Complete:
+  ✅ Session ID exposure: Remove from JSON response
+  ✅ Request body limit: 64 KB, two-layer defense
+  ✅ Origin validation: Hybrid Vercel + custom + localhost
+  ✅ Rate limiting: PostgreSQL-backed, 10/min per IP
+  ✅ Error handling: Generic client messages, safe server logging
+  ✅ Test key isolation: Environment injection, no production pollution
+
+Ready for Phase 3E-2: Route Implementation
+
+Prerequisites:
+  - PRODUCTION_OWNER_AUTH_PUBLIC_KEYS registry: ✅ DONE
+  - Security design: ✅ DONE
+  - Migration 004 schema: ✅ EXISTS (not applied)
+  - Owner public key: ⛔ PENDING owner action
+
+================================================================================
+END OF PHASE 3E-1 REPORT
+================================================================================

@@ -23,11 +23,11 @@ Valid value examples include:
 
 Raw scan counts are not customer value.
 
-## Pro — $499/month
+## Pro — $99/month
 
 Pro should earn its recurring fee through repeatable behavioral investigation value. It includes the agreed deep-behavior core at bounded/basic depth.
 
-## Enterprise Shield — $1,499/month
+## Enterprise Shield — $499/month
 
 Enterprise should be justified by full proof and governance outcomes: full causal-proof path, independent replay, deeper archaeology, full counterfactual/reachability, multi-persona collision, evidence dashboard, cross-origin observation where authorized, and strict release enforcement.
 

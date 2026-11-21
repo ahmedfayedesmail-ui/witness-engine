@@ -1,0 +1,7 @@
+{
+  "schema": "witness-write-allowlist.v1",
+  "entries": [],
+  "declaredReads": [
+    {"method": "GET", "path": "/api/account", "reason": "State read for the account checks; the fixture's GET handler only returns JSON."}
+  ]
+}

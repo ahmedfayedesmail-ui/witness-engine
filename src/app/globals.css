@@ -1,0 +1,265 @@
+/* `source("../")` limits class detection to `src/` (this file lives in src/app).
+   Without it Tailwind v4 scans the whole repo — including obsidian/ and .claude/,
+   where documented class *patterns* like duration-[var(--duration-*)] parse as
+   real candidates and emit CSS warnings. Docs are not a source of utilities. */
+@import "tailwindcss" source("../");
+
+/* ---------------------------------------------------------------------------
+   TIER 1 — PRIMITIVES  (`--raw-*`)
+   Raw literal values. The only tier allowed to contain a hex/px/ms literal.
+   Never referenced in markup, never bound into @theme. Rename freely.
+   Grammar: --raw-<category>-<name>[-<shade>]
+   See obsidian/frontend/design-system.md → "Token naming convention".
+   --------------------------------------------------------------------------- */
+:root {
+  /* WITNESS behavioral investigation palette */
+  --raw-color-void: #030305;
+  --raw-color-deep-slate: #0f0f14;
+  --raw-color-evidence: #ff5722;
+  --raw-color-evidence-dim: #cc441b;
+  --raw-color-trace: #8b5cf6;
+  --raw-color-trace-dim: #6d47c4;
+  --raw-color-white: #ffffff;
+  --raw-color-ash: #a1a1aa;
+  --raw-color-slate: #52525b;
+  --raw-color-slate-light: #71717a;
+
+  /* Typography scale for forensic precision */
+  --raw-text-xs: 0.75rem;
+  --raw-text-sm: 0.875rem;
+  --raw-text-base: 1rem;
+  --raw-text-lg: 1.125rem;
+  --raw-text-xl: 1.25rem;
+  --raw-text-2xl: 1.5rem;
+  --raw-text-3xl: 1.875rem;
+  --raw-text-4xl: 2.25rem;
+  --raw-text-5xl: 3rem;
+  --raw-text-6xl: 3.75rem;
+  --raw-text-7xl: 4.5rem;
+
+  --raw-radius-sm: 0.375rem;
+  --raw-radius-md: 0.5rem;
+  --raw-radius-lg: 0.75rem;
+  --raw-radius-xl: 1rem;
+
+  --raw-spacing-xs: 0.5rem;
+  --raw-spacing-sm: 0.75rem;
+  --raw-spacing-md: 1rem;
+  --raw-spacing-lg: 1.5rem;
+  --raw-spacing-xl: 2rem;
+  --raw-spacing-2xl: 3rem;
+  --raw-spacing-3xl: 4rem;
+  --raw-spacing-4xl: 6rem;
+  --raw-spacing-5xl: 8rem;
+
+  --raw-duration-instant: 100ms;
+  --raw-duration-fast: 200ms;
+  --raw-duration-normal: 300ms;
+  --raw-duration-slow: 500ms;
+
+  /* Editorial light section primitives (the Søn Daven / Vesper contrast break) */
+  --raw-color-terminal-bg: #0b0b10;
+  --raw-color-ivory: #f3f0e7;
+  --raw-color-ivory-card: #faf8f2;
+  --raw-color-ivory-text: #16130e;
+  --raw-color-ivory-muted: #4b463c;
+  --raw-color-ivory-accent: #b45309;
+}
+
+/* ---------------------------------------------------------------------------
+   TIER 2 — SEMANTIC  (role names, no namespace prefix)
+   Purpose, not appearance. Always `var(--raw-*)` — never a literal.
+   This is the themeable layer: dark mode overrides happen HERE, which is why
+   these are separate from the @theme bindings below (see the note there).
+   Grammar: --<role>[-<variant>][-<state>]
+   --------------------------------------------------------------------------- */
+:root {
+  /* Investigation room aesthetic - OLED black canvas */
+  --background: var(--raw-color-void);
+  --background-raised: var(--raw-color-deep-slate);
+  --foreground: var(--raw-color-white);
+  --foreground-secondary: var(--raw-color-ash);
+  --foreground-tertiary: var(--raw-color-slate);
+
+  /* Evidence and behavioral trace accents */
+  --action-primary: var(--raw-color-evidence);
+  --action-primary-hover: var(--raw-color-evidence-dim);
+  --accent-trace: var(--raw-color-trace);
+  --accent-trace-dim: var(--raw-color-trace-dim);
+
+  /* Structural elements */
+  --border: var(--raw-color-slate);
+  --border-subtle: var(--raw-color-slate-light);
+
+  /* Timing */
+  --duration-instant: var(--raw-duration-instant);
+  --duration-fast: var(--raw-duration-fast);
+  --duration-normal: var(--raw-duration-normal);
+  --duration-slow: var(--raw-duration-slow);
+
+  /* Consent UI branded to WITNESS */
+  --consent-surface: var(--raw-color-deep-slate);
+  --consent-text: var(--raw-color-white);
+  --consent-action: var(--raw-color-evidence);
+  --consent-action-text: var(--raw-color-white);
+  --consent-radius: var(--raw-radius-md);
+  --consent-radius-control: var(--raw-radius-sm);
+
+  /* Editorial light section roles */
+  --surface-terminal: var(--raw-color-terminal-bg);
+  --surface-editorial: var(--raw-color-ivory);
+  --surface-editorial-card: var(--raw-color-ivory-card);
+  --text-editorial: var(--raw-color-ivory-text);
+  --text-editorial-muted: var(--raw-color-ivory-muted);
+  --accent-editorial: var(--raw-color-ivory-accent);
+}
+
+/* ---------------------------------------------------------------------------
+   THEME BINDINGS — map semantic tokens into Tailwind namespaces.
+   Every entry is exactly `--<tw-namespace>-<role>: var(--<role>)`.
+   `inline` is required: it inlines the var() into each utility, so the
+   dark-mode overrides on the Tier 2 tokens above cascade. Binding a literal
+   here instead would freeze the value and break theming.
+
+   Only these namespaces generate utilities (verified against tailwindcss
+   v4.3.3): --color-* --spacing-* --radius-* --leading-* --tracking-* --text-*
+   --font-* --ease-* --breakpoint-* --container-* --shadow-* --blur-* --animate-*
+   NOTE: there is NO --duration-* namespace in v4 — `duration-fast` compiles to
+   nothing. Durations stay Tier 2 only and are used as duration-[var(--duration-fast)].
+   --------------------------------------------------------------------------- */
+@theme inline {
+  /* Colors */
+  --color-background: var(--background);
+  --color-background-raised: var(--background-raised);
+  --color-foreground: var(--foreground);
+  --color-foreground-secondary: var(--foreground-secondary);
+  --color-foreground-tertiary: var(--foreground-tertiary);
+  --color-action-primary: var(--action-primary);
+  --color-action-primary-hover: var(--action-primary-hover);
+  --color-accent-trace: var(--accent-trace);
+  --color-accent-trace-dim: var(--accent-trace-dim);
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+
+  /* Editorial & Terminal surfaces */
+  --color-surface-terminal: var(--surface-terminal);
+  --color-surface-editorial: var(--surface-editorial);
+  --color-surface-editorial-card: var(--surface-editorial-card);
+  --color-text-editorial: var(--text-editorial);
+  --color-text-editorial-muted: var(--text-editorial-muted);
+  --color-accent-editorial: var(--accent-editorial);
+
+  /* Consent branding */
+  --color-consent-surface: var(--consent-surface);
+  --color-consent-text: var(--consent-text);
+  --color-consent-action: var(--consent-action);
+  --color-consent-action-text: var(--consent-action-text);
+  --radius-consent: var(--consent-radius);
+  --radius-consent-control: var(--consent-radius-control);
+
+  /* Typography */
+  --font-sans: var(--font-onest);
+  --leading-display: 1.1;
+  --leading-relaxed: 1.6;
+  --tracking-tight: -0.025em;
+
+  /* Text sizes */
+  --text-xs: var(--raw-text-xs);
+  --text-sm: var(--raw-text-sm);
+  --text-base: var(--raw-text-base);
+  --text-lg: var(--raw-text-lg);
+  --text-xl: var(--raw-text-xl);
+  --text-2xl: var(--raw-text-2xl);
+  --text-3xl: var(--raw-text-3xl);
+  --text-4xl: var(--raw-text-4xl);
+  --text-5xl: var(--raw-text-5xl);
+  --text-6xl: var(--raw-text-6xl);
+  --text-7xl: var(--raw-text-7xl);
+
+  /* Radius */
+  --radius-sm: var(--raw-radius-sm);
+  --radius-md: var(--raw-radius-md);
+  --radius-lg: var(--raw-radius-lg);
+  --radius-xl: var(--raw-radius-xl);
+
+  /* Spacing */
+  --spacing-xs: var(--raw-spacing-xs);
+  --spacing-sm: var(--raw-spacing-sm);
+  --spacing-md: var(--raw-spacing-md);
+  --spacing-lg: var(--raw-spacing-lg);
+  --spacing-xl: var(--raw-spacing-xl);
+  --spacing-2xl: var(--raw-spacing-2xl);
+  --spacing-3xl: var(--raw-spacing-3xl);
+  --spacing-4xl: var(--raw-spacing-4xl);
+  --spacing-5xl: var(--raw-spacing-5xl);
+
+  --ease-entrance: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* `safe center`: a page taller than the viewport starts at the top instead of
+     being centred past the scroll origin (a long page — a privacy policy — lost
+     its back link and title above the top edge with plain `center`). One-screen
+     pages and the 404 stay centred. */
+  justify-content: safe center;
+  min-height: 100vh;
+  width: 100%;
+  overflow-x: hidden;
+}
+
+@layer base {
+  /* Adaptive scaling grid — scales the root font-size with the viewport so a
+     rem-based layout stays proportional. Each breakpoint divides FONT_BASE
+     (16px) by the design base width its range was laid out at:
+       font-size: 16 * 100 / baseWidth  (vw)
+     Above 1920px the AdaptiveGrid component takes over (scale-up).
+     Keep in sync with src/components/common/grid/grid.config.ts. */
+  html {
+    font-size: 16px;
+  }
+
+  @media (max-width: 1920px) {
+    html {
+      font-size: 0.833333vw; /* 16 * 100 / 1920 */
+    }
+  }
+
+  @media (max-width: 1440px) {
+    html {
+      font-size: 1.111111vw; /* 16 * 100 / 1440 */
+    }
+  }
+
+  @media (max-width: 1024px) {
+    html {
+      font-size: 1.5625vw; /* 16 * 100 / 1024 */
+    }
+  }
+
+  @media (max-width: 640px) {
+    html {
+      font-size: 4.444444vw; /* 16 * 100 / 360 */
+    }
+  }
+}
+
+@layer utilities {
+}
+
+@layer components {
+}
+
+/* The consent banner is server-rendered (it paints with the page — it is the
+   phone's LCP element). Hidden before paint for a visitor who already chose
+   (`Cookie/consent-flag.ts`) and on the robot form, which has no visitor to
+   ask. Outside any layer and selector list on purpose. */
+html[data-consent] [data-cookie-banner],
+html:has(meta[name="x-robot-view"]) [data-cookie-banner] {
+  display: none;
+}

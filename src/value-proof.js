@@ -43,8 +43,20 @@ function digest(value) {
   return crypto.createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 }
 
-export function buildValueProof({result, baselineResult=null, customerOutcome, monthlyPriceUsd}) {
+const SHA256_HEX = /^[a-f0-9]{64}$/;
+
+// The bundle a run was read from, named by the digests of its evidence chain and of its result.json.
+function bundleDigests(bundle, name) {
+  if (bundle === null || bundle === undefined) return null;
+  if (!SHA256_HEX.test(String(bundle.evidenceSha256)) || !SHA256_HEX.test(String(bundle.resultSha256))) {
+    throw new Error(name + ' must name evidenceSha256 and resultSha256 as SHA-256 hex digests.');
+  }
+  return {evidenceSha256: bundle.evidenceSha256, resultSha256: bundle.resultSha256};
+}
+
+export function buildValueProof({result, baselineResult=null, customerOutcome, monthlyPriceUsd, bundle=null, baselineBundle=null}) {
   if (!result || result.schema !== 'witness-scan.v5') throw new Error('value proof requires a witness-scan.v5 result.');
+  if (baselineBundle && !baselineResult) throw new Error('baselineBundle requires baselineResult.');
   if (!customerOutcome || typeof customerOutcome !== 'object') throw new Error('value proof requires customer outcome inputs.');
   assertFiniteNonNegative(Number(monthlyPriceUsd), 'monthlyPriceUsd');
   if (baselineResult && baselineResult.schema !== 'witness-scan.v5') throw new Error('baselineResult must be witness-scan.v5.');
@@ -99,7 +111,8 @@ export function buildValueProof({result, baselineResult=null, customerOutcome, m
     safeActionsExecuted: Number(result.summary?.safeActionsExecuted ?? 0),
     businessTruthChecks: Number(result.summary?.businessTruthChecks ?? 0),
     businessTruthContradictions: Number(result.summary?.businessTruthContradictions ?? 0),
-    baselineProvided: Boolean(baselineResult)
+    baselineProvided: Boolean(baselineResult),
+    bundle: bundleDigests(bundle, 'bundle')
   };
 
   const proof = {
@@ -131,7 +144,8 @@ export function buildValueProof({result, baselineResult=null, customerOutcome, m
     reproducibility: {
       baselineRunId: baselineResult?.runId ?? null,
       currentRunDigest: digest(result),
-      baselineRunDigest: baselineResult ? digest(baselineResult) : null
+      baselineRunDigest: baselineResult ? digest(baselineResult) : null,
+      baselineBundle: bundleDigests(baselineBundle, 'baselineBundle')
     }
   };
   proof.fingerprint = digest({...proof, fingerprint: undefined});

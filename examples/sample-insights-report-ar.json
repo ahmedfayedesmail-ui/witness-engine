@@ -1,0 +1,297 @@
+{
+  "schema": "witness-process-insights.v1",
+  "status": "COMPARABLE",
+  "comparable": true,
+  "locale": "ar",
+  "executiveSummary": "ملخص البيانات: الحالات 20؛ الأحداث المقبولة 65؛ أنماط المسار المختلفة 2.",
+  "decision": {
+    "operationalRecommendationsAllowed": true,
+    "sourceEvidenceStatus": "COMPARABLE",
+    "minimumCases": 10,
+    "sampleIsBelowMinimum": false,
+    "sourceReports": [
+      "analysis",
+      "conformance",
+      "drift"
+    ]
+  },
+  "sourceFingerprints": {
+    "analysis": "9584fa1317814af474658c7dd02970895063d40206d7c968528f21152f43cf4a",
+    "conformance": "cfd1e4489ec9c40e5b8f7d6ef6148f636c66d25de249eeacb1bce722c475ab5f",
+    "drift": "c9261afee2eb7664bb9e6b7ac419c9c1888f5c751ede388cc664723232254a27"
+  },
+  "sources": {
+    "analysis": {
+      "schema": "witness-process-analysis.v1",
+      "runId": "sample-current",
+      "fingerprint": "9584fa1317814af474658c7dd02970895063d40206d7c968528f21152f43cf4a"
+    },
+    "conformance": {
+      "schema": "witness-process-conformance.v1",
+      "comparable": true,
+      "fingerprint": "cfd1e4489ec9c40e5b8f7d6ef6148f636c66d25de249eeacb1bce722c475ab5f"
+    },
+    "drift": {
+      "schema": "witness-process-variant-drift.v1",
+      "comparable": true,
+      "fingerprint": "c9261afee2eb7664bb9e6b7ac419c9c1888f5c751ede388cc664723232254a27"
+    }
+  },
+  "insightCount": 6,
+  "operationalInsightCount": 6,
+  "insights": [
+    {
+      "type": "PROCESS_CONFORMANCE_DEVIATIONS",
+      "severity": "high",
+      "priority": 5,
+      "confidence": "high",
+      "title": "المسارات المرصودة تخالف النموذج المرجعي المقدم",
+      "explanation": "5 من أصل 20 حالة تخالف النموذج المقدم (نسبة الالتزام الأصلية 75٪). نسبة الالتزام وفق السياسة 75٪. عدد المخالفات المشمولة باستثناء نشط: 0؛ وغير المشمولة باستثناء نشط: 5.",
+      "recommendedAction": "راجع أنواع المخالفات الأكثر تكرارًا مقارنةً بالعملية المعتمدة، وتأكد من أن النموذج حديث وأن لكل استثناء موافقة صالحة.",
+      "evidence": [
+        {
+          "source": "conformance",
+          "path": "$.summary.caseCount",
+          "value": 20
+        },
+        {
+          "source": "conformance",
+          "path": "$.summary.deviatingCaseCount",
+          "value": 5
+        },
+        {
+          "source": "conformance",
+          "path": "$.summary.conformanceRate",
+          "value": 0.75
+        },
+        {
+          "source": "conformance",
+          "path": "$.summary.policyConformanceRate",
+          "value": 0.75
+        },
+        {
+          "source": "conformance",
+          "path": "$.summary.allowlistedDeviationCount",
+          "value": 0
+        },
+        {
+          "source": "conformance",
+          "path": "$.summary.unallowlistedDeviationCount",
+          "value": 5
+        },
+        {
+          "source": "conformance",
+          "path": "$.summary.deviationCounts",
+          "value": [
+            {
+              "code": "TRANSITION_NOT_ALLOWED",
+              "count": 5
+            }
+          ]
+        }
+      ],
+      "caveats": [
+        "Conformance means conforming to the supplied reference model and checker method, not to every business rule.",
+        "هذا نمط وصفي ولا يثبت علاقة سببية."
+      ],
+      "id": "pi-5586cbdbf511751d"
+    },
+    {
+      "type": "PROCESS_VARIANT_DRIFT",
+      "severity": "high",
+      "priority": 12,
+      "confidence": "high",
+      "title": "مسارات العملية تغيّرت بين التحليلين",
+      "explanation": "أظهرت المقارنة الآتي: المسارات الجديدة 1؛ المسارات السابقة التي لم تعد مرصودة 0؛ المسارات التي تغيرت حصتها بصورة ملحوظة 1؛ المسارات التي تغير تكرارها 1.",
+      "recommendedAction": "قارن المسارات المتغيرة مع إصدارات النظام والسياسات ومصادر البيانات وحجم العمل قبل اعتبار التغير تراجعًا أو خللًا.",
+      "evidence": [
+        {
+          "source": "drift",
+          "path": "$.previousRunId",
+          "value": "sample-baseline"
+        },
+        {
+          "source": "drift",
+          "path": "$.currentRunId",
+          "value": "sample-current"
+        },
+        {
+          "source": "drift",
+          "path": "$.summary",
+          "value": {
+            "entryCount": 2,
+            "newVariants": 1,
+            "absentVariants": 0,
+            "shareShifted": 1,
+            "frequencyChanged": 1
+          }
+        },
+        {
+          "source": "drift",
+          "path": "$.entries",
+          "value": [
+            {
+              "variantId": "47d9d378a0d290db034ae49e",
+              "driftTypes": [
+                "FREQUENCY_CHANGED",
+                "SHARE_CHANGED"
+              ],
+              "previousFrequency": 20,
+              "currentFrequency": 15,
+              "proportionDelta": -0.25
+            },
+            {
+              "variantId": "bcf1095db32b08d11ea30766",
+              "driftTypes": [
+                "NEW_VARIANT"
+              ],
+              "previousFrequency": 0,
+              "currentFrequency": 5,
+              "proportionDelta": 0.25
+            }
+          ]
+        }
+      ],
+      "caveats": [
+        "Drift indicates a change in observed frequency or path presence; change is not automatically a regression."
+      ],
+      "id": "pi-bbfdbdd2845c225a"
+    },
+    {
+      "type": "LONG_TAIL_CYCLE_TIME",
+      "severity": "high",
+      "priority": 15,
+      "confidence": "moderate",
+      "title": "بعض الحالات تستغرق وقتًا أطول بكثير من المعتاد",
+      "explanation": "الزمن عند المئين 95 لدورة العملية هو 8 ساعات، مقابل وسيط قدره ساعة واحدة (أي 8 ضعف الوسيط). يشير ذلك إلى ذيل زمني طويل، لكنه لا يحدد سببه.",
+      "recommendedAction": "افحص الحالات الأطول زمنًا، وقارن مساراتها وفترات الانتظار وخصائصها المتاحة، ثم اختبر التفسير المحتمل قبل اتخاذ إجراء.",
+      "evidence": [
+        {
+          "source": "analysis",
+          "path": "$.performance.cycleTime.sampleCount",
+          "value": 20
+        },
+        {
+          "source": "analysis",
+          "path": "$.performance.cycleTime.p50Ms",
+          "value": 3600000
+        },
+        {
+          "source": "analysis",
+          "path": "$.performance.cycleTime.p95Ms",
+          "value": 28800000
+        }
+      ],
+      "caveats": [
+        "هذا نمط وصفي ولا يثبت علاقة سببية."
+      ],
+      "id": "pi-74f6914335880fae"
+    },
+    {
+      "type": "LONG_TAIL_TRANSITION_WAIT",
+      "severity": "high",
+      "priority": 18,
+      "confidence": "moderate",
+      "title": "انتظار طويل في انتقال متكرر بين نشاطين",
+      "explanation": "في الانتقال المرصود من «Payment captured» إلى «Order fulfilled»، تبلغ فترة الانتظار عند المئين 95 7.7 ساعة مقابل وسيط 50 دقيقة (9.2 ضعفًا؛ 20 ملاحظة). هذه نقطة تستحق الفحص، وليست سببًا جذريًا مثبتًا.",
+      "recommendedAction": "افحص الحالات التي تستخدم هذا الانتقال، وتحقق من معنى التوقيتات وساعات العمل، ثم راجع الطوابير أو عمليات التسليم إن كانت بياناتها متاحة.",
+      "evidence": [
+        {
+          "source": "analysis",
+          "path": "$.processModel.transitions",
+          "value": {
+            "from": "Payment captured",
+            "to": "Order fulfilled",
+            "frequency": 20,
+            "caseCount": 20
+          }
+        },
+        {
+          "source": "analysis",
+          "path": "$.processModel.transitions[].waitingTime.sampleCount",
+          "value": 20
+        },
+        {
+          "source": "analysis",
+          "path": "$.processModel.transitions[].waitingTime.p50Ms",
+          "value": 3000000
+        },
+        {
+          "source": "analysis",
+          "path": "$.processModel.transitions[].waitingTime.p95Ms",
+          "value": 27600000
+        }
+      ],
+      "caveats": [
+        "هذا نمط وصفي ولا يثبت علاقة سببية.",
+        "Calendar time may differ from staffed or business-hours waiting time."
+      ],
+      "id": "pi-97a98c0d00264b85"
+    },
+    {
+      "type": "REPEATED_ACTIVITY_PATTERN",
+      "severity": "medium",
+      "priority": 35,
+      "confidence": "moderate",
+      "title": "تكرار الأنشطة ملحوظ",
+      "explanation": "5 من أصل 20 حالة (25٪) تكرر نشاطًا واحدًا على الأقل. هذا نمط مرصود، وليس دليلًا وحده على وجود خلل.",
+      "recommendedAction": "افحص الأنشطة المتكررة، وقارن مسارات الحالات المتأثرة وخصائصها التشغيلية قبل تغيير العملية.",
+      "evidence": [
+        {
+          "source": "analysis",
+          "path": "$.summary.casesWithRepeatedActivities",
+          "value": 5
+        },
+        {
+          "source": "analysis",
+          "path": "$.summary.totalCases",
+          "value": 20
+        },
+        {
+          "source": "analysis",
+          "path": "$.summary.repeatedActivityOccurrences",
+          "value": 5
+        }
+      ],
+      "caveats": [
+        "Repeated activities can be legitimate; review process semantics before labeling them rework."
+      ],
+      "id": "pi-1764b2e5877f9b3a"
+    },
+    {
+      "type": "DOMINANT_PROCESS_VARIANT",
+      "severity": "info",
+      "priority": 70,
+      "confidence": "high",
+      "title": "مسار واحد يستحوذ على معظم الحالات المرصودة",
+      "explanation": "يمثل المسار الأكثر تكرارًا 75٪ من أصل 20 حالة، وعدد خطواته 3. كثرة التكرار وحدها لا تعني أن المسار صحيح أو خاطئ.",
+      "recommendedAction": "تحقق مما إذا كان هذا هو المسار القياسي المتوقع، ثم قارن نتائجه وأداءه بالمسارات البديلة.",
+      "evidence": [
+        {
+          "source": "analysis",
+          "path": "$.variants",
+          "value": {
+            "variantId": "47d9d378a0d290db034ae49e",
+            "frequency": 15,
+            "activityCount": 3
+          }
+        },
+        {
+          "source": "analysis",
+          "path": "$.summary.totalCases",
+          "value": 20
+        }
+      ],
+      "caveats": [
+        "A dominant path is not a defect by itself."
+      ],
+      "id": "pi-a6bb202a7c866571"
+    }
+  ],
+  "limitations": [
+    "هذه ملخصات حتمية قائمة على عتبات، ولا تغني عن مراجعة خبير المجال.",
+    "النمط أو فرق الأداء لا يثبت بمفرده سببًا جذريًا أو أثرًا سببيًا.",
+    "حكم الالتزام محدود بالنموذج المرجعي المقدم وطريقة الفحص المستخدمة في التقرير.",
+    "يتطلب تفسير العملية التجارية ربطًا موثوقًا للحالات، ومعنى واضحًا للأحداث، وتوقيتات صحيحة من المصدر."
+  ]
+}

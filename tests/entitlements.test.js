@@ -13,6 +13,9 @@ import {
 } from '../src/entitlements.js';
 import { createLicenseSigningBytes, WitnessLicenseError } from '../src/license.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 function makeLicense({privateKey, repoUrl='https://github.com/example/acme-app', plan='enterprise-shield', features=PLAN_FEATURES[plan], overrides={}}) {
   const now = new Date();
   const payload = {

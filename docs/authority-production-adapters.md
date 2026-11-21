@@ -67,10 +67,12 @@ The Authority Core records the selected `kid`; it does not manage private keys o
 The production runtime requires:
 
 - `WITNESS_AUTHORITY_DATABASE_URL`
-- `WITNESS_AUTHORITY_KEY_FILE`
+- the signing key, from exactly one of:
+  - `WITNESS_AUTHORITY_KEY_PEM`: the PEM text, for a host with no private filesystem, such as Vercel;
+  - `WITNESS_AUTHORITY_KEY_FILE`: a file only the runtime can read.
 - `WITNESS_AUTHORITY_KEY_ID`
 
-The Node PostgreSQL driver is a deployment dependency and is intentionally not bundled into the WITNESS CLI.
+The Node PostgreSQL driver, `pg`, is a dependency in `package.json`, pinned to 8.23.1. Only the Authority runtime loads it, when it starts.
 
 Apply `001_authority.sql` to the Authority database before starting the production runtime.
 
