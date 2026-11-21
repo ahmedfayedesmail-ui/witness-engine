@@ -10,6 +10,13 @@
 export const PRODUCTION_LICENSE_PUBLIC_KEYS = Object.freeze({});
 export const PRODUCTION_TARGET_GRANT_PUBLIC_KEYS = Object.freeze({});
 
+// Owner authorization grants (witness-owner-authorization.v1) are signed with a separate
+// key from customer licenses. The owner's grant key is used by witness-auth grant --owner-key
+// and verified by the hosted dashboard authentication route. This registry holds the public
+// key(s) for verifying owner authorization grants only. Never add a customer license key or
+// a test key to this registry.
+export const PRODUCTION_OWNER_AUTH_PUBLIC_KEYS = Object.freeze({});
+
 export const LICENSE_TRUST_PRODUCTION = 'production';
 export const UNLICENSED_DEV = 'UNLICENSED-DEV';
 export const UNLICENSED_DEV_ENV = 'WITNESS_UNLICENSED_DEV';
