@@ -7,7 +7,7 @@ import { classifyObservation } from './outcomes.js';
 
 const SAFE_METHODS = new Set(['GET','HEAD']);
 const MAX_RESPONSE_BYTES = 128 * 1024;
-const SENSITIVE_KEY = /(authorization|cookie|set-cookie|x-api-key|token|access_token|refresh_token|password|secret)/i;
+const SENSITIVE_KEY = /(authorization|cookie|set-cookie|x[-_]?api[-_]?key|api[-_]?key|token|access[-_]?token|refresh[-_]?token|aws[-_]?access[-_]?key[-_]?id|aws[-_]?secret[-_]?access[-_]?key|aws[-_]?session[-_]?token|password|secret)/i;
 
 function pathOf(url='') { try { return new URL(url).pathname; } catch { return String(url || ''); } }
 function matches(value, pattern) {
@@ -36,6 +36,14 @@ function redact(value) {
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([k,v]) => [k, SENSITIVE_KEY.test(k) ? '[REDACTED]' : redact(v)]));
   }
+  return value;
+}
+
+function redactScalarIfSensitivePath(value, path) {
+  if (!path) return value;
+  const segments = path.split('.');
+  const lastSegment = segments[segments.length - 1];
+  if (SENSITIVE_KEY.test(lastSegment)) return '[REDACTED]';
   return value;
 }
 
@@ -288,11 +296,16 @@ export function evaluateBusinessTruthObservation(check, { browser, api, readines
     const ok = observed.found && (assertion.equals === undefined ? true : sameValue(observed.value, assertion.equals)) &&
       (assertion.oneOf ? assertion.oneOf.some(v => sameValue(observed.value, v)) : true) &&
       (assertion.notEquals === undefined ? true : !sameValue(observed.value, assertion.notEquals));
+    const redactedObserved = observed.found ? (
+      typeof observed.value === 'object' && observed.value !== null
+        ? redact(observed.value)
+        : redactScalarIfSensitivePath(observed.value, assertion.path)
+    ) : null;
     return {
       path: assertion.path,
       expected: assertion.equals !== undefined ? { equals: redact(assertion.equals) } : assertion.oneOf ? { oneOf: assertion.oneOf.map(redact) } : assertion.notEquals !== undefined ? { notEquals: redact(assertion.notEquals) } : {},
       found: observed.found,
-      observed: observed.found ? redact(observed.value) : null,
+      observed: redactedObserved,
       ok
     };
   });

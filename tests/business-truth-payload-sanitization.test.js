@@ -19,6 +19,10 @@ const SECRETS = {
   secretKey: 'SYNTH-SECRETKEY-c90d12',
   awsSecret: 'SYNTH-AWSSECRET-5e6f77',
   awsSession: 'SYNTH-AWSSESSION-a1b2c3',
+<<<<<<< HEAD
+=======
+  awsAccessKey: 'SYNTH-AWSACCESS-8d9e0f',
+>>>>>>> fix/business-truth-payload-sanitization-20261121
   password: 'SYNTH-PASSWORD-d4e5f6',
   refresh: 'SYNTH-REFRESH-0918ab'
 };
@@ -37,9 +41,19 @@ const configObject = () => ({
   region: 'eu-west-1',
   plan: 'pro',
   'x-api-key': SECRETS.apiKey,
+<<<<<<< HEAD
   'x-auth-token': SECRETS.authToken,
   secretKey: SECRETS.secretKey,
   credentials: {
+=======
+  'X-API-KEY': SECRETS.apiKey,
+  'x_api_key': SECRETS.apiKey,
+  'api_key': SECRETS.apiKey,
+  'x-auth-token': SECRETS.authToken,
+  secretKey: SECRETS.secretKey,
+  credentials: {
+    aws_access_key_id: SECRETS.awsAccessKey,
+>>>>>>> fix/business-truth-payload-sanitization-20261121
     aws_access_key_region: 'eu-west-1',
     aws_secret_access_key: SECRETS.awsSecret,
     aws_session_token: SECRETS.awsSession
@@ -131,3 +145,20 @@ test('redaction happens before hashing: the persisted chain holds no synthetic s
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+<<<<<<< HEAD
+=======
+
+test('a scalar secret value extracted directly by assertion path is redacted before persistence', async () => {
+  // An assertion that extracts the secret itself (e.g., path: 'credentials.aws_secret_access_key')
+  // returns the secret as the observed scalar. This must be redacted before evidence persistence.
+  const out = evaluateBusinessTruthObservation(
+    check([{ path: 'credentials.aws_secret_access_key', notEquals: null }]),
+    { browser, api: api(configObject()) }
+  );
+
+  assert.equal(out.observation.state.assertions[0].found, true);
+  assert.equal(out.observation.state.assertions[0].observed, '[REDACTED]');
+  assert.equal(out.observation.state.assertions[0].ok, true);
+  // The secret is redacted but the verdict (notEquals: null) is still correct.
+});
+>>>>>>> fix/business-truth-payload-sanitization-20261121
