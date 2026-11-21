@@ -1,0 +1,578 @@
+PHASE 3E: OWNER AUTHORIZATION SIGNING ARCHITECTURE INVESTIGATION
+Target: D:\witness-workspace\phase-e-integration-review-20261023
+Date: 2026-11-08
+Investigation: READ-ONLY EVIDENCE-BASED ANALYSIS
+
+================================================================================
+1. TRACE THE SIGNING SIDE
+================================================================================
+
+COMMAND: witness-auth grant
+
+Implementation: bin/witness-auth.js lines 130-157
+
+Grant Creation Flow:
+  1. CLI reads: --owner-key (private key file path, REQUIRED)
+  2. CLI reads: --subject, --scope, --output, --ttl (REQUIRED)
+  3. CLI reads: --kid (optional, defaults to WITNESS_OWNER_AUTH_KEY_ID env or 'owner-default')
+  4. Calls: createOwnerAuthorization() (src/owner-authorization.js:180-216)
+
+Signing Function: createOwnerAuthorization()
+  Source: src/owner-authorization.js:180-216
+
+  Line 182-189: Load and validate private key
+    - Accepts: PEM string or crypto.KeyObject
+    - Validates: Must be Ed25519 private key
+    - Throws: OWNER_AUTH_PRIVATE_KEY_INVALID if wrong type
+
+  Line 203-212: Create envelope
+    - grantId: 'grant_' + crypto.randomUUID()
+    - subject: from CLI argument
+    - audience: OWNER_AUTH_AUDIENCE ('witness-authority')
+    - scopes: from CLI argument (validated against OWNER_AUTH_SCOPES whitelist)
+    - nonce: 16 random bytes, base64url
+    - TTL: maximum 900 seconds (15 minutes)
+
+  Line 213: Sign with Ed25519
+    crypto.sign(null, createOwnerAuthorizationSigningBytes(envelope), key)
+    Algorithm: Ed25519 (null = no digest, Ed25519 is pure)
+    Output: base64url signature
+
+Private Key Source (Owner Authorization):
+  EXCLUSIVE: --owner-key command-line argument (file path)
+  Format: Ed25519 PEM private key
+  NOT from environment variables
+  NOT from WITNESS_AUTHORITY_KEY_PEM/FILE (those are for license signing)
+
+Key ID Selection:
+  Priority:
+    1. --kid command-line argument
+    2. WITNESS_OWNER_AUTH_KEY_ID environment variable
+    3. Default: 'owner-default'
+
+  Source: bin/witness-auth.js line 143
+
+Public Key Publication:
+  Runtime verification uses: loadOwnerPublicKeys()
+  Source: src/owner-authorization.js:227-267
+
+  Priority order:
+    1. --owner-public-key file (JSON or PEM)
+    2. WITNESS_OWNER_PUBLIC_KEYS environment variable (JSON object)
+    3. WITNESS_OWNER_PUBLIC_KEY environment variable (single PEM)
+    4. Throws: OWNER_AUTH_PUBLIC_KEY_UNAVAILABLE if none configured
+
+  Returns: { [kid]: publicKeyPem } dictionary
+
+CRITICAL FINDING: Owner authorization signing uses a SEPARATE key supply chain
+from the Authority license signing key. The --owner-key argument is independent.
+
+================================================================================
+2. COMPARE SIGNING PURPOSES
+================================================================================
+
+A. CUSTOMER LICENSE SIGNATURES
+
+Artifact: witness-license.v1
+Signing Algorithm: Ed25519
+Signing Key ID: From WITNESS_AUTHORITY_KEY_ID environment variable
+Private Key Source:
+  - WITNESS_AUTHORITY_KEY_PEM (Vercel Secret, preferred)
+  - WITNESS_AUTHORITY_KEY_FILE (file path on local systems)
+  - WITNESS_AUTHORITY_PRIVATE_KEY (backward-compatible alias)
+  Source: services/license-authority/runtime.js:9-25
+
+Intended Public Key Registry: PRODUCTION_LICENSE_PUBLIC_KEYS
+  Used by: src/license.js:376
+  Purpose: Customer CLI verifies paid licenses
+  Current status: Empty (waiting for O4 owner action)
+
+Signing Location:
+  - Production: Vercel webhook (WITNESS_AUTHORITY_KEY_PEM Secret)
+  - Local: witness-auth CLI (WITNESS_AUTHORITY_KEY_FILE)
+
+---
+
+B. PUBLIC-SITE TARGET GRANTS
+
+Artifact: witness-authorization.v2 (issuer: witness-authority)
+Signing Algorithm: Ed25519
+Signing Key ID: From WITNESS_AUTHORITY_KEY_ID environment variable
+Private Key Source: SAME AS CUSTOMER LICENSES
+  - Uses same createConfiguredAuthority() infrastructure
+  - Same WITNESS_AUTHORITY_KEY_PEM/FILE
+
+Intended Public Key Registry: PRODUCTION_TARGET_GRANT_PUBLIC_KEYS
+  Used by: src/authorization.js:206, 307
+  Purpose: Verify public-site target ownership grants
+  Current status: Empty (not deployed)
+
+---
+
+C. OWNER AUTHORIZATION GRANTS
+
+Artifact: witness-owner-authorization.v1
+Signing Algorithm: Ed25519
+Signing Key ID: From --kid CLI arg or WITNESS_OWNER_AUTH_KEY_ID env or 'owner-default'
+Private Key Source: --owner-key CLI argument (file path, SEPARATE from Authority key)
+  Source: bin/witness-auth.js line 132
+  NOT from WITNESS_AUTHORITY_KEY_*
+
+Intended Public Key Registry: NONE EXISTS
+
+Current Verification: loadOwnerPublicKeys() from environment/file at runtime
+  WITNESS_OWNER_PUBLIC_KEYS or WITNESS_OWNER_PUBLIC_KEY or --owner-public-key file
+  NOT from src/trust-roots.js registries
+
+Documentation Evidence:
+  docs/product-readiness/2026-10-31-closure-register.md line 125:
+  "The owner's grant key is a separate key. It is used by witness-auth grant
+   --owner-key, and its public half goes in WITNESS_OWNER_PUBLIC_KEY."
+
+---
+
+KEY ARCHITECTURE SUMMARY
+
+THREE SEPARATE SIGNING PURPOSES:
+  1. License signing: WITNESS_AUTHORITY_KEY_* → PRODUCTION_LICENSE_PUBLIC_KEYS
+  2. Target grants: WITNESS_AUTHORITY_KEY_* → PRODUCTION_TARGET_GRANT_PUBLIC_KEYS
+  3. Owner grants: --owner-key CLI arg → Runtime environment (not trust-roots.js)
+
+LICENSE AND TARGET GRANTS SHARE THE SAME KEY.
+OWNER GRANTS USE A DIFFERENT KEY.
+
+This is INTENTIONAL and DOCUMENTED.
+
+================================================================================
+3. RESOLVE THE ARCHITECTURE
+================================================================================
+
+Q: Does Owner Authorization currently use the same private key as Customer
+   License signing?
+
+A: NO — DIFFERENT KEYS BY DESIGN
+
+Evidence:
+  1. Owner grants signed with: --owner-key (CLI argument, separate file)
+  2. Licenses signed with: WITNESS_AUTHORITY_KEY_PEM (Vercel Secret)
+  3. Documentation explicitly states: "The owner's grant key is a separate key"
+  4. Different environment variable names (WITNESS_OWNER_* vs WITNESS_AUTHORITY_*)
+
+---
+
+Q: Is that intentional and documented?
+
+A: YES — INTENTIONAL AND DOCUMENTED
+
+Documentation: docs/product-readiness/2026-10-31-closure-register.md
+  "The owner's grant key is a separate key. It is used by witness-auth grant
+   --owner-key, and its public half goes in WITNESS_OWNER_PUBLIC_KEY."
+
+Design reasoning:
+  - License key lives on Vercel (production webhook signs licenses)
+  - Owner grant key lives locally (owner's workstation signs grants)
+  - Separation limits blast radius if either key is compromised
+
+---
+
+Q: Is there an existing independent Owner Authorization key?
+
+A: UNKNOWN — KEY EXISTS SOMEWHERE BUT LOCATION NOT DOCUMENTED
+
+Evidence:
+  - witness-auth grant command requires --owner-key argument
+  - No default location or generation procedure documented
+  - Not found in repository search (intentionally excluded)
+  - Owner must have generated it for local console use
+
+Status: Owner possesses a private key for grant signing, but:
+  - Its public key is NOT in src/trust-roots.js
+  - Its public key is NOT in any registry
+  - Verification relies on runtime environment configuration
+
+---
+
+Q: Should a new PRODUCTION_OWNER_AUTH_PUBLIC_KEYS registry be introduced?
+
+A: YES — REQUIRED FOR HOSTED DASHBOARD AUTHENTICATION
+
+Current State:
+  - Local console: Works (uses WITNESS_OWNER_PUBLIC_KEY environment variable)
+  - Hosted dashboard: BROKEN (no registry to verify against)
+
+Problem: SOURCE route uses PRODUCTION_LICENSE_PUBLIC_KEYS
+  src/app/api/owner/auth/consume-grant/route.ts line 7:
+    import { PRODUCTION_LICENSE_PUBLIC_KEYS } from "@/lib/witness/trust-roots"
+
+  Line 35:
+    verifyOwnerAuthorization(grantEnvelope, { publicKeys: PRODUCTION_LICENSE_PUBLIC_KEYS })
+
+This is WRONG because:
+  1. Owner grants are signed with a DIFFERENT key than licenses
+  2. PRODUCTION_LICENSE_PUBLIC_KEYS is for customer license verification
+  3. Using the wrong registry will cause authentication to FAIL
+
+Correct Implementation:
+  1. Create new registry: PRODUCTION_OWNER_AUTH_PUBLIC_KEYS in src/trust-roots.js
+  2. Add owner grant public key to this registry (not license key registry)
+  3. Update SOURCE route to use PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+  4. Keep PRODUCTION_LICENSE_PUBLIC_KEYS for license verification only
+
+---
+
+Q: What minimal changes would be necessary to support proper key separation
+   without breaking existing license verification?
+
+A: THREE-STEP IMPLEMENTATION PLAN
+
+STEP 1: Create Owner Authorization Registry (src/trust-roots.js)
+
+Add after line 11:
+  export const PRODUCTION_OWNER_AUTH_PUBLIC_KEYS = Object.freeze({});
+
+No impact on existing code. Additive only.
+
+STEP 2: Add Owner Grant Public Key (owner action required)
+
+Owner derives public key from their --owner-key private key:
+  openssl pkey -in <owner-private-key>.pem -pubout
+
+Owner adds to PRODUCTION_OWNER_AUTH_PUBLIC_KEYS:
+  export const PRODUCTION_OWNER_AUTH_PUBLIC_KEYS = Object.freeze({
+    'owner-default': `-----BEGIN PUBLIC KEY-----
+    <derived public key>
+    -----END PUBLIC KEY-----`
+  });
+
+Key ID must match what owner uses with witness-auth grant --kid.
+
+STEP 3: Update Consume-Grant Route
+
+Change route to use correct registry:
+  - import { PRODUCTION_OWNER_AUTH_PUBLIC_KEYS } from "@/lib/witness/trust-roots"
+  - verifyOwnerAuthorization(grantEnvelope, { publicKeys: PRODUCTION_OWNER_AUTH_PUBLIC_KEYS })
+
+This does NOT break license verification:
+  - PRODUCTION_LICENSE_PUBLIC_KEYS remains unchanged
+  - src/license.js continues using PRODUCTION_LICENSE_PUBLIC_KEYS
+  - No existing functionality affected
+
+CRITICAL: DO NOT add owner grant key to PRODUCTION_LICENSE_PUBLIC_KEYS.
+That registry is for customer licenses only. Mixing keys violates separation.
+
+================================================================================
+4. SECURITY DESIGN FOR THE ROUTE
+================================================================================
+
+Corrected Implementation Plan for src/app/api/owner/auth/consume-grant/route.ts
+
+CONTROL: Explicit Maximum Request Body Size
+  Status: NOT IN SOURCE ROUTE
+  Risk: DoS via large payloads
+
+  Mitigation:
+    - Next.js has ~4MB default limit (sufficient for grants ~2KB)
+    - Optional: Add explicit check after req.json()
+
+    if (JSON.stringify(body).length > 8192) {
+      return NextResponse.json(
+        { error: "GRANT_TOO_LARGE", message: "Grant exceeds maximum size" },
+        { status: 413 }
+      );
+    }
+
+  Level: APPLICATION CODE (optional enhancement)
+
+---
+
+CONTROL: Strict JSON and Content-Type Validation
+  Status: PRESENT IN SOURCE ROUTE
+  Implementation: await req.json() (Next.js automatic validation)
+
+  Behavior:
+    - Throws if Content-Type is not application/json
+    - Throws if body is not valid JSON
+    - Returns 400 automatically
+
+  Level: NEXT.JS FRAMEWORK (automatic)
+
+---
+
+CONTROL: Strict Grant Schema Validation
+  Status: PRESENT IN SOURCE ROUTE
+  Implementation: Zod schema (lines 9-11, 27)
+
+  const grantSchema = z.object({ grant: z.string().min(1) });
+  const body = grantSchema.parse(await req.json());
+
+  Validates:
+    - Body must be object with "grant" field
+    - "grant" must be string with length >= 1
+    - Throws ZodError if validation fails
+
+  Additional validation in verifyOwnerAuthorization():
+    - Envelope structure (schema, kid, payload, signature)
+    - All required payload fields
+    - Scope whitelist
+    - TTL bounds
+    - Timestamp format
+
+  Level: APPLICATION CODE (present)
+
+---
+
+CONTROL: Signature Verification
+  Status: PRESENT IN SOURCE ROUTE
+  Implementation: verifyOwnerAuthorization() line 34-38
+
+  Cryptographic chain:
+    1. Parse grant JSON string → envelope
+    2. Validate envelope structure
+    3. Look up public key by kid in registry
+    4. Verify Ed25519 signature with crypto.verify()
+    5. Check temporal bounds (not-before, expiry)
+    6. Validate scopes
+
+  Security properties:
+    - Ed25519: industry-standard elliptic curve signatures
+    - Cannot be bypassed (crypto.verify hardcoded)
+    - Public keys from src/trust-roots.js (immutable, code-reviewed)
+
+  Level: APPLICATION CODE (present, cryptographically sound)
+
+---
+
+CONTROL: Rate Limiting
+  Status: ABSENT FROM SOURCE ROUTE
+  Risk: Brute-force grant attempts, DoS
+
+  Mitigation options:
+    A. Vercel platform rate limiting (recommended)
+       - Configure in vercel.json: { "rateLimit": { "limit": 10, "window": "60s" } }
+       - Per-IP limits
+       - No code changes needed
+
+    B. Application-level rate limiting
+       - Requires external store (Redis, PostgreSQL)
+       - Track attempts per IP or per grantId
+       - Return 429 Too Many Requests
+
+  Recommended: VERCEL PLATFORM RATE LIMITING
+
+  Level: HOSTING INFRASTRUCTURE (Vercel configuration)
+
+---
+
+CONTROL: Origin/CSRF Protection
+  Status: PARTIAL IN SOURCE ROUTE
+  Implementation: SameSite=Lax cookie (line 70)
+
+  Protection:
+    - SameSite=Lax blocks cross-site POST requests
+    - Cookie only sent for same-site requests
+    - CSRF attacks from other domains blocked
+
+  Additional protection (optional):
+    - Origin header validation
+    - CSRF token in grant payload
+
+  Current implementation: SUFFICIENT for SameSite browsers
+
+  Level: APPLICATION CODE (present via cookie settings)
+
+---
+
+CONTROL: IP and User-Agent Collection
+  Status: PRESENT IN SOURCE ROUTE
+  Implementation: Lines 41-42, stored lines 52-53
+
+  const ipAddress = req.headers.get("x-forwarded-for") || null;
+  const userAgent = req.headers.get("user-agent") || null;
+
+  Stored in database:
+    - witness_owner_dashboard_sessions: ip_address, user_agent
+    - witness_owner_grant_consumption: ip_address, user_agent
+
+  Purpose: Audit trail, anomaly detection, forensics
+
+  Security: Both nullable (no required validation)
+
+  Level: APPLICATION CODE (present)
+
+---
+
+CONTROL: Safe Error Logging and Client Responses
+  Status: PRESENT IN SOURCE ROUTE
+  Implementation: Lines 76-92
+
+  Server-side (line 77):
+    console.error("Grant consumption failed:", error)
+    - Full error logged (includes stack trace)
+    - Only visible to server operators
+
+  Client response (lines 82-85):
+    { error: code, message: error.message }
+    - Error code exposed (OWNER_AUTH_*)
+    - Error message exposed (safe, no secrets)
+    - Signature NOT logged or returned
+    - Nonce NOT logged or returned
+
+  Security:
+    - No private keys in logs or responses
+    - Error messages are WitnessLicenseError messages (safe)
+    - Stack traces stay server-side
+
+  Level: APPLICATION CODE (present, safe)
+
+---
+
+CONTROL: Atomic Replay Protection
+  Status: PRESENT IN SOURCE ROUTE
+  Implementation: ownerSessionStore.consumeGrant() lines 46-54
+
+  Database transaction (services/license-authority/owner-session-store.js:6-48):
+    BEGIN;
+    SELECT grant_id FROM witness_owner_grant_consumption WHERE grant_id = $1;
+    IF EXISTS:
+      ROLLBACK;
+      RETURN { consumed: false, reason: 'GRANT_ALREADY_CONSUMED' };
+    ELSE:
+      INSERT INTO witness_owner_dashboard_sessions (...);
+      INSERT INTO witness_owner_grant_consumption (grant_id, ...);
+      COMMIT;
+      RETURN { consumed: true, sessionId };
+
+  Additional protection:
+    - UNIQUE constraint on witness_owner_grant_consumption.grant_id
+    - PostgreSQL serializable isolation prevents race conditions
+
+  Security properties:
+    - Atomic: session + consumption record created together
+    - Replay-proof: second attempt with same grantId fails
+    - Race-safe: concurrent attempts both detected
+
+  Level: APPLICATION CODE + DATABASE CONSTRAINTS (present, sound)
+
+---
+
+SECURITY SUMMARY
+
+Controls in application code: 7/8 PRESENT
+  - JSON/Content-Type validation: PRESENT (Next.js)
+  - Grant schema validation: PRESENT (Zod + verifyOwnerAuthorization)
+  - Signature verification: PRESENT (Ed25519, sound)
+  - Origin/CSRF protection: PRESENT (SameSite=Lax)
+  - IP/User-Agent collection: PRESENT
+  - Safe error handling: PRESENT
+  - Atomic replay protection: PRESENT
+  - Request body size limit: ABSENT (optional)
+
+Controls requiring infrastructure: 1/1 RECOMMENDED
+  - Rate limiting: Vercel platform configuration
+
+Overall assessment: SECURE DESIGN with one optional enhancement (body size limit)
+
+================================================================================
+5. FINAL DECISION
+================================================================================
+
+A. Implement route locally: GO
+
+Reasoning:
+  - All dependencies exist (Zod 4.6.5, verifyOwnerAuthorization, ownerSessionStore)
+  - Security design is sound (7/8 controls present)
+  - Can create PRODUCTION_OWNER_AUTH_PUBLIC_KEYS registry (additive, no breaking changes)
+  - Can implement with correct key separation
+
+Blockers: NONE for local implementation
+
+Action required before implementation:
+  1. Add PRODUCTION_OWNER_AUTH_PUBLIC_KEYS to src/trust-roots.js (empty initially)
+  2. Import and use PRODUCTION_OWNER_AUTH_PUBLIC_KEYS in route (not PRODUCTION_LICENSE_PUBLIC_KEYS)
+
+---
+
+B. Test with isolated test keys: CONDITIONAL GO
+
+Reasoning:
+  - Can generate test Ed25519 key pair for owner authorization
+  - Can add test public key to PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+  - Can test grant creation with witness-auth grant --owner-key
+  - Can test route with generated grants
+
+Blockers:
+  1. Migration 004 must be applied to test database
+  2. Test PostgreSQL database must be configured
+
+Prerequisites:
+  - WITNESS_AUTHORITY_DATABASE_URL pointing to isolated test DB
+  - Apply: psql $URL -f services/license-authority/migrations/004_owner_dashboard_sessions.sql
+  - Generate test owner key: openssl genpkey -algorithm ed25519 -out test-owner-key.pem
+  - Derive public key: openssl pkey -in test-owner-key.pem -pubout
+  - Add public key to PRODUCTION_OWNER_AUTH_PUBLIC_KEYS with kid 'test-owner'
+
+---
+
+C. Production authentication: BLOCKED
+
+CRITICAL BLOCKERS:
+
+1. Wrong key registry in SOURCE route (CRITICAL)
+   - SOURCE uses PRODUCTION_LICENSE_PUBLIC_KEYS
+   - Should use PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+   - Owner grants are signed with DIFFERENT key than licenses
+   - Using license registry will cause ALL authentication attempts to FAIL
+
+2. PRODUCTION_OWNER_AUTH_PUBLIC_KEYS does not exist (CRITICAL)
+   - No registry for owner authorization public keys
+   - Must be created in src/trust-roots.js
+   - Must be populated with owner's grant public key
+
+3. Owner grant public key not supplied (CRITICAL)
+   - Owner has private key (uses witness-auth grant locally)
+   - Public key not in any registry
+   - Owner must derive and supply public key
+
+4. Migration 004 not applied to production (UNKNOWN)
+   - Database tables may not exist
+   - Route will crash if tables missing
+
+PRODUCTION DEPLOYMENT REQUIRES:
+
+Step 1: Create PRODUCTION_OWNER_AUTH_PUBLIC_KEYS registry
+  - Add to src/trust-roots.js after line 11
+  - Initially empty
+  - Commit and review
+
+Step 2: Owner derives and supplies public key
+  - Owner runs: openssl pkey -in <owner-private-key>.pem -pubout
+  - Owner adds to PRODUCTION_OWNER_AUTH_PUBLIC_KEYS with correct kid
+  - Kid must match what owner uses with witness-auth grant
+  - Commit with review (O4 owner action)
+
+Step 3: Update SOURCE route
+  - Change import to PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+  - Change verifyOwnerAuthorization call to use new registry
+  - Test in preview environment
+
+Step 4: Apply migration 004 to production
+  - Verify database backup exists
+  - Apply: psql $PROD_URL -f 004_owner_dashboard_sessions.sql
+  - Verify tables created
+
+Step 5: Deploy and verify
+  - Deploy to preview first
+  - Test authentication with real owner grant
+  - Verify session creation and API access
+  - Deploy to production after verification
+
+ESTIMATED IMPLEMENTATION TIME:
+  - Add registry: 5 minutes
+  - Owner supply key: 30-60 minutes (key derivation, out-of-band verification)
+  - Update route: 10 minutes
+  - Testing: 1-2 hours
+  - Total: 2-3 hours (plus owner's key supply time)
+
+================================================================================
+END OF INVESTIGATION
+================================================================================

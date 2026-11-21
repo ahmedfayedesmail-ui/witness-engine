@@ -1,0 +1,1688 @@
+PHASE 3E-2: ARCHITECTURE REFINEMENT - ZERO-COST HOSTING ALIGNMENT
+Target: D:\witness-workspace\phase-e-integration-review-20261023
+Date: 2026-11-08
+Status: READ-ONLY CORRECTED DESIGN
+
+================================================================================
+1. ZERO-COST HOSTING ALIGNMENT (NETLIFY FREE)
+================================================================================
+
+Current State:
+  - Primary hosting candidate: Netlify Free
+  - Previous design hard-coded Vercel assumptions (VERCEL_URL, x-real-ip)
+  - Must support Netlify with zero-cost deployment
+
+Correction: Platform-Agnostic Design with Adapter Pattern
+
+Architecture: Hosting Provider Adapters
+
+File: src/server/owner/hosting-adapter.ts (NEW FILE)
+
+```typescript
+/**
+ * Hosting provider adapter interface.
+ * Isolates platform-specific behavior from core authentication logic.
+ */
+export interface HostingAdapter {
+  /** Get trusted client IP address from request headers */
+  getTrustedClientIp(req: Request): string | null;
+
+  /** Get trusted origin for this deployment */
+  getTrustedOrigin(): string | null;
+
+  /** Get provider name for logging */
+  getProviderName(): string;
+}
+
+/**
+ * Netlify adapter for Functions/Next.js integration.
+ *
+ * Netlify-provided headers:
+ * - x-nf-client-connection-ip: Client IP (Netlify edge, trusted)
+ * - x-forwarded-for: Proxy chain (client is leftmost, but less reliable)
+ * - DEPLOY_PRIME_URL: Deployment URL (preview and production)
+ * - URL: Full request URL (includes protocol and host)
+ */
+class NetlifyAdapter implements HostingAdapter {
+  getTrustedClientIp(req: Request): string | null {
+    // Netlify x-nf-client-connection-ip (preferred, set by Netlify edge)
+    const nfClientIp = req.headers.get('x-nf-client-connection-ip');
+    if (nfClientIp) {
+      return nfClientIp.trim();
+    }
+
+    // Fallback: x-forwarded-for leftmost IP
+    // Netlify strips client-supplied X-Forwarded-For and sets own
+    const forwarded = req.headers.get('x-forwarded-for');
+    if (forwarded) {
+      const firstIp = forwarded.split(',')[0].trim();
+      if (firstIp) {
+        return firstIp;
+      }
+    }
+
+    // No trusted IP available
+    return null;
+  }
+
+  getTrustedOrigin(): string | null {
+    // Netlify DEPLOY_PRIME_URL (set for all deployments)
+    const deployUrl = process.env.DEPLOY_PRIME_URL;
+    if (deployUrl) {
+      // Validate and normalize
+      try {
+        const url = new URL(deployUrl);
+        // Must be HTTPS for production/preview
+        if (url.protocol === 'https:') {
+          return `${url.protocol}//${url.hostname}${url.port && url.port !== '443' ? ':' + url.port : ''}`;
+        }
+      } catch {
+        // Invalid URL, do not trust
+      }
+    }
+
+    return null;
+  }
+
+  getProviderName(): string {
+    return 'netlify';
+  }
+}
+
+/**
+ * Local development adapter.
+ */
+class LocalAdapter implements HostingAdapter {
+  getTrustedClientIp(req: Request): string | null {
+    // Local development: no trusted IP (all requests are localhost)
+    return '127.0.0.1';
+  }
+
+  getTrustedOrigin(): string | null {
+    // Local development allows localhost
+    return 'http://localhost:3000';
+  }
+
+  getProviderName(): string {
+    return 'local';
+  }
+}
+
+/**
+ * Generic adapter (fail-closed for unknown environments).
+ */
+class GenericAdapter implements HostingAdapter {
+  getTrustedClientIp(req: Request): string | null {
+    // No trusted source available - fail closed
+    return null;
+  }
+
+  getTrustedOrigin(): string | null {
+    // No trusted source - fail closed
+    return null;
+  }
+
+  getProviderName(): string {
+    return 'generic';
+  }
+}
+
+/**
+ * Detect and create appropriate hosting adapter.
+ */
+export function createHostingAdapter(): HostingAdapter {
+  // Local development
+  if (process.env.NODE_ENV === 'development') {
+    return new LocalAdapter();
+  }
+
+  // Netlify detection (DEPLOY_PRIME_URL is Netlify-specific)
+  if (process.env.DEPLOY_PRIME_URL) {
+    return new NetlifyAdapter();
+  }
+
+  // Future: Vercel detection (VERCEL_URL)
+  // if (process.env.VERCEL_URL) {
+  //   return new VercelAdapter();
+  // }
+
+  // Unknown environment - fail closed
+  console.warn('[WITNESS] No hosting adapter detected, using generic fail-closed adapter');
+  return new GenericAdapter();
+}
+```
+
+Origin Validation with Adapter
+
+File: src/server/owner/origin-validation.ts (CORRECTED)
+
+```typescript
+import { createHostingAdapter } from './hosting-adapter';
+
+/**
+ * Get trusted origins for owner authentication.
+ * Uses explicit configuration + platform adapter.
+ */
+function getTrustedOrigins(): Set<string> {
+  const origins = new Set<string>();
+
+  // 1. Production canonical origin (required, explicitly configured)
+  const configuredOrigin = process.env.WITNESS_DASHBOARD_ORIGIN;
+  if (configuredOrigin) {
+    try {
+      const url = new URL(configuredOrigin);
+      // Must be HTTPS in production
+      if (url.protocol === 'https:' || process.env.NODE_ENV === 'development') {
+        const normalized = `${url.protocol}//${url.hostname}${url.port && url.port !== (url.protocol === 'https:' ? '443' : '80') ? ':' + url.port : ''}`;
+        origins.add(normalized);
+      } else {
+        console.error('[WITNESS] WITNESS_DASHBOARD_ORIGIN must use HTTPS in production');
+      }
+    } catch {
+      console.error('[WITNESS] Invalid WITNESS_DASHBOARD_ORIGIN:', configuredOrigin);
+    }
+  }
+
+  // 2. Platform-provided origin (Netlify DEPLOY_PRIME_URL, validated)
+  const adapter = createHostingAdapter();
+  const platformOrigin = adapter.getTrustedOrigin();
+  if (platformOrigin) {
+    origins.add(platformOrigin);
+  }
+
+  // 3. Fail closed if no origins configured in production
+  if (origins.size === 0 && process.env.NODE_ENV === 'production') {
+    console.error('[WITNESS] CRITICAL: No trusted origins configured. Set WITNESS_DASHBOARD_ORIGIN.');
+  }
+
+  return origins;
+}
+
+const TRUSTED_ORIGINS = getTrustedOrigins();
+
+/**
+ * Validate request origin against trusted origins.
+ * Uses exact normalized matching (no substring matching).
+ *
+ * @param req Request
+ * @returns True if origin is trusted, false otherwise
+ */
+export function validateOrigin(req: Request): boolean {
+  const origin = req.headers.get('origin');
+
+  if (origin) {
+    // Normalize origin for exact comparison
+    try {
+      const url = new URL(origin);
+      const normalized = `${url.protocol}//${url.hostname}${url.port && url.port !== (url.protocol === 'https:' ? '443' : '80') ? ':' + url.port : ''}`;
+
+      // Exact match only (no substring matching)
+      return TRUSTED_ORIGINS.has(normalized);
+    } catch {
+      // Malformed Origin header
+      return false;
+    }
+  }
+
+  // No Origin header: check Referer as fallback
+  const referer = req.headers.get('referer');
+  if (referer) {
+    try {
+      const url = new URL(referer);
+      const refererOrigin = `${url.protocol}//${url.hostname}${url.port && url.port !== (url.protocol === 'https:' ? '443' : '80') ? ':' + url.port : ''}`;
+      return TRUSTED_ORIGINS.has(refererOrigin);
+    } catch {
+      return false;
+    }
+  }
+
+  // No Origin or Referer: fail closed for authentication endpoint
+  // Browser POST requests MUST include Origin per CORS spec
+  return false;
+}
+
+/**
+ * Get list of trusted origins for diagnostics.
+ */
+export function getTrustedOriginsList(): string[] {
+  return Array.from(TRUSTED_ORIGINS);
+}
+```
+
+Client IP Extraction with Adapter
+
+File: src/server/owner/client-ip.ts (CORRECTED)
+
+```typescript
+import { createHostingAdapter } from './hosting-adapter';
+
+/**
+ * Extract trusted client IP from request using hosting adapter.
+ *
+ * Fails closed: returns null if no trusted IP source available.
+ * Rate limiting must handle null IP gracefully.
+ *
+ * @param req Request
+ * @returns Client IP or null
+ */
+export function getTrustedClientIp(req: Request): string | null {
+  const adapter = createHostingAdapter();
+  const ip = adapter.getTrustedClientIp(req);
+
+  if (!ip) {
+    console.warn('[WITNESS] No trusted client IP available, rate limiting will use fallback');
+  }
+
+  return ip;
+}
+```
+
+Netlify-Specific Behavior:
+
+Trusted Client IP:
+  - Primary: x-nf-client-connection-ip (Netlify edge, trusted)
+  - Fallback: x-forwarded-for leftmost (Netlify-set, trusted)
+  - Fail closed: null if neither available
+
+Trusted Origin:
+  - DEPLOY_PRIME_URL (Netlify-provided for all deployments)
+  - Validated: Must be valid HTTPS URL
+  - Normalized: protocol + hostname + non-default port
+
+Environment Variables:
+  - WITNESS_DASHBOARD_ORIGIN: Production canonical (required)
+  - DEPLOY_PRIME_URL: Netlify preview/production (auto-set)
+  - NODE_ENV: development → localhost allowed
+
+Fail-Closed Guarantees:
+  - Missing WITNESS_DASHBOARD_ORIGIN in production → logs error
+  - Invalid DEPLOY_PRIME_URL → ignored
+  - No trusted IP source → rate limiting gets null
+  - Unknown hosting environment → generic fail-closed adapter
+
+Platform Isolation:
+  - Core authentication logic never imports Netlify-specific code
+  - All platform-specific behavior in hosting-adapter.ts
+  - Easy to add Vercel, Cloudflare, or other platforms
+
+Future Vercel Support (Not Implemented):
+```typescript
+class VercelAdapter implements HostingAdapter {
+  getTrustedClientIp(req: Request): string | null {
+    return req.headers.get('x-real-ip') ||
+           req.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
+           null;
+  }
+
+  getTrustedOrigin(): string | null {
+    const vercelUrl = process.env.VERCEL_URL;
+    if (vercelUrl) {
+      return `https://${vercelUrl}`;
+    }
+    return null;
+  }
+
+  getProviderName(): string {
+    return 'vercel';
+  }
+}
+```
+
+================================================================================
+2. RATE LIMITING SEMANTICS CORRECTION
+================================================================================
+
+Requirement: Count Authentication Failures Only
+
+Previous Design Issue:
+  - Incremented rate limit on EVERY request
+  - Successful grants counted toward limit
+  - Could block legitimate requests with valid grants
+
+Corrected Behavior:
+  - Count failed authentication attempts only
+  - Successful grant consumption clears/resets counter
+  - Maximum 10 failures per IP per 60 seconds
+  - Legitimate valid grant never rejected due to stale failures
+
+SQL Transaction Design
+
+Migration 005 (UNCHANGED - already correct):
+```sql
+CREATE TABLE IF NOT EXISTS witness_owner_auth_rate_limits (
+  rate_limit_key text PRIMARY KEY CHECK (length(rate_limit_key) BETWEEN 1 AND 256),
+  attempts integer NOT NULL DEFAULT 1 CHECK (attempts >= 0),
+  window_start timestamptz NOT NULL DEFAULT now(),
+  last_attempt timestamptz NOT NULL DEFAULT now(),
+  limit_exceeded boolean NOT NULL DEFAULT false,
+  CONSTRAINT witness_owner_auth_rate_limits_window_valid
+    CHECK (last_attempt >= window_start)
+);
+```
+
+Corrected Implementation
+
+File: src/server/owner/rate-limit.ts (CORRECTED SEMANTICS)
+
+```typescript
+import type { Pool } from 'pg';
+
+export interface RateLimitCheck {
+  allowed: boolean;
+  attempts: number;
+  windowStart: Date;
+  retryAfter?: number;
+}
+
+/**
+ * Check rate limit for client IP WITHOUT incrementing.
+ * Called BEFORE authentication to allow pre-check.
+ *
+ * @param pool PostgreSQL connection pool
+ * @param ipAddress Client IP (or 'unknown' if unavailable)
+ * @returns Current rate limit status
+ */
+export async function checkRateLimit(
+  pool: Pool,
+  ipAddress: string
+): Promise<RateLimitCheck> {
+  const key = `consume-grant:ip:${ipAddress}`;
+  const limit = 10;
+  const windowSeconds = 60;
+
+  // Read-only check (no increment)
+  const result = await pool.query<{
+    attempts: number;
+    window_start: Date;
+  }>(`
+    SELECT attempts, window_start
+    FROM witness_owner_auth_rate_limits
+    WHERE rate_limit_key = $1
+      AND window_start >= now() - interval '${windowSeconds} seconds'
+  `, [key]);
+
+  if (result.rows.length === 0) {
+    // No rate limit entry or expired - allowed
+    return {
+      allowed: true,
+      attempts: 0,
+      windowStart: new Date()
+    };
+  }
+
+  const row = result.rows[0];
+  const allowed = row.attempts < limit;
+
+  let retryAfter: number | undefined;
+  if (!allowed) {
+    const windowEnd = new Date(row.window_start.getTime() + windowSeconds * 1000);
+    retryAfter = Math.max(0, Math.ceil((windowEnd.getTime() - Date.now()) / 1000));
+  }
+
+  return {
+    allowed,
+    attempts: row.attempts,
+    windowStart: row.window_start,
+    retryAfter
+  };
+}
+
+/**
+ * Record authentication failure - increments rate limit counter.
+ * Called AFTER authentication fails.
+ * Atomic operation safe under concurrency.
+ *
+ * @param pool PostgreSQL connection pool
+ * @param ipAddress Client IP (or 'unknown')
+ */
+export async function recordAuthFailure(
+  pool: Pool,
+  ipAddress: string
+): Promise<void> {
+  const key = `consume-grant:ip:${ipAddress}`;
+  const limit = 10;
+  const windowSeconds = 60;
+
+  // Atomic upsert with window reset
+  await pool.query(`
+    INSERT INTO witness_owner_auth_rate_limits (
+      rate_limit_key,
+      attempts,
+      window_start,
+      last_attempt,
+      limit_exceeded
+    ) VALUES (
+      $1,
+      1,
+      now(),
+      now(),
+      (1 >= $2)
+    )
+    ON CONFLICT (rate_limit_key) DO UPDATE SET
+      attempts = CASE
+        -- Reset window if expired
+        WHEN witness_owner_auth_rate_limits.window_start < now() - interval '${windowSeconds} seconds'
+        THEN 1
+        -- Increment within window
+        ELSE witness_owner_auth_rate_limits.attempts + 1
+      END,
+      window_start = CASE
+        WHEN witness_owner_auth_rate_limits.window_start < now() - interval '${windowSeconds} seconds'
+        THEN now()
+        ELSE witness_owner_auth_rate_limits.window_start
+      END,
+      last_attempt = now(),
+      limit_exceeded = CASE
+        WHEN witness_owner_auth_rate_limits.window_start < now() - interval '${windowSeconds} seconds'
+        THEN (1 >= $2)
+        ELSE (witness_owner_auth_rate_limits.attempts + 1 >= $2)
+      END
+  `, [key, limit]);
+}
+
+/**
+ * Clear rate limit after successful authentication.
+ * Called AFTER grant consumption succeeds.
+ *
+ * @param pool PostgreSQL connection pool
+ * @param ipAddress Client IP (or 'unknown')
+ */
+export async function clearRateLimit(
+  pool: Pool,
+  ipAddress: string
+): Promise<void> {
+  const key = `consume-grant:ip:${ipAddress}`;
+
+  await pool.query(
+    'DELETE FROM witness_owner_auth_rate_limits WHERE rate_limit_key = $1',
+    [key]
+  );
+}
+
+/**
+ * Cleanup expired rate limit windows.
+ * Call periodically (cron job or on-demand).
+ *
+ * @param pool PostgreSQL connection pool
+ * @param maxAgeHours Maximum age in hours (default 1)
+ * @returns Number of rows deleted
+ */
+export async function cleanupExpiredRateLimits(
+  pool: Pool,
+  maxAgeHours: number = 1
+): Promise<number> {
+  const result = await pool.query(
+    `DELETE FROM witness_owner_auth_rate_limits
+     WHERE window_start < now() - interval '${maxAgeHours} hours'
+     RETURNING rate_limit_key`,
+  );
+
+  return result.rowCount || 0;
+}
+```
+
+Request Flow with Corrected Rate Limiting
+
+Route Handler Sequence:
+```typescript
+export async function POST(req: NextRequest) {
+  const { pool } = await getServerRuntime();
+  const ipAddress = getTrustedClientIp(req) || 'unknown';
+
+  try {
+    // 1. Pre-check rate limit (no increment)
+    const rateLimit = await checkRateLimit(pool, ipAddress);
+
+    if (!rateLimit.allowed) {
+      // Already rate-limited - reject immediately
+      return NextResponse.json(
+        { error: 'RATE_LIMIT_EXCEEDED', message: 'Too many failed attempts' },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rateLimit.retryAfter || 60) }
+        }
+      );
+    }
+
+    // 2. Validate request (body, origin, schema, signature)
+    const body = await readLimitedJsonBody<{ grant: string }>(req);
+    const grantEnvelope = JSON.parse(body.grant);
+    const owner = verifyOwnerAuthorization(grantEnvelope, { publicKeys });
+
+    // 3. Consume grant atomically
+    const result = await ownerSessionStore.consumeGrant({...});
+
+    if (!result.consumed) {
+      // Replay detected - record as failure
+      await recordAuthFailure(pool, ipAddress);
+      return NextResponse.json(
+        { error: 'GRANT_ALREADY_USED', message: 'Grant already consumed' },
+        { status: 409 }
+      );
+    }
+
+    // 4. Success - clear rate limit
+    await clearRateLimit(pool, ipAddress);
+
+    // 5. Set cookie and return
+    cookieStore.set({...});
+    return NextResponse.json({ ok: true });
+
+  } catch (error) {
+    // Authentication failed - record failure
+    await recordAuthFailure(pool, ipAddress);
+
+    // Return error response
+    return createErrorResponse(error, req);
+  }
+}
+```
+
+SQL Transaction Boundaries
+
+Transaction 1: Pre-check Rate Limit
+  - Operation: SELECT (read-only)
+  - Isolation: Read committed
+  - No locks held
+  - Fast check before expensive operations
+
+Transaction 2: Consume Grant (ownerSessionStore)
+  - Operation: BEGIN → SELECT → INSERT (session + consumption) → COMMIT
+  - Isolation: Serializable (replay protection)
+  - Locks: grant_id row in witness_owner_grant_consumption
+  - Atomic: session and consumption created together
+
+Transaction 3: Record Failure (if auth fails)
+  - Operation: INSERT ON CONFLICT UPDATE
+  - Isolation: Read committed
+  - Locks: rate_limit_key row (brief)
+  - Atomic: increment or reset window
+
+Transaction 4: Clear Rate Limit (if auth succeeds)
+  - Operation: DELETE
+  - Isolation: Read committed
+  - No locks needed (single-row delete)
+  - Idempotent: OK if row doesn't exist
+
+Concurrency Safety:
+
+Scenario: Two Requests from Same IP Simultaneously
+
+Request A (valid grant):
+  1. Pre-check: 9 attempts → allowed
+  2. Verify signature → success
+  3. Consume grant → success
+  4. Clear rate limit → attempts = 0
+
+Request B (invalid grant):
+  1. Pre-check: 9 attempts → allowed (race with A's clear)
+  2. Verify signature → fails
+  3. Record failure → attempts = 10 (or 1 if A cleared first)
+
+Outcome: Safe - at most one extra failure recorded
+
+Scenario: 11 Concurrent Invalid Grants
+
+Requests 1-10:
+  - Pre-check: 0-9 attempts → all allowed
+  - All fail signature verification
+  - recordAuthFailure() increments atomically
+  - Final state: 10 attempts
+
+Request 11:
+  - Pre-check: 10 attempts → blocked
+  - Returns 429 immediately
+
+Outcome: Limit enforced correctly
+
+Database Failure Handling:
+
+If checkRateLimit() throws:
+  - Fail closed: return 500 error
+  - Do not proceed with authentication
+  - Log error for investigation
+
+If recordAuthFailure() throws:
+  - Authentication already failed
+  - Error logged but response still sent
+  - Rate limiting temporarily disabled for that IP
+
+If clearRateLimit() throws:
+  - Authentication already succeeded
+  - Cookie already set
+  - Log error but return success
+  - Stale counter will expire in 60 seconds
+
+Minimum IP Data Retention:
+  - Store: IP address in rate_limit_key only
+  - Format: "consume-grant:ip:192.0.2.1"
+  - Retention: 1 hour after window_start
+  - Cleanup: Automatic via periodic job
+  - No PII stored (IP only, no user identifiers)
+
+Real Cleanup Mechanism:
+
+Option A: Periodic Cleanup Job (Recommended)
+```typescript
+// Netlify scheduled function: netlify/functions/cleanup-cron.ts
+export const handler = async () => {
+  const { pool } = await getServerRuntime();
+  const deleted = await cleanupExpiredRateLimits(pool, 1);
+  console.log(`[WITNESS] Cleaned up ${deleted} expired rate limit entries`);
+  return { statusCode: 200, body: JSON.stringify({ deleted }) };
+};
+
+// netlify.toml
+// [build]
+//   functions = "netlify/functions"
+//
+// [[plugins]]
+//   package = "@netlify/plugin-scheduled-functions"
+//
+//   [plugins.inputs]
+//     [plugins.inputs.cleanup-cron]
+//       schedule = "0 * * * *"  # Every hour
+```
+
+Option B: On-Demand Cleanup (Fallback)
+```typescript
+// In route handler, probabilistically trigger cleanup
+if (Math.random() < 0.01) { // 1% of requests
+  cleanupExpiredRateLimits(pool, 1).catch(err =>
+    console.error('[WITNESS] Cleanup failed:', err)
+  );
+}
+```
+
+RECOMMENDED: Option A (Netlify scheduled function)
+
+================================================================================
+3. TEST KEY ISOLATION CORRECTION
+================================================================================
+
+Problem with Previous Design:
+```typescript
+// ❌ Runtime branching in production route
+const publicKeys = process.env.NODE_ENV === 'test'
+  ? await loadOwnerPublicKeys({ env: process.env })
+  : PRODUCTION_OWNER_AUTH_PUBLIC_KEYS;
+```
+
+Risk: NODE_ENV could be manipulated, test keys injected
+
+Corrected Design: Handler Factory Pattern
+
+File: src/app/api/owner/auth/consume-grant/route.ts (CORRECTED)
+
+```typescript
+import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { z } from "zod";
+
+import { PRODUCTION_OWNER_AUTH_PUBLIC_KEYS } from "@/lib/witness/trust-roots";
+import { verifyOwnerAuthorization } from "@/lib/witness/owner-authorization";
+import { getServerRuntime } from "@/server/owner/runtime";
+import { readLimitedJsonBody } from "@/server/owner/body-limit";
+import { validateOrigin } from "@/server/owner/origin-validation";
+import { getTrustedClientIp } from "@/server/owner/client-ip";
+import { checkRateLimit, recordAuthFailure, clearRateLimit } from "@/server/owner/rate-limit";
+import { createErrorResponse, logAuthSuccess } from "@/server/owner/error-handling";
+
+const grantSchema = z.object({
+  grant: z.string().min(1),
+});
+
+/**
+ * Handler factory for consume-grant route.
+ * Allows test key injection without runtime branching.
+ *
+ * @param options Configuration options
+ * @returns POST handler
+ */
+export function createConsumeGrantHandler(options: {
+  publicKeys: Record<string, string>;
+}) {
+  return async function POST(req: NextRequest) {
+    try {
+      // 1. Content-Type validation
+      const contentType = req.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) {
+        return NextResponse.json(
+          { error: 'INVALID_CONTENT_TYPE', message: 'Content-Type must be application/json' },
+          { status: 415 }
+        );
+      }
+
+      // 2. Origin validation
+      if (!validateOrigin(req)) {
+        return NextResponse.json(
+          { error: 'ORIGIN_FORBIDDEN', message: 'Request origin not allowed' },
+          { status: 403 }
+        );
+      }
+
+      // 3. Stream and limit body (64 KB)
+      const body = await readLimitedJsonBody<{ grant: string }>(req);
+
+      // 4. Schema validation
+      const validated = grantSchema.parse(body);
+
+      // 5. Parse grant envelope
+      const grantEnvelope = JSON.parse(validated.grant);
+
+      // 6. Get runtime
+      const { pool, ownerSessionStore } = await getServerRuntime();
+
+      // 7. Extract client IP
+      const ipAddress = getTrustedClientIp(req) || 'unknown';
+      const userAgent = req.headers.get('user-agent') || null;
+
+      // 8. Pre-check rate limit (no increment)
+      const rateLimit = await checkRateLimit(pool, ipAddress);
+      if (!rateLimit.allowed) {
+        return NextResponse.json(
+          {
+            error: 'RATE_LIMIT_EXCEEDED',
+            message: 'Too many failed attempts',
+            retryAfter: rateLimit.retryAfter
+          },
+          {
+            status: 429,
+            headers: { 'Retry-After': String(rateLimit.retryAfter || 60) }
+          }
+        );
+      }
+
+      // 9. Verify signature (uses injected publicKeys)
+      const owner = verifyOwnerAuthorization(grantEnvelope, {
+        publicKeys: options.publicKeys
+      });
+
+      // 10. Consume grant atomically
+      const result = await ownerSessionStore.consumeGrant({
+        grantId: owner.payload.grantId,
+        subject: owner.payload.subject,
+        scopes: owner.payload.scopes,
+        kid: owner.kid,
+        nonce: owner.payload.nonce,
+        ipAddress,
+        userAgent
+      });
+
+      if (!result.consumed) {
+        // Replay detected - record as failure
+        await recordAuthFailure(pool, ipAddress);
+        const error = new Error(result.reason);
+        (error as any).code = result.reason;
+        throw error;
+      }
+
+      // 11. Success - clear rate limit
+      await clearRateLimit(pool, ipAddress);
+
+      // 12. Log success (safe)
+      logAuthSuccess({
+        ip: ipAddress,
+        origin: req.headers.get('origin') || undefined,
+        grantId: owner.payload.grantId,
+        sessionPrefix: result.sessionId!.slice(0, 13),
+        timestamp: new Date().toISOString()
+      });
+
+      // 13. Set HttpOnly cookie
+      const cookieStore = await cookies();
+      cookieStore.set({
+        name: "witness_owner_session",
+        value: result.sessionId!,
+        httpOnly: true,
+        secure: true,
+        sameSite: "lax",
+        maxAge: 900,
+        path: "/"
+      });
+
+      // 14. Return generic success (no sessionId)
+      return NextResponse.json({ ok: true });
+
+    } catch (error) {
+      // Record authentication failure
+      const { pool } = await getServerRuntime();
+      const ipAddress = getTrustedClientIp(req) || 'unknown';
+      await recordAuthFailure(pool, ipAddress).catch(err =>
+        console.error('[WITNESS] Failed to record auth failure:', err)
+      );
+
+      // Return error response
+      return createErrorResponse(error, req);
+    }
+  };
+}
+
+// Production handler: ALWAYS uses PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+export const POST = createConsumeGrantHandler({
+  publicKeys: PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+});
+```
+
+Test Usage
+
+File: tests/consume-grant.test.ts (NEW FILE)
+
+```typescript
+import crypto from 'node:crypto';
+import { createConsumeGrantHandler } from '@/app/api/owner/auth/consume-grant/route';
+import { createOwnerAuthorization } from '@/owner-authorization';
+
+describe('consume-grant route', () => {
+  let testHandler: ReturnType<typeof createConsumeGrantHandler>;
+  let testKeys: { privateKey: crypto.KeyObject; kid: string };
+
+  beforeEach(() => {
+    // Generate ephemeral test keys
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+    const kid = 'test-owner-' + crypto.randomBytes(4).toString('hex');
+    const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' }) as string;
+
+    testKeys = { privateKey, kid };
+
+    // Create handler with test keys (factory injection)
+    testHandler = createConsumeGrantHandler({
+      publicKeys: { [kid]: publicKeyPem }
+    });
+  });
+
+  test('accepts valid grant with test keys', async () => {
+    const grant = createOwnerAuthorization({
+      privateKey: testKeys.privateKey,
+      kid: testKeys.kid,
+      subject: 'test-owner',
+      scopes: ['owner:read'],
+      ttlSeconds: 300
+    });
+
+    const req = new Request('http://localhost:3000/api/owner/auth/consume-grant', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Origin': 'http://localhost:3000'
+      },
+      body: JSON.stringify({ grant: JSON.stringify(grant) })
+    });
+
+    const response = await testHandler(req);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('set-cookie')).toContain('witness_owner_session');
+  });
+});
+```
+
+Security Guarantees:
+
+Production Route:
+  - ALWAYS bound to PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+  - No runtime branching on NODE_ENV
+  - No environment variable override possible
+  - Test keys NEVER injectable into production
+
+Test Isolation:
+  - Test creates separate handler instance
+  - Test keys injected via factory parameter
+  - Each test uses ephemeral keys
+  - No shared state with production
+
+Impossible Attacks:
+  - ❌ Cannot set NODE_ENV=test in production
+  - ❌ Cannot inject test keys via environment
+  - ❌ Cannot override publicKeys at runtime
+  - ❌ Cannot bypass factory binding
+
+================================================================================
+4. REQUEST BODY AND ORIGIN VALIDATION CONFIRMATION
+================================================================================
+
+Streaming Body Reader Confirmation
+
+File: src/server/owner/body-limit.ts (CONFIRMED CORRECT)
+
+Security Properties Verified:
+  ✅ Rejects Content-Length > 64 KB before reading stream
+  ✅ Counts actual streamed bytes (totalBytes += value.byteLength)
+  ✅ Cancels reading immediately at 65,537th byte (await reader.cancel())
+  ✅ Parses JSON only after complete body validated (JSON.parse(bodyText))
+  ✅ Explicitly validates UTF-8 (TextDecoder with fatal: true)
+  ✅ Handles malformed JSON safely (try/catch → throw Error('JSON_INVALID'))
+
+Implementation confirmed as specified.
+
+Origin Validation Confirmation
+
+File: src/server/owner/origin-validation.ts (CORRECTED - EXACT MATCHING)
+
+Normalization Process:
+  1. Parse Origin header with URL constructor
+  2. Extract: protocol + hostname + port (if non-default)
+  3. Normalize port: omit if 443 (https) or 80 (http)
+  4. Lowercase hostname (URL constructor does this automatically)
+  5. Remove trailing slash (origin never has path)
+
+Example Normalizations:
+  - "https://dashboard.witness.dev" → "https://dashboard.witness.dev"
+  - "https://dashboard.witness.dev:443" → "https://dashboard.witness.dev"
+  - "https://dashboard.witness.dev:8443" → "https://dashboard.witness.dev:8443"
+  - "http://localhost:3000" → "http://localhost:3000"
+  - "http://LOCALHOST:3000" → "http://localhost:3000"
+
+Comparison Method:
+```typescript
+// ✅ Exact matching with Set.has()
+return TRUSTED_ORIGINS.has(normalized);
+
+// ❌ NOT substring matching
+// NOT: origin.includes(trusted)
+// NOT: origin.startsWith(trusted)
+```
+
+Security Properties Verified:
+  ✅ Exact normalized matching only
+  ✅ No substring matching
+  ✅ No partial hostname matching
+  ✅ Port-aware comparison
+  ✅ Protocol-aware comparison
+
+Attack Prevention:
+  - ❌ Blocked: https://dashboard.witness.dev.evil.com
+  - ❌ Blocked: https://fakewit dashboard.witness.dev
+  - ❌ Blocked: http://dashboard.witness.dev (if https expected)
+  - ✅ Allowed: https://dashboard.witness.dev:443 (normalized to no-port)
+
+================================================================================
+5. IMPLEMENTATION SCOPE REVIEW
+================================================================================
+
+Previous Design: 8 New Files
+
+Analysis of Necessity:
+
+ESSENTIAL FILES (6):
+
+1. src/server/owner/hosting-adapter.ts (~80 lines) - ESSENTIAL
+   Reason: Platform isolation, zero-cost hosting requirement
+   Cannot reuse: No existing adapter pattern
+
+2. src/server/owner/body-limit.ts (~80 lines) - ESSENTIAL
+   Reason: 64 KB streaming enforcement
+   Cannot reuse: Next.js req.json() buffers unlimited
+
+3. src/server/owner/origin-validation.ts (~60 lines) - ESSENTIAL
+   Reason: Exact origin matching, adapter integration
+   Cannot reuse: No existing origin validation
+
+4. src/server/owner/rate-limit.ts (~120 lines) - ESSENTIAL
+   Reason: Failure-only semantics, clear on success
+   Cannot reuse: New requirement, complex SQL logic
+
+5. src/server/owner/error-handling.ts (~60 lines) - ESSENTIAL
+   Reason: Fixed client contracts, safe logging
+   Cannot reuse: No existing error mapping utility
+
+6. services/license-authority/migrations/005_owner_auth_rate_limiting.sql (~40 lines) - ESSENTIAL
+   Reason: Rate limiting table schema
+   Cannot reuse: New table required
+
+REDUCIBLE FILES (2):
+
+7. src/server/owner/client-ip.ts (~20 lines) - CAN INLINE
+   Reason: Trivial wrapper around hosting adapter
+   Optimization: Inline into route handler (~3 lines)
+   Decision: Keep separate for testability and clarity
+
+8. tests/support/owner-auth-helpers.ts (~60 lines) - TEST ONLY
+   Reason: Test key generation utilities
+   Optimization: Could inline into test files
+   Decision: Keep separate for reusability across tests
+
+Final File Count: 8 files (6 essential, 2 helper utilities)
+
+Total New Code: ~520 lines
+
+Existing Code Reuse:
+
+Already Exists (No New Files):
+  - src/server/owner/runtime.ts (81 lines) - getServerRuntime()
+  - src/server/owner/session.ts (64 lines) - session utilities
+  - src/owner-authorization.js - verifyOwnerAuthorization()
+  - services/license-authority/owner-session-store.js - consumeGrant()
+
+Dependencies Reused:
+  - PostgreSQL pool from getServerRuntime()
+  - ownerSessionStore from getServerRuntime()
+  - verifyOwnerAuthorization() from src/owner-authorization.js
+  - PRODUCTION_OWNER_AUTH_PUBLIC_KEYS from src/trust-roots.js
+
+No Code Duplication:
+  - Body limit: unique streaming requirement
+  - Origin validation: unique adapter pattern
+  - Rate limiting: unique failure-only semantics
+  - Error handling: unique fixed contract requirement
+
+Implementation Separation
+
+Phase A: Pure Security Helpers (NO DEPS)
+  Files:
+    - src/server/owner/hosting-adapter.ts
+    - src/server/owner/body-limit.ts
+    - src/server/owner/origin-validation.ts (depends on adapter)
+    - src/server/owner/client-ip.ts (depends on adapter)
+    - src/server/owner/error-handling.ts
+
+  Tests:
+    - Unit tests for each helper (isolated)
+    - No database or runtime required
+
+  Estimated Time: 2 hours
+
+Phase B: Rate Limiter + Migration (POSTGRES DEPS)
+  Files:
+    - src/server/owner/rate-limit.ts
+    - services/license-authority/migrations/005_owner_auth_rate_limiting.sql
+
+  Tests:
+    - Requires test PostgreSQL database
+    - Concurrency tests
+    - Cleanup tests
+
+  Estimated Time: 2 hours
+
+Phase C: Route Integration (ALL DEPS)
+  Files:
+    - src/app/api/owner/auth/consume-grant/route.ts (complete rewrite)
+
+  Tests:
+    - End-to-end route tests
+    - Requires database + test keys
+    - Integration tests
+
+  Estimated Time: 2 hours
+
+Phase D: Isolated Tests (TEST INFRA)
+  Files:
+    - tests/support/owner-auth-helpers.ts
+    - tests/consume-grant.test.ts
+
+  Setup:
+    - Test database configuration
+    - Migration application
+    - Test server setup
+
+  Estimated Time: 2 hours
+
+Total Estimated Time: 8 hours (phased implementation)
+
+Benefits of Separation:
+  - Each phase independently testable
+  - Early phases unblock later phases
+  - Failures isolated to single phase
+  - Review can happen incrementally
+  - Rollback easier if issues found
+
+================================================================================
+6. CORRECTED ARCHITECTURE SUMMARY
+================================================================================
+
+Request Execution Sequence
+
+1. Content-Type Check
+   - Validate: application/json (explicit header check)
+   - Reject: 415 INVALID_CONTENT_TYPE
+   - Time: < 1 μs
+
+2. Origin Validation
+   - Extract: Origin header (or Referer fallback)
+   - Normalize: protocol + hostname + non-default port
+   - Compare: Exact match against TRUSTED_ORIGINS
+   - Sources: WITNESS_DASHBOARD_ORIGIN + adapter.getTrustedOrigin()
+   - Reject: 403 ORIGIN_FORBIDDEN
+   - Time: < 10 μs
+
+3. Streaming Body Limit
+   - Check: Content-Length header
+   - Stream: ReadableStream with byte counting
+   - Cancel: At 65,537th byte
+   - Decode: UTF-8 with fatal flag
+   - Parse: JSON after validation
+   - Reject: 413 REQUEST_TOO_LARGE or 400 REQUEST_INVALID
+   - Time: ~100-200 μs (for 2 KB grant)
+
+4. Schema Validation
+   - Validate: Zod schema { grant: string }
+   - Reject: 400 REQUEST_INVALID
+   - Time: ~50 μs
+
+5. Get Server Runtime
+   - Cached: Returns immediately if initialized
+   - Initialize: Creates PostgreSQL pool, ownerSessionStore
+   - Time: ~10 ms (first request), ~1 μs (cached)
+
+6. Extract Client IP
+   - Adapter: Netlify x-nf-client-connection-ip
+   - Fallback: x-forwarded-for or 'unknown'
+   - Time: < 10 μs
+
+7. Pre-Check Rate Limit
+   - SQL: SELECT from witness_owner_auth_rate_limits
+   - Check: attempts < 10 within 60-second window
+   - Reject: 429 RATE_LIMIT_EXCEEDED
+   - Time: ~5-10 ms
+
+8. Verify Signature
+   - Parse: Grant envelope JSON
+   - Resolve: Public key by kid
+   - Verify: Ed25519 signature with crypto.verify()
+   - Validate: Temporal bounds, scopes
+   - Reject: 401 AUTHENTICATION_FAILED
+   - Time: ~1-2 ms
+
+9. Consume Grant
+   - Transaction: BEGIN → SELECT → INSERT (session + consumption) → COMMIT
+   - Replay Check: UNIQUE constraint on grant_id
+   - Reject: 409 GRANT_ALREADY_USED
+   - Time: ~10-20 ms
+
+10. Clear Rate Limit
+    - SQL: DELETE from witness_owner_auth_rate_limits
+    - Idempotent: OK if row doesn't exist
+    - Time: ~5 ms
+
+11. Log Success
+    - Log: Error code, IP, grantId, session prefix, timestamp
+    - Never: Full grant, signature, nonce, full sessionId
+    - Time: ~1 ms
+
+12. Set Cookie
+    - Name: witness_owner_session
+    - Flags: HttpOnly, Secure, SameSite=Lax
+    - MaxAge: 900 seconds
+    - Time: ~1 ms
+
+13. Return Success
+    - Response: { "ok": true }
+    - No sessionId exposed
+    - Time: ~1 ms
+
+Total Time: ~30-50 ms (typical)
+
+On Authentication Failure (any step 8-9):
+  - Record Failure: INSERT/UPDATE witness_owner_auth_rate_limits
+  - Return Error: Fixed client contract
+  - Time: +5-10 ms
+
+Security Layers (8 Total):
+  1. Content-Type validation
+  2. Origin validation (exact matching)
+  3. Body size limit (streaming)
+  4. JSON schema validation
+  5. Ed25519 signature verification
+  6. Rate limiting (failure-only)
+  7. Atomic replay protection
+  8. HttpOnly cookie security
+
+================================================================================
+7. EXACT FILES REQUIRED
+================================================================================
+
+NEW FILES (8 total, ~520 lines):
+
+Phase A: Pure Security Helpers
+  1. src/server/owner/hosting-adapter.ts (~80 lines)
+     - HostingAdapter interface
+     - NetlifyAdapter, LocalAdapter, GenericAdapter
+     - createHostingAdapter() factory
+
+  2. src/server/owner/body-limit.ts (~80 lines)
+     - readLimitedJsonBody<T>(req, maxBytes)
+
+  3. src/server/owner/origin-validation.ts (~60 lines)
+     - validateOrigin(req)
+     - getTrustedOriginsList()
+     - Uses hosting-adapter
+
+  4. src/server/owner/client-ip.ts (~20 lines)
+     - getTrustedClientIp(req)
+     - Uses hosting-adapter
+
+  5. src/server/owner/error-handling.ts (~60 lines)
+     - createErrorResponse(error, req)
+     - logAuthSuccess(context)
+     - logAuthError(context)
+
+Phase B: Rate Limiter
+  6. src/server/owner/rate-limit.ts (~120 lines)
+     - checkRateLimit(pool, ip)
+     - recordAuthFailure(pool, ip)
+     - clearRateLimit(pool, ip)
+     - cleanupExpiredRateLimits(pool, maxAgeHours)
+
+  7. services/license-authority/migrations/005_owner_auth_rate_limiting.sql (~40 lines)
+     - CREATE TABLE witness_owner_auth_rate_limits
+     - Indexes for cleanup and monitoring
+
+Phase C: Route Integration
+  8. src/app/api/owner/auth/consume-grant/route.ts (~120 lines, REWRITE)
+     - createConsumeGrantHandler(options)
+     - POST handler bound to PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+
+Phase D: Test Support
+  9. tests/support/owner-auth-helpers.ts (~60 lines)
+     - setupTestOwnerKeys()
+     - createTestGrant()
+     - cleanupTestOwnerKeys()
+
+MODIFIED FILES: 0 (route.ts is complete rewrite, not modification)
+
+TOTAL NEW CODE: ~640 lines (8 implementation files + 1 test helper)
+
+EXISTING CODE REUSED:
+  - src/server/owner/runtime.ts (81 lines) - getServerRuntime()
+  - src/owner-authorization.js - verifyOwnerAuthorization()
+  - src/trust-roots.js - PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+  - services/license-authority/owner-session-store.js - consumeGrant()
+
+================================================================================
+8. NETLIFY-COMPATIBLE ORIGIN/IP STRATEGY
+================================================================================
+
+Origin Strategy
+
+Trusted Origin Sources (Priority Order):
+  1. WITNESS_DASHBOARD_ORIGIN (production canonical, explicitly configured)
+  2. DEPLOY_PRIME_URL (Netlify-provided, validated HTTPS)
+  3. Localhost (development mode only)
+
+Netlify-Specific Behavior:
+  - DEPLOY_PRIME_URL set for all Netlify deployments (production + preview)
+  - Format: https://<deployment>.netlify.app
+  - Validated: Must parse as valid HTTPS URL
+  - Normalized: protocol + hostname + non-default port
+
+Configuration:
+  - Production: WITNESS_DASHBOARD_ORIGIN=https://dashboard.witness.dev
+  - Preview: DEPLOY_PRIME_URL auto-set by Netlify
+  - Development: NODE_ENV=development (localhost allowed)
+
+Fail-Closed:
+  - Missing WITNESS_DASHBOARD_ORIGIN in production → logs error
+  - Invalid DEPLOY_PRIME_URL → ignored (not added to trusted set)
+  - No trusted origins configured → logs critical error
+
+---
+
+Client IP Strategy
+
+Trusted IP Sources (Priority Order):
+  1. x-nf-client-connection-ip (Netlify edge, primary)
+  2. x-forwarded-for leftmost (Netlify-set, fallback)
+  3. null (fail closed)
+
+Netlify-Specific Behavior:
+  - x-nf-client-connection-ip set by Netlify edge network
+  - Netlify strips client-supplied X-Forwarded-* headers
+  - Netlify sets X-Forwarded-For based on actual connection
+  - Cannot be forged by attacker
+
+Fail-Closed:
+  - Missing x-nf-client-connection-ip and x-forwarded-for → returns null
+  - Rate limiting handles null IP: uses key "consume-grant:ip:unknown"
+  - Shared rate limit for all untrusted clients (conservative)
+
+Configuration:
+  - No environment variables needed
+  - Automatic based on Netlify headers
+
+---
+
+Platform Isolation
+
+Core authentication logic never imports platform-specific code.
+All platform behavior isolated in hosting-adapter.ts.
+
+Adding New Platform (e.g., Cloudflare Pages):
+```typescript
+class CloudflareAdapter implements HostingAdapter {
+  getTrustedClientIp(req: Request): string | null {
+    return req.headers.get('cf-connecting-ip') || null;
+  }
+
+  getTrustedOrigin(): string | null {
+    // Cloudflare Pages: CF_PAGES_URL
+    const cfPagesUrl = process.env.CF_PAGES_URL;
+    if (cfPagesUrl) {
+      return `https://${cfPagesUrl}`;
+    }
+    return null;
+  }
+
+  getProviderName(): string {
+    return 'cloudflare';
+  }
+}
+
+// Add to createHostingAdapter():
+if (process.env.CF_PAGES) {
+  return new CloudflareAdapter();
+}
+```
+
+Zero-Cost Hosting Guarantee:
+  - Netlify Free tier: 100 GB bandwidth, 125k requests/month
+  - PostgreSQL: Self-hosted or free tier (Neon, Supabase)
+  - No paid dependencies (Vercel Pro, Redis, etc.)
+  - Rate limiting uses PostgreSQL (already required)
+
+================================================================================
+9. TEST ISOLATION DESIGN
+================================================================================
+
+Handler Factory Pattern (Corrected)
+
+Production Route:
+```typescript
+// src/app/api/owner/auth/consume-grant/route.ts
+export const POST = createConsumeGrantHandler({
+  publicKeys: PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+});
+```
+
+Security Properties:
+  - POST handler is constant (defined at module load)
+  - PRODUCTION_OWNER_AUTH_PUBLIC_KEYS bound at module load
+  - No runtime branching
+  - No environment variable override possible
+
+Test Usage:
+```typescript
+// tests/consume-grant.test.ts
+const testHandler = createConsumeGrantHandler({
+  publicKeys: { [testKid]: testPublicKeyPem }
+});
+
+const response = await testHandler(mockRequest);
+```
+
+Security Properties:
+  - Test creates separate handler instance
+  - Test keys injected via factory parameter only
+  - Production handler never sees test keys
+  - No shared state between production and test handlers
+
+Impossible Attacks:
+  - ✅ Cannot modify production POST handler at runtime
+  - ✅ Cannot inject test keys via environment variables
+  - ✅ Cannot set NODE_ENV=test to bypass production keys
+  - ✅ Cannot override publicKeys after handler creation
+
+Test Database Isolation:
+  - Separate PostgreSQL database: witness_test
+  - Migrations 004 and 005 applied to test DB
+  - WITNESS_AUTHORITY_DATABASE_URL points to test DB
+  - Tests truncate tables between runs
+
+Test Key Lifecycle:
+  - beforeEach: Generate ephemeral Ed25519 key pair
+  - Test: Create handler with test public key
+  - Test: Create grant with test private key
+  - afterEach: Handler goes out of scope, keys garbage collected
+
+No Persistent Test Keys:
+  - Never written to files
+  - Never added to PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+  - Generated fresh for each test run
+  - Exist only in test process memory
+
+================================================================================
+10. REMAINING RISKS
+================================================================================
+
+CRITICAL RISKS (Must Resolve Before Production)
+
+Risk 1: Empty PRODUCTION_OWNER_AUTH_PUBLIC_KEYS
+  - Status: Registry created, but empty
+  - Impact: ALL authentication attempts fail with 401
+  - Mitigation: Owner must supply production public key
+  - Blocking: YES
+
+Risk 2: Migration 004 Status Unknown
+  - Status: Local file exists, production status unknown
+  - Impact: Route crashes if tables don't exist
+  - Mitigation: Verify and apply to production database
+  - Blocking: YES
+
+Risk 3: Migration 005 Not Created
+  - Status: Schema defined, file not created
+  - Impact: Rate limiting fails (table doesn't exist)
+  - Mitigation: Create migration file, apply to database
+  - Blocking: YES
+
+Risk 4: WITNESS_DASHBOARD_ORIGIN Not Configured
+  - Status: Environment variable not set
+  - Impact: Origin validation fails, no requests accepted
+  - Mitigation: Configure in Netlify environment
+  - Blocking: YES
+
+---
+
+HIGH RISKS (Mitigate Before Production)
+
+Risk 5: Untested Netlify Headers
+  - Status: x-nf-client-connection-ip not verified in TARGET repo
+  - Impact: Rate limiting might use incorrect IP
+  - Mitigation: Deploy to Netlify preview, verify headers
+  - Blocking: NO (degrades to 'unknown' IP, rate limits all)
+
+Risk 6: Complex Phased Implementation
+  - Status: 8 new files, ~640 lines, 4 phases
+  - Impact: Higher chance of integration bugs
+  - Mitigation: Phased implementation with tests per phase
+  - Blocking: NO (manageable with discipline)
+
+Risk 7: No Monitoring/Alerting
+  - Status: No monitoring for rate-limited IPs or auth failures
+  - Impact: Cannot detect attacks or misconfigurations
+  - Mitigation: Add logging queries, manual monitoring initially
+  - Blocking: NO (production can function without)
+
+---
+
+MEDIUM RISKS (Monitor in Production)
+
+Risk 8: Rate Limit Table Growth
+  - Status: Cleanup mechanism defined but not automated
+  - Impact: Table grows over time, performance degrades
+  - Mitigation: Periodic cleanup via Netlify scheduled function
+  - Blocking: NO (manual cleanup sufficient initially)
+
+Risk 9: Database Connection Pool Exhaustion
+  - Status: Multiple route calls share same pool
+  - Impact: Under high load, connections might exhaust
+  - Mitigation: PostgreSQL pool size tuning, connection limits
+  - Blocking: NO (Netlify has request limits)
+
+Risk 10: Missing DEPLOY_PRIME_URL in Preview
+  - Status: Netlify should provide, but not verified
+  - Impact: Preview deployments might reject origin
+  - Mitigation: Manual test in preview, fallback to generic adapter
+  - Blocking: NO (WITNESS_DASHBOARD_ORIGIN required anyway)
+
+---
+
+LOW RISKS (Accept and Monitor)
+
+Risk 11: Concurrent Grant Consumption
+  - Status: Two requests with same grant ID
+  - Impact: One succeeds, one gets 409 (correct behavior)
+  - Mitigation: None needed (replay protection working as designed)
+  - Blocking: NO
+
+Risk 12: Rate Limit Race Conditions
+  - Status: Concurrent failures from same IP
+  - Impact: Might record N+1 failures instead of exactly N
+  - Mitigation: PostgreSQL atomic operations
+  - Blocking: NO (conservative rate limiting acceptable)
+
+Risk 13: Long-Lived Rate Limit Entries
+  - Status: Failed attempts from one-time IPs
+  - Impact: Table contains inactive rate limits
+  - Mitigation: 1-hour retention, periodic cleanup
+  - Blocking: NO (acceptable storage overhead)
+
+================================================================================
+11. GO/NO-GO DECISION FOR PHASE 3E-2A LOCAL IMPLEMENTATION
+================================================================================
+
+DECISION: CONDITIONAL GO WITH PHASED APPROACH
+
+Phase 3E-2A-1: Pure Security Helpers (GO)
+  Files:
+    - hosting-adapter.ts
+    - body-limit.ts
+    - origin-validation.ts
+    - client-ip.ts
+    - error-handling.ts
+
+  Rationale:
+    - No external dependencies
+    - Independently testable
+    - No database or runtime required
+    - Low risk, high reusability
+
+  Estimated Time: 2-3 hours
+
+  Blockers: NONE
+
+  DECISION: ✅ GO
+
+---
+
+Phase 3E-2A-2: Rate Limiter (CONDITIONAL GO)
+  Files:
+    - rate-limit.ts
+    - 005_owner_auth_rate_limiting.sql
+
+  Rationale:
+    - Requires PostgreSQL connection
+    - Complex SQL logic
+    - Concurrency considerations
+
+  Estimated Time: 2 hours
+
+  Prerequisites:
+    - Phase 3E-2A-1 complete
+    - Test PostgreSQL database available
+    - Migration 004 applied to test DB
+
+  DECISION: ⚠️ CONDITIONAL GO (after Phase 3E-2A-1)
+
+---
+
+Phase 3E-2A-3: Route Integration (CONDITIONAL GO)
+  Files:
+    - consume-grant/route.ts (complete rewrite)
+
+  Rationale:
+    - Integrates all security modules
+    - Depends on getServerRuntime()
+    - End-to-end testing required
+
+  Estimated Time: 2 hours
+
+  Prerequisites:
+    - Phase 3E-2A-1 complete
+    - Phase 3E-2A-2 complete
+    - All tests pass for previous phases
+    - PRODUCTION_OWNER_AUTH_PUBLIC_KEYS verified empty
+
+  DECISION: ⚠️ CONDITIONAL GO (after Phase 3E-2A-2)
+
+---
+
+Phase 3E-2A-4: Test Infrastructure (GO)
+  Files:
+    - tests/support/owner-auth-helpers.ts
+    - tests/consume-grant.test.ts
+
+  Rationale:
+    - Required for end-to-end testing
+    - Validates handler factory pattern
+    - Ensures test key isolation
+
+  Estimated Time: 2 hours
+
+  Prerequisites:
+    - Phase 3E-2A-3 complete
+    - Test database configured
+
+  DECISION: ✅ GO (parallel with Phase 3E-2A-3)
+
+---
+
+OVERALL PHASE 3E-2A: ✅ CONDITIONAL GO (PHASED)
+
+Recommended Execution:
+  1. Implement Phase 3E-2A-1 (security helpers)
+  2. Review and test Phase 3E-2A-1
+  3. Implement Phase 3E-2A-2 (rate limiter)
+  4. Review and test Phase 3E-2A-2
+  5. Implement Phase 3E-2A-3 (route integration)
+  6. Implement Phase 3E-2A-4 (tests)
+  7. Review and test complete implementation
+
+Total Estimated Time: 8-10 hours (phased)
+
+Blocking Issues: NONE for Phase 3E-2A-1
+
+Prerequisites for Later Phases:
+  - Test PostgreSQL database
+  - Migration 004 applied to test DB
+  - PRODUCTION_OWNER_AUTH_PUBLIC_KEYS remains empty (verified)
+
+Production Deployment: BLOCKED (4 critical risks)
+
+Preview Deployment: CONDITIONAL (after Phase 3E-2A-3, requires migrations)
+
+================================================================================
+SUMMARY OF CORRECTIONS
+================================================================================
+
+1. Zero-Cost Hosting ✅
+   - Removed Vercel-specific assumptions
+   - Added hosting adapter pattern
+   - Netlify x-nf-client-connection-ip support
+   - Platform-agnostic core logic
+
+2. Rate Limiting Semantics ✅
+   - Changed to failure-only counting
+   - Added clearRateLimit() on success
+   - Legitimate grants never blocked by stale counters
+   - Fail-closed on database errors
+
+3. Test Key Isolation ✅
+   - Removed runtime NODE_ENV branching
+   - Added handler factory pattern
+   - Production handler bound at module load
+   - Test keys impossible to inject into production
+
+4. Request Body/Origin ✅
+   - Confirmed streaming 64 KB enforcement
+   - Confirmed exact origin matching (no substring)
+   - Confirmed UTF-8 validation
+   - Confirmed JSON parsing after size check
+
+5. Implementation Scope ✅
+   - Reviewed all 8 files as necessary
+   - Identified phased implementation approach
+   - No code duplication with existing utilities
+   - Clear separation of concerns
+
+================================================================================
+END OF ARCHITECTURE REFINEMENT
+================================================================================

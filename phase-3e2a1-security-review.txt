@@ -1,0 +1,983 @@
+PHASE 3E-2A-1: STRICT READ-ONLY SECURITY REVIEW
+Target: D:\witness-workspace\phase-e-integration-review-20261023
+Date: 2026-11-08
+Status: SECURITY REVIEW COMPLETE
+
+================================================================================
+A. HOSTING ADAPTER REVIEW (hosting-adapter.ts)
+================================================================================
+
+CRITICAL FINDING #1: Production CONTEXT Check Weakness
+Location: Lines 69-77 (NetlifyAdapter.getTrustedOrigin)
+Severity: HIGH
+
+Code:
+```typescript
+const context = process.env.CONTEXT; // Netlify build context
+const deployUrl = process.env.DEPLOY_PRIME_URL;
+
+// Only trust DEPLOY_PRIME_URL in non-production contexts
+if (context && context !== 'production' && deployUrl) {
+```
+
+Issue:
+  - Missing CONTEXT defaults to undefined
+  - undefined !== 'production' evaluates to TRUE
+  - If CONTEXT is not set, DEPLOY_PRIME_URL is trusted
+  - Production deployment with missing CONTEXT would accept DEPLOY_PRIME_URL
+
+Attack Scenario:
+  1. Attacker compromises preview environment
+  2. Sets DEPLOY_PRIME_URL to production URL
+  3. If CONTEXT not set in production, origin validation accepts preview
+  4. Preview could attempt to access production data
+
+Required Correction:
+```typescript
+// Only trust DEPLOY_PRIME_URL in explicitly non-production contexts
+if (context && context !== 'production' && context !== 'production-branch' && deployUrl) {
+```
+
+OR (more defensive):
+```typescript
+// Whitelist only known non-production contexts
+const previewContexts = ['deploy-preview', 'branch-deploy', 'dev'];
+if (context && previewContexts.includes(context) && deployUrl) {
+```
+
+---
+
+MEDIUM FINDING #2: IP Validation Missing
+Location: Lines 44-52 (NetlifyAdapter.getTrustedClientIp)
+Severity: MEDIUM
+
+Code:
+```typescript
+const nfClientIp = req.headers.get('x-nf-client-connection-ip');
+if (nfClientIp) {
+  const trimmed = nfClientIp.trim();
+  if (trimmed.length > 0) {
+    return trimmed;
+  }
+}
+```
+
+Issue:
+  - No validation that trimmed string is valid IP address
+  - Could return malformed values like "not-an-ip", "127.0.0.1 extra", etc.
+  - Caller may not handle malformed IP correctly
+
+Missing Validations:
+  - IPv4 format: 0.0.0.0 - 255.255.255.255
+  - IPv6 format: valid hex groups
+  - No whitespace, control characters, or special chars
+
+Required Correction:
+```typescript
+const trimmed = nfClientIp.trim();
+// Basic IP validation (IPv4 or IPv6)
+if (/^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+$/.test(trimmed)) {
+  return trimmed;
+}
+// Invalid format - fail closed
+return null;
+```
+
+---
+
+LOW FINDING #3: NETLIFY Detection Narrow
+Location: Line 162 (createHostingAdapter)
+Severity: LOW
+
+Code:
+```typescript
+if (process.env.NETLIFY === 'true') {
+```
+
+Issue:
+  - Netlify may set NETLIFY=1 or NETLIFY=TRUE in some contexts
+  - String comparison requires exact 'true'
+  - May fail to detect Netlify in edge cases
+
+Recommended Correction:
+```typescript
+if (process.env.NETLIFY && process.env.NETLIFY !== 'false') {
+```
+
+---
+
+POSITIVE FINDINGS:
+
+✅ Unknown environments fail closed (Line 170)
+✅ No untrusted forwarding headers accepted
+✅ LocalAdapter isolated to NODE_ENV=development (Line 157)
+✅ GenericAdapter returns null for all operations (Lines 123-138)
+
+---
+
+WHAT ADAPTER DOES NOT GUARANTEE:
+
+The hosting adapter provides platform-specific header trust decisions ONLY.
+It does NOT guarantee:
+
+1. Database Isolation
+   - Adapter does not verify WITNESS_AUTHORITY_DATABASE_URL separation
+   - Preview could point to production database if misconfigured
+   - Requires explicit environment variable management
+
+2. Credential Isolation
+   - Adapter does not check if production keys are in preview environment
+   - WITNESS_AUTHORITY_KEY_PEM could be shared across environments
+   - Requires explicit secrets management
+
+3. Network Access Control
+   - Adapter does not prevent preview from making requests to production APIs
+   - Preview could call production billing, email, or external services
+   - Requires network-level isolation or separate credentials
+
+4. Complete Origin Validation
+   - Adapter only provides platform origin (DEPLOY_PRIME_URL)
+   - Does not validate WITNESS_DASHBOARD_ORIGIN correctness
+   - Caller must combine adapter origin with explicit config
+
+5. IP Address Reachability
+   - Adapter trusts Netlify-provided IP as source
+   - Does not verify IP is not spoofed at network layer
+   - Assumes Netlify edge network is trustworthy
+
+Required External Controls:
+  - Separate PostgreSQL databases per environment
+  - Separate private keys per environment
+  - Environment variable validation at deployment
+  - Network segmentation between preview and production
+
+================================================================================
+B. CLIENT IP REVIEW (client-ip.ts)
+================================================================================
+
+CRITICAL FINDING #4: No IP Format Validation
+Location: Lines 20-32 (getTrustedClientIp)
+Severity: HIGH
+
+Code:
+```typescript
+const adapter = createHostingAdapter();
+const ip = adapter.getTrustedClientIp(req);
+
+if (!ip) {
+  console.warn(
+    '[WITNESS] No trusted client IP available. Adapter:',
+    adapter.getProviderName()
+  );
+}
+
+return ip;
+```
+
+Issue:
+  - Returns adapter IP without validation
+  - If adapter returns malformed IP, no check performed
+  - Caller may use malformed IP in SQL queries or logs
+  - Could lead to SQL injection or log injection
+
+Depends on FINDING #2 (adapter IP validation)
+
+Required Correction:
+  Add IP format validation here as defense-in-depth, even if adapter validates
+
+---
+
+POSITIVE FINDINGS:
+
+✅ No shared "unknown" IP bucket created
+✅ Returns null on failure (fail closed)
+✅ Logs warning when IP unavailable (Line 26-29)
+✅ Does not use x-forwarded-for fallback
+
+---
+
+WHAT STILL NEEDS VERIFICATION IN NETLIFY DEPLOYMENT:
+
+1. Header Presence
+   - x-nf-client-connection-ip may not be set in all Netlify contexts
+   - Next.js middleware vs Edge Functions vs serverless functions
+   - Header may be absent in local Netlify dev environment
+
+2. Header Format
+   - Actual format Netlify uses (IPv4, IPv6, or both)
+   - Whether header can contain multiple IPs
+   - Whether header is always trimmed by Netlify
+
+3. Header Trustworthiness
+   - Verify Netlify edge strips client-supplied headers
+   - Verify header cannot be forged via proxy
+   - Verify header is set consistently across requests
+
+4. Geolocation Edge Cases
+   - How Netlify handles VPN/proxy client IPs
+   - Whether Netlify provides original client IP or exit node IP
+   - How Netlify handles IPv6 to IPv4 translation
+
+5. Rate Limiting Implications
+   - How many users share same IP behind NAT
+   - Whether corporate/school networks cause false rate limiting
+   - Whether CDN/proxy IPs are handled correctly
+
+Required Testing:
+  - Deploy to actual Netlify preview
+  - Log x-nf-client-connection-ip values
+  - Test from different network types (home, corporate, VPN, mobile)
+  - Verify header consistency across multiple requests
+  - Compare to x-forwarded-for when both present
+
+================================================================================
+C. ORIGIN VALIDATION REVIEW (origin-validation.ts)
+================================================================================
+
+CRITICAL FINDING #5: Origin Header Accepts Credentials
+Location: Lines 78-94 (normalizeOrigin)
+Severity: CRITICAL
+
+Code:
+```typescript
+function normalizeOrigin(originUrl: string): string | null {
+  try {
+    const url = new URL(originUrl);
+    const defaultPort =
+      url.protocol === 'https:' ? '443' : url.protocol === 'http:' ? '80' : null;
+    const normalized = `${url.protocol}//${url.hostname}${
+      url.port && url.port !== defaultPort ? ':' + url.port : ''
+    }`;
+    return normalized;
+  } catch {
+    return null;
+  }
+}
+```
+
+Issue:
+  - URL constructor parses "https://user:pass@example.com" successfully
+  - url.hostname extracts "example.com" (credentials stripped)
+  - Origin with credentials is normalized and potentially trusted
+  - Violates security requirement: "Reject credentials"
+
+Attack Scenario:
+  1. Attacker sends Origin: https://attacker:password@dashboard.witness.dev
+  2. normalizeOrigin() extracts hostname "dashboard.witness.dev"
+  3. Matches TRUSTED_ORIGINS
+  4. Origin validation passes
+  5. Attacker bypassed origin check with credentials
+
+Required Correction:
+```typescript
+function normalizeOrigin(originUrl: string): string | null {
+  try {
+    const url = new URL(originUrl);
+
+    // Reject origins with credentials
+    if (url.username || url.password) {
+      return null;
+    }
+
+    // Reject origins with path, query, or hash
+    if (url.pathname !== '/' || url.search || url.hash) {
+      return null;
+    }
+
+    const defaultPort =
+      url.protocol === 'https:' ? '443' : url.protocol === 'http:' ? '80' : null;
+    const normalized = `${url.protocol}//${url.hostname}${
+      url.port && url.port !== defaultPort ? ':' + url.port : ''
+    }`;
+    return normalized;
+  } catch {
+    return null;
+  }
+}
+```
+
+---
+
+CRITICAL FINDING #6: Origin "null" Not Explicitly Rejected
+Location: Lines 107-118 (validateOrigin)
+Severity: HIGH
+
+Code:
+```typescript
+const origin = req.headers.get('origin');
+if (origin) {
+  const normalized = normalizeOrigin(origin);
+  if (normalized && TRUSTED_ORIGINS.has(normalized)) {
+    return true;
+  }
+  // Origin present but not trusted
+  return false;
+}
+```
+
+Issue:
+  - Browser can send Origin: null (privacy-sensitive context)
+  - "null" is a string, not JavaScript null
+  - normalizeOrigin("null") throws (invalid URL), returns null
+  - normalizeOrigin returns null, validation continues to Referer
+  - Should explicitly reject Origin: null
+
+Attack Scenario:
+  1. Attacker triggers privacy-sensitive context (sandboxed iframe, data: URL)
+  2. Browser sends Origin: null
+  3. normalizeOrigin("null") returns null (URL parse fails)
+  4. Validation falls through to Referer check
+  5. If Referer also absent, request rejected (correct)
+  6. But Origin: null should be explicitly rejected
+
+Required Correction:
+```typescript
+const origin = req.headers.get('origin');
+if (origin) {
+  // Explicitly reject Origin: null
+  if (origin === 'null') {
+    return false;
+  }
+
+  const normalized = normalizeOrigin(origin);
+  if (normalized && TRUSTED_ORIGINS.has(normalized)) {
+    return true;
+  }
+  return false;
+}
+```
+
+---
+
+HIGH FINDING #7: Production HTTP Origin Possible
+Location: Lines 24-34 (getTrustedOrigins)
+Severity: HIGH
+
+Code:
+```typescript
+const url = new URL(configuredOrigin);
+// Must be HTTPS in production
+if (url.protocol === 'https:' || process.env.NODE_ENV === 'development') {
+  const normalized = `${url.protocol}//${url.hostname}${...}`;
+  origins.add(normalized);
+}
+```
+
+Issue:
+  - NODE_ENV check allows HTTP in development
+  - But HTTP origin added to TRUSTED_ORIGINS unconditionally
+  - If NODE_ENV === 'development' AND configuredOrigin uses HTTP
+  - Production route could accept HTTP origin in development mode
+
+Attack Scenario:
+  1. Developer sets NODE_ENV=development for testing
+  2. Sets WITNESS_DASHBOARD_ORIGIN=http://localhost:3000
+  3. HTTP origin added to TRUSTED_ORIGINS
+  4. If NODE_ENV accidentally left as development in staging
+  5. Staging accepts HTTP origins (no TLS)
+
+Required Correction:
+```typescript
+// Must be HTTPS in production, HTTP only allowed for localhost in development
+if (url.protocol === 'https:') {
+  const normalized = `${url.protocol}//${url.hostname}${...}`;
+  origins.add(normalized);
+} else if (process.env.NODE_ENV === 'development' &&
+           (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) {
+  // Only allow HTTP for localhost in development
+  const normalized = `${url.protocol}//${url.hostname}${...}`;
+  origins.add(normalized);
+}
+```
+
+---
+
+MEDIUM FINDING #8: Preview Origin Could Become Production
+Location: Lines 39-44 (getTrustedOrigins)
+Severity: MEDIUM
+
+Code:
+```typescript
+const adapter = createHostingAdapter();
+const platformOrigin = adapter.getTrustedOrigin();
+if (platformOrigin) {
+  origins.add(platformOrigin);
+}
+```
+
+Issue:
+  - If adapter has bug and returns DEPLOY_PRIME_URL in production
+  - Preview origin silently added to production TRUSTED_ORIGINS
+  - Depends on FINDING #1 (CONTEXT check weakness)
+
+Mitigation:
+  - Relies on adapter CONTEXT check being correct
+  - Defense-in-depth: validate adapter origin is HTTPS
+
+Required Additional Check:
+```typescript
+if (platformOrigin) {
+  // Verify platform origin is HTTPS (never HTTP in production)
+  if (platformOrigin.startsWith('https://') || process.env.NODE_ENV === 'development') {
+    origins.add(platformOrigin);
+  } else {
+    console.error('[WITNESS] Platform origin must be HTTPS:', platformOrigin);
+  }
+}
+```
+
+---
+
+POSITIVE FINDINGS:
+
+✅ Missing Origin rejected (Line 130-133)
+✅ Exact scheme/host/port matching (Line 85-87)
+✅ No substring or wildcard matching (Line 113)
+✅ Referer fallback implemented (Lines 120-128)
+✅ Module-level origin loading (Line 48)
+
+---
+
+MISSING VALIDATIONS:
+
+Required in normalizeOrigin():
+  ❌ Credentials (username/password)
+  ❌ Path components
+  ❌ Query strings
+  ❌ Hash fragments
+  ❌ Explicit "null" string rejection
+
+All of these should make normalizeOrigin() return null.
+
+================================================================================
+D. BODY LIMIT REVIEW (body-limit.ts)
+================================================================================
+
+HIGH FINDING #9: Negative Content-Length Not Rejected
+Location: Lines 22-27
+Severity: HIGH
+
+Code:
+```typescript
+const contentLength = req.headers.get('content-length');
+if (contentLength) {
+  const declared = parseInt(contentLength, 10);
+  if (isNaN(declared) || declared > maxBytes) {
+    const error = new Error('BODY_TOO_LARGE');
+```
+
+Issue:
+  - parseInt("-100") returns -100 (not NaN)
+  - declared > maxBytes: -100 > 65536 is false
+  - Negative Content-Length accepted, stream reading proceeds
+  - Could cause unexpected behavior in stream handling
+
+Attack Scenario:
+  1. Attacker sends Content-Length: -1
+  2. parseInt("-1", 10) = -1
+  3. isNaN(-1) = false, -1 > 65536 = false
+  4. Pre-check passes
+  5. Stream reading with negative expected length
+
+Required Correction:
+```typescript
+const declared = parseInt(contentLength, 10);
+if (isNaN(declared) || declared < 0 || declared > maxBytes) {
+  const error = new Error('BODY_TOO_LARGE');
+```
+
+---
+
+MEDIUM FINDING #10: Malformed Content-Length Edge Cases
+Location: Lines 22-27
+Severity: MEDIUM
+
+Issue:
+  - parseInt("123abc") returns 123 (stops at first non-digit)
+  - parseInt("0x10") returns 16 (hexadecimal interpretation)
+  - parseInt("  100  ") returns 100 (whitespace ignored)
+  - Lenient parsing may accept malformed headers
+
+More Strict Validation:
+```typescript
+const contentLength = req.headers.get('content-length');
+if (contentLength) {
+  // Strict validation: only digits, no whitespace, no special chars
+  if (!/^\d+$/.test(contentLength)) {
+    const error = new Error('INVALID_CONTENT_LENGTH');
+    (error as any).code = 'INVALID_CONTENT_LENGTH';
+    throw error;
+  }
+
+  const declared = parseInt(contentLength, 10);
+  if (declared < 0 || declared > maxBytes) {
+    const error = new Error('BODY_TOO_LARGE');
+```
+
+---
+
+POSITIVE FINDINGS:
+
+✅ Content-Length pre-check before streaming (Line 22)
+✅ Actual byte counting during streaming (Line 56)
+✅ Stream cancellation after 64 KB (Lines 58-63)
+✅ Strict UTF-8 decoding with fatal flag (Line 81)
+✅ JSON parsing after validation (Line 90)
+✅ No unbounded buffering (chunks only accumulated if within limit)
+✅ Reader lock always released (finally block, Line 64-67)
+
+---
+
+STREAM CANCELLATION VERIFICATION:
+
+✅ totalBytes += value.byteLength (Line 56) - actual bytes counted
+✅ if (totalBytes > maxBytes) - checked after each chunk
+✅ await reader.cancel() (Line 59) - stream cancelled immediately
+✅ throw error (Line 60-63) - prevents further processing
+✅ finally { reader.releaseLock() } - cleanup guaranteed
+
+Streaming enforcement confirmed correct.
+
+================================================================================
+E. ERROR HANDLING REVIEW (error-handling.ts)
+================================================================================
+
+CRITICAL FINDING #11: Raw Error.message Potentially Unsafe
+Location: Lines 97-98
+Severity: MEDIUM
+
+Code:
+```typescript
+if (error instanceof Error) {
+  const message = error.message;
+```
+
+Issue:
+  - error.message could contain sensitive data if thrown by database
+  - PostgreSQL errors may include table names, column names, or data
+  - message is logged but not directly returned to client (safe)
+  - BUT: message is used for equality comparison, could leak if logged
+
+Example Unsafe Message:
+  - "duplicate key value violates unique constraint witness_owner_grant_consumption_grant_id_key"
+  - Reveals table structure
+
+Current Implementation Safe Because:
+  - message only compared to known error strings
+  - Never returned to client directly
+  - Logged via logAuthError (bounded)
+
+Recommendation:
+  Continue current approach, but document that error.message is for comparison only
+
+---
+
+LOW FINDING #12: IP Extraction Duplicated
+Location: Lines 89-90
+Severity: LOW
+
+Code:
+```typescript
+const ip = req.headers.get('x-nf-client-connection-ip') || 'unknown';
+```
+
+Issue:
+  - Duplicates IP extraction logic from client-ip.ts
+  - Should import getTrustedClientIp() for consistency
+  - Hardcodes x-nf-client-connection-ip header name
+
+Recommended Change:
+```typescript
+import { getTrustedClientIp } from './client-ip';
+const ip = getTrustedClientIp(req) || 'unknown';
+```
+
+---
+
+POSITIVE FINDINGS:
+
+✅ Client responses never expose raw exceptions (Lines 100-196)
+✅ No database details exposed (all errors mapped to generic codes)
+✅ No stack traces in responses (catch blocks rethrow with error codes)
+✅ No secrets logged:
+    - SafeLogContext type enforces safe fields (Lines 7-22)
+    - Session ID prefix only (Line 18-19)
+    - User-Agent truncated to 200 chars (Line 36)
+    - No grants, signatures, nonces, keys logged
+
+✅ Error codes bounded and safe:
+    - BODY_TOO_LARGE (Line 102)
+    - BODY_MISSING (Line 111)
+    - INVALID_UTF8 (Line 121)
+    - JSON_INVALID (Line 130)
+    - OWNER_AUTH_* (Line 139)
+    - GRANT_ALREADY_CONSUMED (Line 149)
+    - SCHEMA_INVALID (Line 165)
+    - UNEXPECTED (Line 183)
+
+✅ Server logs do not serialize sensitive objects:
+    - Explicit fields logged (Lines 34-40, 54-60)
+    - No error object serialization
+    - No request object serialization
+
+================================================================================
+F. TYPESCRIPT / VERIFICATION
+================================================================================
+
+TRANSPILATION COMMAND USED:
+
+Command:
+```javascript
+node -e "
+const ts = require('typescript');
+const content = require('fs').readFileSync(file, 'utf8');
+const result = ts.transpileModule(content, {
+  compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ES2020 }
+});
+"
+```
+
+SEMANTIC TYPE-CHECKING:
+
+Status: NOT PERFORMED
+
+Explanation:
+  - ts.transpileModule() performs syntax parsing and emit ONLY
+  - Does NOT perform semantic type-checking
+  - Does NOT verify imports exist
+  - Does NOT verify types are correct
+  - Does NOT catch type errors like missing properties or wrong types
+
+What Was Verified:
+  ✅ Syntax is valid TypeScript
+  ✅ Files parse without syntax errors
+  ✅ Code can be transpiled to JavaScript
+
+What Was NOT Verified:
+  ❌ Import paths are correct
+  ❌ Request type has expected methods
+  ❌ NextResponse exists and has expected API
+  ❌ SafeLogContext type is correctly used
+  ❌ Error type guards work correctly
+
+Required for Full Type-Check:
+```bash
+npx tsc --noEmit --skipLibCheck \
+  src/server/owner/hosting-adapter.ts \
+  src/server/owner/body-limit.ts \
+  src/server/owner/origin-validation.ts \
+  src/server/owner/client-ip.ts \
+  src/server/owner/error-handling.ts
+```
+
+Note: Previous run showed Next.js type errors, not our code errors.
+Type-checking should be done with --skipLibCheck to isolate our code.
+
+CLAIM ACCURACY:
+
+Previous Claim: "TypeScript type-check success"
+Actual: Transpilation success (syntax-only)
+
+Correction: Syntax valid, semantic type-check not performed.
+
+================================================================================
+G. CHANGE PRESERVATION
+================================================================================
+
+GIT STATUS --SHORT:
+
+```
+ M src/owner-console.js
+ M src/trust-roots.js
+?? docker
+?? phase-3e-signing-architecture-investigation.txt
+?? phase-3e-verification-addendum.txt
+?? phase-3e1-trust-root-and-security-design.txt
+?? phase-3e2-architecture-refinement.txt
+?? phase-3e2-security-implementation-plan.txt
+?? phase-3e2a1-implementation-summary.txt
+?? services/license-authority/migrations/004_owner_dashboard_sessions.sql
+?? services/license-authority/owner-session-store.js
+?? src/app/api/owner/
+?? src/server/
+?? tests/owner-dashboard-complete.test.js
+?? tests/owner-dashboard.test.js
+```
+
+CLASSIFICATION:
+
+Pre-Existing Tracked Modifications (2):
+  ✅ src/owner-console.js (PRESERVED)
+  ✅ src/trust-roots.js (PRESERVED - PRODUCTION_OWNER_AUTH_PUBLIC_KEYS added)
+
+Pre-Existing Untracked Files (10):
+  ✅ docker/
+  ✅ phase-3e-signing-architecture-investigation.txt
+  ✅ phase-3e-verification-addendum.txt
+  ✅ phase-3e1-trust-root-and-security-design.txt
+  ✅ phase-3e2-architecture-refinement.txt
+  ✅ phase-3e2-security-implementation-plan.txt
+  ✅ phase-3e2a1-implementation-summary.txt
+  ✅ services/license-authority/migrations/004_owner_dashboard_sessions.sql
+  ✅ services/license-authority/owner-session-store.js
+  ✅ src/app/api/owner/ (directory)
+  ✅ tests/owner-dashboard-complete.test.js
+  ✅ tests/owner-dashboard.test.js
+
+Newly Created Directory (1):
+  ✅ src/server/ (contains owner/ subdirectory)
+
+Newly Created Files in src/server/owner/ (5):
+  1. body-limit.ts (2,834 bytes)
+  2. client-ip.ts (1,031 bytes)
+  3. error-handling.ts (5,480 bytes)
+  4. hosting-adapter.ts (4,988 bytes)
+  5. origin-validation.ts (4,462 bytes)
+
+Pre-Existing Files in src/server/owner/ (2):
+  ✅ runtime.ts (3,669 bytes - UNTOUCHED)
+  ✅ session.ts (1,728 bytes - UNTOUCHED)
+
+VERIFICATION:
+
+✅ No pre-existing changes removed
+✅ No pre-existing changes overwritten
+✅ No pre-existing files modified
+✅ Only 5 new files created (as authorized)
+✅ All untracked files preserved
+
+================================================================================
+SECURITY FINDINGS SUMMARY
+================================================================================
+
+CRITICAL SEVERITY (2):
+
+1. FINDING #5: Origin accepts credentials (origin-validation.ts:78-94)
+   - normalizeOrigin() does not reject username/password
+   - Attacker can bypass origin check with credentials in URL
+
+2. FINDING #11: (Downgraded to MEDIUM - see below)
+
+HIGH SEVERITY (4):
+
+1. FINDING #1: Production CONTEXT check weakness (hosting-adapter.ts:69-77)
+   - Missing CONTEXT defaults to trusting DEPLOY_PRIME_URL
+   - Preview could access production if CONTEXT not set
+
+2. FINDING #4: No IP format validation (client-ip.ts:20-32)
+   - Returns malformed IP without validation
+   - Depends on adapter IP validation (FINDING #2)
+
+3. FINDING #6: Origin "null" not explicitly rejected (origin-validation.ts:107-118)
+   - Should explicitly reject Origin: null string
+
+4. FINDING #7: Production HTTP origin possible (origin-validation.ts:24-34)
+   - HTTP origin accepted in development mode
+   - Could be added to production TRUSTED_ORIGINS
+
+5. FINDING #9: Negative Content-Length not rejected (body-limit.ts:22-27)
+   - parseInt("-1") passes validation
+   - Should reject negative values
+
+MEDIUM SEVERITY (4):
+
+1. FINDING #2: IP validation missing in adapter (hosting-adapter.ts:44-52)
+   - No regex validation of IP format
+   - Could return malformed strings
+
+2. FINDING #8: Preview origin could become production (origin-validation.ts:39-44)
+   - Depends on adapter CONTEXT check
+   - Defense-in-depth missing
+
+3. FINDING #10: Malformed Content-Length edge cases (body-limit.ts:22-27)
+   - Lenient parseInt() accepts hex, whitespace
+   - Should use strict regex validation
+
+4. FINDING #12: IP extraction duplicated (error-handling.ts:89-90)
+   - Hardcodes header name instead of using getTrustedClientIp()
+   - Inconsistency risk
+
+LOW SEVERITY (1):
+
+1. FINDING #3: NETLIFY detection narrow (hosting-adapter.ts:162)
+   - String comparison requires exact 'true'
+   - May fail in edge cases
+
+================================================================================
+REQUIRED CORRECTIONS
+================================================================================
+
+Priority 1 (CRITICAL - Must Fix Before Use):
+
+1. origin-validation.ts:78-94 (normalizeOrigin)
+   Add:
+   ```typescript
+   // Reject origins with credentials
+   if (url.username || url.password) {
+     return null;
+   }
+
+   // Reject origins with path, query, or hash
+   if (url.pathname !== '/' || url.search || url.hash) {
+     return null;
+   }
+   ```
+
+Priority 2 (HIGH - Should Fix Before Production):
+
+1. hosting-adapter.ts:69-77 (getTrustedOrigin)
+   Change:
+   ```typescript
+   const previewContexts = ['deploy-preview', 'branch-deploy', 'dev'];
+   if (context && previewContexts.includes(context) && deployUrl) {
+   ```
+
+2. hosting-adapter.ts:44-52 (getTrustedClientIp) + client-ip.ts:20-32
+   Add IP validation:
+   ```typescript
+   if (/^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+$/.test(trimmed)) {
+     return trimmed;
+   }
+   return null;
+   ```
+
+3. origin-validation.ts:107-118 (validateOrigin)
+   Add:
+   ```typescript
+   if (origin === 'null') {
+     return false;
+   }
+   ```
+
+4. origin-validation.ts:24-34 (getTrustedOrigins)
+   Restrict HTTP to localhost only
+
+5. body-limit.ts:22-27 (readLimitedJsonBody)
+   Add:
+   ```typescript
+   if (isNaN(declared) || declared < 0 || declared > maxBytes) {
+   ```
+
+Priority 3 (MEDIUM - Recommended):
+
+1. body-limit.ts:22-27 - Strict Content-Length regex
+2. origin-validation.ts:39-44 - Validate platform origin is HTTPS
+3. error-handling.ts:89-90 - Use getTrustedClientIp()
+4. hosting-adapter.ts:162 - Looser NETLIFY detection
+
+================================================================================
+EXACT REMAINING TESTS NEEDED BEFORE ACCEPTANCE
+================================================================================
+
+Unit Tests Required:
+
+1. hosting-adapter.test.ts
+   - Test CONTEXT=undefined uses DEPLOY_PRIME_URL (should fail after fix)
+   - Test CONTEXT="production" rejects DEPLOY_PRIME_URL
+   - Test CONTEXT="deploy-preview" accepts DEPLOY_PRIME_URL
+   - Test malformed IP address returns null
+   - Test valid IPv4 address passes
+   - Test valid IPv6 address passes
+   - Test NETLIFY="1" detection
+   - Test unknown environment returns GenericAdapter
+
+2. body-limit.test.ts
+   - Test negative Content-Length rejected
+   - Test Content-Length="0x10" (hex) rejected with strict regex
+   - Test Content-Length="-1" rejected
+   - Test stream cancellation at 65537 bytes
+   - Test invalid UTF-8 rejected
+   - Test malformed JSON rejected
+   - Test 64 KB body accepted
+   - Test 65 KB body rejected
+   - Test missing Content-Length with large body
+
+3. origin-validation.test.ts
+   - Test Origin with credentials rejected (https://user:pass@example.com)
+   - Test Origin with path rejected (https://example.com/path)
+   - Test Origin with query rejected (https://example.com?query)
+   - Test Origin with hash rejected (https://example.com#hash)
+   - Test Origin="null" string rejected
+   - Test HTTP origin in production rejected
+   - Test HTTP localhost in development accepted
+   - Test exact origin matching (no substrings)
+   - Test port normalization (443 removed for https)
+
+4. client-ip.test.ts
+   - Test malformed IP returns null
+   - Test valid IP returned
+   - Test missing header returns null
+   - Test whitespace-only header returns null
+
+5. error-handling.test.ts
+   - Test no secrets in client responses
+   - Test no stack traces exposed
+   - Test error code mapping correct
+   - Test User-Agent truncation to 200 chars
+   - Test session ID prefix only logged
+
+Integration Tests Required:
+
+1. Full request flow with all validations
+2. Netlify preview deployment header verification
+3. Actual x-nf-client-connection-ip testing in Netlify
+4. CONTEXT environment variable verification in Netlify
+5. Origin validation with real browser requests
+6. Body streaming with actual large payloads
+
+================================================================================
+FINAL DECISION
+================================================================================
+
+DECISION: CONDITIONAL ACCEPT
+
+Acceptance Conditions:
+
+MANDATORY (Must Fix):
+  1. Fix FINDING #5 (origin credentials) - CRITICAL
+  2. Fix FINDING #1 (CONTEXT check) - HIGH
+  3. Fix FINDING #4 + #2 (IP validation) - HIGH
+  4. Fix FINDING #6 (Origin "null") - HIGH
+  5. Fix FINDING #9 (negative Content-Length) - HIGH
+
+RECOMMENDED (Should Fix):
+  6. Fix FINDING #7 (HTTP origin restriction)
+  7. Fix FINDING #10 (strict Content-Length regex)
+
+OPTIONAL (Nice to Have):
+  8. Fix FINDING #3, #8, #12 (LOW/MEDIUM issues)
+
+Rationale for Conditional Accept:
+
+Strengths:
+  ✅ Core security architecture sound
+  ✅ Fail-closed design throughout
+  ✅ Platform isolation achieved
+  ✅ No database dependencies
+  ✅ Clean code structure
+  ✅ Comprehensive error handling
+  ✅ No secret exposure
+
+Weaknesses:
+  ❌ 5 HIGH severity findings
+  ❌ 1 CRITICAL finding (origin credentials)
+  ❌ Missing input validation in multiple places
+  ❌ Type-check not actually performed
+
+Overall Assessment:
+  Implementation is 80% correct with specific validation gaps.
+  Architecture is sound but needs hardening.
+  All findings have clear fixes.
+  No fundamental redesign required.
+
+Recommendation:
+  1. Apply 5 mandatory corrections
+  2. Add unit tests for corrected code
+  3. Re-review corrected files
+  4. Then ACCEPT for Phase 3E-2A-2
+
+DO NOT PROCEED to Phase 3E-2A-2 (rate limiter) until mandatory corrections applied.
+
+================================================================================
+END OF SECURITY REVIEW
+================================================================================
