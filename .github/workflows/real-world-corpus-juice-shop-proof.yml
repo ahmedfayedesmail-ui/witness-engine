@@ -1,16 +1,23 @@
-name: WITNESS Real-World Corpus — Juice Shop Proof (PR #163)
+name: WITNESS Real-World Corpus — Juice Shop Proof (PR #179 head, pinned Juice Shop target)
 
 on:
   workflow_dispatch:
+    inputs:
+      witness_commit:
+        description: "Exact WITNESS source SHA; must match the current head of PR #179."
+        required: true
+        type: string
+        default: "b93751eabf0c3002ec25bf0dadc36816900e1a60"
 
 jobs:
   juice-shop-controlled-proof:
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: read
+      pull-requests: read
     env:
-      TARGET_REF: 4363cda31ff7cf63d20724d102f8909a3e769c5c
-      TARGET_PR: "163"
+      WITNESS_REF: ${{ inputs.witness_commit }}
+      WITNESS_PR: "179"
       JUICE_TAG: v20.2.0
       JUICE_COMMIT: 5658473cf8814459bf89000ce373b20ed0b4eb37
       JUICE_IMAGE: bkimminich/juice-shop:v20.2.0@sha256:7f7539921b046863f2fc48b84061f957e50b3aa4652ae0a62014a2fc25654d0b
@@ -19,18 +26,52 @@ jobs:
       JUICE_HOST: witness-juice-shop-${{ github.run_id }}.test
       JUICE_NETWORK: witness-juice-net-${{ github.run_id }}
     steps:
+      - name: Validate requested WITNESS source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$WITNESS_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "WITNESS source must be a full lowercase 40-character commit SHA." >&2
+            exit 1
+          fi
+
+          pr_head="$(curl --fail --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$WITNESS_PR" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["head"]["sha"])')"
+          if [[ "$WITNESS_REF" != "$pr_head" ]]; then
+            echo "Refusing stale or unapproved source: input must equal current PR #$WITNESS_PR head." >&2
+            echo "requested=$WITNESS_REF current_pr_head=$pr_head" >&2
+            exit 1
+          fi
+
+          resolved_sha="$(curl --fail --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/$WITNESS_REF" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
+          if [[ "$resolved_sha" != "$WITNESS_REF" ]]; then
+            echo "GitHub did not resolve the requested WITNESS SHA to the same repository commit." >&2
+            exit 1
+          fi
+          echo "Validated WITNESS source commit: PR #$WITNESS_PR @ $resolved_sha"
+
       - name: Checkout WITNESS proof commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ env.TARGET_REF }}
+          ref: ${{ env.WITNESS_REF }}
           fetch-depth: 1
 
       - name: Assert exact proof commit
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
-          test "$actual" = "$TARGET_REF"
-          echo "Proof target: PR #$TARGET_PR @ $actual"
+          test "$actual" = "$WITNESS_REF"
+          echo "WITNESS proof source: PR #$WITNESS_PR @ $actual"
 
       - name: Verify Docker engine and storage health
         run: |
@@ -113,17 +154,177 @@ jobs:
           fi
 
       - name: Start disposable WITNESS proof executor
+        timeout-minutes: 7
         run: |
           set -euo pipefail
-          docker run -d --name "witness-proof-executor-$GITHUB_RUN_ID" --network "$JUICE_NETWORK" --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit 1024 --memory 2400m --cpus 2 "witness-proof-executor-$GITHUB_RUN_ID"
+          executor="witness-proof-executor-$GITHUB_RUN_ID"
 
-          for i in {1..60}; do
-            if docker exec "witness-proof-executor-$GITHUB_RUN_ID" node -e "fetch('http://$JUICE_HOST:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"; then
+          if ! timeout 30s docker run -d --name "$executor" --network "$JUICE_NETWORK" --cap-drop=ALL --security-opt=no-new-privileges:true --pids-limit 1024 --memory 2400m --cpus 2 "$executor"; then
+            echo "Disposable WITNESS executor failed to start within 30 seconds."
+            docker ps -a --no-trunc || true
+            docker network inspect "$JUICE_NETWORK" || true
+            exit 1
+          fi
+
+          ready=false
+          echo "Checking target name resolution from the disposable executor before the bounded readiness loop."
+          timeout 5s docker exec "$executor" node -e "require('node:dns').lookup('$JUICE_HOST',(error,address)=>{if(error){console.error('Target DNS lookup failed: '+error.code+': '+error.message);process.exitCode=1}else{console.log('Target DNS resolved: '+address)}})" || true
+
+          # Juice Shop cold-start on this self-hosted Docker Desktop runner can take ~90 seconds.
+          # Bound each probe and the overall loop while allowing enough time for the target app to start.
+          for i in $(seq 1 45); do
+            if timeout 5s docker exec "$executor" node -e "fetch('http://$JUICE_HOST:3000/',{signal:AbortSignal.timeout(3000)}).then(async r=>{await r.arrayBuffer();if(!r.ok){console.error('Juice Shop readiness HTTP status: '+r.status);process.exitCode=1}}).catch(err=>{console.error('Juice Shop readiness error: '+err.name+': '+err.message);process.exitCode=1})"; then
+              echo "Juice Shop readiness probe passed on attempt $i/45."
+              ready=true
               break
+            fi
+            echo "Juice Shop readiness probe attempt $i/45 did not complete; retrying after 2 seconds."
+            sleep 2
+          done
+
+          if [[ "$ready" != "true" ]]; then
+            echo "Juice Shop did not become reachable from the disposable executor within the bounded readiness window."
+            docker inspect "$JUICE_CONTAINER" --format 'target_state={{json .State}}' || true
+            docker logs --tail 80 "$JUICE_CONTAINER" || true
+            docker inspect "$JUICE_CONTAINER" --format 'target_networks={{json .NetworkSettings.Networks}}' || true
+            docker inspect "$executor" --format 'executor_state={{json .State}}' || true
+            docker inspect "$executor" --format 'executor_networks={{json .NetworkSettings.Networks}}' || true
+            docker network inspect "$JUICE_NETWORK" || true
+            exit 1
+          fi
+
+      - name: Wait for Juice Shop entity initialization
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          ready=false
+          echo "HTTP reachability is not enough; waiting for the pinned Juice Shop entity models and application listener."
+          for attempt in $(seq 1 60); do
+            status="$(docker inspect "$JUICE_CONTAINER" --format '{{.State.Status}}' 2>/dev/null || echo missing)"
+            if [[ "$status" != "running" ]]; then
+              echo "Juice Shop container stopped before application initialization (state=$status)."
+              docker logs --tail 120 "$JUICE_CONTAINER" || true
+              exit 1
+            fi
+
+            target_logs="$(docker logs "$JUICE_CONTAINER" 2>&1)"
+            if printf '%s' "$target_logs" | grep -Fq 'Entity models 21 of 21 are initialized (SUCCESS)' &&
+               printf '%s' "$target_logs" | grep -Fq 'Server listening on port 3000'; then
+              echo "Juice Shop entity initialization and application listener are ready on attempt $attempt/60."
+              ready=true
+              break
+            fi
+
+            if (( attempt % 10 == 0 )); then
+              echo "Juice Shop application initialization is still pending at attempt $attempt/60; recent target logs:"
+              printf '%s\n' "$target_logs" | tail -n 20
             fi
             sleep 2
           done
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node -e "fetch('http://$JUICE_HOST:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+
+          if [[ "$ready" != "true" ]]; then
+            echo "Juice Shop did not complete entity initialization and start its application listener within 120 seconds."
+            docker logs --tail 120 "$JUICE_CONTAINER" || true
+            exit 1
+          fi
+
+      - name: Require rendered guest journey controls before scanning
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          executor="witness-proof-executor-$GITHUB_RUN_ID"
+          echo "Waiting for both expected visible guest controls; an HTTP 200 alone is not application readiness."
+          if ! timeout 110s docker exec -i -e JUICE_HOST="$JUICE_HOST" -w /witness "$executor" node --input-type=module <<'NODE'
+          import { chromium } from 'playwright';
+
+          const target = `http://${process.env.JUICE_HOST}:3000/#/`;
+          const browser = await chromium.launch({headless: true});
+          const context = await browser.newContext({serviceWorkers: 'block'});
+          const page = await context.newPage();
+          let lastState = {url: target, visibleControls: []};
+          let ready = false;
+
+          const inspectControls = () => {
+            const isRendered = node => {
+              const rect = node.getBoundingClientRect();
+              if (rect.width <= 0 || rect.height <= 0) return false;
+              let effectiveOpacity = 1;
+              let current = node;
+              while (current && current.nodeType === 1) {
+                const style = getComputedStyle(current);
+                if (
+                  style.display === 'none' ||
+                  style.visibility === 'hidden' ||
+                  style.visibility === 'collapse' ||
+                  style.contentVisibility === 'hidden' ||
+                  current.hasAttribute('hidden') ||
+                  current.hasAttribute('inert') ||
+                  current.getAttribute('aria-hidden') === 'true'
+                ) return false;
+                const opacity = Number.parseFloat(style.opacity || '1');
+                if (Number.isFinite(opacity)) effectiveOpacity *= Math.max(0, Math.min(1, opacity));
+                if (effectiveOpacity <= 0.01) return false;
+                current = current.parentElement;
+              }
+              return getComputedStyle(node).pointerEvents !== 'none' && effectiveOpacity > 0.01;
+            };
+            const controls = [...document.querySelectorAll('a[href],button,[role="button"]')]
+              .filter(isRendered)
+              .map(node => ({
+                tag: node.tagName.toLowerCase(),
+                text: (node.innerText || node.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 120),
+                aria: (node.getAttribute('aria-label') || '').trim().slice(0, 120)
+              }));
+            const welcomeDismiss = controls.some(control =>
+              /close welcome banner/i.test(control.aria) ||
+              (/dismiss/i.test(control.text) && /welcome/i.test(control.text))
+            );
+            const cookieConsent = controls.some(control => /me want it!/i.test(control.text));
+            const bodyText = (document.body?.innerText || '').replace(/\s+/g, ' ').trim();
+            return {
+              title: document.title,
+              welcomeDismissVisible: welcomeDismiss,
+              cookieConsentVisible: cookieConsent,
+              visibleControlCount: controls.length,
+              visibleControls: controls.slice(0, 24),
+              catalogExcerpt: bodyText.slice(0, 360)
+            };
+          };
+
+          try {
+            await page.goto(target, {waitUntil: 'domcontentloaded', timeout: 15000});
+            for (let attempt = 1; attempt <= 60; attempt += 1) {
+              lastState = await page.evaluate(inspectControls);
+              if (lastState.welcomeDismissVisible && lastState.cookieConsentVisible) {
+                console.log(`Rendered guest workflow controls are ready on attempt ${attempt}/60.`);
+                console.log(JSON.stringify(lastState));
+                ready = true;
+                break;
+              }
+              if (attempt % 10 === 0) {
+                console.log(`Guest UI readiness attempt ${attempt}/60: ${JSON.stringify(lastState)}`);
+              }
+              await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+            if (!ready) {
+              console.error('Target HTTP endpoint responded, but the two expected visible guest controls did not render; refusing to scan a partial UI state.');
+              console.error(JSON.stringify(lastState));
+              process.exitCode = 1;
+            }
+          } catch (error) {
+            console.error(`Guest UI readiness probe failed: ${error.name}: ${error.message}`);
+            console.error(JSON.stringify(lastState));
+            process.exitCode = 1;
+          } finally {
+            await context.close();
+            await browser.close();
+          }
+          NODE
+          then
+            echo "Rendered guest UI readiness failed. Bounded target logs follow for diagnosis."
+            docker logs --tail 120 "$JUICE_CONTAINER" || true
+            exit 1
+          fi
 
       - name: Prepare target source inside proof executor
         run: |
@@ -148,10 +349,149 @@ jobs:
         run: |
           docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js target authorize-local --url "http://$JUICE_HOST:3000" --repo /target --output /tmp/witness-juice-grant.json
 
-      - name: Initialize proof intake
+      - name: Configure target-compatible guest critical workflow steps
         run: |
+          set -euo pipefail
+          docker exec -i "witness-proof-executor-$GITHUB_RUN_ID" sh -c 'cat > /tmp/witness-juice-workflow-steps.json' <<'JSON'
+          [
+            {
+              "label": "Dismiss welcome banner",
+              "persona": "guest",
+              "route": "/#/",
+              "action": {"text": "Dismiss", "match": "contains", "kind": "safe-candidate"},
+              "expectedDestination": "/#/",
+              "expectedDestinationMode": "exact"
+            },
+            {
+              "label": "Exercise cookie-consent control",
+              "persona": "guest",
+              "route": "/#/",
+              "action": {"text": "Me want it!", "match": "contains", "kind": "safe-candidate"},
+              "expectedDestination": "/#/",
+              "expectedDestinationMode": "exact"
+            }
+          ]
+          JSON
+
+      - name: Initialize proof intake with the target SHA's supported CLI
+        run: |
+          set -euo pipefail
           rm -rf runs/real-world/juice-shop
-          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url "http://$JUICE_HOST:3000" --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Open home" --workflow-persona guest --workflow-route "/#/" --objective "Measure WITNESS execution evidence on a real open-source Angular/Node.js/Express application without destructive actions." --output-dir /witness/runs/real-world/juice-shop/intake
+          docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof init --name "OWASP Juice Shop" --domain ecommerce-security-training --target-url "http://$JUICE_HOST:3000" --environment development --grant /tmp/witness-juice-grant.json --authorized-by "WITNESS controlled lab" --authorization-reference "OWASP-JUICE-SHOP-LOCAL-CI" --workflow-name "Guest clears welcome banner and exercises cookie-consent control" --workflow-persona guest --workflow-route "/#/" --objective "Measure two bounded guest interactions observed by the exact PR #179 scanner: dismiss the welcome banner and exercise the cookie-consent control. Record behavior honestly; do not presume the cookie control causes a visible change." --output-dir /witness/runs/real-world/juice-shop/intake
+
+      - name: Build a multi-step workflow artifact compatible with the exact PR #179 runtime
+        run: |
+          set -euo pipefail
+          docker exec -i "witness-proof-executor-$GITHUB_RUN_ID" node --input-type=module <<'NODE'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs/promises';
+          import {
+            CRITICAL_WORKFLOWS_SCHEMA,
+            verifyCriticalWorkflowsArtifact
+          } from '/witness/src/proof-intake.js';
+          import { normalizeCriticalWorkflows } from '/witness/src/regression-memory.js';
+          import {
+            buildApplicationCard, verifyApplicationCard,
+            buildProofEngagement, verifyProofEngagement
+          } from '/witness/src/proof-engagement.js';
+          import { buildProofFriction, verifyProofFriction } from '/witness/src/proof-friction.js';
+
+          const root = '/witness/runs/real-world/juice-shop/intake';
+          const paths = {
+            workflows: root + '/witness-critical-workflows.v1.json',
+            card: root + '/witness-application-card.v1.json',
+            engagement: root + '/witness-proof-engagement.v1.json',
+            friction: root + '/witness-proof-friction.v1.json'
+          };
+          const [legacyArtifact, oldCard, oldEngagement, oldFriction, stepSpecs] = await Promise.all([
+            fs.readFile(paths.workflows, 'utf8').then(JSON.parse),
+            fs.readFile(paths.card, 'utf8').then(JSON.parse),
+            fs.readFile(paths.engagement, 'utf8').then(JSON.parse),
+            fs.readFile(paths.friction, 'utf8').then(JSON.parse),
+            fs.readFile('/tmp/witness-juice-workflow-steps.json', 'utf8').then(JSON.parse)
+          ]);
+          if (!Array.isArray(stepSpecs) || stepSpecs.length !== 2) {
+            throw new Error('Target-compatible intake requires exactly two reviewed guest steps.');
+          }
+          const legacyWorkflow = legacyArtifact.workflows?.[0];
+          if (!legacyWorkflow?.id || !oldCard.criticalWorkflows?.some(row => row.id === legacyWorkflow.id)) {
+            throw new Error('Legacy intake artifacts do not share a stable critical workflow ID.');
+          }
+
+          const steps = stepSpecs.map((step, index) => ({
+            id: legacyWorkflow.id + '-step-' + (index + 1),
+            label: step.label,
+            persona: step.persona,
+            route: step.route,
+            routeMode: 'exact',
+            expectedStates: [],
+            action: step.action,
+            expectedDestination: step.expectedDestination,
+            expectedDestinationMode: step.expectedDestinationMode || 'exact'
+          }));
+          const workflows = normalizeCriticalWorkflows({
+            workflows: [{
+              id: legacyWorkflow.id,
+              label: 'Guest clears welcome banner and exercises cookie-consent control',
+              steps
+            }]
+          });
+          const unsigned = {schema: CRITICAL_WORKFLOWS_SCHEMA, version: 1, workflows};
+          const canonical = value => Array.isArray(value)
+            ? value.map(canonical)
+            : value && typeof value === 'object'
+              ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]))
+              : value;
+          const fingerprint = value => crypto.createHash('sha256')
+            .update(JSON.stringify(canonical(value)))
+            .digest('hex');
+          const artifact = {...unsigned, fingerprint: fingerprint(unsigned)};
+          if (!verifyCriticalWorkflowsArtifact(artifact) ||
+              artifact.workflows[0].steps.length !== 2 ||
+              artifact.workflows[0].steps.some(step => !step.action?.text || !step.expectedDestination)) {
+            throw new Error('Target runtime rejected the normalized two-step workflow contract.');
+          }
+
+          const applicationCard = buildApplicationCard({
+            ...oldCard,
+            criticalWorkflows: workflows.map(workflow => ({id: workflow.id, name: workflow.label}))
+          });
+          const engagement = buildProofEngagement({
+            ...oldEngagement,
+            applicationCard,
+            criticalWorkflowId: workflows[0].id
+          });
+          const friction = buildProofFriction({
+            ...oldFriction,
+            engagement
+          });
+          if (!verifyApplicationCard(applicationCard) ||
+              !verifyProofEngagement(engagement) ||
+              !verifyProofFriction(friction)) {
+            throw new Error('Multi-step intake linkage failed fingerprint verification.');
+          }
+          await Promise.all([
+            fs.writeFile(paths.workflows, JSON.stringify(artifact, null, 2) + '\n', {mode: 0o644}),
+            fs.writeFile(paths.card, JSON.stringify(applicationCard, null, 2) + '\n', {mode: 0o644}),
+            fs.writeFile(paths.engagement, JSON.stringify(engagement, null, 2) + '\n', {mode: 0o644}),
+            fs.writeFile(paths.friction, JSON.stringify(friction, null, 2) + '\n', {mode: 0o644})
+          ]);
+          console.log(JSON.stringify({
+            runtimeCommit: process.env.WITNESS_REF || 'validated-by-workflow-before-executor-build',
+            workflowId: workflows[0].id,
+            steps: workflows[0].steps.map(step => ({
+              label: step.label, action: step.action.text, kind: step.action.kind,
+              expectedDestination: step.expectedDestination
+            })),
+            verification: {
+              criticalWorkflows: verifyCriticalWorkflowsArtifact(artifact),
+              applicationCard: verifyApplicationCard(applicationCard),
+              engagement: verifyProofEngagement(engagement),
+              friction: verifyProofFriction(friction)
+            },
+            customerValueClaimed: false
+          }, null, 2));
+          NODE
 
       - name: Generate ephemeral evidence signing key
         run: |
@@ -159,7 +499,7 @@ jobs:
 
       - name: Execute controlled proof
         run: |
-          timeout --signal=TERM 600s docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof execute --application-card /witness/runs/real-world/juice-shop/intake/witness-application-card.v1.json --engagement /witness/runs/real-world/juice-shop/intake/witness-proof-engagement.v1.json --grant /tmp/witness-juice-grant.json --workflow /witness/runs/real-world/juice-shop/intake/witness-critical-workflows.v1.json --license /tmp/witness-juice-license/license.json --license-public-key /tmp/witness-juice-license/public.pem --repo /target --output-dir /witness/runs/real-world/juice-shop/execution --personas guest --max-pages 8 --max-actions 3 --evidence-signing-key /tmp/witness-evidence-private.pem --evidence-signing-key-id juice-shop-ci-2026-10-05 --evidence-public-key /tmp/witness-evidence-public.pem
+          timeout --signal=TERM 600s docker exec "witness-proof-executor-$GITHUB_RUN_ID" node /witness/bin/witness.js proof execute --application-card /witness/runs/real-world/juice-shop/intake/witness-application-card.v1.json --engagement /witness/runs/real-world/juice-shop/intake/witness-proof-engagement.v1.json --grant /tmp/witness-juice-grant.json --workflow /witness/runs/real-world/juice-shop/intake/witness-critical-workflows.v1.json --license /tmp/witness-juice-license/license.json --license-public-key /tmp/witness-juice-license/public.pem --repo /target --output-dir /witness/runs/real-world/juice-shop/execution --personas guest --max-pages 8 --max-actions 8 --evidence-signing-key /tmp/witness-evidence-private.pem --evidence-signing-key-id juice-shop-ci-2026-10-05 --evidence-public-key /tmp/witness-evidence-public.pem
 
       - name: Verify WITNESS evidence bundle
         run: |
@@ -176,7 +516,7 @@ jobs:
           set -euo pipefail
           # Node.js is intentionally confined to the disposable proof executor,
           # not installed on the self-hosted runner host.
-          docker exec -i -e TARGET_REF="$TARGET_REF" "witness-proof-executor-$GITHUB_RUN_ID" node --input-type=module <<'NODE'
+          docker exec -i -e WITNESS_REF="$WITNESS_REF" "witness-proof-executor-$GITHUB_RUN_ID" node --input-type=module <<'NODE'
           import fs from 'node:fs/promises';
           const record=JSON.parse(await fs.readFile('/witness/runs/real-world/juice-shop/execution/witness-real-world-execution.v1.json','utf8'));
           if (record.schema !== 'witness-real-world-execution.v1') process.exit(1);
@@ -191,7 +531,7 @@ jobs:
           }
           console.log(JSON.stringify({
             target: 'OWASP Juice Shop',
-            proofCommit: process.env.TARGET_REF,
+            proofCommit: process.env.WITNESS_REF,
             evidenceClass: record.evidenceClass,
             outcomeStatus: record.execution.outcomeStatus,
             runId: record.execution.runId,
@@ -202,6 +542,153 @@ jobs:
           }, null, 2));
           NODE
 
+      - name: Write WITNESS proof-source provenance
+        run: |
+          set -euo pipefail
+          executor="witness-proof-executor-$GITHUB_RUN_ID"
+          docker exec -i \
+            -e WITNESS_REF="$WITNESS_REF" \
+            -e WITNESS_PR="$WITNESS_PR" \
+            -e GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            -e GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+            -e GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+            -e GITHUB_WORKFLOW="$GITHUB_WORKFLOW" \
+            -e GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" \
+            -e GITHUB_SHA="$GITHUB_SHA" \
+            -e JUICE_TAG="$JUICE_TAG" \
+            -e JUICE_COMMIT="$JUICE_COMMIT" \
+            -e JUICE_IMAGE="$JUICE_IMAGE" \
+            "$executor" node --input-type=module <<'NODE'
+          import fs from 'node:fs/promises';
+          import crypto from 'node:crypto';
+
+          const root = '/witness/runs/real-world/juice-shop';
+          const executionDir = root + '/execution';
+          const recordPath = executionDir + '/witness-real-world-execution.v1.json';
+          const manifestPath = executionDir + '/manifest.json';
+          const evidencePath = executionDir + '/evidence.jsonl';
+          const recordBytes = await fs.readFile(recordPath);
+          const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+          const record = JSON.parse(recordBytes.toString('utf8'));
+          const workflowProof = JSON.parse(await fs.readFile(executionDir + '/witness-critical-workflow-proof.json', 'utf8'));
+          const evidenceBytes = await fs.readFile(evidencePath);
+          const evidenceLines = evidenceBytes.toString('utf8').split('\n').filter(Boolean);
+          const evidenceEvents = evidenceLines.map(line => JSON.parse(line));
+          const navigationBlocks = evidenceEvents
+            .filter(event => event.type === 'navigation.blocked')
+            .flatMap(event => (event.payload?.blocks || []).map(block => ({
+              sequence: event.seq,
+              origin: block.origin || null,
+              reason: block.reason || 'unknown',
+              resourceType: block.resourceType || null
+            })));
+          const requiredRedirectBlock = navigationBlocks.some(block =>
+            block.origin === 'https://github.com' &&
+            block.reason === 'navigation-redirect-origin-not-allowed' &&
+            block.resourceType === 'document'
+          );
+          if (!requiredRedirectBlock) {
+            throw new Error('Controlled proof did not record the expected cross-origin GitHub redirect block.');
+          }
+
+          const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
+          if (!/^[0-9a-f]{40}$/.test(process.env.WITNESS_REF || '')) {
+            throw new Error('Provenance refuses a WITNESS source ref that is not a full commit SHA.');
+          }
+          if (record.schema !== 'witness-real-world-execution.v1' || !record.fingerprint) {
+            throw new Error('Provenance requires a valid real-world execution record and fingerprint.');
+          }
+          if (manifest.status !== 'complete' || evidenceLines.length !== manifest.entries) {
+            throw new Error('Provenance refuses an incomplete evidence bundle or mismatched evidence entry count.');
+          }
+          const observedSteps = workflowProof.observation?.steps || [];
+          if (workflowProof.observation?.status !== 'PASS' || observedSteps.length !== 2) {
+            throw new Error('Critical workflow proof must PASS with both configured guest journey steps.');
+          }
+          if (observedSteps.some(step =>
+            step.status !== 'EXPECTED' ||
+            !step.expectedAction?.text ||
+            !Array.isArray(step.observedActions) ||
+            step.observedActions.length === 0 ||
+            !step.expectedDestination ||
+            !Array.isArray(step.observedDestinations) ||
+            step.observedDestinations.length === 0
+          )) {
+            throw new Error('Critical workflow proof contains an unobserved action or destination; refusing a green run.');
+          }
+          const workflowActionTexts = observedSteps.map(step => String(step.expectedAction?.text || '').toLowerCase());
+          const requiredActions = ['dismiss','me want it!'];
+          if (requiredActions.some((required, index) => !workflowActionTexts[index]?.includes(required))) {
+            throw new Error('Critical workflow steps do not match the required ordered guest journey.');
+          }
+          const evidenceSha256 = sha256(evidenceBytes);
+          if (evidenceSha256 !== manifest.evidenceSha256) {
+            throw new Error('Evidence JSONL digest does not match the evidence manifest.');
+          }
+
+          const provenance = {
+            schema: 'witness-proof-provenance.v1',
+            createdAt: new Date().toISOString(),
+            workflow: {
+              repository: process.env.GITHUB_REPOSITORY,
+              runId: process.env.GITHUB_RUN_ID,
+              runAttempt: process.env.GITHUB_RUN_ATTEMPT,
+              name: process.env.GITHUB_WORKFLOW,
+              workflowRef: process.env.GITHUB_WORKFLOW_REF,
+              workflowCommit: process.env.GITHUB_SHA
+            },
+            witnessSource: {
+              repository: process.env.GITHUB_REPOSITORY,
+              pullRequest: Number(process.env.WITNESS_PR),
+              commit: process.env.WITNESS_REF,
+              validation: 'current-pull-request-head-and-commit-object-verified-before-checkout'
+            },
+            target: {
+              name: 'OWASP Juice Shop',
+              gitCommit: process.env.JUICE_COMMIT,
+              tag: process.env.JUICE_TAG,
+              image: process.env.JUICE_IMAGE,
+              imageDigest: process.env.JUICE_IMAGE.split('@')[1] || null
+            },
+            execution: {
+              runId: record.execution.runId,
+              targetRepositoryHead: record.execution.repositoryHead,
+              outcomeStatus: record.execution.outcomeStatus,
+              recordFingerprint: record.fingerprint,
+              recordSha256: sha256(recordBytes),
+              evidenceSha256,
+              evidenceHeadHash: manifest.headHash,
+              evidenceEntryCount: evidenceLines.length,
+              bundleVerification: 'passed-before-provenance-generation',
+              criticalWorkflowObservation: workflowProof.observation.status,
+              criticalWorkflowStepCount: observedSteps.length,
+              criticalWorkflowSteps: observedSteps.map(step => ({label:step.label,action:step.expectedAction.text,destination:step.expectedDestination,status:step.status})),
+              scanBlockingCount: record.execution.summary?.blockedCount ?? null,
+              policyBlockedNavigationEventCount: navigationBlocks.length,
+              requiredGitHubRedirectBlockObserved: requiredRedirectBlock,
+              policyBlockedNavigations: navigationBlocks
+            },
+            commercialBoundary: {
+              customerValue: record.customerValue?.status || 'NOT_CLAIMED',
+              customerValueClaimed: false
+            }
+          };
+
+          const destination = root + '/witness-proof-provenance.v1.json';
+          await fs.writeFile(destination, JSON.stringify(provenance, null, 2) + '\n', {mode: 0o600});
+          console.log(JSON.stringify({
+            provenanceFile: destination,
+            witnessCommit: provenance.witnessSource.commit,
+            targetImageDigest: provenance.target.imageDigest,
+            evidenceSha256: provenance.execution.evidenceSha256,
+            evidenceEntryCount: provenance.execution.evidenceEntryCount,
+            policyBlockedNavigationEventCount: provenance.execution.policyBlockedNavigationEventCount,
+            scanBlockingCount: provenance.execution.scanBlockingCount
+          }, null, 2));
+          NODE
+
+          docker cp "$executor:/witness/runs/real-world/juice-shop/witness-proof-provenance.v1.json" runs/real-world/juice-shop/
+          
       - name: Audit corpus artifact for raw credential material
         id: credential_scan
         if: always()

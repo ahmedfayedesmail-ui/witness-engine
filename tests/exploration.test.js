@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settlePage } from '../src/exploration.js';
+import { settlePage, classifyAction } from '../src/exploration.js';
 
 function fakePage(snapshots) {
   let index = 0;
@@ -39,4 +39,20 @@ test('settlePage records bounded uncertainty when state never stabilizes', async
   const out = await settlePage(page,{maxWaitMs:5,intervalMs:2,stableSamples:2});
   assert.equal(out.settlement.stable,false);
   assert.equal(out.settlement.schema,'witness-page-settlement.v1');
+});
+
+
+test('read-only product details are a safe candidate', () => {
+  assert.equal(classifyAction('Click for more information about the product Apple Juice','section'),'safe-candidate');
+});
+
+test('Juice Shop cookie consent label is classified as a safe banner dismissal', () => {
+  assert.equal(classifyAction('Me want it!','button'),'safe-candidate');
+  assert.equal(classifyAction('Me want it! Accept cookies','button'),'safe-candidate');
+});
+
+test('commerce mutations remain blocked after allowing non-mutating guest navigation', () => {
+  assert.equal(classifyAction('Buy product','button'),'blocked-destructive');
+  assert.equal(classifyAction('Purchase product','button'),'blocked-destructive');
+  assert.equal(classifyAction('Delete product','button'),'blocked-destructive');
 });

@@ -8,6 +8,11 @@ export function classifyAction(label, tag='button') {
   if(!value) return 'unknown';
   if(BLOCKED_ACTION_TERMS.test(value)) return 'blocked-destructive';
   if(/\bclose\b.*\b(?:banner|dialog|modal|overlay|notice|welcome)\b/i.test(value)) return 'safe-candidate';
+  // This explicit product-card affordance opens read-only product details;
+  // it does not add an item to the basket or execute a commerce mutation.
+  if(/\bclick for more information about the product\b/i.test(value)) return 'safe-candidate';
+  // OWASP Juice Shop's explicit cookie-consent label dismisses the banner only.
+  if(/\bme want it\b/i.test(value)) return 'safe-candidate';
   if(/\b(?:dismiss|accept|agree|allow|got it|consent)\b/i.test(value)) return 'safe-candidate';
   if(SAFE_ACTION_TERMS.test(value)) return 'safe-candidate';
   if(tag==='a') return 'link-navigation';

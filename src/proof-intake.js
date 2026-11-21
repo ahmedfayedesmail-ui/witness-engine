@@ -38,25 +38,86 @@ function authorizationModeFor(grant) {
 function stableId(prefix, value) { return prefix + '-' + sha256(value).slice(0, 20); }
 function writeJson(file, value) { return fs.writeFile(file, JSON.stringify(value, null, 2) + String.fromCharCode(10), {mode: 0o644}); }
 
-export function buildCriticalWorkflowsArtifact({ workflowName, workflowPersona, workflowRoute, workflowAction = null, workflowDestination = null } = {}) {
+export function buildCriticalWorkflowsArtifact({
+  workflowName, workflowPersona, workflowRoute, workflowAction = null,
+  workflowDestination = null, workflowSteps = null
+} = {}) {
   const name = cleanRequired(workflowName, 'workflowName');
   const persona = cleanRequired(workflowPersona, 'workflowPersona', 128);
   const route = cleanRequired(workflowRoute, 'workflowRoute', 2048);
   const action = cleanOptional(workflowAction, 'workflowAction', 512);
   const destination = cleanOptional(workflowDestination, 'workflowDestination', 2048);
-  const workflowId = stableId('workflow', {workflowName:name, workflowPersona:persona, workflowRoute:route, workflowAction:action, workflowDestination:destination});
-  const rawWorkflow = {
-    id: workflowId,
-    label: name,
-    steps: [{
-      id: workflowId + '-step-1',
+
+  let workflowId;
+  let rawWorkflow;
+  if (workflowSteps == null) {
+    // Preserve the original deterministic single-step identity for existing callers.
+    workflowId = stableId('workflow', {
+      workflowName:name, workflowPersona:persona, workflowRoute:route,
+      workflowAction:action, workflowDestination:destination
+    });
+    rawWorkflow = {
+      id: workflowId,
       label: name,
-      persona,
-      route,
-      ...(action ? {action: {text: action, match: 'contains'}} : {}),
-      ...(destination ? {expectedDestination: destination, expectedDestinationMode: 'exact'} : {})
-    }]
-  };
+      steps: [{
+        id: workflowId + '-step-1',
+        label: name,
+        persona,
+        route,
+        ...(action ? {action: {text: action, match: 'contains'}} : {}),
+        ...(destination ? {expectedDestination: destination, expectedDestinationMode: 'exact'} : {})
+      }]
+    };
+  } else {
+    if (!Array.isArray(workflowSteps) || workflowSteps.length === 0 || workflowSteps.length > 12) {
+      throw new Error('workflowSteps must be a JSON array containing 1 to 12 steps.');
+    }
+    const steps = workflowSteps.map((step, index) => {
+      const prefix = 'workflowSteps[' + index + ']';
+      if (!step || typeof step !== 'object' || Array.isArray(step)) {
+        throw new Error(prefix + ' must be an object.');
+      }
+      const stepLabel = cleanRequired(step.label || step.name || ('Step ' + (index + 1)), prefix + '.label', 512);
+      const stepPersona = cleanRequired(step.persona ?? persona, prefix + '.persona', 128);
+      const stepRoute = cleanRequired(step.route, prefix + '.route', 2048);
+      const routeMode = step.routeMode === 'pattern' ? 'pattern' : 'exact';
+      let stepAction = null;
+      if (step.action != null) {
+        if (typeof step.action === 'string') {
+          stepAction = {text:cleanRequired(step.action, prefix + '.action', 512),match:'contains',kind:null};
+        } else if (typeof step.action === 'object' && !Array.isArray(step.action)) {
+          const actionText = cleanRequired(step.action.text || step.action.label, prefix + '.action.text', 512);
+          const actionKind = cleanOptional(step.action.kind, prefix + '.action.kind', 128);
+          stepAction = {text:actionText,match:step.action.match === 'exact' ? 'exact' : 'contains',kind:actionKind};
+        } else {
+          throw new Error(prefix + '.action must be a string or object.');
+        }
+      }
+      if (step.expectedStates != null && !Array.isArray(step.expectedStates)) {
+        throw new Error(prefix + '.expectedStates must be an array when provided.');
+      }
+      const expectedStates = [...new Set((step.expectedStates || []).map((state, stateIndex) =>
+        cleanRequired(state, prefix + '.expectedStates[' + stateIndex + ']', 128)
+      ))];
+      if (expectedStates.length > 20) throw new Error(prefix + '.expectedStates cannot contain more than 20 values.');
+      const expectedDestination = cleanOptional(step.expectedDestination, prefix + '.expectedDestination', 2048);
+      return {
+        label:stepLabel, persona:stepPersona, route:stepRoute, routeMode,
+        expectedStates, action:stepAction, expectedDestination,
+        expectedDestinationMode:step.expectedDestinationMode === 'pattern' ? 'pattern' : 'exact'
+      };
+    });
+    workflowId = stableId('workflow', {workflowName:name, workflowSteps:steps});
+    rawWorkflow = {
+      id:workflowId,
+      label:name,
+      steps:steps.map((step, index) => ({
+        id:workflowId + '-step-' + (index + 1),
+        ...step
+      }))
+    };
+  }
+
   const workflows = normalizeCriticalWorkflows({workflows:[rawWorkflow]});
   const artifact = {schema: CRITICAL_WORKFLOWS_SCHEMA, version: 1, workflows};
   return {...artifact, fingerprint: sha256(artifact)};
@@ -75,7 +136,7 @@ export function verifyCriticalWorkflowsArtifact(artifact) {
 export async function buildProofIntake({
   name, domain, targetUrl, environment, authorizationFile, authorizedBy, authorizationReference,
   workflowName, workflowPersona, workflowRoute, workflowAction = null, workflowDestination = null,
-  objective = null, outputDir = './witness-proof-intake'
+  workflowSteps = null, objective = null, outputDir = './witness-proof-intake'
 } = {}) {
   const applicationName = cleanRequired(name, 'name');
   const applicationDomain = cleanRequired(domain, 'domain', 128);
@@ -97,7 +158,7 @@ export async function buildProofIntake({
   validateAuthorization(grant, {url, requiredScopes:['read','safe-exploration']});
   const authorizationMode = authorizationModeFor(grant);
   const applicationId = stableId('app', {name:applicationName, domain:applicationDomain, origin:parsedUrl.origin});
-  const criticalWorkflows = buildCriticalWorkflowsArtifact({workflowName:criticalWorkflowName, workflowPersona:persona, workflowRoute:route, workflowAction:action, workflowDestination:destination});
+  const criticalWorkflows = buildCriticalWorkflowsArtifact({workflowName:criticalWorkflowName, workflowPersona:persona, workflowRoute:route, workflowAction:action, workflowDestination:destination, workflowSteps});
   const workflowRef = criticalWorkflows.workflows[0];
   const applicationCard = buildApplicationCard({
     applicationId, name:applicationName, domain:applicationDomain,
