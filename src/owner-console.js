@@ -46,7 +46,7 @@ const AUDIT_METADATA_KEYS = Object.freeze([
   'ownerSubject', 'ownerGrantId', 'plan', 'billingProvider', 'billingEventId', 'activationId', 'reason'
 ]);
 
-function licenseView(record) {
+export function licenseView(record) {
   return {
     licenseId: text(record?.licenseId),
     customerId: text(record?.customerId),
@@ -60,7 +60,7 @@ function licenseView(record) {
   };
 }
 
-function auditView(entry) {
+export function auditView(entry) {
   const source = entry?.metadata && typeof entry.metadata === 'object' ? entry.metadata : {};
   const metadata = {};
   for (const key of AUDIT_METADATA_KEYS) {
@@ -96,7 +96,7 @@ function refundView(refunds) {
   };
 }
 
-function activationView(record) {
+export function activationView(record) {
   const payment = record?.latestPayment && typeof record.latestPayment === 'object' ? record.latestPayment : null;
   const delivery = record?.delivery && typeof record.delivery === 'object' ? record.delivery : null;
   return {
@@ -168,7 +168,7 @@ function consoleLogView(entry) {
 }
 
 // Codes from WITNESS errors and system errors (ECONNREFUSED) are shown; a driver's own text is not.
-function safeCode(error) {
+export function safeCode(error) {
   if ((error instanceof WitnessLicenseError || error instanceof LicenseAuthorityError) && /^[A-Z][A-Z0-9_]{2,63}$/.test(String(error.code))) return error.code;
   if (typeof error?.code === 'string' && /^E[A-Z]{3,20}$/.test(error.code)) return error.code;
   return 'UNEXPECTED_ERROR';
