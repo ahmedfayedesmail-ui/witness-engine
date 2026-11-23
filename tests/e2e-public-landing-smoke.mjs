@@ -63,7 +63,7 @@ test('public landing page has working navigation, proof, free start, pricing tha
     page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
 
     await page.goto(site.url, {waitUntil:'networkidle'});
-    await expectText(page.locator('h1'), 'Know what changed before it ships.');
+    await expectText(page.locator('h1'), 'From observed event\nto defensible\nconclusion');
     await expectText(page.locator('#runLabel'), 'Source run: landing-smoke');
     assert.equal(await page.locator('[data-proof="pagesVisited"]').first().textContent(), '12');
     assert.equal(await page.locator('#status').textContent(), 'Authenticated proof feed loaded.');
