@@ -310,7 +310,7 @@ export function assertValidLicense(envelope, options = {}) {
 }
 
 export async function readLicenseFile(filePath) {
-  const resolved = path.resolve(filePath);
+  const resolved = path.resolve(/*turbopackIgnore: true*/ filePath);
   let raw;
   try {
     raw = await fs.readFile(resolved, 'utf8');
