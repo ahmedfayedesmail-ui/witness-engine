@@ -1,4 +1,4 @@
-import { createHostingAdapter } from './hosting-adapter';
+import { createHostingAdapter } from './hosting-adapter.ts';
 
 /**
  * Extract trusted client IP from request using hosting adapter.

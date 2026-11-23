@@ -1,4 +1,4 @@
-import { getTrustedClientIp } from './client-ip';
+import { getTrustedClientIp } from './client-ip.ts';
 
 /**
  * Safe logging context for authentication events.
