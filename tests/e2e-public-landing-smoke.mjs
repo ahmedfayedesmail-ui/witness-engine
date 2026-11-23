@@ -23,7 +23,8 @@ async function startStaticSite() {
     } catch {
       res.writeHead(400); res.end('bad request'); return;
     }
-    const filePath = path.resolve(dir, '.' + pathname);
+    const relativePath = pathname === '/' ? '/index.html' : pathname;
+    const filePath = path.resolve(dir, '.' + relativePath);
     if (filePath !== dir && !filePath.startsWith(dir + path.sep)) {
       res.writeHead(403); res.end('forbidden'); return;
     }
