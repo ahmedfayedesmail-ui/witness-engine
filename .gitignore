@@ -1,8 +1,11 @@
 node_modules/
+.next/
 witness-run/
 runs/
 .env
 *.log
 playwright-report/
 test-results/
-# Production secrets and local secret vault\n.env.production\n.witness-vault/\n
+# Production secrets and local secret vault
+.env.production
+.witness-vault/
