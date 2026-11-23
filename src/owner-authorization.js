@@ -232,7 +232,7 @@ export async function loadOwnerPublicKeys({
   if (filePath) {
     let raw;
     try {
-      raw = (await fs.readFile(path.resolve(filePath), 'utf8')).trim();
+      raw = (await fs.readFile(path.resolve(/*turbopackIgnore: true*/ filePath), 'utf8')).trim();
     } catch (error) {
       throw new WitnessLicenseError('OWNER_AUTH_PUBLIC_KEY_UNAVAILABLE', 'Could not read owner public key file.', {cause:String(error?.message||error).slice(0,200)});
     }

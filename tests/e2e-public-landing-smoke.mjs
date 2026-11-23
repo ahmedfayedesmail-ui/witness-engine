@@ -8,36 +8,42 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SITE = path.join(ROOT, 'site');
 
 async function startStaticSite() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-landing-'));
-  await fs.copyFile(path.join(ROOT, 'site/index.html'), path.join(dir, 'index.html'));
-  await fs.writeFile(path.join(dir, 'witness-public-proof.json'), JSON.stringify({
-    schema: 'witness-public-proof.v1',
-    source: {runId: 'landing-smoke'},
-    metrics: {
-      pagesVisited: 12,
-      actionsInventoried: 9,
-      safeActionsExecuted: 7,
-      confirmedFindings: 2,
-      medium: 1,
-      low: 1,
-      high: 0,
-      businessTruthChecks: 3,
-      businessTruthContradictions: 0
-    }
-  }));
+  await fs.cp(SITE, dir, {recursive:true});
   const server = http.createServer(async (req, res) => {
-    const urlPath = new URL(req.url, 'http://127.0.0.1').pathname;
-    const filePath = path.join(dir, urlPath === '/' ? 'index.html' : urlPath.slice(1));
-    if (!filePath.startsWith(dir + path.sep)) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405); res.end(); return;
+    }
+    let pathname;
+    try {
+      pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+    } catch {
+      res.writeHead(400); res.end('bad request'); return;
+    }
+    const relativePath = pathname === '/' ? '/index.html' : pathname;
+    const filePath = path.resolve(dir, '.' + relativePath);
+    if (filePath !== dir && !filePath.startsWith(dir + path.sep)) {
       res.writeHead(403); res.end('forbidden'); return;
     }
     try {
       const body = await fs.readFile(filePath);
-      const type = filePath.endsWith('.json') ? 'application/json' : 'text/html; charset=utf-8';
-      res.writeHead(200, {'content-type': type, 'cache-control': 'no-store'});
-      res.end(body);
+      const extension = path.extname(filePath).toLowerCase();
+      const type = ({
+        '.html':'text/html; charset=utf-8',
+        '.svg':'image/svg+xml',
+        '.json':'application/json',
+        '.css':'text/css; charset=utf-8',
+        '.js':'text/javascript; charset=utf-8',
+        '.png':'image/png',
+        '.jpg':'image/jpeg',
+        '.jpeg':'image/jpeg',
+        '.ico':'image/x-icon'
+      })[extension] || 'application/octet-stream';
+      res.writeHead(200, {'content-type':type,'cache-control':'no-store'});
+      if (req.method === 'HEAD') res.end(); else res.end(body);
     } catch {
       res.writeHead(404); res.end('not found');
     }
@@ -45,100 +51,85 @@ async function startStaticSite() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const {port} = server.address();
   return {
-    url: 'http://127.0.0.1:' + port + '/',
+    url:'http://127.0.0.1:' + port + '/',
     async close() {
       await new Promise(resolve => server.close(resolve));
-      await fs.rm(dir, {recursive:true, force:true});
+      await fs.rm(dir,{recursive:true,force:true});
     }
   };
 }
 
-test('public landing page has working navigation, proof, free start, pricing that buys nothing unavailable, and mobile menu', async t => {
+test('production Living Trace site renders, navigation/assets/legal routes work, and commercial CTAs are honest', async () => {
   const site = await startStaticSite();
   const browser = await chromium.launch({headless:true});
   const errors = [];
+  const badLocalResponses = [];
   try {
     const page = await browser.newPage({viewport:{width:1280,height:900}});
+    await page.route('https://fonts.googleapis.com/**', route => route.fulfill({status:200,contentType:'text/css',body:''}));
+    await page.route('https://fonts.gstatic.com/**', route => route.abort());
     page.on('pageerror', error => errors.push(String(error)));
     page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
+    page.on('response', response => {
+      if (response.url().startsWith(site.url) && response.status() >= 400) {
+        badLocalResponses.push({url:response.url(),status:response.status()});
+      }
+    });
 
-    await page.goto(site.url, {waitUntil:'networkidle'});
-    await expectText(page.locator('h1'), 'Know what changed before it ships.');
-    await expectText(page.locator('#runLabel'), 'Source run: landing-smoke');
-    assert.equal(await page.locator('[data-proof="pagesVisited"]').first().textContent(), '12');
-    assert.equal(await page.locator('#status').textContent(), 'Authenticated proof feed loaded.');
-    await expectText(page.locator('#proofPillText'), 'Authenticated');
+    await page.goto(site.url, {waitUntil:'load'});
+    assert.match(await page.title(), /WITNESS — The Living Trace/);
+    assert.match((await page.locator('h1').innerText()).replace(/\s+/g,' ').trim(), /From observed event to defensible conclusion/);
+    assert.equal(await page.locator('#traceCanvas').count(),1);
+    assert.equal(await page.locator('header nav a[href="#capabilities"]').count(),1);
+    assert.equal(await page.locator('header nav a[href="#pricing"]').count(),1);
+    assert.ok(await page.locator('#capabilities').count());
+    assert.ok(await page.locator('#pricing').count());
 
-    for (const href of ['#product','#claim-checks','#proof','#pricing']) {
-      const link = page.locator('a[href="' + href + '"]').first();
-      assert.ok(await link.count(), 'missing navigation link ' + href);
-      assert.ok(await page.locator(href).count(), 'missing target ' + href);
+    const freeCard = page.locator('.price-card').filter({has:page.getByRole('heading',{name:'Free'})});
+    const proCard = page.locator('.price-card').filter({has:page.getByRole('heading',{name:'Pro'})});
+    const enterpriseCard = page.locator('.price-card').filter({has:page.getByRole('heading',{name:'Enterprise Shield'})});
+    assert.equal(await freeCard.count(),1);
+    assert.equal(await proCard.count(),1);
+    assert.equal(await enterpriseCard.count(),1);
+    assert.match(await freeCard.innerText(), /\$0/);
+    assert.match(await proCard.innerText(), /\$99/);
+    assert.match(await proCard.innerText(), /one repository per Pro licence/i);
+    assert.match(await enterpriseCard.innerText(), /\$499/);
+    assert.match(await enterpriseCard.innerText(), /not on sale yet/i);
+    assert.doesNotMatch(await page.locator('#pricing').innerText(), /\$999|\$2,498|Protection Engine Add-on/i);
+
+    await freeCard.getByRole('button',{name:'Get started free'}).click();
+    assert.equal(await page.locator('#starterModal.open').count(),1);
+    assert.match(await page.locator('#starterModal').innerText(),/Free plan available/);
+    assert.match(await page.locator('#starterModal a.btn-primary').getAttribute('href'),/^mailto:/);
+    await page.locator('#starterModal .modal-close').click();
+
+    await proCard.getByRole('button',{name:'Request Pro access'}).click();
+    assert.equal(await page.locator('#proModal.open').count(),1);
+    assert.match(await page.locator('#proModal').innerText(),/\$99\/month per repository/);
+    assert.match(await page.locator('#proModal a.btn-primary').getAttribute('href'),/^mailto:/);
+    await page.locator('#proModal .modal-close').click();
+
+    await enterpriseCard.getByRole('button',{name:'Contact us'}).click();
+    assert.equal(await page.locator('#enterpriseModal.open').count(),1);
+    assert.match(await page.locator('#enterpriseModal a.btn-primary').getAttribute('href'),/^mailto:/);
+    await page.locator('#enterpriseModal .modal-close').click();
+
+    for (const route of ['/privacy.html','/terms.html','/refund-policy.html']) {
+      const response = await page.goto(new URL(route,site.url).href,{waitUntil:'load'});
+      assert.equal(response.status(),200,route);
+      assert.match(await page.locator('h1').innerText(),/Privacy|Terms|Refund/i,route);
     }
 
-    await page.getByRole('button', {name:'Start free scan'}).first().click();
-    await expectText(page.locator('#modalTitle'), 'Start with the Free path');
-    assert.equal(await page.locator('#modal .command').textContent(), 'npm install @witness-engine/cli');
-    assert.ok(await page.locator('#modal a[href*="npmjs.com/package/@witness-engine/cli"]').count());
-    assert.ok(await page.locator('#modal a[href*="docs/quick-start-guide.md"]').count());
-    assert.match(await page.locator('#modal a[data-mail]').first().getAttribute('href'), /^mailto:support@witness-engine.com\?subject=WITNESS%20access&/);
-    await page.getByRole('button', {name:'Close'}).click();
-
-    await page.getByRole('button', {name:'Open navigation'}).click();
-    assert.equal(await page.locator('#mobileLinks.open').count(), 1);
-    await page.locator('#mobileLinks a[href="#proof"]').click();
-    await page.waitForTimeout(50);
-    assert.match(page.url(), /#proof$/);
-
-    await page.locator('#pricing').getByRole('button', {name:'Start free'}).click();
-    await expectText(page.locator('#modalTitle'), 'Start with the Free path');
-    await page.getByRole('button', {name:'Close'}).click();
-
-    // No checkout exists: Pro is requested by email.
-    await page.locator('#pricing').getByRole('button', {name:'Request Pro access'}).click();
-    await expectText(page.locator('#modalTitle'), 'Pro access');
-    const proMail = page.locator('#modal a[data-mail]').first();
-    assert.equal(await proMail.getAttribute('href'), 'mailto:support@witness-engine.com?subject=WITNESS%20Pro%20access&body=I%20would%20like%20access%20to%20WITNESS%20Pro.');
-    await page.getByRole('button', {name:'Close'}).click();
-
-    await page.locator('#pricing').getByRole('button', {name:'About Enterprise Shield'}).click();
-    await expectText(page.locator('#modalTitle'), 'Enterprise Shield');
-    assert.match(await page.locator('#modal a[data-mail]').first().getAttribute('href'), /^mailto:support@witness-engine.com\?/);
-    await page.getByRole('button', {name:'Close'}).click();
-
-    // Enterprise Shield is not on sale and the Protection Engine add-on is withdrawn: nothing on the page buys either.
-    await page.locator('#enterprise').scrollIntoViewIfNeeded();
-    assert.equal(await page.locator('#enterprise.price-card').count(), 1);
-    assert.match(await page.locator('#enterprise .price-period').textContent(), /not on sale yet/);
-    assert.equal(await page.locator('#enterpriseAddonToggle').count(), 0);
-    assert.doesNotMatch(await page.locator('#pricing').textContent(), /\$999|\$2,498|Get Pro|Get Enterprise|Configure Enterprise/);
-
-    const desktopErrors = [...errors];
-    assert.deepEqual(desktopErrors, [], 'landing page emitted browser errors: ' + desktopErrors.join(' | '));
-
-    // Without the proof feed the card says so, and shows no numbers and no authenticated result.
-    const offline = await browser.newPage({viewport:{width:1280,height:900}});
-    await offline.route('**/witness-public-proof.json', route => route.fulfill({status:404, body:'not found'}));
-    await offline.goto(site.url, {waitUntil:'networkidle'});
-    await expectText(offline.locator('#proofPillText'), 'Unavailable');
-    await expectText(offline.locator('#runLabel'), 'Proof feed unavailable.');
-    assert.equal(await offline.locator('[data-proof="pagesVisited"]').first().textContent(), '—');
-    assert.doesNotMatch(await offline.locator('.proof-card').textContent(), /Authenticated/);
-    await offline.close();
-
     await page.setViewportSize({width:390,height:844});
-    await page.getByRole('button', {name:'Open navigation'}).click();
-    assert.equal(await page.locator('#mobileLinks.open').count(), 1);
-    assert.ok(await page.locator('#mobileLinks a[href="#pricing"]').count());
-    await page.locator('#mobileLinks a[href="#pricing"]').click();
-    assert.equal(await page.locator('#mobileLinks.open').count(), 0);
+    await page.goto(site.url,{waitUntil:'load'});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth),true,'mobile layout must not overflow horizontally');
+    assert.equal(await page.locator('#traceCanvas').count(),1);
+
+    assert.deepEqual(badLocalResponses,[],'local site assets/routes must resolve: '+JSON.stringify(badLocalResponses));
+    assert.deepEqual(errors,[],'landing page must not emit browser errors: '+errors.join(' | '));
   } finally {
     await browser.close();
     await site.close();
   }
 });
-
-async function expectText(locator, expected) {
-  await locator.waitFor();
-  const value = (await locator.textContent()).trim();
-  assert.equal(value, expected);
-}

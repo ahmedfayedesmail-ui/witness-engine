@@ -334,6 +334,10 @@ jobs:
 
   compatibility-matrix:
     runs-on: ubuntu-24.04
+    # This matrix scans a local synthetic fixture, not a customer application.
+    # Match the isolated CI browser smoke's non-production license boundary.
+    env:
+      WITNESS_UNLICENSED_DEV: "1"
     permissions:
       contents: read
     steps:

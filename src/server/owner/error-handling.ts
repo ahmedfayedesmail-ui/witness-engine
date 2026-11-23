@@ -1,5 +1,4 @@
-import { NextResponse } from 'next/server';
-import { getTrustedClientIp } from './client-ip';
+import { getTrustedClientIp } from './client-ip.ts';
 
 /**
  * Safe logging context for authentication events.
@@ -78,7 +77,7 @@ export function logAuthSuccess(context: Omit<SafeLogContext, 'code'>): void {
 export function createErrorResponse(
   error: Error | unknown,
   req: Request
-): NextResponse {
+): Response {
   const timestamp = new Date().toISOString();
   const ip = getTrustedClientIp(req) || 'unknown';
   const origin = req.headers.get('origin') || undefined;
@@ -92,7 +91,7 @@ export function createErrorResponse(
     // Invalid Content-Length format
     if (message === 'INVALID_CONTENT_LENGTH' || code === 'INVALID_CONTENT_LENGTH') {
       logAuthError({ code: 'INVALID_CONTENT_LENGTH', ip, origin, userAgent, timestamp });
-      return NextResponse.json(
+      return Response.json(
         {
           error: 'REQUEST_INVALID',
           message: 'Content-Length must be a valid decimal number',
@@ -104,7 +103,7 @@ export function createErrorResponse(
     // Body size errors
     if (message === 'BODY_TOO_LARGE' || code === 'BODY_TOO_LARGE') {
       logAuthError({ code: 'BODY_TOO_LARGE', ip, origin, userAgent, timestamp });
-      return NextResponse.json(
+      return Response.json(
         {
           error: 'REQUEST_TOO_LARGE',
           message: 'Request body exceeds 64 KB',
@@ -116,7 +115,7 @@ export function createErrorResponse(
     // Missing body
     if (message === 'BODY_MISSING' || code === 'BODY_MISSING') {
       logAuthError({ code: 'BODY_MISSING', ip, origin, userAgent, timestamp });
-      return NextResponse.json(
+      return Response.json(
         {
           error: 'REQUEST_INVALID',
           message: 'Request body is required',
@@ -128,7 +127,7 @@ export function createErrorResponse(
     // Invalid UTF-8
     if (message === 'INVALID_UTF8' || code === 'INVALID_UTF8') {
       logAuthError({ code: 'INVALID_UTF8', ip, origin, userAgent, timestamp });
-      return NextResponse.json(
+      return Response.json(
         {
           error: 'REQUEST_INVALID',
           message: 'Request body must be valid UTF-8',
@@ -140,7 +139,7 @@ export function createErrorResponse(
     // JSON parsing errors
     if (message === 'JSON_INVALID' || code === 'JSON_INVALID') {
       logAuthError({ code: 'JSON_INVALID', ip, origin, userAgent, timestamp });
-      return NextResponse.json(
+      return Response.json(
         {
           error: 'REQUEST_INVALID',
           message: 'Request body must be valid JSON',
@@ -152,7 +151,7 @@ export function createErrorResponse(
     // Signature verification errors (all map to generic auth failure)
     if (code?.startsWith('OWNER_AUTH_')) {
       logAuthError({ code, ip, origin, userAgent, timestamp });
-      return NextResponse.json(
+      return Response.json(
         {
           error: 'AUTHENTICATION_FAILED',
           message: 'Invalid or expired grant',
@@ -164,7 +163,7 @@ export function createErrorResponse(
     // Replay detection
     if (code === 'GRANT_ALREADY_CONSUMED') {
       logAuthError({ code, ip, origin, userAgent, timestamp });
-      return NextResponse.json(
+      return Response.json(
         {
           error: 'GRANT_ALREADY_USED',
           message: 'This grant has already been used',
@@ -182,7 +181,7 @@ export function createErrorResponse(
         userAgent,
         timestamp,
       });
-      return NextResponse.json(
+      return Response.json(
         {
           error: 'REQUEST_INVALID',
           message: 'Request body does not match required schema',
@@ -200,7 +199,7 @@ export function createErrorResponse(
     userAgent,
     timestamp,
   });
-  return NextResponse.json(
+  return Response.json(
     {
       error: 'INTERNAL_ERROR',
       message: 'Authentication could not be completed',

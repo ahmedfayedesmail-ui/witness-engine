@@ -248,6 +248,19 @@ async function settle(source, read, failures) {
   }
 }
 
+/**
+ * Assemble the bounded, redacted owner-console overview.
+ *
+ * @param {object} options
+ * @param {import('../services/license-authority/core.js').LicenseAuthority} options.authority
+ * @param {import('./server/billing/postgres-fulfillment-store').PostgresFulfillmentStore|null} [options.fulfillmentStore]
+ * @param {{tail(limit?: number): Promise<unknown[]>}|null} [options.consoleLog]
+ * @param {{subject: string, grantId: string, kid: string, expiresAt: string}|null} [options.owner]
+ * @param {NodeJS.ProcessEnv} [options.env]
+ * @param {Date} [options.now]
+ * @param {unknown} [options.checkout]
+ * @param {unknown} [options.delivery]
+ */
 export async function buildOwnerOverview({authority, fulfillmentStore = null, consoleLog = null, owner = null, env = process.env, now = new Date(), checkout = null, delivery = null} = {}) {
   const failures = [];
   const [licenses, audit, activations, consoleEntries] = await Promise.all([

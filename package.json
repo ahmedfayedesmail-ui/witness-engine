@@ -29,7 +29,7 @@
     "web:start": "next start"
   },
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "dependencies": {
     "pg": "8.23.1",

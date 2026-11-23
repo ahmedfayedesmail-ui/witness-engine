@@ -6,19 +6,19 @@ import { createLicenseFulfillmentService } from "../../../services/billing/fulfi
 
 import type { LicenseFulfillmentService } from "../billing/fulfillment";
 import type { PostgresFulfillmentStore } from "../billing/postgres-fulfillment-store";
-import type { LicenseAuthority } from "../license-authority/core";
 import type { OwnerSessionStore } from "../license-authority/owner-session-store";
-import type { Pool } from "pg";
 
 /**
  * Typed server runtime — all services initialized from PostgreSQL + env.
  * Route handlers destructure from this object.
  */
+type ConfiguredAuthorityRuntime = Awaited<ReturnType<typeof createConfiguredAuthority>>;
+
 export interface ServerRuntime {
   /** LicenseAuthority instance backed by PostgreSQL */
-  authority: LicenseAuthority;
+  authority: ConfiguredAuthorityRuntime["authority"];
   /** pg connection pool – used for direct queries */
-  pool: Pool;
+  pool: ConfiguredAuthorityRuntime["pool"];
   /** Owner session storage backed by PostgreSQL */
   ownerSessionStore: OwnerSessionStore;
   /** Fulfillment record storage backed by PostgreSQL (witness_license_fulfillment) */
@@ -50,7 +50,7 @@ export async function getServerRuntime(): Promise<ServerRuntime> {
   // createResendLicenseDeliveryProviderFromEnv() returns null when WITNESS_EMAIL_PROVIDER is unset,
   // but throws RESEND_PROVIDER_UNSUPPORTED when set to an unsupported value (e.g., "sendgrid").
   // Catch only the expected configuration error - other errors (invalid API key, malformed config) propagate.
-  let deliveryProvider = null;
+  let deliveryProvider: ReturnType<typeof createResendLicenseDeliveryProviderFromEnv> = null;
   try {
     deliveryProvider = createResendLicenseDeliveryProviderFromEnv();
   } catch (error) {
