@@ -137,6 +137,11 @@ function matchesForbiddenState(state, forbiddenState = {}) {
   return true;
 }
 
+export function stateViolatesForbiddenInvariant(state, invariant) {
+  return Boolean(invariant && invariant.type === 'forbidden-state' && state && typeof state === 'object'
+    && matchesForbiddenState(state, invariant.forbiddenState));
+}
+
 export function findReachableInvalidStates({ initialState = {}, transitions = [], invariants = [] } = {}) {
   const reachable = [];
   const startState = structuredClone(initialState);

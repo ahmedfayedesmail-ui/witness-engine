@@ -18,6 +18,9 @@ import {
 import { createLicenseSigningBytes } from '../src/license.js';
 import { assertKeyManagementBoundary, assertPersistenceBoundary } from '../services/license-authority/boundaries.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 function createFakePool() {
   const calls = [];
   const records = new Map();

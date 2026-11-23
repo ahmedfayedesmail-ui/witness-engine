@@ -1,0 +1,272 @@
+PHASE 3E VERIFICATION ADDENDUM
+Target: D:\witness-workspace\phase-e-integration-review-20261023
+Date: 2026-11-08
+Status: READ-ONLY VERIFICATION
+
+================================================================================
+1. TRUST ROOTS — CRITICAL FINDING
+================================================================================
+
+A. Which registry does verifyOwnerAuthorization() actually use?
+
+verifyOwnerAuthorization() accepts ANY publicKeys parameter passed to it.
+Source: src/owner-authorization.js:132-177
+
+The function signature is:
+  verifyOwnerAuthorization(envelope, { publicKeys, ... })
+
+It does NOT hardcode which registry to use. The caller must supply publicKeys.
+
+B. Which registry is intended for Owner Authorization grants?
+
+FINDING: NO DEDICATED OWNER AUTHORIZATION REGISTRY EXISTS.
+
+Trust roots defined in src/trust-roots.js (28 lines):
+  - Line 10: PRODUCTION_LICENSE_PUBLIC_KEYS = Object.freeze({})
+  - Line 11: PRODUCTION_TARGET_GRANT_PUBLIC_KEYS = Object.freeze({})
+
+Neither is named "OWNER" or "AUTHORIZATION". Both are empty.
+
+C. Which registry is intended for target/license verification?
+
+PRODUCTION_LICENSE_PUBLIC_KEYS: Used by src/license.js:376 for license verification
+PRODUCTION_TARGET_GRANT_PUBLIC_KEYS: Used by src/authorization.js:206,307 for target grants
+
+D. Are these two key registries interchangeable? NO.
+
+DIFFERENT SIGNING PURPOSES:
+- PRODUCTION_LICENSE_PUBLIC_KEYS: Verifies customer licenses (witness-license.v1)
+- PRODUCTION_TARGET_GRANT_PUBLIC_KEYS: Verifies public-site target grants
+- Owner authorization grants (witness-owner-authorization.v1): NO REGISTRY
+
+Documentation in docs/trust-roots.md confirms different purposes:
+  "License (witness-license.v1)" → PRODUCTION_LICENSE_PUBLIC_KEYS
+  "Public-site target grant" → PRODUCTION_TARGET_GRANT_PUBLIC_KEYS
+
+THEY ARE NOT INTERCHANGEABLE. Using the wrong registry is a security risk.
+
+E. Is there any mismatch between implementation and documentation?
+
+YES — CRITICAL MISMATCH DETECTED.
+
+SOURCE route (witness-website-redesign):
+  Line 7: import { PRODUCTION_LICENSE_PUBLIC_KEYS } from "@/lib/witness/trust-roots"
+  Line 35: verifyOwnerAuthorization(grantEnvelope, { publicKeys: PRODUCTION_LICENSE_PUBLIC_KEYS })
+
+The SOURCE route uses PRODUCTION_LICENSE_PUBLIC_KEYS for owner authorization.
+
+This is WRONG if owner grants are signed with a different key than license grants.
+
+Documentation in docs/trust-roots.md does NOT mention owner authorization grants
+should use PRODUCTION_LICENSE_PUBLIC_KEYS.
+
+RISK: If the Authority uses the same Ed25519 key for both licenses and owner
+grants, this works but violates key separation. If different keys are used,
+authentication will FAIL.
+
+F. What exact public-key information must the owner supply?
+
+ANSWER DEPENDS ON AUTHORITY KEY ARCHITECTURE:
+
+SCENARIO 1: Single key for both licenses and owner grants
+  → Add ONE Ed25519 public key to PRODUCTION_LICENSE_PUBLIC_KEYS
+  → Key ID must match WITNESS_AUTHORITY_KEY_ID used when signing grants
+
+SCENARIO 2: Separate keys for licenses vs owner grants (recommended)
+  → PRODUCTION_LICENSE_PUBLIC_KEYS: Customer license signing key
+  → Need NEW registry: PRODUCTION_OWNER_AUTH_PUBLIC_KEYS (does not exist)
+  → Add owner grant signing key to new registry
+  → Update SOURCE route to use correct registry
+
+CURRENT STATE: Owner must clarify which architecture is used.
+
+If single key: Add to PRODUCTION_LICENSE_PUBLIC_KEYS (SOURCE route correct)
+If separate keys: SOURCE route is WRONG, must create new registry
+
+================================================================================
+2. ZOD DEPENDENCY
+================================================================================
+
+Is Zod installed? YES
+
+Exact version: "zod": "^4.6.5"
+Source: package.json line 43
+
+Dependency type: DIRECT dependency (in dependencies, not devDependencies)
+
+Lockfile: package-lock.json exists (253144 bytes)
+Resolved version confirmed in lockfile.
+
+Can SOURCE route be implemented without adding dependency? NO
+
+The route uses Zod at line 9-11:
+  const grantSchema = z.object({ grant: z.string().min(1) });
+  const body = grantSchema.parse(await req.json());
+
+Zod is already installed. No new dependency needed.
+
+================================================================================
+3. SOURCE CONSUME-GRANT SECURITY
+================================================================================
+
+Request body size limit: NOT VERIFIED IN ROUTE
+  Next.js has default limits (~4MB), but route does not enforce explicit limit.
+  Note: TARGET owner-console.js has MAX_BODY_BYTES = 64KB, but this is for
+  the legacy HTTP server, not Next.js routes.
+
+JSON and Content-Type validation: PRESENT
+  Line 27: await req.json() — Next.js validates Content-Type automatically
+  Throws error if Content-Type is not application/json
+
+Grant schema validation: PRESENT
+  Line 9-11: Zod schema validates { grant: string, min length 1 }
+  Line 27: grantSchema.parse() throws on invalid input
+
+Signature verification: PRESENT
+  Line 34-38: verifyOwnerAuthorization() with publicKeys parameter
+  Uses crypto.verify() with Ed25519 (src/owner-authorization.js:139-145)
+
+Rate limiting: ABSENT
+  No rate limiting in route code.
+  Must be handled by Vercel/infrastructure layer.
+
+Origin/CSRF protection: PARTIAL
+  Cookie SameSite=Lax provides CSRF protection (line 70)
+  No explicit Origin header check in route
+
+IP and User-Agent handling: PRESENT
+  Line 41-42: Extracts X-Forwarded-For and User-Agent headers
+  Stored in database for audit trail (line 52-53)
+  Both are nullable (handled by ownerSessionStore)
+
+Error response and logging safety: PRESENT
+  Line 77: console.error() logs full error (server-side only)
+  Line 82-85: Returns error code and message to client
+  Line 81: OWNER_AUTH_* errors return 401, others return 500
+  Signature and nonce are NOT logged or returned to client
+
+Atomic replay protection: PRESENT
+  Line 46-54: ownerSessionStore.consumeGrant() uses database transaction
+  Source: services/license-authority/owner-session-store.js:6-48
+  - BEGIN transaction
+  - SELECT to check if grant_id exists
+  - If exists: ROLLBACK, return { consumed: false }
+  - If not: INSERT session + INSERT grant_consumption + COMMIT
+  PostgreSQL UNIQUE constraint on grant_id provides additional protection
+
+================================================================================
+4. MIGRATION AND TEST DATABASE
+================================================================================
+
+A. Is 004_owner_dashboard_sessions.sql tracked by Git?
+
+NO — UNTRACKED
+
+Command: git ls-files services/license-authority/migrations/004_owner_dashboard_sessions.sql
+Result: Empty output (file not tracked)
+
+Status: Local file only, never committed.
+
+B. Is there evidence migration 004 has been applied to development database?
+
+UNKNOWN — NO READ-ONLY EVIDENCE FOUND
+
+Cannot determine without connecting to database or checking migration logs.
+No .sql output files or migration history logs found in repository.
+
+C. Is there evidence migration 004 has been applied to production?
+
+UNKNOWN — NO READ-ONLY EVIDENCE FOUND
+
+Production database status cannot be determined from local files.
+
+D. Is an isolated test database configured and available?
+
+NOT CONFIGURED IN REPOSITORY
+
+Checked: .env file does not exist in TARGET repository
+No WITNESS_AUTHORITY_DATABASE_URL found in local environment files
+
+Tests that require database (tests/owner-dashboard.test.js) check for
+environment variable at runtime:
+  Line 19: const hasDb = !!process.env.WITNESS_AUTHORITY_DATABASE_URL
+
+Test database must be configured externally by setting environment variable.
+
+E. Which tests can run without production credentials?
+
+Tests that CAN run without production credentials:
+  - tests/owner-console.test.js (8 tests, all pass)
+    Uses in-memory stores and test key generation
+    Already verified in Phase 3D
+
+Tests that REQUIRE external setup:
+  - tests/owner-dashboard.test.js
+    Requires: WITNESS_AUTHORITY_DATABASE_URL (PostgreSQL)
+    Requires: WITNESS_TEST_OWNER_PUBLIC_KEY_PEM and WITNESS_TEST_OWNER_PRIVATE_KEY_PEM
+    Line 23-24: Skips if environment not configured
+
+  - tests/owner-dashboard-complete.test.js
+    Same requirements as owner-dashboard.test.js
+
+HTTP route tests: CANNOT RUN with node --test
+  Require Next.js dev server running
+  Require HTTP client (fetch/supertest)
+  No test infrastructure exists for Next.js routes in TARGET
+
+================================================================================
+5. FINAL DECISION
+================================================================================
+
+GO for implementing consume-grant route locally without deploying: YES
+
+Reasoning:
+  - All dependencies exist (Zod 4.6.5 installed)
+  - verifyOwnerAuthorization() function exists and works
+  - ownerSessionStore implementation exists
+  - getServerRuntime() infrastructure ready
+  - No code changes needed to TARGET dependencies
+
+Blocker: NONE for local implementation
+
+---
+
+GO for testing with isolated test keys and isolated database: CONDITIONAL
+
+Reasoning:
+  - Can create test Ed25519 key pair for testing
+  - Need isolated PostgreSQL database with migration 004 applied
+  - Can test with WITNESS_TEST_OWNER_PUBLIC_KEY_PEM environment variable
+
+Blocker: Migration 004 must be applied to test database first.
+
+---
+
+NO-GO for production authentication: BLOCKED
+
+BLOCKERS:
+
+1. Empty PRODUCTION_LICENSE_PUBLIC_KEYS (CRITICAL)
+   Until owner supplies production public key, ALL authentication attempts
+   will fail with 401 OWNER_AUTH_KEY_ID_UNKNOWN.
+
+2. Key architecture ambiguity (CRITICAL)
+   Owner must clarify:
+   - Does Authority use same key for licenses AND owner grants?
+   - If separate keys, SOURCE route is WRONG (uses license key registry)
+   - If separate keys, need new PRODUCTION_OWNER_AUTH_PUBLIC_KEYS registry
+
+3. Migration 004 not applied to production (UNKNOWN status)
+   Database tables witness_owner_dashboard_sessions and
+   witness_owner_grant_consumption may not exist.
+   Route will crash on first request if tables missing.
+
+PRODUCTION DEPLOYMENT REQUIRES:
+  a. Owner supplies correct production public key to correct registry
+  b. Owner confirms key architecture (single vs separate keys)
+  c. Migration 004 applied to production database
+  d. Manual testing in preview environment with test keys first
+
+================================================================================
+END OF VERIFICATION ADDENDUM
+================================================================================

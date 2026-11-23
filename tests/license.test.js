@@ -19,17 +19,23 @@ import {
   verifyLicense
 } from '../src/license.js';
 
+// These tests sign licenses with keys they generate, which only development mode accepts.
+process.env.WITNESS_UNLICENSED_DEV = '1';
+
 const execFileAsync = promisify(execFile);
 
+// The default licence is valid around the real clock, because the CLI and several verifications use it.
+// Tests that check a time bound pin every timestamp and pass their own `now`.
 function signedLicense({privateKey, repoUrl='https://github.com/example/acme-app', overrides={}}) {
+  const now = Date.now();
   const base = {
     licenseId: 'lic_test_001',
     customerId: 'customer_test',
     plan: 'pro',
     repoUrl,
-    issuedAt: '2026-10-01T00:00:00.000Z',
-    notBefore: '2026-10-01T00:00:00.000Z',
-    expiresAt: '2026-11-01T00:00:00.000Z',
+    issuedAt: new Date(now - 86_400_000).toISOString(),
+    notBefore: new Date(now - 86_400_000).toISOString(),
+    expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
     features: ['scan', 'evidence'],
     status: 'active'
   };
@@ -85,10 +91,21 @@ test('repo mismatch and missing entitlement fail closed',()=>{
 
 test('time bounds are enforced locally with bounded clock skew',()=>{
   const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
-  const notYet=signedLicense({privateKey,overrides:{notBefore:'2026-10-10T00:00:00.000Z',expiresAt:'2026-11-01T00:00:00.000Z'}});
-  assert.throws(()=>verifyLicense(notYet,{publicKeys:{'test-key-1':publicKey},repoUrl:notYet.payload.repoUrl,now:new Date('2026-10-09T23:58:00.000Z'),clockSkewSeconds:30}), (e)=>e.code==='LICENSE_NOT_YET_VALID');
-  const expired=signedLicense({privateKey,overrides:{expiresAt:'2026-10-01T00:00:10.000Z'}});
-  assert.throws(()=>verifyLicense(expired,{publicKeys:{'test-key-1':publicKey},repoUrl:expired.payload.repoUrl,now:new Date('2026-10-01T00:01:00.000Z'),clockSkewSeconds:30}), (e)=>e.code==='LICENSE_EXPIRED');
+  const keys={'test-key-1':publicKey};
+  const notYet=signedLicense({privateKey,overrides:{issuedAt:'2026-10-01T00:00:00.000Z',notBefore:'2026-10-10T00:00:00.000Z',expiresAt:'2026-11-01T00:00:00.000Z'}});
+  assert.throws(()=>verifyLicense(notYet,{publicKeys:keys,repoUrl:notYet.payload.repoUrl,now:new Date('2026-10-09T23:58:00.000Z'),clockSkewSeconds:30}), (e)=>e.code==='LICENSE_NOT_YET_VALID');
+  assert.equal(verifyLicense(notYet,{publicKeys:keys,repoUrl:notYet.payload.repoUrl,now:new Date('2026-10-09T23:59:45.000Z'),clockSkewSeconds:30}).valid,true);
+  const expired=signedLicense({privateKey,overrides:{issuedAt:'2026-10-01T00:00:00.000Z',notBefore:'2026-10-01T00:00:00.000Z',expiresAt:'2026-10-01T00:00:10.000Z'}});
+  assert.throws(()=>verifyLicense(expired,{publicKeys:keys,repoUrl:expired.payload.repoUrl,now:new Date('2026-10-01T00:01:00.000Z'),clockSkewSeconds:30}), (e)=>e.code==='LICENSE_EXPIRED');
+  assert.throws(()=>verifyLicense(expired,{publicKeys:keys,repoUrl:expired.payload.repoUrl,now:new Date('2026-10-01T00:00:40.000Z'),clockSkewSeconds:30}), (e)=>e.code==='LICENSE_EXPIRED');
+  assert.equal(verifyLicense(expired,{publicKeys:keys,repoUrl:expired.payload.repoUrl,now:new Date('2026-10-01T00:00:39.999Z'),clockSkewSeconds:30}).valid,true);
+});
+
+test('a licence that has expired on the real clock is refused without an injected clock',()=>{
+  const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
+  const now=Date.now();
+  const lapsed=signedLicense({privateKey,overrides:{issuedAt:new Date(now-2*86_400_000).toISOString(),notBefore:new Date(now-2*86_400_000).toISOString(),expiresAt:new Date(now-86_400_000).toISOString()}});
+  assert.throws(()=>verifyLicense(lapsed,{publicKeys:{'test-key-1':publicKey},repoUrl:lapsed.payload.repoUrl}), (e)=>e.code==='LICENSE_EXPIRED');
 });
 
 test('license file and public key loading support rotation by kid',async()=>{

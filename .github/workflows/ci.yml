@@ -7,12 +7,12 @@ on:
 
 jobs:
   test-and-package:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -34,7 +34,7 @@ jobs:
 
 
   authority-postgres-integration:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     services:
@@ -53,7 +53,7 @@ jobs:
           --health-retries 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -64,9 +64,6 @@ jobs:
       - name: Install dependencies
         run: npm install --ignore-scripts
 
-      - name: Install PostgreSQL driver for adapter verification
-        run: npm install --ignore-scripts --no-save pg@8
-
       - name: Run PostgreSQL authority adapter integration
         env:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
@@ -74,7 +71,7 @@ jobs:
 
 
   billing-postgres-integration:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     services:
@@ -93,7 +90,7 @@ jobs:
           --health-retries 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -103,9 +100,6 @@ jobs:
 
       - name: Install dependencies
         run: npm install --ignore-scripts
-
-      - name: Install PostgreSQL driver for billing verification
-        run: npm install --ignore-scripts --no-save pg@8
 
       - name: Run PostgreSQL billing idempotency integration
         env:
@@ -119,12 +113,12 @@ jobs:
 
 
   onboarding-preflight:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -209,12 +203,12 @@ jobs:
 
 
   commercial-e2e-gate:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -236,19 +230,22 @@ jobs:
 
       - name: Upload commercial gate evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: witness-commercial-e2e-gate
           path: runs/commercial-e2e-gate.json
           if-no-files-found: error
 
   browser-smoke:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
+    # The smoke runs sign with an ephemeral CI license, which only development mode accepts.
+    env:
+      WITNESS_UNLICENSED_DEV: "1"
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -300,7 +297,7 @@ jobs:
 
 
   lease-orchestration-postgres-integration:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     services:
@@ -319,7 +316,7 @@ jobs:
           --health-retries 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -330,21 +327,18 @@ jobs:
       - name: Install dependencies
         run: npm install --ignore-scripts
 
-      - name: Install PostgreSQL driver for lease orchestration verification
-        run: npm install --ignore-scripts --no-save pg@8
-
       - name: Run PostgreSQL lease orchestration integration
         env:
           WITNESS_AUTHORITY_DATABASE_URL: postgresql://witness:witness-test@127.0.0.1:5432/witness_authority_test
         run: node ./tests/postgres-lease-orchestration.integration.mjs
 
   compatibility-matrix:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -369,7 +363,7 @@ jobs:
 
       - name: Upload compatibility evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: witness-compatibility-matrix
           path: runs/compatibility-matrix.json

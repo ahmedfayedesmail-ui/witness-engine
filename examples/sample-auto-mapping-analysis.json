@@ -1,0 +1,205 @@
+{
+  "schema": "witness-process-analysis.v1",
+  "runId": null,
+  "observedAt": null,
+  "status": "complete",
+  "comparable": true,
+  "dataQuality": {
+    "status": "complete",
+    "complete": true,
+    "inputEventCount": 15,
+    "acceptedEventCount": 15,
+    "rejectedEventCount": 0,
+    "issueCount": 0,
+    "issueCodes": [],
+    "issues": [],
+    "issuesTruncated": false,
+    "orderingAmbiguous": false
+  },
+  "summary": {
+    "totalCases": 3,
+    "totalEvents": 15,
+    "activityCount": 5,
+    "variantCount": 1,
+    "transitionCount": 4,
+    "repeatedActivityOccurrences": 0,
+    "casesWithRepeatedActivities": 0,
+    "directSelfLoopTransitions": 0
+  },
+  "variants": [
+    {
+      "variantId": "1b5beb1144297e0157e971d5",
+      "activities": [
+        "Order Created",
+        "Payment Approved",
+        "Item Packed",
+        "Order Shipped",
+        "Order Delivered"
+      ],
+      "frequency": 3
+    }
+  ],
+  "processModel": {
+    "activities": [
+      {
+        "activity": "Item Packed",
+        "eventCount": 3,
+        "caseCount": 3,
+        "startCaseCount": 0,
+        "endCaseCount": 0
+      },
+      {
+        "activity": "Order Created",
+        "eventCount": 3,
+        "caseCount": 3,
+        "startCaseCount": 3,
+        "endCaseCount": 0
+      },
+      {
+        "activity": "Order Delivered",
+        "eventCount": 3,
+        "caseCount": 3,
+        "startCaseCount": 0,
+        "endCaseCount": 3
+      },
+      {
+        "activity": "Order Shipped",
+        "eventCount": 3,
+        "caseCount": 3,
+        "startCaseCount": 0,
+        "endCaseCount": 0
+      },
+      {
+        "activity": "Payment Approved",
+        "eventCount": 3,
+        "caseCount": 3,
+        "startCaseCount": 0,
+        "endCaseCount": 0
+      }
+    ],
+    "transitions": [
+      {
+        "from": "Item Packed",
+        "to": "Order Shipped",
+        "frequency": 3,
+        "caseCount": 3,
+        "waitingTime": {
+          "sampleCount": 3,
+          "minMs": 60000,
+          "maxMs": 60000,
+          "meanMs": 60000,
+          "p50Ms": 60000,
+          "p90Ms": 60000,
+          "p95Ms": 60000,
+          "p99Ms": 60000
+        }
+      },
+      {
+        "from": "Order Created",
+        "to": "Payment Approved",
+        "frequency": 3,
+        "caseCount": 3,
+        "waitingTime": {
+          "sampleCount": 3,
+          "minMs": 60000,
+          "maxMs": 60000,
+          "meanMs": 60000,
+          "p50Ms": 60000,
+          "p90Ms": 60000,
+          "p95Ms": 60000,
+          "p99Ms": 60000
+        }
+      },
+      {
+        "from": "Order Shipped",
+        "to": "Order Delivered",
+        "frequency": 3,
+        "caseCount": 3,
+        "waitingTime": {
+          "sampleCount": 3,
+          "minMs": 60000,
+          "maxMs": 60000,
+          "meanMs": 60000,
+          "p50Ms": 60000,
+          "p90Ms": 60000,
+          "p95Ms": 60000,
+          "p99Ms": 60000
+        }
+      },
+      {
+        "from": "Payment Approved",
+        "to": "Item Packed",
+        "frequency": 3,
+        "caseCount": 3,
+        "waitingTime": {
+          "sampleCount": 3,
+          "minMs": 60000,
+          "maxMs": 60000,
+          "meanMs": 60000,
+          "p50Ms": 60000,
+          "p90Ms": 60000,
+          "p95Ms": 60000,
+          "p99Ms": 60000
+        }
+      }
+    ],
+    "startActivities": [
+      {
+        "activity": "Order Created",
+        "caseCount": 3
+      }
+    ],
+    "endActivities": [
+      {
+        "activity": "Order Delivered",
+        "caseCount": 3
+      }
+    ]
+  },
+  "performance": {
+    "cycleTime": {
+      "sampleCount": 3,
+      "minMs": 240000,
+      "maxMs": 240000,
+      "meanMs": 240000,
+      "p50Ms": 240000,
+      "p90Ms": 240000,
+      "p95Ms": 240000,
+      "p99Ms": 240000
+    },
+    "interEventWaitingTime": {
+      "sampleCount": 12,
+      "minMs": 60000,
+      "maxMs": 60000,
+      "meanMs": 60000,
+      "p50Ms": 60000,
+      "p90Ms": 60000,
+      "p95Ms": 60000,
+      "p99Ms": 60000
+    },
+    "measurementNotes": [
+      "Durations are timestamp differences from the supplied event log; they are not causal evidence.",
+      "Percentiles use deterministic nearest-rank calculation.",
+      "Incomplete event logs are diagnostic only and must not be accepted as comparable baseline evidence."
+    ]
+  },
+  "sourceInput": {
+    "schema": "witness-process-csv-adapter.v1",
+    "format": "csv",
+    "mappedColumns": {
+      "caseId": "Case ID",
+      "activity": "Activity",
+      "timestamp": "Event Timestamp",
+      "eventId": "Event ID",
+      "sequence": "Sequence"
+    },
+    "extraction": {
+      "status": "extracted",
+      "structurallyValid": true,
+      "inputRowCount": 15,
+      "eventCount": 15,
+      "invalidRowShapeCount": 0,
+      "timestampPolicy": "preserve-source-value; explicit-timezone-validation-occurs-in-process-analysis"
+    }
+  }
+}

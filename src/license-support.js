@@ -1,5 +1,6 @@
 
 import { LICENSE_EXIT_CODE, WitnessLicenseError } from './license.js';
+import { COMMERCIAL_PLANS } from './commercial-config.js';
 
 export const LICENSE_SUPPORT_AUDIT_SCHEMA = 'witness-license-support-audit.v1';
 export const WITNESS_SUPPORT_EMAIL = 'support@witness-engine.com';
@@ -49,6 +50,46 @@ function supportSafeDetails(error) {
   }
 
   return {};
+}
+
+// Names used by the CLI's entitlement notice, in the order they are listed.
+const FEATURE_LABELS = Object.freeze({
+  'strict-release-gate': 'Enterprise Strict Release Gate',
+  'evidence-dashboard': 'The Evidence Dashboard',
+  'multi-persona-collision': 'Collision detection',
+  'cross-origin-observation': 'Cross-origin observation',
+  'behavioral-causality': 'Behavioral causality',
+  'behavioral-archaeology': 'Behavioral archaeology',
+  'counterfactual-basic': 'Counterfactual analysis',
+  'impossible-state-basic': 'Reachable invalid-state analysis',
+  'behavioral-causality-full': 'Full behavioral causality',
+  'behavioral-archaeology-deep': 'Deep behavioral archaeology',
+  'counterfactual-full': 'Full counterfactual analysis',
+  'impossible-state-full': 'Full reachable invalid-state analysis',
+  'full-scan': 'Full Scan',
+  'auto-generation': 'Auto-generation'
+});
+const UPGRADE_HINT = ' Upgrade your shield at witness-engine.com to unlock full visibility.';
+
+function listNames(names) {
+  return names.length < 3 ? names.join(' and ') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+}
+
+// The notice for LICENSE_FEATURE_NOT_ENTITLED: the missing features and the plans that include all of them,
+// read from the commercial configuration. Without missingFeatures it repeats the error's own message.
+export function entitlementNotice(error) {
+  const missing = [...new Set(Array.isArray(error?.details?.missingFeatures) ? error.details.missingFeatures.map(String) : [])];
+  if (!missing.length) return '[WITNESS NOTICE]: ' + String(error?.message || 'The selected plan does not include this feature.') + UPGRADE_HINT;
+  const order = Object.keys(FEATURE_LABELS);
+  const rank = (feature) => order.includes(feature) ? order.indexOf(feature) : order.length;
+  const subject = [...missing].sort((a, b) => rank(a) - rank(b)).map((feature) => FEATURE_LABELS[feature] || feature).join('/');
+  const including = Object.values(COMMERCIAL_PLANS).filter((plan) => missing.every((feature) => plan.features.includes(feature)));
+  const plans = including.map((plan) => plan.displayName);
+  if (!plans.length) return '[WITNESS NOTICE]: ' + subject + ' is not included in any current WITNESS plan.';
+  const where = plans.length === 1 ? 'is exclusive to the ' + plans[0] + ' plan' : 'is included in the ' + listNames(plans) + ' plans';
+  // No upgrade is offered when no plan that includes the feature is on sale.
+  if (!including.some((plan) => plan.availability === 'available')) return '[WITNESS NOTICE]: ' + subject + ' ' + where + ', which is not on sale yet.';
+  return '[WITNESS NOTICE]: ' + subject + ' ' + where + '.' + UPGRADE_HINT;
 }
 
 export function createLicenseSupportAuditTuple(error) {

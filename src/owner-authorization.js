@@ -12,7 +12,13 @@ export const MAX_OWNER_AUTH_TTL_SECONDS = DEFAULT_OWNER_AUTH_TTL_SECONDS;
 export const OWNER_AUTH_SCOPES = Object.freeze([
   'license:issue',
   'manual-override',
-  'perpetual-license'
+  'perpetual-license',
+  // Reads the owner console (src/owner-console.js). A read grant carries this scope alone.
+  'owner:read',
+  // Creates a checkout link in the owner console. A checkout grant carries this scope alone.
+  'checkout:create',
+  // Retries a failed license email in the owner console. A delivery grant carries this scope alone.
+  'license:deliver'
 ]);
 
 function isPlainObject(value) {
@@ -168,6 +174,45 @@ export function verifyOwnerAuthorization(envelope, {
     nonce: checked.payload.nonce,
     expiresAt: checked.payload.expiresAt
   };
+}
+
+// Signs a one-time Owner grant with the owner's own Ed25519 key, on the owner's machine (witness-auth grant).
+export function createOwnerAuthorization({privateKey, kid, subject, scopes, ttlSeconds = 300, now = new Date()} = {}) {
+  let key;
+  try {
+    key = privateKey instanceof crypto.KeyObject ? privateKey : crypto.createPrivateKey(privateKey);
+  } catch {
+    throw new WitnessLicenseError('OWNER_AUTH_PRIVATE_KEY_INVALID', 'Owner private key is not a readable private key.');
+  }
+  if (key.type !== 'private' || key.asymmetricKeyType !== 'ed25519') {
+    throw new WitnessLicenseError('OWNER_AUTH_PRIVATE_KEY_INVALID', 'Owner private key must be an Ed25519 private key.');
+  }
+  stringClaim(kid, 'kid', 128);
+  stringClaim(subject, 'subject');
+  if (!Array.isArray(scopes)) throw new WitnessLicenseError('OWNER_AUTH_SCOPE_INVALID', 'Owner authorization scopes must be a list.');
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > MAX_OWNER_AUTH_TTL_SECONDS) {
+    throw new WitnessLicenseError('OWNER_AUTH_TTL_EXCEEDED', 'Owner authorization validity must be 1 to ' + MAX_OWNER_AUTH_TTL_SECONDS + ' seconds.');
+  }
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new WitnessLicenseError('OWNER_AUTH_CLOCK_INVALID', 'Owner authorization clock is invalid.');
+  }
+  const envelope = {
+    schema: OWNER_AUTH_SCHEMA,
+    kid,
+    payload: {
+      grantId: 'grant_' + crypto.randomUUID(),
+      subject,
+      audience: OWNER_AUTH_AUDIENCE,
+      issuedAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + ttlSeconds * 1000).toISOString(),
+      scopes: [...scopes],
+      nonce: crypto.randomBytes(16).toString('base64url')
+    },
+    signature: ''
+  };
+  envelope.signature = crypto.sign(null, createOwnerAuthorizationSigningBytes(envelope), key).toString('base64url');
+  validateOwnerAuthorization(envelope);
+  return envelope;
 }
 
 export async function readOwnerAuthorization(filePath) {

@@ -103,6 +103,36 @@ Every scan now emits `coverage.json` with repository-route coverage and per-pers
 
 **Change Scan** — start from the repository diff and use it to guide investigation.
 
+## Process Mining
+
+The `witness process` command provides a local, evidence-first process-analysis workflow alongside application scanning. The native engine supports case-centric event-log validation, process variants and performance summaries, multi-run baselines, variant drift/similarity, reference-model conformance, deterministic plain-language insights in English/Spanish/Arabic, and JSON OCEL 2.0 import with object-relationship/lifecycle summaries. For the common CSV path, `witness process auto` runs guarded mapping, analysis, readiness checks and plain-language insights in one command; uncertain mappings stop for review instead of being guessed. Add `--summary-output ./process-summary.txt` to create a phone-friendly, localized text explanation without raw event rows.
+
+A typical CSV path is:
+
+```bash
+# Inspect likely columns first; ambiguous mappings are routed to review.
+witness process auto --input ./orders.csv --output ./process-report.json --summary-output ./process-summary.txt --locale en
+
+# Use the detailed, multi-step path when you need to inspect each artifact:
+witness process suggest-csv-mapping --input ./orders.csv --output ./mapping.json
+
+# Revalidate the same SHA-256-bound source and create a canonical event log.
+witness process import-csv-auto --input ./orders.csv --mapping ./mapping.json --output ./orders-events.json
+
+# Analyze the event log.
+witness process analyze --input ./orders-events.json --output ./orders-analysis.json
+
+# Compare observed paths with an explicit reference model.
+witness process conformance --input ./orders-events.json --model ./reference-model.json --output ./conformance.json
+
+# Produce evidence-linked, non-causal language for business readers.
+witness process insights --analysis ./orders-analysis.json --conformance ./conformance.json --output ./insights.json --locale en
+```
+
+XES and object-centric data are supported through `witness process import-xes`, `import-ocel`, `analyze-ocel`, and `insights-ocel`. WITNESS browser runs can be converted through `analyze-run`; `audit-run-log` checks that the event log exactly matches the recorded observation source. Repeated analyses can be managed with `witness process baseline init|append|compare|timeline`. Run `witness process --help` for the command contract.
+
+**Scope and evidence limits:** the readiness command is an exploratory data-quality gate, never a production-readiness certification. Conformance currently checks declared activities, start/end activities and adjacent transitions; it is not Petri-net alignment. OCEL insights preserve object-centric semantics and do not guess a case type, but do not claim object-centric Petri-net discovery. A WITNESS exploration trace is not automatically a business-process event log: use explicit case correlation and authentic event timestamps for operational conclusions. Observed browser timestamps describe when WITNESS recorded a state, not when a business event occurred. The optional Rust4PM adapter is not treated as verified until its installed version and runtime behavior are explicitly checked. Representative authorized customer data and end-to-end validation are still required before production claims.
+
 ## CLI
 
 ### Launch quick start
@@ -121,9 +151,9 @@ npx --yes @witness-engine/cli --help
 
 The repository remains the source-of-truth development path.
 
-### Protection Engine Add-on
+### Protection Engine
 
-Enterprise Shield can be extended with the **Protection Engine Add-on ($999 one-time per repository)**. It adds a signed protection surface that combines publisher-authenticated evidence, the strict release gate, and critical-workflow proof into a deterministic `ALLOW_RELEASE` / `BLOCK_RELEASE` decision. The implementation is documented in [docs/protection-engine-addon.md](docs/protection-engine-addon.md). Live provider checkout remains gated until provider SKU/variant and entitlement fulfillment are verified.
+`witness protect` combines publisher-authenticated evidence, the strict release gate, and a critical-workflow check into a signed `ALLOW_RELEASE` / `BLOCK_RELEASE` decision. It is part of Enterprise Shield release governance and needs that plan's `strict-release-gate` entitlement; it is not sold separately, and Enterprise Shield is not on sale yet. The implementation is documented in [docs/protection-engine-addon.md](docs/protection-engine-addon.md).
 
 ### Fastest setup
 
@@ -235,7 +265,7 @@ Example contract:
 
 `browser success claim` → `GET /api/order/42` → `payment_status=paid` + `status=paid`
 
-The engine records a tamper-evident observation. If the browser claims success while the read-only API/state assertions disagree, WITNESS emits `BUSINESS-TRUTH-001` as a confirmed contradiction. API reads are limited to GET/HEAD, same-origin, credential-free URLs, and use the current browser session; destructive methods are rejected.
+The engine records a tamper-evident observation. If the browser claims success while the read-only API/state assertions disagree, WITNESS emits `BUSINESS-TRUTH-001` as a confirmed contradiction. It does so only for checks scoped with `when.pathPattern` and only from a usable API read; redirects, authentication failures, unavailable responses, unreadable bodies and ambiguous claims are recorded as `INCONCLUSIVE` with a reason (see `docs/v0.8-business-truth.md`). API reads are limited to GET/HEAD, same-origin, credential-free URLs, and use the current browser session; destructive methods are rejected.
 
 Run with:
 
@@ -244,6 +274,8 @@ witness scan --url <authorized-target> --grant grant.json --personas customer --
 ```
 
 The v0.8 core does not treat the API read as permission: the surrounding WITNESS authorization grant is still mandatory.
+
+The operator workflow for a claim check (setup, a walkthrough on the bundled demo, exit codes for CI, limits and recovery) is in [docs/claim-check.md](docs/claim-check.md).
 
 ## Safety contract
 
@@ -334,21 +366,32 @@ witness gate --result ./witness-run/result.json
 witness gate --result ./witness-run/result.json --fail-on-medium --min-route-coverage 0.80
 ```
 
-Or run a scan and use the computed Sentinel gate as the exit policy:
+Or evaluate the gate at the end of a scan:
 
 ```bash
 witness scan --url https://staging.example --grant ./grant.json --repo . --explore --gate
 ```
 
+Without `--strict` the gate only reports. `witness gate` exits 0 whatever the gate status, and `scan --gate` exits 0 unless the scan was blocked (12); a scan without `--gate` exits 10 when it has any confirmed or observed finding. Failing a pipeline on the gate status is Strict mode, an Enterprise Shield feature (below). In reporting mode `witness gate --result` reads the `result.json` it is given without verifying the evidence bundle; `witness gate --bundle ./witness-run --evidence-public-key <pem>` reads it only from a signed bundle whose manifest names its digest, and exits 2 on anything else.
+
+To fail a CI step on the claims a scan checked, use the claims report, which reads the verified hash chain:
+
+```bash
+witness claims report --bundle ./witness-run --fail-on contradiction
+```
+
+It exits 10 when a claim is CONTRADICTION. With `--fail-on not-decided` it also exits 21 when a claim is NOT DECIDED, a declared claim was not checked, or no claim was checked. `examples/github-actions-witness.yml` runs it against an application started inside the CI job.
+
 ### Phase 2: Signed Release Decision + Fail-Closed Recovery
 
-Enterprise Strict mode can now emit a signed `witness-release-decision.v1` audit artifact. The artifact binds the decision to the exact WITNESS `runId`, `repositoryHead`, release-gate policy digest, gate status/metrics, and observed authorization/critical-workflow/behavior-drift regressions.
+Enterprise Strict mode can now emit a signed `witness-release-decision.v1` audit artifact. The artifact binds the decision to the exact WITNESS `runId`, `repositoryHead`, the evidence bundle it was made over (its `evidenceSha256` and `resultSha256`), release-gate policy digest, gate status/metrics, and observed authorization/critical-workflow/behavior-drift regressions.
 
 Generate an authenticated decision artifact during a strict gate:
 
 ```bash
 witness gate \
-  --result ./witness-run/result.json \
+  --bundle ./witness-run \
+  --evidence-public-key ./witness-evidence-publisher-public.pem \
   --strict \
   --license ./witness-license.json \
   --license-public-key ./witness-license-public.pem \
@@ -364,6 +407,8 @@ witness proof decision-verify \
   --input ./witness-release-decision.json \
   --decision-public-key ./decision-publisher-public.pem
 ```
+
+`decision-verify` checks the decision's signature. To check that the decision was made over a bundle you hold, add `--bundle ./witness-run --evidence-public-key ./evidence-publisher-public.pem`: the bundle must verify, and its digests and run id must be the ones the decision names (exit 11 otherwise). The same command verifies a `witness protect` decision.
 
 Strict enforcement is fail-closed: `PASS` remains allowed; every non-`PASS` gate state produces a signed `BLOCK` decision when a decision artifact is requested. The existing PostgreSQL Lease Orchestrator is covered by concurrent replay and crash-window simulations proving that the durable operation key returns the original lease without creating a second lease generation.
 
@@ -381,11 +426,14 @@ Enterprise Shield can opt into pipeline enforcement with `--strict`. Strict mode
 
 ```bash
 witness gate \
-  --result ./witness-run/result.json \
+  --bundle ./witness-run \
+  --evidence-public-key ./witness-evidence-publisher-public.pem \
   --strict \
   --license ./witness-license.json \
   --license-public-key ./witness-license-public.pem
 ```
+
+In Strict mode `witness gate` reads `result.json` only from a publisher-authenticated bundle whose signed manifest names its digest, so the scan must be signed (`--evidence-signing-key` and `--evidence-signing-key-id`, or the variables in `docs/evidence-signing.md`) and the gate given the publisher's public key (`--evidence-public-key`). An edited, re-pointed or unsigned result, and a bundle written before scans recorded the digest, are refused (exit 2) and no decision is signed.
 
 The same `--strict` flag can be used with `witness scan`; it evaluates the completed scan through the same enforcement plane rather than introducing a second detection engine. Existing Enterprise licenses must be intentionally reissued under the updated exact entitlement contract before they can use Strict mode.
 

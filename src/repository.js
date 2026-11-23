@@ -267,7 +267,18 @@ export async function getGitRevisionHistory(repo, { maxRevisions = 50 } = {}) {
   }
 }
 
+// A base ref is passed to git as a revision. Refuse values git would read as an option
+// (`--output=<path>` writes files) and say so, instead of returning an empty change set.
+export function assertSafeGitRevision(value) {
+  const ref = String(value ?? '');
+  if (!ref || ref.length > 256 || ref.startsWith('-') || /[\u0000- \u007f]/.test(ref)) {
+    throw new Error('Invalid change base revision: it must be a git revision, not an option or whitespace-containing value.');
+  }
+  return ref;
+}
+
 export async function getChangedFiles(repo, base = 'HEAD~1') {
+  assertSafeGitRevision(base);
   try {
     const { stdout } = await execFileAsync('git', ['diff', '--name-only', `${base}...HEAD`], { cwd: path.resolve(repo) });
     return stdout.split('\n').map(v => v.trim()).filter(Boolean);

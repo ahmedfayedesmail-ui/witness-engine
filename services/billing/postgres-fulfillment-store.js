@@ -74,6 +74,44 @@ SET license_id = EXCLUDED.license_id,
 RETURNING record
 `;
 
+// Read-only view for the owner console: the most recently updated activations, bounded.
+const LIST_SQL = `
+SELECT record
+FROM ${POSTGRES_FULFILLMENT_TABLE}
+ORDER BY updated_at DESC, activation_id
+LIMIT $1
+`;
+
+// Later provider events resolve their activation through the provider subscription bound on the first event. Two rows
+// would mean the binding invariant broke, so the lookup asks for two and refuses rather than pick one.
+const FIND_BY_PROVIDER_SUBSCRIPTION_SQL = `
+SELECT record
+FROM ${POSTGRES_FULFILLMENT_TABLE}
+WHERE record->'providerAccount'->>'provider' = $1
+  AND record->'providerAccount'->>'subscriptionId' = $2
+ORDER BY activation_id
+LIMIT 2
+`;
+
+function providerSubscriptionParams({provider, subscriptionId} = {}) {
+  for (const [name, value] of [['provider', provider], ['subscriptionId', subscriptionId]]) {
+    if (typeof value !== 'string' || !value.trim() || value.length > 128) {
+      throw new LicenseAuthorityError('FULFILLMENT_PROVIDER_ACCOUNT_INVALID', name + ' must be a non-empty bounded string.');
+    }
+  }
+  return [provider, subscriptionId];
+}
+
+function singleProviderSubscriptionRecord(result) {
+  if (result.rows.length > 1) {
+    throw new LicenseAuthorityError(
+      'FULFILLMENT_PROVIDER_SUBSCRIPTION_AMBIGUOUS',
+      'More than one activation is bound to the same provider subscription.'
+    );
+  }
+  return result.rows[0]?.record ? clone(result.rows[0].record) : null;
+}
+
 function txApi(client) {
   const locked = new Set();
   const lock = async (activationId) => {
@@ -86,6 +124,9 @@ function txApi(client) {
   return Object.freeze({
     async lock(activationId) {
       await lock(activationId);
+    },
+    async findByProviderSubscription(query) {
+      return singleProviderSubscriptionRecord(await client.query(FIND_BY_PROVIDER_SUBSCRIPTION_SQL, providerSubscriptionParams(query)));
     },
     async get(activationId) {
       await lock(activationId);
@@ -133,6 +174,14 @@ export function createPostgresLicenseFulfillmentStore({pool} = {}) {
         record.updatedAt
       ]);
       return clone(result.rows[0]?.record || record);
+    },
+    async list({limit} = {}) {
+      const bounded = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 500) : 200;
+      const result = await pool.query(LIST_SQL, [bounded]);
+      return result.rows.map((row) => clone(row.record));
+    },
+    async findByProviderSubscription(query) {
+      return singleProviderSubscriptionRecord(await pool.query(FIND_BY_PROVIDER_SUBSCRIPTION_SQL, providerSubscriptionParams(query)));
     },
     async transaction(work) {
       if (typeof work !== 'function') {

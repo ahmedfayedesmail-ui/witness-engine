@@ -39,7 +39,7 @@ function payment(overrides = {}) {
     customerId: 'customer_001',
     repository: 'https://github.com/example/acme-app',
     currency: 'USD',
-    amountMinor: 49900,
+    amountMinor: 9900,
     variantId: '101',
     subscriptionId: '701',
     entitlementExpiresAt: '2026-11-04T10:00:00.000Z',
@@ -197,9 +197,11 @@ test('successful initial payment activates Authority and produces a signed WITNE
   assert.equal(result.license.payload.repoUrl, 'https://github.com/example/acme-app');
   assert.equal(result.license.payload.expiresAt, '2026-11-04T10:00:00.000Z');
 
+  // Verified on the clock the Authority issued the licence on.
   const verification = verifyLicense(result.license, {
     publicKeys: {'fulfillment-test-2026': publicKey},
-    repoUrl: 'https://github.com/example/acme-app'
+    repoUrl: 'https://github.com/example/acme-app',
+    now: NOW
   });
 
   assert.equal(verification.valid, true);
@@ -645,7 +647,8 @@ test('renewal issues a new locally verifiable license for the new entitlement wi
 
   const verification = verifyLicense(renewed.license, {
     publicKeys: {'fulfillment-test-2026': publicKey},
-    repoUrl: 'https://github.com/example/acme-app'
+    repoUrl: 'https://github.com/example/acme-app',
+    now: NOW
   });
 
   assert.equal(verification.valid, true);

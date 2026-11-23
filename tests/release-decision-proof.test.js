@@ -128,6 +128,49 @@ test('release decision proof fails closed on tampering', async () => {
   assert.equal(verification.reason, 'publisher-signature-invalid');
 });
 
+test('release decision proof names the evidence bundle it was made over', async () => {
+  const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
+  const publicKeys = {'decision-key': publicKey.export({type:'spki', format:'pem'})};
+  const evidence = {evidenceSha256: 'a'.repeat(64), resultSha256: 'b'.repeat(64)};
+  const build = (options = {}) => buildReleaseDecisionProof({
+    result: resultFixture(),
+    gate: gateFixture('FAIL'),
+    enforcement: {mode: 'strict', decision: 'BLOCK', blocked: true},
+    strict: true,
+    ...options
+  });
+
+  const signed = await signReleaseDecisionProof(build({evidence}), {privateKey, kid: 'decision-key'});
+  assert.deepEqual(signed.source, {runId: 'run-decision-001', repositoryHead: 'abc123def456', ...evidence});
+  assert.equal(verifyReleaseDecisionProof(signed, {publicKeys}).valid, true);
+
+  // The signature covers the digests: re-pointing the decision at another result breaks it.
+  const repointed = {...signed, source: {...signed.source, resultSha256: 'c'.repeat(64)}};
+  assert.equal(verifyReleaseDecisionProof(repointed, {publicKeys}).reason, 'publisher-signature-invalid');
+
+  for (const bad of [
+    {evidenceSha256: 'a'.repeat(64)},
+    {evidenceSha256: 'A'.repeat(64), resultSha256: 'b'.repeat(64)},
+    {evidenceSha256: 'a'.repeat(63), resultSha256: 'b'.repeat(64)}
+  ]) {
+    assert.throws(() => build({evidence: bad}), /evidenceSha256 and resultSha256/);
+  }
+
+  // A signed decision that names one digest, or a malformed one, fails verification.
+  for (const source of [
+    {...signed.source, resultSha256: undefined},
+    {...signed.source, evidenceSha256: 'not-a-digest'}
+  ]) {
+    const proof = await signReleaseDecisionProof(JSON.parse(JSON.stringify({...build(), source})), {privateKey, kid: 'decision-key'});
+    assert.equal(verifyReleaseDecisionProof(proof, {publicKeys}).reason, 'schema-invalid');
+  }
+
+  // Decisions written before the digests were recorded name neither, and still verify.
+  const legacy = await signReleaseDecisionProof(build(), {privateKey, kid: 'decision-key'});
+  assert.deepEqual(Object.keys(legacy.source), ['runId', 'repositoryHead']);
+  assert.equal(verifyReleaseDecisionProof(legacy, {publicKeys}).valid, true);
+});
+
 test('dedicated release decision signer reads the requested Ed25519 private key file', async () => {
   const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'witness-release-decision-signer-'));

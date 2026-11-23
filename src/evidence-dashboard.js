@@ -137,9 +137,15 @@ export async function readEvidenceArtifact(runsDir, key, artifact){
   const runDir = path.resolve(runsDir, safe);
   const file = path.resolve(runDir, fileName);
   if (!file.startsWith(runDir + path.sep)) throw new Error('Invalid artifact path.');
-  const stat = await fs.stat(file);
+  // The name check above is lexical. A symlinked artifact, or a run directory that is itself
+  // a link or junction, could still point outside the runs directory, so compare real paths.
+  const link = await fs.lstat(file);
+  if (link.isSymbolicLink()) throw new Error('Artifact is not a regular file.');
+  const [realRunsDir, realFile] = await Promise.all([fs.realpath(runsDir), fs.realpath(file)]);
+  if (!realFile.startsWith(realRunsDir + path.sep)) throw new Error('Invalid artifact path.');
+  const stat = await fs.stat(realFile);
   if (!stat.isFile()) throw new Error('Artifact is not a file.');
-  return { file, stat };
+  return { file: realFile, stat };
 }
 
 export function renderEvidenceDashboard({runs=[],selected=null,timeline=[],verification=null,error=null}={}){

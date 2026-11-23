@@ -29,7 +29,9 @@ The advisory lock is keyed by licenseId and held for the PostgreSQL transaction 
 
 The adapter uses parameterized SQL only. It never interpolates license/customer values into SQL.
 
-The schema definition lives in services/license-authority/postgres-schema.sql. It is a migration definition only and is not executed by WITNESS, CI, or the CLI. No production database is changed by this PR.
+The schema of record is the ordered migration set in services/license-authority/migrations/ and services/billing/migrations/ (001_authority, 002_lease_orchestration, billing 001 and 002, then 003_least_privilege). The earlier draft services/license-authority/postgres-schema.sql drifted from it (audit key `id` instead of `audit_id`) and is retired: running it fails on purpose. Migrations are definitions only and are not executed by WITNESS, CI, or the CLI.
+
+`003_least_privilege.sql` enables row level security with no policies on all five Authority and billing tables and revokes every privilege from PUBLIC, anon and authenticated. Only the Authority runtime, connecting server-side as the table owner (or a role with BYPASSRLS), can then read or write them. It fails closed if any table is missing. Run `verify_least_privilege.sql` (read-only) before and after; `rollback_003_least_privilege.sql` disables RLS but does not restore the broad grants. Not yet applied to or verified against the production database.
 
 ## Key provider adapter
 

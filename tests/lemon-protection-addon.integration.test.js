@@ -76,7 +76,7 @@ function payload(){
         billing_reason:'initial',
         currency:'USD',
         status:'paid',
-        total:249800,
+        total:149800,
         created_at:NOW.toISOString(),
         updated_at:NOW.toISOString(),
         test_mode:false
@@ -116,7 +116,9 @@ test('Lemon sandbox-shaped Enterprise + Protection Engine rehearsal fulfills the
       assert.deepEqual(addOnIds,['protection-engine']);
       return ENV.WITNESS_LEMONSQUEEZY_ENTERPRISE_PROTECTION_VARIANT_ID;
     },
-    clock:()=>new Date(NOW)
+    clock:()=>new Date(NOW),
+    // The Protection Engine add-on is not on sale; this test exercises its frozen purchase path.
+    allowUnavailableOffers:true
   });
 
   const activation=await fulfillment.prepareActivation({

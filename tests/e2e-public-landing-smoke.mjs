@@ -53,7 +53,7 @@ async function startStaticSite() {
   };
 }
 
-test('public landing page has working navigation, proof, free start, pricing, add-ons and mobile menu', async t => {
+test('public landing page has working navigation, proof, free start, pricing that buys nothing unavailable, and mobile menu', async t => {
   const site = await startStaticSite();
   const browser = await chromium.launch({headless:true});
   const errors = [];
@@ -67,8 +67,9 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     await expectText(page.locator('#runLabel'), 'Source run: landing-smoke');
     assert.equal(await page.locator('[data-proof="pagesVisited"]').first().textContent(), '12');
     assert.equal(await page.locator('#status').textContent(), 'Authenticated proof feed loaded.');
+    await expectText(page.locator('#proofPillText'), 'Authenticated');
 
-    for (const href of ['#product','#proof','#pricing','#addons']) {
+    for (const href of ['#product','#claim-checks','#proof','#pricing']) {
       const link = page.locator('a[href="' + href + '"]').first();
       assert.ok(await link.count(), 'missing navigation link ' + href);
       assert.ok(await page.locator(href).count(), 'missing target ' + href);
@@ -79,6 +80,7 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     assert.equal(await page.locator('#modal .command').textContent(), 'npm install @witness-engine/cli');
     assert.ok(await page.locator('#modal a[href*="npmjs.com/package/@witness-engine/cli"]').count());
     assert.ok(await page.locator('#modal a[href*="docs/quick-start-guide.md"]').count());
+    assert.match(await page.locator('#modal a[data-mail]').first().getAttribute('href'), /^mailto:support@witness-engine.com\?subject=WITNESS%20access&/);
     await page.getByRole('button', {name:'Close'}).click();
 
     await page.getByRole('button', {name:'Open navigation'}).click();
@@ -91,41 +93,43 @@ test('public landing page has working navigation, proof, free start, pricing, ad
     await expectText(page.locator('#modalTitle'), 'Start with the Free path');
     await page.getByRole('button', {name:'Close'}).click();
 
-    await page.locator('#pricing').getByRole('button', {name:/Get Pro/}).click();
-    await expectText(page.locator('#modalTitle'), 'Pro activation');
+    // No checkout exists: Pro is requested by email.
+    await page.locator('#pricing').getByRole('button', {name:'Request Pro access'}).click();
+    await expectText(page.locator('#modalTitle'), 'Pro access');
     const proMail = page.locator('#modal a[data-mail]').first();
-    assert.equal(await proMail.getAttribute('href'), 'mailto:support@witness-engine.com?subject=WITNESS%20Pro%20activation&body=I%20want%20to%20activate%20WITNESS%20Pro.');
+    assert.equal(await proMail.getAttribute('href'), 'mailto:support@witness-engine.com?subject=WITNESS%20Pro%20access&body=I%20would%20like%20access%20to%20WITNESS%20Pro.');
     await page.getByRole('button', {name:'Close'}).click();
 
-    await page.locator('#pricing').getByRole('button', {name:'Get Enterprise'}).click();
+    await page.locator('#pricing').getByRole('button', {name:'About Enterprise Shield'}).click();
     await expectText(page.locator('#modalTitle'), 'Enterprise Shield');
     assert.match(await page.locator('#modal a[data-mail]').first().getAttribute('href'), /^mailto:support@witness-engine.com\?/);
     await page.getByRole('button', {name:'Close'}).click();
 
-    await page.locator('#addons').scrollIntoViewIfNeeded();
-    assert.equal(await page.locator('.addon-band').count(), 0);
-    assert.equal(await page.locator('#addons.price-card').count(), 1);
-    const addonToggle = page.locator('#enterpriseAddonToggle');
-    assert.equal(await addonToggle.isChecked(), false);
-    await expectText(page.locator('#addonCount'), 'Add-on not selected');
-    await expectText(page.locator('#addonFormula'), '$1,499 / repository / month');
-    await addonToggle.check();
-    assert.equal(await addonToggle.isChecked(), true);
-    await expectText(page.locator('#addonCount'), 'Add-on selected');
-    await expectText(page.locator('#addonFormula'), '$2,498 initial payment');
-    await page.getByRole('button', {name:'Configure Enterprise'}).click();
-    await expectText(page.locator('#modalTitle'), 'Configure Enterprise');
-    assert.match(await page.locator('#modal a[data-mail]').first().getAttribute('href'), /^mailto:support@witness-engine.com\?/);
-    await page.getByRole('button', {name:'Close'}).click();
+    // Enterprise Shield is not on sale and the Protection Engine add-on is withdrawn: nothing on the page buys either.
+    await page.locator('#enterprise').scrollIntoViewIfNeeded();
+    assert.equal(await page.locator('#enterprise.price-card').count(), 1);
+    assert.match(await page.locator('#enterprise .price-period').textContent(), /not on sale yet/);
+    assert.equal(await page.locator('#enterpriseAddonToggle').count(), 0);
+    assert.doesNotMatch(await page.locator('#pricing').textContent(), /\$999|\$2,498|Get Pro|Get Enterprise|Configure Enterprise/);
 
     const desktopErrors = [...errors];
     assert.deepEqual(desktopErrors, [], 'landing page emitted browser errors: ' + desktopErrors.join(' | '));
 
+    // Without the proof feed the card says so, and shows no numbers and no authenticated result.
+    const offline = await browser.newPage({viewport:{width:1280,height:900}});
+    await offline.route('**/witness-public-proof.json', route => route.fulfill({status:404, body:'not found'}));
+    await offline.goto(site.url, {waitUntil:'networkidle'});
+    await expectText(offline.locator('#proofPillText'), 'Unavailable');
+    await expectText(offline.locator('#runLabel'), 'Proof feed unavailable.');
+    assert.equal(await offline.locator('[data-proof="pagesVisited"]').first().textContent(), '—');
+    assert.doesNotMatch(await offline.locator('.proof-card').textContent(), /Authenticated/);
+    await offline.close();
+
     await page.setViewportSize({width:390,height:844});
     await page.getByRole('button', {name:'Open navigation'}).click();
     assert.equal(await page.locator('#mobileLinks.open').count(), 1);
-    assert.ok(await page.locator('#mobileLinks a[href="#addons"]').count());
-    await page.locator('#mobileLinks a[href="#addons"]').click();
+    assert.ok(await page.locator('#mobileLinks a[href="#pricing"]').count());
+    await page.locator('#mobileLinks a[href="#pricing"]').click();
     assert.equal(await page.locator('#mobileLinks.open').count(), 0);
   } finally {
     await browser.close();

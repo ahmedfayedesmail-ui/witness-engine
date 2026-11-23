@@ -1,28 +1,18 @@
+-- Retired. This file was an earlier draft of the Authority schema and drifted from the
+-- migrations: its audit key was `id` while the store orders by `audit_id`, and it lacked the
+-- license-id and length constraints. Applying it would create tables the store cannot use.
+--
+-- The schema of record is the ordered migration set:
+--   services/license-authority/migrations/001_authority.sql
+--   services/license-authority/migrations/002_lease_orchestration.sql
+--   services/billing/migrations/001_billing_idempotency.sql
+--   services/billing/migrations/002_license_fulfillment.sql
+--   services/license-authority/migrations/003_least_privilege.sql
+--
+-- Running this file fails on purpose so the old definition cannot be applied by mistake.
 
--- WITNESS Authority PostgreSQL adapter schema
--- Contract: witness-license-authority-persistence.v1
--- Migration definition only. WITNESS never executes this automatically.
-
-CREATE TABLE IF NOT EXISTS witness_license_authority_records (
-  license_id TEXT PRIMARY KEY,
-  record JSONB NOT NULL,
-  lease_generation BIGINT NOT NULL CHECK (lease_generation >= 0),
-  created_at TIMESTAMPTZ NOT NULL,
-  updated_at TIMESTAMPTZ NOT NULL,
-  CONSTRAINT witness_license_authority_record_generation_match
-    CHECK ((record->>'leaseGeneration')::bigint = lease_generation)
-);
-
-CREATE TABLE IF NOT EXISTS witness_license_authority_audit (
-  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  license_id TEXT NOT NULL REFERENCES witness_license_authority_records(license_id),
-  event TEXT NOT NULL,
-  previous_state TEXT,
-  state TEXT NOT NULL,
-  changed_at TIMESTAMPTZ NOT NULL,
-  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
-  entry JSONB NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS witness_license_authority_audit_license_changed_idx
-  ON witness_license_authority_audit (license_id, changed_at, id);
+DO $$
+BEGIN
+  RAISE EXCEPTION 'postgres-schema.sql is retired; apply services/license-authority/migrations/ in order instead.';
+END
+$$;

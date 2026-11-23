@@ -91,6 +91,31 @@ test('Resend rejects non-HTTPS endpoints and missing credentials', () => {
   );
 });
 
+test('Resend refuses control characters in the sender and subject', async () => {
+  assert.throws(
+    () => createResendLicenseDeliveryProvider({
+      apiKey: 're_test_secret',
+      from: 'WITNESS\r\nBcc: attacker@example.com <licensing@witness-engine.com>',
+      fetchImpl: async () => { throw new Error('must not send'); }
+    }),
+    error => error.code === 'RESEND_INPUT_INVALID' && /control characters/.test(error.message)
+  );
+  let sent = false;
+  const provider = createResendLicenseDeliveryProvider({
+    apiKey: 're_test_secret',
+    from: 'WITNESS Engine <licensing@witness-engine.com>',
+    fetchImpl: async () => { sent = true; return {ok: true, json: async () => ({id: 'x'})}; }
+  });
+  await assert.rejects(
+    provider.send({deliveryId: 'd1', to: 'customer@example.com', subject: 'License\nBcc: attacker@example.com', text: 'body\nwith lines is fine'}),
+    error => error.code === 'RESEND_INPUT_INVALID'
+  );
+  assert.equal(sent, false);
+  // Multi-line body text is still allowed.
+  await provider.send({deliveryId: 'd2', to: 'customer@example.com', subject: 'Your WITNESS license', text: 'line one\nline two'});
+  assert.equal(sent, true);
+});
+
 test('Resend delivery fails closed without leaking provider secrets', async () => {
   const provider = createResendLicenseDeliveryProvider({
     apiKey: 're_super_secret',

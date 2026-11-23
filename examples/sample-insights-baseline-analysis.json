@@ -1,0 +1,138 @@
+{
+  "schema": "witness-process-analysis.v1",
+  "runId": "sample-baseline",
+  "observedAt": null,
+  "status": "complete",
+  "comparable": true,
+  "dataQuality": {
+    "status": "complete",
+    "complete": true,
+    "inputEventCount": 60,
+    "acceptedEventCount": 60,
+    "rejectedEventCount": 0,
+    "issueCount": 0,
+    "issueCodes": [],
+    "issues": [],
+    "issuesTruncated": false,
+    "orderingAmbiguous": false
+  },
+  "summary": {
+    "totalCases": 20,
+    "totalEvents": 60,
+    "activityCount": 3,
+    "variantCount": 1,
+    "transitionCount": 2,
+    "repeatedActivityOccurrences": 0,
+    "casesWithRepeatedActivities": 0,
+    "directSelfLoopTransitions": 0
+  },
+  "variants": [
+    {
+      "variantId": "47d9d378a0d290db034ae49e",
+      "activities": [
+        "Order created",
+        "Payment captured",
+        "Order fulfilled"
+      ],
+      "frequency": 20
+    }
+  ],
+  "processModel": {
+    "activities": [
+      {
+        "activity": "Order created",
+        "eventCount": 20,
+        "caseCount": 20,
+        "startCaseCount": 20,
+        "endCaseCount": 0
+      },
+      {
+        "activity": "Order fulfilled",
+        "eventCount": 20,
+        "caseCount": 20,
+        "startCaseCount": 0,
+        "endCaseCount": 20
+      },
+      {
+        "activity": "Payment captured",
+        "eventCount": 20,
+        "caseCount": 20,
+        "startCaseCount": 0,
+        "endCaseCount": 0
+      }
+    ],
+    "transitions": [
+      {
+        "from": "Order created",
+        "to": "Payment captured",
+        "frequency": 20,
+        "caseCount": 20,
+        "waitingTime": {
+          "sampleCount": 20,
+          "minMs": 600000,
+          "maxMs": 600000,
+          "meanMs": 600000,
+          "p50Ms": 600000,
+          "p90Ms": 600000,
+          "p95Ms": 600000,
+          "p99Ms": 600000
+        }
+      },
+      {
+        "from": "Payment captured",
+        "to": "Order fulfilled",
+        "frequency": 20,
+        "caseCount": 20,
+        "waitingTime": {
+          "sampleCount": 20,
+          "minMs": 3000000,
+          "maxMs": 3000000,
+          "meanMs": 3000000,
+          "p50Ms": 3000000,
+          "p90Ms": 3000000,
+          "p95Ms": 3000000,
+          "p99Ms": 3000000
+        }
+      }
+    ],
+    "startActivities": [
+      {
+        "activity": "Order created",
+        "caseCount": 20
+      }
+    ],
+    "endActivities": [
+      {
+        "activity": "Order fulfilled",
+        "caseCount": 20
+      }
+    ]
+  },
+  "performance": {
+    "cycleTime": {
+      "sampleCount": 20,
+      "minMs": 3600000,
+      "maxMs": 3600000,
+      "meanMs": 3600000,
+      "p50Ms": 3600000,
+      "p90Ms": 3600000,
+      "p95Ms": 3600000,
+      "p99Ms": 3600000
+    },
+    "interEventWaitingTime": {
+      "sampleCount": 40,
+      "minMs": 600000,
+      "maxMs": 3000000,
+      "meanMs": 1800000,
+      "p50Ms": 600000,
+      "p90Ms": 3000000,
+      "p95Ms": 3000000,
+      "p99Ms": 3000000
+    },
+    "measurementNotes": [
+      "Durations are timestamp differences from the supplied event log; they are not causal evidence.",
+      "Percentiles use deterministic nearest-rank calculation.",
+      "Incomplete event logs are diagnostic only and must not be accepted as comparable baseline evidence."
+    ]
+  }
+}

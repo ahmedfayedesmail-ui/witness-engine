@@ -23,8 +23,8 @@ function invoiceEvent({billingReason = 'subscription_create', ...overrides} = {}
         object: 'invoice',
         customer: 'cus_001',
         subscription: 'sub_001',
-        amount_paid: 49900,
-        amount_due: 49900,
+        amount_paid: 9900,
+        amount_due: 9900,
         currency: 'usd',
         billing_reason: billingReason,
         metadata: {
@@ -37,7 +37,7 @@ function invoiceEvent({billingReason = 'subscription_create', ...overrides} = {}
             {
               price: {
                 recurring: {interval: 'month'},
-                unit_amount: 49900
+                unit_amount: 9900
               }
             }
           ]
@@ -79,7 +79,7 @@ function paymentFailedEvent() {
         object: 'invoice',
         customer: 'cus_001',
         subscription: 'sub_001',
-        amount_due: 49900,
+        amount_due: 9900,
         currency: 'usd',
         metadata: {
           witness_license_id: 'lic_001',
@@ -91,7 +91,7 @@ function paymentFailedEvent() {
             {
               price: {
                 recurring: {interval: 'month'},
-                unit_amount: 49900
+                unit_amount: 9900
               }
             }
           ]

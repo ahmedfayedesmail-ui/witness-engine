@@ -1,0 +1,159 @@
+{
+  "schema": "witness-process-ocel-insights.v1",
+  "status": "ANALYZED",
+  "comparable": true,
+  "locale": "ar",
+  "source": {
+    "schema": "witness-process-ocel2-analysis.v1",
+    "format": "ocel2-json",
+    "contentFingerprint": "bdc3de7072f2ba52ccbb5cbf"
+  },
+  "summary": {
+    "eventCount": 3,
+    "objectCount": 2,
+    "objectTypeCount": 2,
+    "eventTypeCount": 3,
+    "eventObjectRelationshipCount": 5,
+    "objectObjectRelationshipCount": 1,
+    "multiObjectEventCount": 2,
+    "multiObjectTypeEventCount": 2,
+    "lifecycleOrderAmbiguousObjectCount": 0,
+    "objectsWithoutEventsCount": 0,
+    "distinctCrossObjectTypePairCount": 1,
+    "objectPairComparisons": 2,
+    "eventsWithCrossObjectTypeLinks": 2
+  },
+  "objectTypeProfiles": [
+    {
+      "objectType": "item",
+      "objectCount": 1,
+      "objectsWithEventsCount": 1,
+      "objectsWithoutEventsCount": 0,
+      "linkedEventCount": 2,
+      "lifecycleOrderAmbiguousObjectCount": 0,
+      "sequenceEligibleObjectCount": 1,
+      "distinctLifecycleVariantCount": 1,
+      "topLifecycleVariants": [
+        {
+          "activities": [
+            "create-order",
+            "reserve-stock"
+          ],
+          "objectCount": 1,
+          "share": 1
+        }
+      ],
+      "observedSpan": {
+        "objectCountWithSpan": 1,
+        "minimumMs": 60000,
+        "medianMs": 60000,
+        "p95Ms": 60000,
+        "maximumMs": 60000,
+        "semantics": "elapsed time from first to last linked source event for this object; extraction may truncate the observed span"
+      }
+    },
+    {
+      "objectType": "order",
+      "objectCount": 1,
+      "objectsWithEventsCount": 1,
+      "objectsWithoutEventsCount": 0,
+      "linkedEventCount": 3,
+      "lifecycleOrderAmbiguousObjectCount": 0,
+      "sequenceEligibleObjectCount": 1,
+      "distinctLifecycleVariantCount": 1,
+      "topLifecycleVariants": [
+        {
+          "activities": [
+            "create-order",
+            "reserve-stock",
+            "ship-order"
+          ],
+          "objectCount": 1,
+          "share": 1
+        }
+      ],
+      "observedSpan": {
+        "objectCountWithSpan": 1,
+        "minimumMs": 300000,
+        "medianMs": 300000,
+        "p95Ms": 300000,
+        "maximumMs": 300000,
+        "semantics": "elapsed time from first to last linked source event for this object; extraction may truncate the observed span"
+      }
+    }
+  ],
+  "crossObjectInteractions": [
+    {
+      "name": "item ↔ order",
+      "typeA": "item",
+      "typeB": "order",
+      "eventCount": 2,
+      "distinctObjectPairCount": 1,
+      "eventTypes": [
+        {
+          "eventType": "create-order",
+          "count": 1
+        },
+        {
+          "eventType": "reserve-stock",
+          "count": 1
+        }
+      ]
+    }
+  ],
+  "insights": [
+    {
+      "id": "OCEL_CROSS_OBJECT_INTERACTIONS",
+      "priority": "info",
+      "title": "أحداث تربط أنواعًا متعددة من الكائنات",
+      "explanation": "رُصدت 1 علاقة بين أزواج من أنواع الكائنات عبر 2 حدثًا. هذا يصف علاقات مرصودة، لكنه لا يثبت السببية أو انتقال المسؤولية بين مراحل العملية.",
+      "evidence": {
+        "pairCount": 1,
+        "eventCount": 2,
+        "pairs": [
+          {
+            "name": "item ↔ order",
+            "typeA": "item",
+            "typeB": "order",
+            "eventCount": 2,
+            "distinctObjectPairCount": 1,
+            "eventTypes": [
+              {
+                "eventType": "create-order",
+                "count": 1
+              },
+              {
+                "eventType": "reserve-stock",
+                "count": 1
+              }
+            ]
+          }
+        ]
+      },
+      "nextAction": "افحص معنى الأحداث ومحددات العلاقة لتحديد ما إذا كانت الروابط تمثل انتقالًا تجاريًا أو حدثًا مشتركًا أو ارتباطًا تقنيًا."
+    }
+  ],
+  "evidencePolicy": {
+    "rawObjectIdsEmitted": false,
+    "sourceEventIdsEmitted": false,
+    "caseCentricProjectionUsed": false,
+    "claimsAreCausal": false,
+    "sourceAuthenticityVerified": false,
+    "sourceExtractionCompletenessVerified": false
+  },
+  "resourceBudget": {
+    "maxObjectTypes": 500,
+    "maxLifecycleVariants": 20,
+    "maxInteractionPairs": 500,
+    "maxObjectPairComparisons": 2000000,
+    "minimumObjectsForPattern": 3,
+    "objectPairComparisons": 2
+  },
+  "limitations": [
+    "تحافظ النتيجة على علاقات OCEL ولا تفترض معرّف حالة واحدًا للعملية كلها.",
+    "الكائنات التي لديها أحداث متعددة مرتبطة بالتوقيت نفسه يكون ترتيب أحداثها ملتبسًا، وتُستبعد من حساب اختلاف المسارات والمدد المرصودة.",
+    "المدد المرصودة لا تثبت اكتمال دورة الحياة أو زمن دورة الخدمة من البداية للنهاية.",
+    "اجتماع الكائنات في حدث واحد وصفٌ للعلاقة وليس إثباتًا للسببية.",
+    "فحص الاكتمال يتعلق بملف OCEL المقدم فقط؛ ولا يثبت أصالة المصدر الأصلي أو اكتمال استخراجه."
+  ]
+}

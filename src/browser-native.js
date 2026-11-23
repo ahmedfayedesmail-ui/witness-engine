@@ -7,6 +7,15 @@ import path from 'node:path';
 const CHROMIUM = process.env.WITNESS_CHROMIUM_PATH || '/usr/bin/chromium';
 
 function sleep(ms){ return new Promise(resolve=>setTimeout(resolve,ms)); }
+
+// HD-11: Chromium's own sandbox. On by default where it was verified to start (Windows). Elsewhere it stays
+// off unless WITNESS_CHROMIUM_SANDBOX=1, because Linux containers, root users and kernels without
+// unprivileged user namespaces cannot start it. WITNESS_CHROMIUM_SANDBOX=0 turns it off everywhere.
+export function chromiumSandboxEnabled(env=process.env, platform=process.platform){
+  if(env.WITNESS_CHROMIUM_SANDBOX==='1') return true;
+  if(env.WITNESS_CHROMIUM_SANDBOX==='0') return false;
+  return platform==='win32';
+}
 function safeError(e){ return String(e?.message || e || 'unknown error').slice(0,1200); }
 
 async function freePort(){
@@ -49,6 +58,12 @@ class CDPConnection {
     });
   }
   async close(){ try{this.ws?.close();}catch{} this.ws=null; }
+}
+
+// Chrome may send request bodies only as postDataEntries (base64 parts).
+function postDataFromEntries(entries){
+  if(!Array.isArray(entries)||!entries.length) return null;
+  try{ return Buffer.concat(entries.map(e=>Buffer.from(e?.bytes||'','base64'))).toString('utf8'); }catch{ return null; }
 }
 
 function resourceTypeFromNetwork(v){
@@ -100,7 +115,7 @@ export class NativePage {
       ['Runtime.exceptionThrown',(p)=>this._emit('pageerror',new Error(p.exceptionDetails?.text||p.exceptionDetails?.exception?.description||'page exception'))],
       ['Network.requestWillBeSent',(p)=>{ if(p.type==='Preflight') return; const rt=resourceTypeFromNetwork(p.type); this.reqMap.set(p.requestId,{url:p.request.url,method:p.request.method,resourceType:rt}); if(['fetch','xhr','document'].includes(rt)) this._emit('request',{url:()=>p.request.url,method:()=>p.request.method,resourceType:()=>rt}); }],
       ['Network.responseReceived',(p)=>{ const q=this.reqMap.get(p.requestId)||{url:p.response.url,method:'GET',resourceType:resourceTypeFromNetwork(p.type)}; const response={url:()=>p.response.url,status:()=>p.response.status,request:()=>({url:()=>p.response.url,method:()=>q.method,resourceType:()=>q.resourceType})}; if(['fetch','xhr','document'].includes(q.resourceType)) this._emit('response',response); }],
-      ['Network.loadingFailed',(p)=>{ const q=this.reqMap.get(p.requestId); if(q && ['fetch','xhr','document'].includes(q.resourceType)) this._emit('requestfailed',{url:()=>q.url,method:()=>q.method,resourceType:()=>q.resourceType,failure:()=>({errorText:p.errorText||p.canceled?'requestfailed':p.errorText})}); }],
+      ['Network.loadingFailed',(p)=>{ const q=this.reqMap.get(p.requestId); if(q && ['fetch','xhr','document'].includes(q.resourceType)) this._emit('requestfailed',{url:()=>q.url,method:()=>q.method,resourceType:()=>q.resourceType,failure:()=>({errorText:p.errorText||(p.canceled?'canceled':'requestfailed')})}); }],
     ]){ this.connection.on(method,fn,this.sessionId); }
   }
   on(event,fn){ if(!this.listeners.has(event)) this.listeners.set(event,new Set()); this.listeners.get(event).add(fn); return this; }
@@ -152,6 +167,12 @@ export class NativePage {
 
 class NativeContext {
   constructor(runtime,browserContextId,options={}){ this.runtime=runtime; this.browserContextId=browserContextId; this.options=options; this.pagesSet=new Set(); this.storageStateCache=null; }
+  // Request interception for the write guard. Only the '**/*' pattern is supported.
+  async route(pattern,handler){
+    if(pattern!=='**/*') throw new Error('Native runtime route() supports only the **/* pattern.');
+    await this.runtime.enableFetchGuard(handler);
+  }
+  async installRealmGuard(options){ await this.runtime.enableRealmGuard(options); }
   async _loadStorageState(){
     if(this.storageStateCache!==null) return this.storageStateCache;
     const raw=this.options.storageState;
@@ -196,11 +217,11 @@ class NativeContext {
 }
 
 export class NativeChromiumRuntime {
-  constructor({executablePath=CHROMIUM,headless=true}={}){ this.executablePath=executablePath; this.headless=headless; this.connection=null; this.proc=null; this.profileDir=null; this.port=null; this.browserWs=null; }
+  constructor({executablePath=CHROMIUM,headless=true,sandbox=chromiumSandboxEnabled()}={}){ this.executablePath=executablePath; this.headless=headless; this.sandbox=sandbox; this.connection=null; this.proc=null; this.profileDir=null; this.port=null; this.browserWs=null; }
   async launch(){
     this.port=await freePort();
     this.profileDir=await fs.mkdtemp(path.join(os.tmpdir(),'witness-chromium-'));
-    const args=[this.executablePath,'--no-sandbox','--disable-gpu',`--remote-debugging-port=${this.port}`,`--user-data-dir=${this.profileDir}`,'--disable-dev-shm-usage','--disable-background-networking','--disable-sync','--no-proxy-server','about:blank'];
+    const args=[this.executablePath,...(this.sandbox?[]:['--no-sandbox']),'--disable-gpu',`--remote-debugging-port=${this.port}`,`--user-data-dir=${this.profileDir}`,'--disable-dev-shm-usage','--disable-background-networking','--disable-sync','--no-proxy-server','about:blank'];
     if(process.env.WITNESS_ALLOW_INSECURE_LOCAL_TLS==='1') args.splice(-1,0,'--ignore-certificate-errors','--allow-insecure-localhost');
     if(this.headless) args.splice(1,0,'--headless=new');
     this.proc=spawn(args[0],args.slice(1),{stdio:['ignore','ignore','ignore']});
@@ -212,6 +233,51 @@ export class NativeChromiumRuntime {
   async newContext(options={}){
     const r=await this.connection.call('Target.createBrowserContext',{disposeOnDetach:false});
     return new NativeContext(this,r.browserContextId,options);
+  }
+  // Fetch interception on the browser session pauses requests from every target: pages,
+  // cross-site iframes, popups and workers. Each redirect hop is paused again. One guard per
+  // browser (the scanner launches one browser per persona).
+  async enableFetchGuard(handler){
+    if(this.fetchGuard) throw new Error('A write guard is already installed on this browser.');
+    this.fetchGuard=handler;
+    const connection=this.connection;
+    connection.on('Fetch.requestPaused',(p,msg)=>{
+      if(msg?.sessionId) return;
+      const headers=Object.fromEntries(Object.entries(p.request.headers||{}).map(([k,v])=>[k.toLowerCase(),v]));
+      const entries=postDataFromEntries(p.request.postDataEntries);
+      const postData=p.request.postData ?? entries;
+      const request={method:()=>p.request.method,url:()=>p.request.url,postData:()=>postData,hasPostData:()=>Boolean(p.request.hasPostData||postData!==null),headers:()=>headers,resourceType:()=>resourceTypeFromNetwork(p.resourceType)};
+      const route={request:()=>request,continue:()=>connection.call('Fetch.continueRequest',{requestId:p.requestId}),abort:()=>connection.call('Fetch.failRequest',{requestId:p.requestId,errorReason:'BlockedByClient'})};
+      Promise.resolve().then(()=>handler(route)).catch(()=>route.abort().catch(()=>{}));
+    });
+    await connection.call('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
+  }
+  // Every new target is attached paused (waitForDebuggerOnStart), gets the realm guard and its
+  // own auto-attach, and only then runs. Page.enable must come first or the document script
+  // is not applied to cross-site iframes.
+  async enableRealmGuard({binding,pageSource,workerSource,onReport}){
+    if(this.realmGuard) throw new Error('A realm guard is already installed on this browser.');
+    this.realmGuard=true;
+    const connection=this.connection;
+    const guarded=new Set(['page','iframe','worker','shared_worker','service_worker']);
+    const setup=async(sessionId,type)=>{
+      const step=(method,params={})=>connection.call(method,params,sessionId).catch(()=>{});
+      if(guarded.has(type)){
+        await step('Runtime.addBinding',{name:binding});
+        if(type==='page'||type==='iframe'){
+          await step('Page.enable');
+          await step('Page.addScriptToEvaluateOnNewDocument',{source:pageSource});
+          await step('Runtime.evaluate',{expression:pageSource});
+        } else {
+          await step('Runtime.evaluate',{expression:workerSource});
+        }
+        await step('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true});
+      }
+      await step('Runtime.runIfWaitingForDebugger');
+    };
+    connection.on('Target.attachedToTarget',(p)=>{ setup(p.sessionId,p.targetInfo?.type).catch(()=>{}); });
+    connection.on('Runtime.bindingCalled',(p)=>{ if(p.name===binding) onReport(p.payload); });
+    await connection.call('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true});
   }
   async attachTarget(targetId){
     const a=await this.connection.call('Target.attachToTarget',{targetId,flatten:true});
