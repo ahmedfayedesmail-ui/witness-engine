@@ -1,4 +1,4 @@
-import { createHostingAdapter } from './hosting-adapter';
+import { createHostingAdapter } from './hosting-adapter.ts';
 
 /**
  * Get trusted origins for owner authentication.
