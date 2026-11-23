@@ -39,25 +39,10 @@ export interface DeliveryResult {
 
 export interface LicenseDeliveryProvider {
   contract: string;
-  send(message: unknown): Promise<{ status: string; messageId?: string }>;
+  send(message: any): Promise<{ status: string; messageId?: string }>;
 }
 
-export interface LicenseAuthorityContract {
-  createLicense(options: unknown): Promise<unknown>;
-  getLicense(id: string): Promise<unknown>;
-  applyEventAndIssueLease(
-    licenseId: string,
-    event: string,
-    options?: unknown
-  ): Promise<unknown>;
-  issueLicense(licenseId: string, options?: unknown): Promise<unknown>;
-  issueLicenseForLease(
-    licenseId: string,
-    lease: unknown,
-    options?: unknown
-  ): Promise<unknown>;
-  applyEvent(licenseId: string, event: string, options?: unknown): Promise<unknown>;
-}
+export type LicenseAuthorityContract = import("../../../services/license-authority/core.js").LicenseAuthority;
 
 export interface FulfillmentStoreContract {
   get(activationId: string): Promise<unknown>;

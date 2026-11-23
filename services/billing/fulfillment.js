@@ -494,6 +494,25 @@ function buildDeliveryMessage(record) {
   });
 }
 
+/**
+ * @typedef {import('../../src/server/billing/fulfillment').LicenseAuthorityContract} LicenseAuthorityContract
+ * @typedef {import('../../src/server/billing/fulfillment').FulfillmentStoreContract} FulfillmentStoreContract
+ * @typedef {import('../../src/server/billing/fulfillment').LicenseDeliveryProvider} LicenseDeliveryProvider
+ */
+
+/**
+ * Construct the commercial fulfillment service around the Authority, persistence, and optional email provider.
+ *
+ * @param {{
+ *   authority: LicenseAuthorityContract,
+ *   store?: FulfillmentStoreContract,
+ *   deliveryProvider?: LicenseDeliveryProvider | null,
+ *   variantResolver?: unknown,
+ *   clock?: () => Date,
+ *   deliverySendingStaleMs?: number,
+ *   allowUnavailableOffers?: boolean
+ * }} options
+ */
 export function createLicenseFulfillmentService({
   authority,
   store = createMemoryLicenseFulfillmentStore(),
