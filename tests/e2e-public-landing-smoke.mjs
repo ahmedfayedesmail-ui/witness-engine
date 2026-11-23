@@ -106,7 +106,7 @@ test('production Living Trace site renders, navigation/assets/legal routes work,
 
     await proCard.getByRole('button',{name:'Request Pro access'}).click();
     assert.equal(await page.locator('#proModal.open').count(),1);
-    assert.match(await page.locator('#proModal').innerText(),/\$99 per month per repository/);
+    assert.match(await page.locator('#proModal').innerText(),/\$99\/month per repository/);
     assert.match(await page.locator('#proModal a.btn-primary').getAttribute('href'),/^mailto:/);
     await page.locator('#proModal .modal-close').click();
 
