@@ -6,9 +6,7 @@ import { createLicenseFulfillmentService } from "../../../services/billing/fulfi
 
 import type { LicenseFulfillmentService } from "../billing/fulfillment";
 import type { PostgresFulfillmentStore } from "../billing/postgres-fulfillment-store";
-import type { LicenseAuthority } from "../license-authority/core";
 import type { OwnerSessionStore } from "../license-authority/owner-session-store";
-import type { Pool } from "pg";
 
 /**
  * Typed server runtime — all services initialized from PostgreSQL + env.
