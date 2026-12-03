@@ -19,6 +19,73 @@
       "repeatability": "MEASURED",
       "valueStatus": "PENDING_NO_CUSTOMER_ATTESTATION",
       "notes": "Owner-controlled product validation. No external customer ROI or purchase claim."
+    },
+    {
+      "applicationId": "app-juice-search-real-20261006",
+      "status": "MEASURED_PRODUCT_VALIDATION",
+      "domain": "ecommerce / security training",
+      "framework": "Angular (inferred)",
+      "environment": "local owner-controlled",
+      "authorization": "local-repository",
+      "criticalWorkflow": "Guest searches for Apple Juice and sees a consistent result",
+      "targetRepositoryHead": "5658473cf8814459bf89000ce373b20ed0b4eb37",
+      "runs": [
+        "ca0104c3-492c-417e-9bd2-79c48e70d003"
+      ],
+      "repeatability": "NOT_MEASURED_FOR_THIS_WORKFLOW",
+      "businessTruth": "CONSISTENT",
+      "valueStatus": "PENDING_NO_CUSTOMER_ATTESTATION",
+      "notes": "Historical technical validation from 2026-10-06. The WITNESS run predates current main 26e5456f; do not treat this entry as current-main release certification. Customer value/economics remain unproven."
+    },
+    {
+      "applicationId": "app-717160a5af01e37dd8c5",
+      "status": "MEASURED_PRODUCT_VALIDATION",
+      "domain": "ecommerce / security training",
+      "framework": "Angular (inferred from frontend/package.json)",
+      "environment": "isolated local Docker target in self-hosted CI",
+      "authorization": "local-repository",
+      "authorizationScopes": [
+        "read",
+        "safe-exploration",
+        "reproduction"
+      ],
+      "criticalWorkflow": "Guest clears welcome banner and exercises cookie-consent control",
+      "targetRepositoryHead": "5658473cf8814459bf89000ce373b20ed0b4eb37",
+      "witnessSourceCommit": "b93751eabf0c3002ec25bf0dadc36816900e1a60",
+      "workflowCommit": "ae4cbf0cc8723604c9773f7375360b7a4d424aa0",
+      "githubWorkflowRun": "37951243619",
+      "executionRunId": "14248f5b-3e38-43aa-8146-ae8e21e59139",
+      "artifact": {
+        "name": "witness-real-world-juice-shop",
+        "id": "11626267600",
+        "sha256": "a8dcc8e0cb00e8c2f756f58d6355a96270f27a6cd0586ad6e95c10957dc6e9f8",
+        "evidenceSha256": "3250c05f07fbe052bce3c91664ba25014fe8b9472423c2f2589297237c48339f",
+        "manifestEntries": 20,
+        "signature": "Ed25519; bundle verifier passed in workflow"
+      },
+      "observed": {
+        "pagesVisited": 5,
+        "routesDiscovered": 12,
+        "repositoryRouteCandidates": 51,
+        "exploredUniqueRoutes": 3,
+        "routeCoveragePercent": 6.06,
+        "statesObserved": 7,
+        "actionsInventoried": 89,
+        "safeActionsExecuted": 2,
+        "criticalWorkflowSteps": 2,
+        "criticalWorkflow": "PASS / EXPECTED",
+        "confirmedFindings": 0,
+        "blockedNavigationEvents": 1,
+        "businessTruthChecks": 0,
+        "counterfactualExecution": "NOT_RUN",
+        "personas": [
+          "guest"
+        ]
+      },
+      "repeatOfRunId": null,
+      "repeatability": "NOT_MEASURED",
+      "valueStatus": "NOT_CLAIMED",
+      "notes": "Narrow controlled proof of the exact PR #179 scanner head. Validates the two configured guest steps, signed evidence bundle and blocked cross-origin redirect. Only 3 of 51 repository route candidates were explored; no Business Truth checks or counterfactual intervention was executed. This is not full paid-tier coverage, current-main release certification, customer ROI, or commercial readiness."
     }
   ],
   "plannedCoverage": [
